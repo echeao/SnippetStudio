@@ -34,12 +34,23 @@ object SoraLanguageHelper {
  * 具有智能缩进、符号配对与多语言词法高亮的通用代码语言实现
  * 继承自 EmptyLanguage，拥有安全完备的默认行为
  */
-class GenericSyntaxLanguage(private val codeLanguage: CodeLanguage) : EmptyLanguage() {
+class GenericSyntaxLanguage(val codeLanguage: CodeLanguage) : EmptyLanguage() {
 
     private val keywords: Set<String> = getKeywordsForLanguage(codeLanguage)
+    private val analyzeManager: SyntaxAnalyzeManager = SyntaxAnalyzeManager(keywords, codeLanguage)
 
     override fun getAnalyzeManager(): IncrementalAnalyzeManager<*, *> {
-        return SyntaxAnalyzeManager(keywords, codeLanguage)
+        return analyzeManager
+    }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is GenericSyntaxLanguage) return false
+        return codeLanguage == other.codeLanguage
+    }
+
+    override fun hashCode(): Int {
+        return codeLanguage.hashCode()
     }
 
     override fun requireAutoComplete(
@@ -76,10 +87,10 @@ class GenericSyntaxLanguage(private val codeLanguage: CodeLanguage) : EmptyLangu
     override fun useTab(): Boolean = false
 
     companion object {
-        private fun getKeywordsForLanguage(lang: CodeLanguage): Set<String> {
+        fun getKeywordsForLanguage(lang: CodeLanguage): Set<String> {
             return when (lang) {
                 CodeLanguage.KOTLIN -> setOf(
-                    "as", "break", "class", "continue", "do", "else", "false", "for", "fun",
+                    "as", "as?", "break", "class", "continue", "do", "else", "false", "for", "fun",
                     "if", "in", "!in", "interface", "is", "!is", "null", "object", "package", "return",
                     "super", "this", "throw", "true", "try", "typealias", "val", "var", "when", "while",
                     "by", "catch", "constructor", "delegate", "dynamic", "field", "file", "finally",
@@ -137,13 +148,23 @@ class GenericSyntaxLanguage(private val codeLanguage: CodeLanguage) : EmptyLangu
                     "Role", "System", "User", "Assistant", "Objective", "Guidelines", "Constraints", "Input", "Output"
                 )
                 CodeLanguage.HTML -> setOf(
-                    "html", "head", "body", "div", "span", "p", "a", "button", "script", "style", "meta", "title", "link"
+                    "html", "head", "body", "title", "meta", "link", "style", "script",
+                    "div", "span", "p", "h1", "h2", "h3", "h4", "h5", "h6", "a", "button",
+                    "input", "form", "label", "select", "option", "textarea", "table", "thead",
+                    "tbody", "tr", "th", "td", "ul", "ol", "li", "nav", "header", "footer",
+                    "section", "article", "aside", "main", "img", "svg", "path", "circle", "rect",
+                    "code", "pre", "blockquote", "hr", "br", "strong", "b", "em", "i", "iframe"
                 )
                 CodeLanguage.CSS -> setOf(
-                    "display", "position", "flex", "grid", "background", "color", "margin", "padding", "border", "font"
+                    "display", "position", "flex", "grid", "background", "background-color", "color",
+                    "font", "font-family", "font-size", "font-weight", "line-height", "margin",
+                    "padding", "border", "border-radius", "box-shadow", "text-align", "opacity",
+                    "transform", "transition", "animation", "cursor", "z-index", "overflow",
+                    "align-items", "justify-content", "flex-direction", "gap", "width", "height",
+                    "min-width", "max-width", "min-height", "max-height", "backdrop-filter"
                 )
                 CodeLanguage.JSON -> setOf("true", "false", "null")
-                CodeLanguage.SHELL -> setOf("echo", "if", "then", "else", "fi", "for", "in", "do", "done", "exit", "cd")
+                CodeLanguage.SHELL -> setOf("echo", "if", "then", "else", "elif", "fi", "for", "in", "do", "done", "exit", "cd", "export", "set")
                 else -> emptySet()
             }
         }
@@ -152,11 +173,17 @@ class GenericSyntaxLanguage(private val codeLanguage: CodeLanguage) : EmptyLangu
 
 /**
  * 跨行词法分析状态
+ * 记录跨行多行注释、HTML 注释以及内嵌 style 代码块状态
  */
-data class LineState(val inMultiLineComment: Boolean)
+data class LineState(
+    val inMultiLineComment: Boolean = false,
+    val inHtmlComment: Boolean = false,
+    val inStyleBlock: Boolean = false
+)
 
 /**
  * 异步增量词法分析器管理器
+ * 支持 HTML 标签/属性、内嵌 CSS 属性/选择器/Hex色彩、JSON 键值以及通用语言语法着色
  */
 class SyntaxAnalyzeManager(
     private val keywords: Set<String>,
@@ -164,7 +191,7 @@ class SyntaxAnalyzeManager(
 ) : AsyncIncrementalAnalyzeManager<LineState, Span>() {
 
     override fun getInitialState(): LineState {
-        return LineState(inMultiLineComment = false)
+        return LineState(inMultiLineComment = false, inHtmlComment = false, inStyleBlock = false)
     }
 
     override fun stateEquals(state1: LineState?, state2: LineState?): Boolean {
@@ -213,14 +240,38 @@ class SyntaxAnalyzeManager(
         val spans = mutableListOf<Span>()
         val text = line.toString()
         if (text.isEmpty()) {
-            return IncrementalAnalyzeManager.LineTokenizeResult(LineState(false), spans)
+            return IncrementalAnalyzeManager.LineTokenizeResult(
+                LineState(
+                    inMultiLineComment = state?.inMultiLineComment ?: false,
+                    inHtmlComment = state?.inHtmlComment ?: false,
+                    inStyleBlock = state?.inStyleBlock ?: false
+                ),
+                spans
+            )
         }
 
         var inMultiComment = state?.inMultiLineComment ?: false
+        var inHtmlComment = state?.inHtmlComment ?: false
+        var inStyle = state?.inStyleBlock ?: (language == CodeLanguage.CSS)
         var index = 0
         val len = text.length
 
         while (index < len) {
+            // 1. 处理 HTML 跨行注释 <!-- ... -->
+            if (inHtmlComment) {
+                val endIdx = text.indexOf("-->", index)
+                if (endIdx != -1) {
+                    spans.add(SpanFactory.obtain(index, TextStyle.makeStyle(EditorColorScheme.COMMENT)))
+                    index = endIdx + 3
+                    inHtmlComment = false
+                } else {
+                    spans.add(SpanFactory.obtain(index, TextStyle.makeStyle(EditorColorScheme.COMMENT)))
+                    index = len
+                }
+                continue
+            }
+
+            // 2. 处理通用跨行多行注释 /* ... */
             if (inMultiComment) {
                 val endIdx = text.indexOf("*/", index)
                 if (endIdx != -1) {
@@ -234,13 +285,29 @@ class SyntaxAnalyzeManager(
                 continue
             }
 
-            // 单行注释
-            if (text.startsWith("//", index) || (language == CodeLanguage.PYTHON || language == CodeLanguage.SHELL) && text[index] == '#' || language == CodeLanguage.SQL && text.startsWith("--", index)) {
+            // 3. HTML 注释起始 <!--
+            if ((language == CodeLanguage.HTML || !inStyle) && text.startsWith("<!--", index)) {
+                spans.add(SpanFactory.obtain(index, TextStyle.makeStyle(EditorColorScheme.COMMENT)))
+                val endIdx = text.indexOf("-->", index + 4)
+                if (endIdx != -1) {
+                    index = endIdx + 3
+                } else {
+                    inHtmlComment = true
+                    index = len
+                }
+                continue
+            }
+
+            // 4. 通用单行注释 // 或 # (Python/Shell) 或 -- (SQL)
+            if (text.startsWith("//", index) ||
+                ((language == CodeLanguage.PYTHON || language == CodeLanguage.SHELL) && text[index] == '#') ||
+                (language == CodeLanguage.SQL && text.startsWith("--", index))
+            ) {
                 spans.add(SpanFactory.obtain(index, TextStyle.makeStyle(EditorColorScheme.COMMENT)))
                 break
             }
 
-            // 多行注释开始 /*
+            // 5. 通用多行注释起始 /*
             if (text.startsWith("/*", index)) {
                 spans.add(SpanFactory.obtain(index, TextStyle.makeStyle(EditorColorScheme.COMMENT)))
                 val endIdx = text.indexOf("*/", index + 2)
@@ -253,11 +320,60 @@ class SyntaxAnalyzeManager(
                 continue
             }
 
-            // 字符串
-            val ch = text[index]
-            if (ch == '"' || ch == '\'' || ch == '`') {
-                val startQuote = ch
-                spans.add(SpanFactory.obtain(index, TextStyle.makeStyle(EditorColorScheme.LITERAL)))
+            // 6. DOCTYPE 声明 (HTML <!DOCTYPE ...>)
+            if (language == CodeLanguage.HTML && text.startsWith("<!DOCTYPE", index, ignoreCase = true)) {
+                val endIdx = text.indexOf('>', index)
+                val targetEnd = if (endIdx != -1) endIdx + 1 else len
+                spans.add(SpanFactory.obtain(index, TextStyle.makeStyle(EditorColorScheme.KEYWORD)))
+                index = targetEnd
+                continue
+            }
+
+            // 7. <style> 与 </style> 标签切换
+            if (language == CodeLanguage.HTML) {
+                if (text.startsWith("<style", index, ignoreCase = true)) {
+                    spans.add(SpanFactory.obtain(index, TextStyle.makeStyle(EditorColorScheme.HTML_TAG)))
+                    val endTag = text.indexOf('>', index)
+                    index = if (endTag != -1) endTag + 1 else index + 6
+                    inStyle = true
+                    continue
+                } else if (text.startsWith("</style>", index, ignoreCase = true)) {
+                    spans.add(SpanFactory.obtain(index, TextStyle.makeStyle(EditorColorScheme.HTML_TAG)))
+                    index += 8
+                    inStyle = false
+                    continue
+                }
+            }
+
+            // 8. HTML 标签匹配 (在非 style 块下且语言为 HTML)
+            if (language == CodeLanguage.HTML && !inStyle) {
+                // 闭合标签 </tag>
+                if (text.startsWith("</", index)) {
+                    val tagEnd = findTagEnd(text, index + 2)
+                    spans.add(SpanFactory.obtain(index, TextStyle.makeStyle(EditorColorScheme.HTML_TAG)))
+                    index = tagEnd
+                    continue
+                }
+                // 起始/自闭合标签 <tag ...>
+                if (text[index] == '<' && index + 1 < len && (text[index + 1].isLetter() || text[index + 1] == '!')) {
+                    val tagEnd = findTagEnd(text, index + 1)
+                    spans.add(SpanFactory.obtain(index, TextStyle.makeStyle(EditorColorScheme.HTML_TAG)))
+                    index = tagEnd
+                    continue
+                }
+            }
+
+            val c = text[index]
+
+            // 9. 字符串与模板字面量 ("..." 或 '...' 或 `...`)
+            if (c == '"' || c == '\'' || c == '`') {
+                val startQuote = c
+                val stringColor = if (language == CodeLanguage.HTML && !inStyle) {
+                    EditorColorScheme.ATTRIBUTE_VALUE
+                } else {
+                    EditorColorScheme.LITERAL
+                }
+                spans.add(SpanFactory.obtain(index, TextStyle.makeStyle(stringColor)))
                 var closeIdx = index + 1
                 while (closeIdx < len) {
                     if (text[closeIdx] == '\\') {
@@ -274,8 +390,30 @@ class SyntaxAnalyzeManager(
                 continue
             }
 
-            // 注解 / 标签
-            if (ch == '@' && index + 1 < len && text[index + 1].isLetter()) {
+            // 10. CSS 十六进制颜色代码 (#ffffff, #38bdf8, #fff)
+            if (inStyle && c == '#' && index + 1 < len && isHexDigit(text[index + 1])) {
+                val hexStart = index
+                index++
+                while (index < len && isHexDigit(text[index])) {
+                    index++
+                }
+                spans.add(SpanFactory.obtain(hexStart, TextStyle.makeStyle(EditorColorScheme.LITERAL)))
+                continue
+            }
+
+            // 11. CSS 类名选择器 (.card, .btn)
+            if (inStyle && c == '.' && index + 1 < len && (text[index + 1].isLetter() || text[index + 1] == '_')) {
+                val classStart = index
+                index++
+                while (index < len && (text[index].isLetterOrDigit() || text[index] == '-' || text[index] == '_')) {
+                    index++
+                }
+                spans.add(SpanFactory.obtain(classStart, TextStyle.makeStyle(EditorColorScheme.FUNCTION_NAME)))
+                continue
+            }
+
+            // 12. 注解符号 (@Composable, @Override)
+            if (c == '@' && index + 1 < len && text[index + 1].isLetter()) {
                 spans.add(SpanFactory.obtain(index, TextStyle.makeStyle(EditorColorScheme.ATTRIBUTE_NAME)))
                 while (index < len && (text[index].isLetterOrDigit() || text[index] == '_' || text[index] == '@')) {
                     index++
@@ -283,47 +421,90 @@ class SyntaxAnalyzeManager(
                 continue
             }
 
-            // 标识符或关键字
-            if (ch.isLetter() || ch == '_' || ch == '$') {
+            // 13. 单词（关键字、CSS属性、HTML属性名、函数名、普通文本）
+            if (c.isLetter() || c == '_' || c == '$') {
                 val wordStart = index
                 while (index < len && (text[index].isLetterOrDigit() || text[index] == '_' || text[index] == '$' || text[index] == '-')) {
                     index++
                 }
                 val word = text.substring(wordStart, index)
-                if (word in keywords || (language == CodeLanguage.SQL && word.uppercase() in keywords)) {
+
+                // 检查是否为 HTML 属性 (后接 =)
+                var peek = index
+                while (peek < len && text[peek].isWhitespace()) peek++
+                val isHtmlAttr = (language == CodeLanguage.HTML && !inStyle && peek < len && text[peek] == '=')
+
+                // 检查是否为 CSS 属性 (后接 :)
+                val isCssProp = (inStyle && peek < len && text[peek] == ':')
+
+                // 检查是否为函数调用 (后接 ()
+                val isFuncCall = (peek < len && text[peek] == '(')
+
+                if (isHtmlAttr) {
+                    spans.add(SpanFactory.obtain(wordStart, TextStyle.makeStyle(EditorColorScheme.ATTRIBUTE_NAME)))
+                } else if (isCssProp || word in keywords || (language == CodeLanguage.SQL && word.uppercase() in keywords)) {
                     spans.add(SpanFactory.obtain(wordStart, TextStyle.makeStyle(EditorColorScheme.KEYWORD)))
+                } else if (isFuncCall) {
+                    spans.add(SpanFactory.obtain(wordStart, TextStyle.makeStyle(EditorColorScheme.FUNCTION_NAME)))
                 } else if (word.firstOrNull()?.isUpperCase() == true) {
-                    // 类名/类型
                     spans.add(SpanFactory.obtain(wordStart, TextStyle.makeStyle(EditorColorScheme.FUNCTION_NAME)))
-                } else if (index < len && text[index] == '(') {
-                    // 函数调用
-                    spans.add(SpanFactory.obtain(wordStart, TextStyle.makeStyle(EditorColorScheme.FUNCTION_NAME)))
+                } else if (inStyle && (word.endsWith("px") || word.endsWith("rem") || word.endsWith("vh") || word.endsWith("vw") || word.endsWith("deg") || word.endsWith("ms") || word.endsWith("s"))) {
+                    spans.add(SpanFactory.obtain(wordStart, TextStyle.makeStyle(EditorColorScheme.LITERAL)))
                 } else {
                     spans.add(SpanFactory.obtain(wordStart, TextStyle.makeStyle(EditorColorScheme.TEXT_NORMAL)))
                 }
                 continue
             }
 
-            // 数字
-            if (ch.isDigit()) {
+            // 14. 数字 (包括 CSS 尺寸数值如 16px, 1.5, 80vh)
+            if (c.isDigit()) {
                 val numStart = index
-                while (index < len && (text[index].isLetterOrDigit() || text[index] == '.')) {
+                while (index < len && (text[index].isLetterOrDigit() || text[index] == '.' || text[index] == '%')) {
                     index++
                 }
                 spans.add(SpanFactory.obtain(numStart, TextStyle.makeStyle(EditorColorScheme.LITERAL)))
                 continue
             }
 
-            // 标点符号与括号
-            if (ch in "{}()[]<>=!+-*/&|:;,.") {
-                spans.add(SpanFactory.obtain(index, TextStyle.makeStyle(EditorColorScheme.OPERATOR)))
+            // 15. 运算符与标点符号
+            if (isOperatorChar(c)) {
+                val opStyle = if ((c == '<' || c == '>') && language == CodeLanguage.HTML && !inStyle) {
+                    EditorColorScheme.HTML_TAG
+                } else {
+                    EditorColorScheme.OPERATOR
+                }
+                spans.add(SpanFactory.obtain(index, TextStyle.makeStyle(opStyle)))
                 index++
                 continue
             }
 
+            // 16. 空格与其他符号
             index++
         }
 
-        return IncrementalAnalyzeManager.LineTokenizeResult(LineState(inMultiComment), spans)
+        return IncrementalAnalyzeManager.LineTokenizeResult(
+            LineState(inMultiLineComment = inMultiComment, inHtmlComment = inHtmlComment, inStyleBlock = inStyle),
+            spans
+        )
+    }
+
+    private fun isOperatorChar(c: Char): Boolean {
+        return c == '<' || c == '>' || c == '{' || c == '}' || c == '(' || c == ')' ||
+            c == '[' || c == ']' || c == '=' || c == '!' || c == '+' || c == '-' ||
+            c == '*' || c == '/' || c == '&' || c == '|' || c == ':' || c == ';' ||
+            c == ',' || c == '.'
+    }
+
+    private fun findTagEnd(text: String, start: Int): Int {
+        var i = start
+        val len = text.length
+        while (i < len && (text[i].isLetterOrDigit() || text[i] == '-' || text[i] == '_')) {
+            i++
+        }
+        return i
+    }
+
+    private fun isHexDigit(c: Char): Boolean {
+        return (c in '0'..'9') || (c in 'a'..'f') || (c in 'A'..'F')
     }
 }

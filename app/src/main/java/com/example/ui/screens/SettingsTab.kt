@@ -147,16 +147,16 @@ fun SettingsTab(
             }
         }
 
-        // Appearance / Dark-Light Mode Switch Card
+        // 1. 应用外观模式切换卡片（实色Surface，避免半透明透底色差）
         item {
             Surface(
                 shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                color = MaterialTheme.colorScheme.surface,
                 border = androidx.compose.foundation.BorderStroke(
                     1.dp,
-                    MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
                 ),
-                shadowElevation = 2.dp,
+                shadowElevation = 1.5.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
@@ -181,10 +181,10 @@ fun SettingsTab(
                             )
                         }
 
-                        // Current status badge
+                        // 当前外观状态徽章
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
                         ) {
                             Text(
                                 text = when (uiState.appThemeMode) {
@@ -202,7 +202,7 @@ fun SettingsTab(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // 3 Segmented buttons for Theme Mode
+                    // 3段式外观模式选择器（跟随系统 / 明亮白昼 / 暗夜深色）
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -217,10 +217,10 @@ fun SettingsTab(
                             val isSelected = uiState.appThemeMode == mode
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                                 border = androidx.compose.foundation.BorderStroke(
                                     1.dp,
-                                    if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                                    if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
@@ -254,25 +254,25 @@ fun SettingsTab(
             }
         }
 
-        // App Hero Card
+        // 2. 应用品牌与版本概览卡片
         item {
             Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
                 border = androidx.compose.foundation.BorderStroke(
                     1.dp,
-                    MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
                 ),
-                shadowElevation = 2.dp,
+                shadowElevation = 1.5.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier.padding(18.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(52.dp)
+                            .size(50.dp)
                             .clip(CircleShape)
                             .background(Color(0xFF0F172A))
                             .border(1.5.dp, BrandCyan, CircleShape),
@@ -293,10 +293,10 @@ fun SettingsTab(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        Spacer(modifier = Modifier.height(2.dp))
+                        Spacer(modifier = Modifier.height(3.dp))
                         Text(
                             text = "Room SQLite 本地持久化 · Git 远程同步引擎",
-                            fontSize = 11.5.sp,
+                            fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -304,16 +304,16 @@ fun SettingsTab(
             }
         }
 
-        // Code Syntax Theme Section
+        // 3. 代码高亮语法主题卡片
         item {
             Surface(
                 shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                color = MaterialTheme.colorScheme.surface,
                 border = androidx.compose.foundation.BorderStroke(
                     1.dp,
-                    MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
                 ),
-                shadowElevation = 2.dp,
+                shadowElevation = 1.5.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
@@ -338,6 +338,7 @@ fun SettingsTab(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
+                    // 代码着色主题列表项
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         CodeThemeType.entries.forEach { theme ->
                             val isSelected = uiState.currentTheme == theme
@@ -345,10 +346,10 @@ fun SettingsTab(
 
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = if (isSelected) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f) else Color.Transparent,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                                 border = androidx.compose.foundation.BorderStroke(
                                     1.dp,
-                                    if (isSelected) BrandBlue else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                                    if (isSelected) BrandBlue else MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -359,19 +360,19 @@ fun SettingsTab(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        .padding(horizontal = 14.dp, vertical = 11.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
                                         text = theme.displayName,
                                         fontSize = 13.5.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                         color = if (isSelected) BrandBlue else MaterialTheme.colorScheme.onSurface
                                     )
 
-                                    // Palette Swatches
-                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    // 语法高亮色板调色预览小圆点
+                                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                         SwatchCircle(colors.background)
                                         SwatchCircle(colors.keyword)
                                         SwatchCircle(colors.string)
@@ -385,20 +386,20 @@ fun SettingsTab(
             }
         }
 
-        // Backup & Export Section
+        // 4. 数据备份与导出清理卡片
         item {
             Surface(
                 shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                color = MaterialTheme.colorScheme.surface,
                 border = androidx.compose.foundation.BorderStroke(
                     1.dp,
-                    MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
                 ),
-                shadowElevation = 2.dp,
+                shadowElevation = 1.5.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)) {
-                    // Export as Markdown Bundle
+                Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) {
+                    // 导出为 Markdown 合集
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -450,10 +451,10 @@ fun SettingsTab(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(1.dp)
-                            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+                            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
                     )
 
-                    // Clear All Snippets
+                    // 清空所有本地代码片段
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

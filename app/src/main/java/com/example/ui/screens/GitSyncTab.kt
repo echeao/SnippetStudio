@@ -133,16 +133,16 @@ fun GitSyncTab(
             }
         }
 
-        // 1. Git Authentication & Account Status Card
+        // 1. GitHub 账户认证与状态卡片（实色Surface，避免半透明透底色差）
         item {
             Surface(
                 shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                color = MaterialTheme.colorScheme.surface,
                 border = androidx.compose.foundation.BorderStroke(
                     1.dp,
-                    MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
                 ),
-                shadowElevation = 2.dp,
+                shadowElevation = 1.5.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
@@ -273,16 +273,16 @@ fun GitSyncTab(
             }
         }
 
-        // 2. Sync Target & Options
+        // 2. 同步目标与模式选项卡片
         item {
             Surface(
                 shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                color = MaterialTheme.colorScheme.surface,
                 border = androidx.compose.foundation.BorderStroke(
                     1.dp,
-                    MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
                 ),
-                shadowElevation = 2.dp,
+                shadowElevation = 1.5.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
@@ -461,16 +461,16 @@ fun GitSyncTab(
             }
         }
 
-        // 3. Primary Sync Action
+        // 3. 执行双向同步操作卡片
         item {
             Surface(
                 shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                color = MaterialTheme.colorScheme.surface,
                 border = androidx.compose.foundation.BorderStroke(
                     1.dp,
-                    MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
                 ),
-                shadowElevation = 2.dp,
+                shadowElevation = 1.5.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {

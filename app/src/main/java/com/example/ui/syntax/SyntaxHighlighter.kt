@@ -169,7 +169,7 @@ object SyntaxHighlighter {
         val funcPattern = Pattern.compile("\\b([a-zA-Z_][a-zA-Z0-9_]*)\\s*(?=\\()")
         val funcMatcher = funcPattern.matcher(code)
         while (funcMatcher.find()) {
-            val word = funcMatcher.group(1)
+            val word = funcMatcher.group(1) ?: continue
             val start = funcMatcher.start(1)
             val end = funcMatcher.end(1)
             if (!isInsideSpan(start, spans) && word !in keywords) {
@@ -187,7 +187,7 @@ object SyntaxHighlighter {
         val wordPattern = Pattern.compile("\\b([a-zA-Z_][a-zA-Z0-9_]*)\\b")
         val wordMatcher = wordPattern.matcher(code)
         while (wordMatcher.find()) {
-            val word = wordMatcher.group(1)
+            val word = wordMatcher.group(1) ?: continue
             val start = wordMatcher.start(1)
             val end = wordMatcher.end(1)
             if (!isInsideSpan(start, spans)) {
@@ -265,7 +265,7 @@ object SyntaxHighlighter {
         val wordPattern = Pattern.compile("\\b([a-zA-Z_][a-zA-Z0-9_]*)\\b")
         val wordMatcher = wordPattern.matcher(code)
         while (wordMatcher.find()) {
-            val word = wordMatcher.group(1)
+            val word = wordMatcher.group(1) ?: continue
             val start = wordMatcher.start(1)
             val end = wordMatcher.end(1)
             if (!isInsideSpan(start, spans)) {
@@ -437,7 +437,7 @@ object SyntaxHighlighter {
         val wordPattern = Pattern.compile("\\b([a-zA-Z_][a-zA-Z0-9_]*)\\b")
         val wordMatcher = wordPattern.matcher(code)
         while (wordMatcher.find()) {
-            val word = wordMatcher.group(1).uppercase()
+            val word = wordMatcher.group(1)?.uppercase() ?: continue
             val start = wordMatcher.start(1)
             val end = wordMatcher.end(1)
             if (!isInsideSpan(start, spans)) {
@@ -512,7 +512,7 @@ object SyntaxHighlighter {
         val literalMatcher = literalPattern.matcher(code)
         while (literalMatcher.find()) {
             if (!isInsideSpan(literalMatcher.start(), spans)) {
-                val text = literalMatcher.group(1)
+                val text = literalMatcher.group(1) ?: continue
                 val color = if (text in listOf("true", "false", "null")) theme.type else theme.number
                 spans.add(AnnotatedSpan(literalMatcher.start(), literalMatcher.end(), SpanStyle(color = color)))
             }

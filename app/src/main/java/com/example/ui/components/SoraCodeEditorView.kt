@@ -96,12 +96,17 @@ fun SoraCodeEditorView(
                 editor.colorScheme = colorScheme
             }
 
-            // 响应语言切换
-            editor.setEditorLanguage(editorLanguage)
+            // 响应语言切换（必须增加相等性判断，防止 Compose 重组时高频重置词法分析器导致高亮失效）
+            if (editor.editorLanguage != editorLanguage) {
+                editor.setEditorLanguage(editorLanguage)
+            }
 
             // 响应只读状态切换
-            editor.isEditable = !isReadOnly
-            editor.isHighlightCurrentLine = !isReadOnly
+            val targetEditable = !isReadOnly
+            if (editor.isEditable != targetEditable) {
+                editor.isEditable = targetEditable
+                editor.isHighlightCurrentLine = targetEditable
+            }
 
             // 仅在外部内容发生显著非用户输入变更时同步文本
             if (editor.text.toString() != content) {
