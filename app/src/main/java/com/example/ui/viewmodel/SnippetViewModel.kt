@@ -1,0 +1,382 @@
+package com.example.ui.viewmodel
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.example.data.local.AppDatabase
+import com.example.data.local.GitPreferences
+import com.example.data.model.AppThemeMode
+import com.example.data.model.CodeLanguage
+import com.example.data.model.CodeThemeType
+import com.example.data.model.GitConfig
+import com.example.data.model.SnippetEntity
+import com.example.data.model.SyncHistoryEntity
+import com.example.data.remote.SyncResult
+import com.example.data.repository.SnippetRepository
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+enum class SortOption(val displayName: String) {
+    RECENT("最近修改"),
+    TITLE("名称排序"),
+    LANGUAGE("语法分类"),
+    STARRED_FIRST("星标优先")
+}
+
+data class SnippetUiState(
+    val snippets: List<SnippetEntity> = emptyList(),
+    val filteredSnippets: List<SnippetEntity> = emptyList(),
+    val recentSnippets: List<SnippetEntity> = emptyList(),
+    val totalCount: Int = 0,
+    val starredCount: Int = 0,
+    val supportedLanguagesCount: Int = CodeLanguage.entries.size,
+    val gitConfig: GitConfig = GitConfig(),
+    val currentTheme: CodeThemeType = CodeThemeType.TOKYO_NIGHT,
+    val appThemeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val syncHistory: List<SyncHistoryEntity> = emptyList(),
+    val activeTab: Int = 0,
+    val searchQuery: String = "",
+    val selectedFilterTag: String = "all",
+    val sortOption: SortOption = SortOption.RECENT,
+    val isSyncing: Boolean = false,
+    val isTestingAuth: Boolean = false,
+    val isEditorOpen: Boolean = false,
+    val editingSnippet: SnippetEntity? = null,
+    val isViewerOpen: Boolean = false,
+    val viewingSnippet: SnippetEntity? = null,
+    val toastMessage: String? = null
+)
+
+class SnippetViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val database = AppDatabase.getDatabase(application, viewModelScope)
+    private val preferences = GitPreferences(application)
+    private val repository = SnippetRepository(
+        snippetDao = database.snippetDao(),
+        syncHistoryDao = database.syncHistoryDao(),
+        gitPreferences = preferences
+    )
+
+    private val _activeTab = MutableStateFlow(0)
+    private val _searchQuery = MutableStateFlow("")
+    private val _selectedFilterTag = MutableStateFlow("all")
+    private val _sortOption = MutableStateFlow(SortOption.RECENT)
+    private val _isSyncing = MutableStateFlow(false)
+    private val _isTestingAuth = MutableStateFlow(false)
+    private val _isEditorOpen = MutableStateFlow(false)
+    private val _editingSnippet = MutableStateFlow<SnippetEntity?>(null)
+    private val _isViewerOpen = MutableStateFlow(false)
+    private val _viewingSnippet = MutableStateFlow<SnippetEntity?>(null)
+    private val _toastMessage = MutableStateFlow<String?>(null)
+
+    val uiState: StateFlow<SnippetUiState> = combine(
+        repository.allSnippets,
+        repository.gitConfigFlow,
+        repository.themeFlow,
+        repository.appThemeModeFlow,
+        repository.syncHistory,
+        _activeTab,
+        _searchQuery,
+        _selectedFilterTag,
+        _sortOption,
+        _isSyncing,
+        _isTestingAuth,
+        _isEditorOpen,
+        _editingSnippet,
+        _isViewerOpen,
+        _viewingSnippet,
+        _toastMessage
+    ) { args: Array<Any?> ->
+        @Suppress("UNCHECKED_CAST")
+        val allSnippets = args[0] as List<SnippetEntity>
+        val gitConfig = args[1] as GitConfig
+        val currentTheme = args[2] as CodeThemeType
+        val appThemeMode = args[3] as AppThemeMode
+        @Suppress("UNCHECKED_CAST")
+        val syncHistory = args[4] as List<SyncHistoryEntity>
+        val activeTab = args[5] as Int
+        val query = args[6] as String
+        val filterTag = args[7] as String
+        val sort = args[8] as SortOption
+        val isSyncing = args[9] as Boolean
+        val isTestingAuth = args[10] as Boolean
+        val isEditorOpen = args[11] as Boolean
+        val editingSnippet = args[12] as? SnippetEntity
+        val isViewerOpen = args[13] as Boolean
+        val viewingSnippet = args[14] as? SnippetEntity
+        val toastMessage = args[15] as? String
+
+        // Filter snippets
+        val filtered = allSnippets.filter { snippet ->
+            val matchesFilter = when {
+                filterTag == "all" -> true
+                filterTag == "favorite" -> snippet.isStarred
+                filterTag == "synced" -> snippet.gitSyncStatus == "SYNCED"
+                else -> snippet.category.equals(filterTag, ignoreCase = true)
+            }
+            val matchesSearch = query.isBlank() ||
+                    snippet.title.contains(query, ignoreCase = true) ||
+                    snippet.content.contains(query, ignoreCase = true) ||
+                    snippet.category.contains(query, ignoreCase = true) ||
+                    snippet.tags.contains(query, ignoreCase = true)
+
+            matchesFilter && matchesSearch
+        }.let { list ->
+            when (sort) {
+                SortOption.RECENT -> list.sortedByDescending { it.updatedAt }
+                SortOption.TITLE -> list.sortedBy { it.title.lowercase() }
+                SortOption.LANGUAGE -> list.sortedBy { it.category }
+                SortOption.STARRED_FIRST -> list.sortedWith(
+                    compareByDescending<SnippetEntity> { it.isStarred }.thenByDescending { it.updatedAt }
+                )
+            }
+        }
+
+        val recent = allSnippets.sortedByDescending { it.updatedAt }.take(3)
+        val starred = allSnippets.count { it.isStarred }
+
+        SnippetUiState(
+            snippets = allSnippets,
+            filteredSnippets = filtered,
+            recentSnippets = recent,
+            totalCount = allSnippets.size,
+            starredCount = starred,
+            gitConfig = gitConfig,
+            currentTheme = currentTheme,
+            appThemeMode = appThemeMode,
+            syncHistory = syncHistory,
+            activeTab = activeTab,
+            searchQuery = query,
+            selectedFilterTag = filterTag,
+            sortOption = sort,
+            isSyncing = isSyncing,
+            isTestingAuth = isTestingAuth,
+            isEditorOpen = isEditorOpen,
+            editingSnippet = editingSnippet,
+            isViewerOpen = isViewerOpen,
+            viewingSnippet = viewingSnippet,
+            toastMessage = toastMessage
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = SnippetUiState()
+    )
+
+    fun setActiveTab(tab: Int) {
+        _activeTab.value = tab
+    }
+
+    fun setSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
+
+    fun setFilterTag(tag: String) {
+        _selectedFilterTag.value = tag
+    }
+
+    fun setSortOption(sort: SortOption) {
+        _sortOption.value = sort
+    }
+
+    fun openNewEditor(
+        templateLang: CodeLanguage? = null,
+        initialTitle: String? = null,
+        initialContent: String? = null
+    ) {
+        val lang = templateLang ?: CodeLanguage.MARKDOWN
+        val snippet = SnippetEntity(
+            id = 0,
+            title = initialTitle ?: "${lang.displayName}_${System.currentTimeMillis().toString().takeLast(4)}",
+            category = lang.displayName,
+            content = initialContent ?: lang.defaultTemplate,
+            isStarred = false,
+            tags = lang.displayName
+        )
+        _editingSnippet.value = snippet
+        _isEditorOpen.value = true
+    }
+
+    fun openEditEditor(snippet: SnippetEntity) {
+        _editingSnippet.value = snippet
+        _isEditorOpen.value = true
+    }
+
+    fun closeEditor() {
+        _isEditorOpen.value = false
+        _editingSnippet.value = null
+    }
+
+    fun openViewer(snippet: SnippetEntity) {
+        _viewingSnippet.value = snippet
+        _isViewerOpen.value = true
+    }
+
+    fun closeViewer() {
+        _isViewerOpen.value = false
+        _viewingSnippet.value = null
+    }
+
+    fun saveSnippet(
+        id: Long,
+        title: String,
+        category: String,
+        content: String,
+        isStarred: Boolean,
+        tags: String
+    ) {
+        viewModelScope.launch {
+            val cleanTitle = title.trim().ifBlank { "${category}_片段" }
+            val cleanContent = content.ifBlank { "// 空代码片段" }
+
+            val existing = if (id > 0) repository.getSnippetById(id) else null
+            val snippet = SnippetEntity(
+                id = id,
+                title = cleanTitle,
+                category = category,
+                content = cleanContent,
+                isStarred = isStarred,
+                tags = tags,
+                gitSyncStatus = if (existing != null && existing.content != cleanContent) "MODIFIED" else (existing?.gitSyncStatus ?: "LOCAL_ONLY"),
+                gitGistId = existing?.gitGistId,
+                gitFileName = existing?.gitFileName,
+                gitHtmlUrl = existing?.gitHtmlUrl,
+                createdAt = existing?.createdAt ?: System.currentTimeMillis(),
+                updatedAt = System.currentTimeMillis(),
+                lastSyncedAt = existing?.lastSyncedAt
+            )
+
+            repository.saveSnippet(snippet)
+            closeEditor()
+            showToast(if (id > 0) "修改已保存" else "已创建新代码片段")
+        }
+    }
+
+    fun deleteSnippet(snippet: SnippetEntity) {
+        viewModelScope.launch {
+            repository.deleteSnippet(snippet)
+            if (_viewingSnippet.value?.id == snippet.id) {
+                closeViewer()
+            }
+            showToast("代码片段已删除")
+        }
+    }
+
+    fun toggleStar(id: Long) {
+        viewModelScope.launch {
+            repository.toggleStar(id)
+            val updated = repository.getSnippetById(id)
+            if (updated != null) {
+                showToast(if (updated.isStarred) "已加入星标收藏" else "已移出收藏")
+                if (_viewingSnippet.value?.id == id) {
+                    _viewingSnippet.value = updated
+                }
+            }
+        }
+    }
+
+    fun syncAll() {
+        viewModelScope.launch {
+            _isSyncing.value = true
+            showToast("正在连接 Git 进行双向同步...")
+            val result = repository.syncAllSnippets()
+            _isSyncing.value = false
+            when (result) {
+                is SyncResult.Success -> showToast(result.message)
+                is SyncResult.Error -> showToast("同步遇到问题: ${result.message}")
+            }
+        }
+    }
+
+    fun syncSingleSnippet(snippet: SnippetEntity) {
+        viewModelScope.launch {
+            _isSyncing.value = true
+            showToast("正在同步到 Git 远程...")
+            val result = repository.syncSingleSnippet(snippet)
+            _isSyncing.value = false
+            result.fold(
+                onSuccess = { updated ->
+                    showToast("同步成功! 远程链接已生成")
+                    if (_viewingSnippet.value?.id == updated.id) {
+                        _viewingSnippet.value = updated
+                    }
+                },
+                onFailure = { err ->
+                    showToast("同步失败: ${err.message}")
+                }
+            )
+        }
+    }
+
+    fun testGitAuth(token: String) {
+        viewModelScope.launch {
+            _isTestingAuth.value = true
+            showToast("正在验证 GitHub Token...")
+            val result = repository.testGitConnection(token)
+            _isTestingAuth.value = false
+            result.fold(
+                onSuccess = { config ->
+                    showToast("认证成功! 欢迎 @${config.username}")
+                },
+                onFailure = { err ->
+                    showToast("认证失败: ${err.message}")
+                }
+            )
+        }
+    }
+
+    fun updateGitConfig(config: GitConfig) {
+        viewModelScope.launch {
+            repository.updateGitConfig(config)
+            showToast("Git 配置已更新")
+        }
+    }
+
+    fun updateTheme(theme: CodeThemeType) {
+        viewModelScope.launch {
+            repository.updateTheme(theme)
+            showToast("代码着色主题切换为 ${theme.displayName}")
+        }
+    }
+
+    fun setAppThemeMode(mode: AppThemeMode) {
+        viewModelScope.launch {
+            repository.updateAppThemeMode(mode)
+            val msg = when (mode) {
+                AppThemeMode.SYSTEM -> "已设置为跟随系统外观"
+                AppThemeMode.LIGHT -> "已切换为明亮白昼模式"
+                AppThemeMode.DARK -> "已切换为暗夜深色模式"
+            }
+            showToast(msg)
+        }
+    }
+
+    fun toggleAppThemeMode(isCurrentDark: Boolean) {
+        viewModelScope.launch {
+            val nextMode = if (isCurrentDark) AppThemeMode.LIGHT else AppThemeMode.DARK
+            repository.updateAppThemeMode(nextMode)
+            showToast(if (nextMode == AppThemeMode.DARK) "已切换为暗夜深色模式" else "已切换为明亮白昼模式")
+        }
+    }
+
+    fun showToast(msg: String) {
+        _toastMessage.value = msg
+    }
+
+    fun clearToast() {
+        _toastMessage.value = null
+    }
+
+    fun clearAllData() {
+        viewModelScope.launch {
+            repository.clearAllData()
+            showToast("本地代码片段与同步记录已全部清空")
+        }
+    }
+}

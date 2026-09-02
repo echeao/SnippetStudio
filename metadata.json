@@ -1,0 +1,7 @@
+{
+  "name": "Snippet Studio",
+  "description": "记录和管理代码片段，支持语法高亮与Git仓库同步。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
+

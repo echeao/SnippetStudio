@@ -1,0 +1,104 @@
+package com.example.data.local
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.example.data.model.AppThemeMode
+import com.example.data.model.CodeThemeType
+import com.example.data.model.GitConfig
+import com.example.data.model.GitTargetType
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+class GitPreferences(context: Context) {
+    private val prefs: SharedPreferences = context.getSharedPreferences("snippet_git_prefs", Context.MODE_PRIVATE)
+
+    private val _gitConfigFlow = MutableStateFlow(loadConfig())
+    val gitConfigFlow: StateFlow<GitConfig> = _gitConfigFlow.asStateFlow()
+
+    private val _themeFlow = MutableStateFlow(loadTheme())
+    val themeFlow: StateFlow<CodeThemeType> = _themeFlow.asStateFlow()
+
+    private val _appThemeModeFlow = MutableStateFlow(loadAppThemeMode())
+    val appThemeModeFlow: StateFlow<AppThemeMode> = _appThemeModeFlow.asStateFlow()
+
+    private fun loadAppThemeMode(): AppThemeMode {
+        val modeStr = prefs.getString("app_night_mode_setting", AppThemeMode.SYSTEM.name)
+        return try {
+            AppThemeMode.valueOf(modeStr ?: AppThemeMode.SYSTEM.name)
+        } catch (e: Exception) {
+            AppThemeMode.SYSTEM
+        }
+    }
+
+    private fun loadConfig(): GitConfig {
+        val targetTypeStr = prefs.getString("git_target_type", GitTargetType.GITHUB_GIST.name)
+        val targetType = try {
+            GitTargetType.valueOf(targetTypeStr ?: GitTargetType.GITHUB_GIST.name)
+        } catch (e: Exception) {
+            GitTargetType.GITHUB_GIST
+        }
+
+        return GitConfig(
+            token = prefs.getString("git_token", "") ?: "",
+            username = prefs.getString("git_username", "") ?: "",
+            targetType = targetType,
+            repoOwner = prefs.getString("git_repo_owner", "") ?: "",
+            repoName = prefs.getString("git_repo_name", "snippet-studio-vault") ?: "snippet-studio-vault",
+            branch = prefs.getString("git_branch", "main") ?: "main",
+            autoSyncOnSave = prefs.getBoolean("git_auto_sync", false),
+            isPrivateGist = prefs.getBoolean("git_private_gist", true),
+            lastSyncTime = prefs.getLong("git_last_sync_time", 0L),
+            avatarUrl = prefs.getString("git_avatar_url", null),
+            publicGistsCount = prefs.getInt("git_public_gists", 0),
+            isAuthenticated = prefs.getBoolean("git_is_authenticated", false)
+        )
+    }
+
+    private fun loadTheme(): CodeThemeType {
+        val themeStr = prefs.getString("app_code_theme", CodeThemeType.TOKYO_NIGHT.name)
+        return try {
+            CodeThemeType.valueOf(themeStr ?: CodeThemeType.TOKYO_NIGHT.name)
+        } catch (e: Exception) {
+            CodeThemeType.TOKYO_NIGHT
+        }
+    }
+
+    fun saveConfig(config: GitConfig) {
+        prefs.edit()
+            .putString("git_token", config.token)
+            .putString("git_username", config.username)
+            .putString("git_target_type", config.targetType.name)
+            .putString("git_repo_owner", config.repoOwner)
+            .putString("git_repo_name", config.repoName)
+            .putString("git_branch", config.branch)
+            .putBoolean("git_auto_sync", config.autoSyncOnSave)
+            .putBoolean("git_private_gist", config.isPrivateGist)
+            .putLong("git_last_sync_time", config.lastSyncTime)
+            .putString("git_avatar_url", config.avatarUrl)
+            .putInt("git_public_gists", config.publicGistsCount)
+            .putBoolean("git_is_authenticated", config.isAuthenticated)
+            .apply()
+        _gitConfigFlow.value = config
+    }
+
+    fun saveTheme(theme: CodeThemeType) {
+        prefs.edit().putString("app_code_theme", theme.name).apply()
+        _themeFlow.value = theme
+    }
+
+    fun saveAppThemeMode(mode: AppThemeMode) {
+        prefs.edit().putString("app_night_mode_setting", mode.name).apply()
+        _appThemeModeFlow.value = mode
+    }
+
+    fun clearAuth() {
+        prefs.edit()
+            .remove("git_token")
+            .remove("git_username")
+            .remove("git_avatar_url")
+            .remove("git_is_authenticated")
+            .apply()
+        _gitConfigFlow.value = loadConfig()
+    }
+}

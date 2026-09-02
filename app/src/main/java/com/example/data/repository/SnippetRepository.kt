@@ -1,0 +1,199 @@
+package com.example.data.repository
+
+import com.example.data.local.GitPreferences
+import com.example.data.local.SnippetDao
+import com.example.data.local.SyncHistoryDao
+import com.example.data.model.AppThemeMode
+import com.example.data.model.CodeThemeType
+import com.example.data.model.GitConfig
+import com.example.data.model.GitTargetType
+import com.example.data.model.SnippetEntity
+import com.example.data.model.SyncHistoryEntity
+import com.example.data.remote.GitSyncService
+import com.example.data.remote.SyncResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
+
+class SnippetRepository(
+    private val snippetDao: SnippetDao,
+    private val syncHistoryDao: SyncHistoryDao,
+    private val gitPreferences: GitPreferences,
+    private val gitSyncService: GitSyncService = GitSyncService()
+) {
+    val allSnippets: Flow<List<SnippetEntity>> = snippetDao.getAllSnippets()
+    val totalCount: Flow<Int> = snippetDao.getTotalCount()
+    val starredCount: Flow<Int> = snippetDao.getStarredCount()
+    val gitConfigFlow: Flow<GitConfig> = gitPreferences.gitConfigFlow
+    val themeFlow: Flow<CodeThemeType> = gitPreferences.themeFlow
+    val appThemeModeFlow: Flow<AppThemeMode> = gitPreferences.appThemeModeFlow
+    val syncHistory: Flow<List<SyncHistoryEntity>> = syncHistoryDao.getRecentHistory()
+
+    fun searchSnippets(query: String): Flow<List<SnippetEntity>> = snippetDao.searchSnippets(query)
+
+    suspend fun getSnippetById(id: Long): SnippetEntity? = withContext(Dispatchers.IO) {
+        snippetDao.getSnippetById(id)
+    }
+
+    suspend fun saveSnippet(snippet: SnippetEntity): Long = withContext(Dispatchers.IO) {
+        val id = if (snippet.id == 0L) {
+            snippetDao.insertSnippet(snippet.copy(createdAt = System.currentTimeMillis(), updatedAt = System.currentTimeMillis()))
+        } else {
+            snippetDao.updateSnippet(snippet.copy(updatedAt = System.currentTimeMillis()))
+            snippet.id
+        }
+
+        val config = gitPreferences.gitConfigFlow.value
+        if (config.autoSyncOnSave && config.isAuthenticated && config.token.isNotBlank()) {
+            val freshSnippet = snippetDao.getSnippetById(id)
+            if (freshSnippet != null) {
+                syncSingleSnippet(freshSnippet)
+            }
+        }
+        id
+    }
+
+    suspend fun deleteSnippet(snippet: SnippetEntity) = withContext(Dispatchers.IO) {
+        snippetDao.deleteSnippet(snippet)
+    }
+
+    suspend fun toggleStar(id: Long) = withContext(Dispatchers.IO) {
+        snippetDao.toggleStar(id)
+    }
+
+    suspend fun updateGitConfig(config: GitConfig) = withContext(Dispatchers.IO) {
+        gitPreferences.saveConfig(config)
+    }
+
+    suspend fun updateTheme(theme: CodeThemeType) = withContext(Dispatchers.IO) {
+        gitPreferences.saveTheme(theme)
+    }
+
+    suspend fun updateAppThemeMode(mode: AppThemeMode) = withContext(Dispatchers.IO) {
+        gitPreferences.saveAppThemeMode(mode)
+    }
+
+    suspend fun testGitConnection(token: String): Result<GitConfig> = withContext(Dispatchers.IO) {
+        val result = gitSyncService.verifyToken(token)
+        result.fold(
+            onSuccess = { user ->
+                val currentConfig = gitPreferences.gitConfigFlow.value
+                val newConfig = currentConfig.copy(
+                    token = token,
+                    username = user.login,
+                    avatarUrl = user.avatarUrl,
+                    publicGistsCount = user.publicGists,
+                    isAuthenticated = true
+                )
+                gitPreferences.saveConfig(newConfig)
+                syncHistoryDao.insert(
+                    SyncHistoryEntity(
+                        action = "TEST_AUTH",
+                        status = "SUCCESS",
+                        message = "已连接 GitHub 用户 @${user.login} (${user.publicGists} Gists, ${user.publicRepos} Repos)"
+                    )
+                )
+                Result.success(newConfig)
+            },
+            onFailure = { err ->
+                syncHistoryDao.insert(
+                    SyncHistoryEntity(
+                        action = "TEST_AUTH",
+                        status = "FAILED",
+                        message = "认证失败: ${err.message}"
+                    )
+                )
+                Result.failure(err)
+            }
+        )
+    }
+
+    suspend fun syncSingleSnippet(snippet: SnippetEntity): Result<SnippetEntity> = withContext(Dispatchers.IO) {
+        val config = gitPreferences.gitConfigFlow.value
+        val res = if (config.targetType == GitTargetType.GITHUB_GIST) {
+            gitSyncService.pushSnippetToGist(snippet, config)
+        } else {
+            gitSyncService.pushSnippetToRepo(snippet, config)
+        }
+
+        res.fold(
+            onSuccess = { updated ->
+                snippetDao.updateSnippet(updated)
+                Result.success(updated)
+            },
+            onFailure = { err ->
+                val errorSnippet = snippet.copy(gitSyncStatus = "ERROR")
+                snippetDao.updateSnippet(errorSnippet)
+                Result.failure(err)
+            }
+        )
+    }
+
+    suspend fun syncAllSnippets(): SyncResult = withContext(Dispatchers.IO) {
+        val config = gitPreferences.gitConfigFlow.value
+        if (config.token.isBlank()) {
+            val msg = "请先配置 GitHub Token 访问令牌"
+            syncHistoryDao.insert(SyncHistoryEntity(action = "SYNC_ALL", status = "FAILED", message = msg))
+            return@withContext SyncResult.Error(msg)
+        }
+
+        try {
+            val localList = snippetDao.getAllSnippetsList()
+            var pushSuccessCount = 0
+
+            // 1. Push local snippets
+            for (snippet in localList) {
+                val pushRes = if (config.targetType == GitTargetType.GITHUB_GIST) {
+                    gitSyncService.pushSnippetToGist(snippet, config)
+                } else {
+                    gitSyncService.pushSnippetToRepo(snippet, config)
+                }
+                pushRes.onSuccess { updated ->
+                    snippetDao.updateSnippet(updated)
+                    pushSuccessCount++
+                }
+            }
+
+            // 2. Pull remote Gists if using Gist target
+            var pulledCount = 0
+            if (config.targetType == GitTargetType.GITHUB_GIST) {
+                val pullRes = gitSyncService.pullRemoteGists(config, localList)
+                pullRes.onSuccess { remoteList ->
+                    for (remote in remoteList) {
+                        snippetDao.insertSnippet(remote)
+                        pulledCount++
+                    }
+                }
+            }
+
+            val updatedConfig = config.copy(lastSyncTime = System.currentTimeMillis())
+            gitPreferences.saveConfig(updatedConfig)
+
+            val summaryMsg = "同步成功: 上传 $pushSuccessCount 个片段, 拉取 $pulledCount 个片段"
+            syncHistoryDao.insert(
+                SyncHistoryEntity(
+                    action = "SYNC_ALL",
+                    status = "SUCCESS",
+                    message = summaryMsg,
+                    syncedCount = pushSuccessCount + pulledCount
+                )
+            )
+            SyncResult.Success(summaryMsg, pushSuccessCount + pulledCount)
+        } catch (e: Exception) {
+            val errorMsg = "同步失败: ${e.localizedMessage ?: "未知错误"}"
+            syncHistoryDao.insert(
+                SyncHistoryEntity(
+                    action = "SYNC_ALL",
+                    status = "FAILED",
+                    message = errorMsg
+                )
+            )
+            SyncResult.Error(errorMsg)
+        }
+    }
+
+    suspend fun clearAllData() = withContext(Dispatchers.IO) {
+        snippetDao.deleteAllSnippets()
+        syncHistoryDao.clearHistory()
+    }
+}
