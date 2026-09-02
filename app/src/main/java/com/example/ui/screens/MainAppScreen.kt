@@ -1,21 +1,27 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -23,8 +29,11 @@ import com.example.ui.components.AppToast
 import com.example.ui.components.CodeEditorSheet
 import com.example.ui.components.CodeViewerModal
 import com.example.ui.components.FloatingDockBar
+import com.example.ui.theme.BrandBlue
+import com.example.ui.theme.BrandCyan
 import com.example.ui.theme.DarkBackgroundGradient
 import com.example.ui.theme.LightBackgroundGradient
+import com.example.ui.util.rememberAppHaptics
 import com.example.ui.viewmodel.SnippetViewModel
 
 @Composable
@@ -33,20 +42,78 @@ fun MainAppScreen(
     isDarkTheme: Boolean = isSystemInDarkTheme()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val haptics = rememberAppHaptics()
 
     val backgroundBrush = if (isDarkTheme) DarkBackgroundGradient else LightBackgroundGradient
 
+    // 真正沉浸式全屏画卷 (True Full-Bleed Edge-to-Edge)
+    // 状态栏与手势条全通透，背景与流光氛围直接穿透屏幕边界
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(backgroundBrush)
-            .statusBarsPadding()
     ) {
-        // Main Tab Content
+        // 旗舰级环境柔光微光场 (Ambient Atmospheric Glow Orbs)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val cyanGlow = BrandCyan.copy(alpha = if (isDarkTheme) 0.08f else 0.04f)
+            val blueGlow = BrandBlue.copy(alpha = if (isDarkTheme) 0.07f else 0.035f)
+
+            // 顶部右上角柔光（渗透入透明状态栏）
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(cyanGlow, Color.Transparent),
+                    center = Offset(size.width * 0.9f, size.height * 0.08f),
+                    radius = size.width * 0.65f
+                ),
+                radius = size.width * 0.65f,
+                center = Offset(size.width * 0.9f, size.height * 0.08f)
+            )
+
+            // 底部左下角柔光（渗透入悬浮磨砂 Dock 与导航栏）
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(blueGlow, Color.Transparent),
+                    center = Offset(size.width * 0.1f, size.height * 0.92f),
+                    radius = size.width * 0.7f
+                ),
+                radius = size.width * 0.7f,
+                center = Offset(size.width * 0.1f, size.height * 0.92f)
+            )
+        }
+
+        // Main Tab Content - 具物理弹性阻尼的方向性感应横向过场动画
         Box(modifier = Modifier.fillMaxSize()) {
             AnimatedContent(
                 targetState = uiState.activeTab,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                transitionSpec = {
+                    val springSpec = spring<Float>(
+                        dampingRatio = 0.82f,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                    val springOffsetSpec = spring<androidx.compose.ui.unit.IntOffset>(
+                        dampingRatio = 0.82f,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                    if (targetState > initialState) {
+                        (slideInHorizontally(animationSpec = springOffsetSpec) { width -> (width * 0.28f).toInt() } +
+                            fadeIn(animationSpec = tween(220)) +
+                            scaleIn(initialScale = 0.96f, animationSpec = springSpec))
+                            .togetherWith(
+                                slideOutHorizontally(animationSpec = springOffsetSpec) { width -> -(width * 0.28f).toInt() } +
+                                    fadeOut(animationSpec = tween(180)) +
+                                    scaleOut(targetScale = 0.96f, animationSpec = springSpec)
+                            )
+                    } else {
+                        (slideInHorizontally(animationSpec = springOffsetSpec) { width -> -(width * 0.28f).toInt() } +
+                            fadeIn(animationSpec = tween(220)) +
+                            scaleIn(initialScale = 0.96f, animationSpec = springSpec))
+                            .togetherWith(
+                                slideOutHorizontally(animationSpec = springOffsetSpec) { width -> (width * 0.28f).toInt() } +
+                                    fadeOut(animationSpec = tween(180)) +
+                                    scaleOut(targetScale = 0.96f, animationSpec = springSpec)
+                            )
+                    }
+                },
                 label = "tab_transition"
             ) { tab ->
                 when (tab) {
@@ -54,27 +121,35 @@ fun MainAppScreen(
                         uiState = uiState,
                         isDarkTheme = isDarkTheme,
                         onToggleThemeMode = {
+                            haptics.confirm()
                             viewModel.toggleAppThemeMode(isDarkTheme)
                         },
                         onSelectTemplate = { lang ->
+                            haptics.tick()
                             viewModel.openNewEditor(templateLang = lang)
                         },
                         onSnippetClick = { snippet ->
+                            haptics.tick()
                             viewModel.openViewer(snippet)
                         },
                         onToggleStar = { id ->
+                            haptics.confirm()
                             viewModel.toggleStar(id)
                         },
                         onDeleteSnippet = { snippet ->
+                            haptics.heavy()
                             viewModel.deleteSnippet(snippet)
                         },
                         onCopySnippet = {
+                            haptics.success()
                             viewModel.showToast("已成功复制到剪贴板")
                         },
                         onSyncAll = {
+                            haptics.confirm()
                             viewModel.syncAll()
                         },
                         onViewAllClick = {
+                            haptics.tick()
                             viewModel.setActiveTab(1)
                         }
                     )
@@ -82,42 +157,53 @@ fun MainAppScreen(
                         uiState = uiState,
                         isDarkTheme = isDarkTheme,
                         onToggleThemeMode = {
+                            haptics.confirm()
                             viewModel.toggleAppThemeMode(isDarkTheme)
                         },
                         onSearchChange = { query ->
                             viewModel.setSearchQuery(query)
                         },
                         onFilterSelect = { tag ->
+                            haptics.tick()
                             viewModel.setFilterTag(tag)
                         },
                         onSortSelect = { sort ->
+                            haptics.tick()
                             viewModel.setSortOption(sort)
                         },
                         onSnippetClick = { snippet ->
+                            haptics.tick()
                             viewModel.openViewer(snippet)
                         },
                         onToggleStar = { id ->
+                            haptics.confirm()
                             viewModel.toggleStar(id)
                         },
                         onDeleteSnippet = { snippet ->
+                            haptics.heavy()
                             viewModel.deleteSnippet(snippet)
                         },
                         onCopySnippet = {
+                            haptics.success()
                             viewModel.showToast("已成功复制到剪贴板")
                         },
                         onNewSnippetClick = {
+                            haptics.confirm()
                             viewModel.openNewEditor()
                         }
                     )
                     2 -> GitSyncTab(
                         uiState = uiState,
                         onTestAuth = { token ->
+                            haptics.confirm()
                             viewModel.testGitAuth(token)
                         },
                         onUpdateConfig = { config ->
+                            haptics.confirm()
                             viewModel.updateGitConfig(config)
                         },
                         onSyncAll = {
+                            haptics.confirm()
                             viewModel.syncAll()
                         }
                     )
@@ -125,15 +211,19 @@ fun MainAppScreen(
                         uiState = uiState,
                         isDarkTheme = isDarkTheme,
                         onToggleThemeMode = {
+                            haptics.confirm()
                             viewModel.toggleAppThemeMode(isDarkTheme)
                         },
                         onSetAppThemeMode = { mode ->
+                            haptics.confirm()
                             viewModel.setAppThemeMode(mode)
                         },
                         onUpdateTheme = { theme ->
+                            haptics.tick()
                             viewModel.updateTheme(theme)
                         },
                         onClearAllData = {
+                            haptics.heavy()
                             viewModel.clearAllData()
                         },
                         onToast = { msg ->

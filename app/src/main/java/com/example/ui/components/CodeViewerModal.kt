@@ -78,6 +78,8 @@ import com.example.data.model.SnippetEntity
 import com.example.ui.syntax.SyntaxHighlighter
 import com.example.ui.theme.BrandAmber
 import com.example.ui.theme.BrandBlue
+import com.example.ui.util.bouncyPress
+import com.example.ui.util.rememberAppHaptics
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -118,6 +120,7 @@ fun CodeViewerModal(
     }
 
     var isMenuExpanded by remember { mutableStateOf(false) }
+    val haptics = rememberAppHaptics()
 
     val formattedDate = remember(snippet.updatedAt) {
         val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
@@ -154,13 +157,18 @@ fun CodeViewerModal(
             ) {
                 // Left: Close button
                 FilledTonalIconButton(
-                    onClick = onDismiss,
+                    onClick = {
+                        haptics.tick()
+                        onDismiss()
+                    },
                     shape = CircleShape,
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     ),
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier
+                        .size(36.dp)
+                        .bouncyPress(scaleDown = 0.88f)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
@@ -201,8 +209,13 @@ fun CodeViewerModal(
                 ) {
                     // Star button
                     IconButton(
-                        onClick = { onToggleStar(snippet.id) },
-                        modifier = Modifier.size(36.dp)
+                        onClick = {
+                            haptics.confirm()
+                            onToggleStar(snippet.id)
+                        },
+                        modifier = Modifier
+                            .size(36.dp)
+                            .bouncyPress(scaleDown = 0.85f)
                     ) {
                         Icon(
                             imageVector = if (snippet.isStarred) Icons.Default.Star else Icons.Default.StarBorder,
@@ -215,12 +228,16 @@ fun CodeViewerModal(
                     // Copy button
                     IconButton(
                         onClick = {
+                            haptics.success()
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             val clip = ClipData.newPlainText("code", snippet.content)
                             clipboard.setPrimaryClip(clip)
                             onToast("代码已复制到剪贴板")
                         },
-                        modifier = Modifier.size(36.dp).testTag("viewer_copy_btn")
+                        modifier = Modifier
+                            .size(36.dp)
+                            .bouncyPress(scaleDown = 0.85f)
+                            .testTag("viewer_copy_btn")
                     ) {
                         Icon(
                             imageVector = Icons.Default.ContentCopy,
@@ -233,6 +250,7 @@ fun CodeViewerModal(
                     // Primary Edit button
                     FilledTonalButton(
                         onClick = {
+                            haptics.confirm()
                             onDismiss()
                             onEdit(snippet)
                         },
@@ -242,7 +260,10 @@ fun CodeViewerModal(
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                         ),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                        modifier = Modifier.height(34.dp).testTag("viewer_edit_btn")
+                        modifier = Modifier
+                            .height(34.dp)
+                            .bouncyPress(scaleDown = 0.9f)
+                            .testTag("viewer_edit_btn")
                     ) {
                         Icon(
                             imageVector = Icons.Default.Edit,

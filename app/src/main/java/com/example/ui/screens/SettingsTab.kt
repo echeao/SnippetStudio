@@ -13,11 +13,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -61,6 +65,9 @@ import com.example.data.model.CodeThemes
 import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.BrandCyan
 import com.example.ui.theme.BrandRose
+import com.example.ui.util.HapticStyle
+import com.example.ui.util.bouncyClickable
+import com.example.ui.util.bouncyPress
 import com.example.ui.viewmodel.SnippetUiState
 
 @Composable
@@ -100,9 +107,17 @@ fun SettingsTab(
         )
     }
 
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     LazyColumn(
         modifier = modifier.fillMaxSize().testTag("screen_settings"),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 110.dp),
+        contentPadding = PaddingValues(
+            start = 20.dp,
+            end = 20.dp,
+            top = statusBarTop + 16.dp,
+            bottom = navBarBottom + 116.dp
+        ),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // Header
@@ -136,7 +151,10 @@ fun SettingsTab(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant,
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     ),
-                    modifier = Modifier.size(40.dp).testTag("btn_theme_toggle_settings")
+                    modifier = Modifier
+                        .size(40.dp)
+                        .bouncyPress(scaleDown = 0.88f)
+                        .testTag("btn_theme_toggle_settings")
                 ) {
                     Icon(
                         imageVector = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
@@ -225,7 +243,11 @@ fun SettingsTab(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(14.dp))
-                                    .clickable { onSetAppThemeMode(mode) }
+                                    .bouncyClickable(
+                                        scaleDown = 0.93f,
+                                        hapticStyle = HapticStyle.CONFIRM,
+                                        onClick = { onSetAppThemeMode(mode) }
+                                    )
                                     .testTag("btn_theme_mode_${mode.name.lowercase()}")
                             ) {
                                 Column(
@@ -354,7 +376,11 @@ fun SettingsTab(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
-                                    .clickable { onUpdateTheme(theme) }
+                                    .bouncyClickable(
+                                        scaleDown = 0.97f,
+                                        hapticStyle = HapticStyle.TICK,
+                                        onClick = { onUpdateTheme(theme) }
+                                    )
                                     .testTag("theme_item_${theme.name.lowercase()}")
                             ) {
                                 Row(
@@ -458,8 +484,13 @@ fun SettingsTab(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { showClearDialog = true }
-                            .padding(vertical = 14.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .bouncyClickable(
+                                scaleDown = 0.97f,
+                                hapticStyle = HapticStyle.HEAVY,
+                                onClick = { showClearDialog = true }
+                            )
+                            .padding(vertical = 14.dp, horizontal = 4.dp)
                             .testTag("btn_clear_all_data"),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically

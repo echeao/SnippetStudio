@@ -62,6 +62,10 @@ import com.example.data.model.SnippetEntity
 import com.example.ui.syntax.CodeFormatter
 import com.example.ui.theme.BrandAmber
 import com.example.ui.theme.BrandBlue
+import com.example.ui.util.HapticStyle
+import com.example.ui.util.bouncyClickable
+import com.example.ui.util.bouncyPress
+import com.example.ui.util.rememberAppHaptics
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,6 +76,7 @@ fun CodeEditorSheet(
     onSave: (id: Long, title: String, category: String, content: String, isStarred: Boolean, tags: String) -> Unit
 ) {
     val context = LocalContext.current
+    val haptics = rememberAppHaptics()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val themeColors = remember(themeType) { CodeThemes.getTheme(themeType) }
 
@@ -136,7 +141,11 @@ fun CodeEditorSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onDismiss)
+                        .bouncyClickable(
+                            scaleDown = 0.94f,
+                            hapticStyle = HapticStyle.TICK,
+                            onClick = onDismiss
+                        )
                         .padding(horizontal = 6.dp, vertical = 4.dp)
                         .testTag("editor_cancel_btn")
                 )
@@ -152,12 +161,16 @@ fun CodeEditorSheet(
                     // 一键代码格式化美化
                     IconButton(
                         onClick = {
+                            haptics.confirm()
                             val targetLang = CodeLanguage.fromDisplayName(selectedCategory)
                             val formatted = CodeFormatter.format(content, targetLang)
                             content = formatted
                             Toast.makeText(context, "✨ 代码已格式化排版", Toast.LENGTH_SHORT).show()
                         },
-                        modifier = Modifier.size(32.dp).testTag("editor_btn_format")
+                        modifier = Modifier
+                            .size(32.dp)
+                            .bouncyPress(scaleDown = 0.85f)
+                            .testTag("editor_btn_format")
                     ) {
                         Icon(
                             imageVector = Icons.Default.AutoFixHigh,
@@ -170,8 +183,14 @@ fun CodeEditorSheet(
                     Spacer(modifier = Modifier.width(4.dp))
 
                     IconButton(
-                        onClick = { isFullscreenPreviewOpen = true },
-                        modifier = Modifier.size(32.dp).testTag("editor_btn_fullscreen")
+                        onClick = {
+                            haptics.tick()
+                            isFullscreenPreviewOpen = true
+                        },
+                        modifier = Modifier
+                            .size(32.dp)
+                            .bouncyPress(scaleDown = 0.85f)
+                            .testTag("editor_btn_fullscreen")
                     ) {
                         Icon(
                             imageVector = Icons.Default.Fullscreen,
@@ -190,16 +209,20 @@ fun CodeEditorSheet(
                         color = BrandBlue,
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable {
-                                onSave(
-                                    snippet?.id ?: 0L,
-                                    title,
-                                    selectedCategory,
-                                    content,
-                                    isStarred,
-                                    tags
-                                )
-                            }
+                            .bouncyClickable(
+                                scaleDown = 0.94f,
+                                hapticStyle = HapticStyle.SUCCESS,
+                                onClick = {
+                                    onSave(
+                                        snippet?.id ?: 0L,
+                                        title,
+                                        selectedCategory,
+                                        content,
+                                        isStarred,
+                                        tags
+                                    )
+                                }
+                            )
                             .padding(horizontal = 6.dp, vertical = 4.dp)
                             .testTag("editor_save_btn")
                     )
@@ -245,8 +268,13 @@ fun CodeEditorSheet(
                 )
 
                 IconButton(
-                    onClick = { isStarred = !isStarred },
-                    modifier = Modifier.size(36.dp)
+                    onClick = {
+                        haptics.confirm()
+                        isStarred = !isStarred
+                    },
+                    modifier = Modifier
+                        .size(36.dp)
+                        .bouncyPress(scaleDown = 0.85f)
                 ) {
                     Icon(
                         imageVector = if (isStarred) Icons.Default.Star else Icons.Default.StarBorder,
@@ -279,12 +307,16 @@ fun CodeEditorSheet(
                         color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                         modifier = Modifier
                             .clip(RoundedCornerShape(16.dp))
-                            .clickable {
-                                selectedCategory = lang.displayName
-                                if (content.isBlank() || content == CodeLanguage.fromDisplayName(selectedCategory).defaultTemplate) {
-                                    content = lang.defaultTemplate
+                            .bouncyClickable(
+                                scaleDown = 0.93f,
+                                hapticStyle = HapticStyle.TICK,
+                                onClick = {
+                                    selectedCategory = lang.displayName
+                                    if (content.isBlank() || content == CodeLanguage.fromDisplayName(selectedCategory).defaultTemplate) {
+                                        content = lang.defaultTemplate
+                                    }
                                 }
-                            }
+                            )
                             .testTag("lang_pill_${lang.displayName.lowercase()}")
                     ) {
                         Text(

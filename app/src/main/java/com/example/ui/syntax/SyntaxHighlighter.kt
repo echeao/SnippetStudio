@@ -1,6 +1,5 @@
 package com.example.ui.syntax
 
-import android.util.LruCache
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -8,6 +7,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import com.example.data.model.CodeThemeColors
+import java.util.Collections
+import java.util.LinkedHashMap
 import java.util.regex.Pattern
 
 /**
@@ -20,7 +21,13 @@ object SyntaxHighlighter {
     // ==========================================
     // 1. 高性能多级高亮结果 LRU 缓存 (最大缓存 256 个片段/预览)
     // ==========================================
-    private val highlightCache = LruCache<String, AnnotatedString>(256)
+    private val highlightCache: MutableMap<String, AnnotatedString> = Collections.synchronizedMap(
+        object : LinkedHashMap<String, AnnotatedString>(128, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, AnnotatedString>?): Boolean {
+                return size > 256
+            }
+        }
+    )
 
     // ==========================================
     // 2. 各编程语言关键字集合 (常量化)
@@ -166,7 +173,7 @@ object SyntaxHighlighter {
      * 清理所有高亮缓存（例如在主题批量切换或内存紧张时调用）
      */
     fun clearCache() {
-        highlightCache.evictAll()
+        highlightCache.clear()
     }
 
     private fun highlightGenericCode(

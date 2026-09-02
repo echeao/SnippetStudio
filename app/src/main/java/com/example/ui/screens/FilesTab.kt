@@ -11,11 +11,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -57,6 +61,9 @@ import com.example.data.model.CodeLanguage
 import com.example.data.model.SnippetEntity
 import com.example.ui.components.SnippetCard
 import com.example.ui.theme.BrandBlue
+import com.example.ui.util.HapticStyle
+import com.example.ui.util.bouncyClickable
+import com.example.ui.util.bouncyPress
 import com.example.ui.viewmodel.SnippetUiState
 import com.example.ui.viewmodel.SortOption
 
@@ -97,9 +104,17 @@ fun FilesTab(
         )
     }
 
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     LazyColumn(
         modifier = modifier.fillMaxSize().testTag("screen_files"),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 110.dp),
+        contentPadding = PaddingValues(
+            start = 20.dp,
+            end = 20.dp,
+            top = statusBarTop + 16.dp,
+            bottom = navBarBottom + 116.dp
+        ),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Header
@@ -135,7 +150,10 @@ fun FilesTab(
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                             ),
-                            modifier = Modifier.size(40.dp).testTag("btn_toggle_sort")
+                            modifier = Modifier
+                                .size(40.dp)
+                                .bouncyPress(scaleDown = 0.88f)
+                                .testTag("btn_toggle_sort")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Sort,
@@ -174,7 +192,10 @@ fun FilesTab(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant,
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                         ),
-                        modifier = Modifier.size(40.dp).testTag("btn_theme_toggle_files")
+                        modifier = Modifier
+                            .size(40.dp)
+                            .bouncyPress(scaleDown = 0.88f)
+                            .testTag("btn_theme_toggle_files")
                     ) {
                         Icon(
                             imageVector = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
@@ -191,7 +212,10 @@ fun FilesTab(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary
                         ),
-                        modifier = Modifier.size(40.dp).testTag("btn_files_add")
+                        modifier = Modifier
+                            .size(40.dp)
+                            .bouncyPress(scaleDown = 0.88f)
+                            .testTag("btn_files_add")
                     ) {
                         Icon(
                             imageVector = Icons.Default.CreateNewFolder,
@@ -293,7 +317,11 @@ fun FilesTab(
                         shadowElevation = if (isSelected) 2.dp else 0.dp,
                         modifier = Modifier
                             .clip(RoundedCornerShape(14.dp))
-                            .clickable { onFilterSelect(tagKey) }
+                            .bouncyClickable(
+                                scaleDown = 0.93f,
+                                hapticStyle = HapticStyle.TICK,
+                                onClick = { onFilterSelect(tagKey) }
+                            )
                             .testTag("filter_pill_$tagKey")
                     ) {
                         Text(

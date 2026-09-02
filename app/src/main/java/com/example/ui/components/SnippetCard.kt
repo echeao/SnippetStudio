@@ -63,6 +63,10 @@ import com.example.ui.syntax.SyntaxHighlighter
 import com.example.ui.theme.BrandAmber
 import com.example.ui.theme.BrandEmerald
 import com.example.ui.theme.BrandRose
+import com.example.ui.util.HapticStyle
+import com.example.ui.util.bouncyClickable
+import com.example.ui.util.bouncyPress
+import com.example.ui.util.rememberAppHaptics
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -118,6 +122,8 @@ fun SnippetCard(
     val langIcon = remember(snippet.category) { getLanguageIcon(snippet.category) }
     val langColor = remember(snippet.category) { getLanguageColor(snippet.category) }
 
+    val haptics = rememberAppHaptics()
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -127,7 +133,11 @@ fun SnippetCard(
                 color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f),
                 shape = RoundedCornerShape(18.dp)
             )
-            .clickable(onClick = onClick)
+            .bouncyClickable(
+                scaleDown = 0.975f,
+                hapticStyle = HapticStyle.TICK,
+                onClick = onClick
+            )
             .testTag("snippet_card_${snippet.id}"),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
         shadowElevation = 0.dp
@@ -182,7 +192,7 @@ fun SnippetCard(
                     }
                 }
 
-                // Action Toolbars (Copy, Star, Delete) - 独立硬件层隔离动效
+                // Action Toolbars (Copy, Star, Delete) - 物理微弹簧动效 + 触觉震动
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
@@ -190,6 +200,7 @@ fun SnippetCard(
                     // Copy button
                     IconButton(
                         onClick = {
+                            haptics.success()
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             val clip = ClipData.newPlainText("code", snippet.content)
                             clipboard.setPrimaryClip(clip)
@@ -197,7 +208,7 @@ fun SnippetCard(
                         },
                         modifier = Modifier
                             .size(32.dp)
-                            .graphicsLayer { clip = true }
+                            .bouncyPress(scaleDown = 0.85f)
                             .testTag("card_copy_${snippet.id}")
                     ) {
                         Icon(
@@ -210,10 +221,13 @@ fun SnippetCard(
 
                     // Star button
                     IconButton(
-                        onClick = onToggleStar,
+                        onClick = {
+                            haptics.confirm()
+                            onToggleStar()
+                        },
                         modifier = Modifier
                             .size(32.dp)
-                            .graphicsLayer { clip = true }
+                            .bouncyPress(scaleDown = 0.85f)
                             .testTag("card_star_${snippet.id}")
                     ) {
                         val starColor by animateColorAsState(
@@ -230,10 +244,13 @@ fun SnippetCard(
 
                     // Delete button
                     IconButton(
-                        onClick = onDelete,
+                        onClick = {
+                            haptics.heavy()
+                            onDelete()
+                        },
                         modifier = Modifier
                             .size(32.dp)
-                            .graphicsLayer { clip = true }
+                            .bouncyPress(scaleDown = 0.85f)
                             .testTag("card_delete_${snippet.id}")
                     ) {
                         Icon(

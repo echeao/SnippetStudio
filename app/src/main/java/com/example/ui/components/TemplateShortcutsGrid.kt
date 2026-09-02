@@ -37,6 +37,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.CodeLanguage
+import com.example.ui.util.HapticStyle
+import com.example.ui.util.bouncyClickable
 
 data class TemplateItem(
     val language: CodeLanguage,
@@ -141,7 +143,11 @@ private fun ShortcutCard(
         modifier = modifier
             .clip(RoundedCornerShape(18.dp))
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick)
+            .bouncyClickable(
+                scaleDown = 0.94f,
+                hapticStyle = HapticStyle.TICK,
+                onClick = onClick
+            )
             .testTag("template_${item.title.lowercase()}"),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
         shadowElevation = 1.dp
