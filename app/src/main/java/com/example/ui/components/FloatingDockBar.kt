@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -64,21 +65,22 @@ fun FloatingDockBar(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = 18.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
             modifier = Modifier
+                .widthIn(max = 420.dp)
                 .fillMaxWidth()
-                .height(66.dp)
-                .clip(RoundedCornerShape(33.dp))
+                .height(64.dp)
+                .clip(RoundedCornerShape(32.dp))
                 .border(
                     width = 1.dp,
-                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
-                    shape = RoundedCornerShape(33.dp)
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f),
+                    shape = RoundedCornerShape(32.dp)
                 ),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-            shadowElevation = 16.dp
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+            shadowElevation = 18.dp
         ) {
             BoxWithConstraints(
                 modifier = Modifier

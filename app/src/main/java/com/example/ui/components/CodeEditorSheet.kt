@@ -124,8 +124,8 @@ fun CodeEditorSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.92f)
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 16.dp)
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 14.dp)
                 .imePadding()
         ) {
             // Sheet Top Bar

@@ -36,18 +36,44 @@ class AppHapticFeedback(
     }
 
     /**
-     * 微刻度反馈 (Micro-Tick: 8ms)
+     * 底层统一振动发射器，在 Android 13+ (HyperOS) 优先走低延迟触觉通道 (USAGE_TOUCH)
+     */
+    private fun playEffect(effect: VibrationEffect) {
+        val v = vibrator ?: return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val attrs = android.os.VibrationAttributes.Builder()
+                    .setUsage(android.os.VibrationAttributes.USAGE_TOUCH)
+                    .build()
+                v.vibrate(effect, attrs)
+            } else {
+                v.vibrate(effect)
+            }
+        } catch (_: Throwable) {
+            try {
+                v.vibrate(effect)
+            } catch (_: Throwable) {}
+        }
+    }
+
+    /**
+     * 微刻度反馈 (Micro-Tick)
+     * 适配小米17 X轴线性马达 CyberEngine：调用低幅值微刻度原生波形 (PRIMITIVE_TICK)
      * 适用于：底部导航 Dock 切换、标签切换、滑动卡扣感、下拉选择
      */
     fun tick() {
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                vibrator?.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
-                    ?: runFallbackTick()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val composition = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.7f)
+                    .compose()
+                playEffect(composition)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                playEffect(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                vibrator?.vibrate(VibrationEffect.createOneShot(10, 80))
+                playEffect(VibrationEffect.createOneShot(10, 80))
             } else {
-                composeHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                runFallbackTick()
             }
         } catch (_: Throwable) {
             runFallbackTick()
@@ -55,18 +81,23 @@ class AppHapticFeedback(
     }
 
     /**
-     * 确认/卡扣反馈 (Confirm-Click: 16ms)
+     * 确认/卡扣反馈 (Confirm-Click)
+     * 适配小米17 X轴线性马达：调用原生干脆清晰的瞬态打击波形 (PRIMITIVE_CLICK)
      * 适用于：收藏点亮 (Star)、开关切换 (Switch)、复制到剪贴板、点击代码卡片
      */
     fun confirm() {
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                vibrator?.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
-                    ?: runFallbackConfirm()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val composition = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.95f)
+                    .compose()
+                playEffect(composition)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                playEffect(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                vibrator?.vibrate(VibrationEffect.createOneShot(18, 160))
+                playEffect(VibrationEffect.createOneShot(18, 160))
             } else {
-                composeHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                runFallbackConfirm()
             }
         } catch (_: Throwable) {
             runFallbackConfirm()
@@ -74,18 +105,23 @@ class AppHapticFeedback(
     }
 
     /**
-     * 重度质感反馈 (Heavy / Warning: 35ms)
+     * 重度质感反馈 (Heavy / Warning)
+     * 适配小米17 X轴线性马达：调用深沉厚重的重度冲击原语 (PRIMITIVE_THUD)
      * 适用于：删除代码片段、清空数据、重置配置
      */
     fun heavy() {
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                vibrator?.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK))
-                    ?: runFallbackHeavy()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val composition = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 1.0f)
+                    .compose()
+                playEffect(composition)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                playEffect(VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK))
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                vibrator?.vibrate(VibrationEffect.createOneShot(35, 220))
+                playEffect(VibrationEffect.createOneShot(35, 220))
             } else {
-                composeHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                runFallbackHeavy()
             }
         } catch (_: Throwable) {
             runFallbackHeavy()
@@ -95,15 +131,22 @@ class AppHapticFeedback(
     /**
      * 成功双连震动 (Success Double-Pulse)
      * 适用于：Git 同步成功、保存代码片段、克隆完成
+     * 适配小米澎湃OS：微刻度 + 确认击打的复合双节奏
      */
     fun success() {
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val composition = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.6f)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.9f, 45)
+                    .compose()
+                playEffect(composition)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val timings = longArrayOf(0, 15, 60, 20)
                 val amplitudes = intArrayOf(0, 160, 0, 230)
-                vibrator?.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
+                playEffect(VibrationEffect.createWaveform(timings, amplitudes, -1))
             } else {
-                composeHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                runFallbackConfirm()
             }
         } catch (_: Throwable) {
             runFallbackConfirm()
@@ -116,12 +159,18 @@ class AppHapticFeedback(
      */
     fun error() {
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val composition = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_FALL, 0.9f)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 1.0f, 35)
+                    .compose()
+                playEffect(composition)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val timings = longArrayOf(0, 25, 40, 35)
                 val amplitudes = intArrayOf(0, 200, 0, 240)
-                vibrator?.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
+                playEffect(VibrationEffect.createWaveform(timings, amplitudes, -1))
             } else {
-                composeHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                runFallbackHeavy()
             }
         } catch (_: Throwable) {
             runFallbackHeavy()

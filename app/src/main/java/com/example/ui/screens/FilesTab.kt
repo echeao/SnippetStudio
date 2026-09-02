@@ -110,10 +110,10 @@ fun FilesTab(
     LazyColumn(
         modifier = modifier.fillMaxSize().testTag("screen_files"),
         contentPadding = PaddingValues(
-            start = 20.dp,
-            end = 20.dp,
-            top = statusBarTop + 16.dp,
-            bottom = navBarBottom + 116.dp
+            start = 18.dp,
+            end = 18.dp,
+            top = statusBarTop + 14.dp,
+            bottom = navBarBottom + 112.dp
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {

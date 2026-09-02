@@ -146,8 +146,8 @@ fun CodeViewerModal(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.92f)
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 16.dp)
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 14.dp)
         ) {
             // Clean Top Bar: [Close] ---- [Star] [Copy] [Edit] [More]
             Row(
