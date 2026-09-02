@@ -1,7 +1,9 @@
 package com.example.ui.components
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Typeface
+import android.view.MotionEvent
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,9 +33,11 @@ import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
  * @param isDarkTheme 是否暗夜深色模式
  * @param isReadOnly 是否为只读模式（Viewer 查看器模式设为 true，Editor 模式设为 false）
  * @param onContentChange 代码文本实时变更回调（仅编辑模式生效）
+ * @param onEditorReady 编辑器对象准备完毕回调（可供外部执行 redo/undo/insert 等交互操作）
  * @param modifier Compose Modifier 布局修饰符
  * @param fontSizeSp 代码字号大小 (sp)
  */
+@SuppressLint("ClickableViewAccessibility")
 @Composable
 fun SoraCodeEditorView(
     content: String,
@@ -41,7 +45,11 @@ fun SoraCodeEditorView(
     themeType: CodeThemeType,
     isDarkTheme: Boolean,
     isReadOnly: Boolean = false,
+    isWordWrap: Boolean = false,
+    hasBorder: Boolean = true,
+    hasRoundedCorners: Boolean = true,
     onContentChange: ((String) -> Unit)? = null,
+    onEditorReady: ((CodeEditor) -> Unit)? = null,
     modifier: Modifier = Modifier,
     fontSizeSp: Float = 13.5f
 ) {
@@ -69,7 +77,7 @@ fun SoraCodeEditorView(
                 isHighlightCurrentLine = !isReadOnly
                 isHighlightBracketPair = true
                 setBlockLineEnabled(true) // 缩进对齐参考线
-                isWordwrap = false // 开启横向代码滚动
+                isWordwrap = isWordWrap // 控制横向滚动或自动折行
 
                 // 3. 配色方案与语言词法引擎
                 this.colorScheme = colorScheme
@@ -81,13 +89,31 @@ fun SoraCodeEditorView(
                 // 5. 初始代码正文
                 setText(content)
 
-                // 6. 监听文本实时变更
+                // 6. 拦截父层手势：彻底杜绝上级容器（BottomSheet/滑动布局）抢占滑动事件导致代码无法滚动或误关闭
+                setOnTouchListener { v, event ->
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            v.parent?.requestDisallowInterceptTouchEvent(true)
+                        }
+                        MotionEvent.ACTION_MOVE -> {
+                            v.parent?.requestDisallowInterceptTouchEvent(true)
+                        }
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                            v.parent?.requestDisallowInterceptTouchEvent(false)
+                        }
+                    }
+                    false
+                }
+
+                // 7. 监听文本实时变更
                 if (!isReadOnly && onContentChange != null) {
                     subscribeEvent(ContentChangeEvent::class.java) { _: ContentChangeEvent, _: Unsubscribe ->
                         val currentText = this.text.toString()
                         onContentChange(currentText)
                     }
                 }
+
+                onEditorReady?.invoke(this)
             }
         },
         update = { editor: CodeEditor ->
@@ -108,6 +134,11 @@ fun SoraCodeEditorView(
                 editor.isHighlightCurrentLine = targetEditable
             }
 
+            // 响应自动折行状态切换
+            if (editor.isWordwrap != isWordWrap) {
+                editor.isWordwrap = isWordWrap
+            }
+
             // 仅在外部内容发生显著非用户输入变更时同步文本（避免每次重组调用 toString() 产生长字符串对象）
             val editorContent = editor.text
             if (editorContent.length != content.length || !editorContent.contentEquals(content)) {
@@ -125,11 +156,15 @@ fun SoraCodeEditorView(
         },
         modifier = modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(16.dp))
-            .border(
-                1.dp,
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
-                RoundedCornerShape(16.dp)
+            .then(
+                if (hasRoundedCorners) Modifier.clip(RoundedCornerShape(16.dp)) else Modifier
+            )
+            .then(
+                if (hasBorder) Modifier.border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
+                    RoundedCornerShape(16.dp)
+                ) else Modifier
             )
     )
 }

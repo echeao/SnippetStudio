@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.WrapText
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Code
@@ -119,6 +120,8 @@ fun CodeViewerModal(
         mutableStateOf(false)
     }
 
+    var isWordWrap by remember { mutableStateOf(false) }
+
     var isMenuExpanded by remember { mutableStateOf(false) }
     val haptics = rememberAppHaptics()
 
@@ -145,9 +148,9 @@ fun CodeViewerModal(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.92f)
-                .padding(horizontal = 18.dp)
-                .padding(bottom = 14.dp)
+                .fillMaxHeight(0.98f)
+                .padding(horizontal = 14.dp)
+                .padding(bottom = 12.dp)
         ) {
             // Clean Top Bar: [Close] ---- [Star] [Copy] [Edit] [More]
             Row(
@@ -207,6 +210,47 @@ fun CodeViewerModal(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    // Word wrap toggle button
+                    if (!isPreviewActive) {
+                        IconButton(
+                            onClick = {
+                                haptics.tick()
+                                isWordWrap = !isWordWrap
+                                onToast(if (isWordWrap) "已开启代码自动折行" else "已开启长行横向滚动")
+                            },
+                            modifier = Modifier
+                                .size(36.dp)
+                                .bouncyPress(scaleDown = 0.85f)
+                                .testTag("viewer_word_wrap_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.WrapText,
+                                contentDescription = "自动折行",
+                                tint = if (isWordWrap) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+
+                    // Quick Fullscreen button
+                    IconButton(
+                        onClick = {
+                            haptics.tick()
+                            isFullscreenOpen = true
+                        },
+                        modifier = Modifier
+                            .size(36.dp)
+                            .bouncyPress(scaleDown = 0.85f)
+                            .testTag("viewer_quick_fullscreen_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Fullscreen,
+                            contentDescription = "全屏沉浸阅读",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
                     // Star button
                     IconButton(
                         onClick = {
@@ -537,6 +581,7 @@ fun CodeViewerModal(
                     themeType = themeType,
                     isDarkTheme = themeType != CodeThemeType.CLEAN_LIGHT,
                     isReadOnly = true,
+                    isWordWrap = isWordWrap,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)

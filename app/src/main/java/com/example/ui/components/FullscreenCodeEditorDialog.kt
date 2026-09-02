@@ -1,0 +1,749 @@
+package com.example.ui.components
+
+import android.content.Context
+import android.graphics.drawable.ColorDrawable
+import android.os.Build
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.automirrored.filled.WrapText
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Done
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.KeyboardHide
+import androidx.compose.material.icons.filled.Preview
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ElevatedButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import com.example.data.model.CodeLanguage
+import com.example.data.model.CodeThemeType
+import com.example.data.model.CodeThemes
+import com.example.data.model.SnippetEntity
+import com.example.ui.syntax.CodeFormatter
+import com.example.ui.theme.BrandAmber
+import com.example.ui.theme.BrandBlue
+import com.example.ui.util.HapticStyle
+import com.example.ui.util.bouncyClickable
+import com.example.ui.util.bouncyPress
+import com.example.ui.util.rememberAppHaptics
+import io.github.rosemoe.sora.widget.CodeEditor
+
+/**
+ * 专为现代全面屏旗舰（如小米 17 / HyperOS 窄边框全面屏）量身重构的沉浸式专业全屏代码编辑器。
+ *
+ * 核心设计：
+ * 1. 彻底打破底栏弹窗限制：采用满屏沉浸式无界架构，100% 独占视窗，手势完全隔离，滑动手势顺滑如丝；
+ * 2. 紧凑精炼的顶部元数据栏：收录标题、语言切换与状态，节省 90% 以上视界留给代码；
+ * 3. 编程辅助符号与操作栏（Symbol Bar）：提供撤销 (Undo)、重做 (Redo)、Tab 缩进、常见符号一键输入（{} () [] <> = ; " ' /）、收起软键盘；
+ * 4. 移动端自动折行 (Word Wrap) 切换：长行阅读无压力；
+ * 5. 一键格式化代码排版与 HTML 实时预览集成。
+ */
+@Composable
+fun FullscreenCodeEditorDialog(
+    snippet: SnippetEntity?,
+    themeType: CodeThemeType,
+    onDismiss: () -> Unit,
+    onSave: (id: Long, title: String, category: String, content: String, isStarred: Boolean, tags: String) -> Unit
+) {
+    val context = LocalContext.current
+    val haptics = rememberAppHaptics()
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val themeColors = remember(themeType) { CodeThemes.getTheme(themeType) }
+
+    var title by remember(snippet) { mutableStateOf(snippet?.title ?: "") }
+    var selectedCategory by remember(snippet) { mutableStateOf(snippet?.category ?: "Markdown") }
+    var content by remember(snippet) { mutableStateOf(snippet?.content ?: "") }
+    var isStarred by remember(snippet) { mutableStateOf(snippet?.isStarred ?: false) }
+    var tags by remember(snippet) { mutableStateOf(snippet?.tags ?: "") }
+
+    var isWordWrap by remember { mutableStateOf(false) }
+    var isEditorPreviewMode by remember(selectedCategory) { mutableStateOf(false) }
+    var isFullscreenPreviewOpen by remember { mutableStateOf(false) }
+    var editorRef by remember { mutableStateOf<CodeEditor?>(null) }
+
+    val isHtmlSnippet = remember(selectedCategory, content) {
+        selectedCategory.equals("HTML", ignoreCase = true) ||
+            content.contains("<html", ignoreCase = true) ||
+            content.contains("<!DOCTYPE", ignoreCase = true) ||
+            content.contains("<div", ignoreCase = true)
+    }
+
+    val lineCount = remember(content) { content.split("\n").size }
+    val charCount = remember(content) { content.length }
+    val byteCount = remember(content) { content.toByteArray(Charsets.UTF_8).size }
+
+    BackHandler {
+        onDismiss()
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        val view = LocalView.current
+        DisposableEffect(view) {
+            var parent = view.parent
+            while (parent != null) {
+                if (parent is DialogWindowProvider) {
+                    val window = parent.window
+                    window.setLayout(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    window.setDimAmount(0f)
+                    window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+                    WindowCompat.setDecorFitsSystemWindows(window, false)
+                    window.statusBarColor = android.graphics.Color.TRANSPARENT
+                    window.navigationBarColor = android.graphics.Color.TRANSPARENT
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        window.attributes = window.attributes.apply {
+                            layoutInDisplayCutoutMode =
+                                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                        }
+                    }
+                    break
+                }
+                parent = parent.parent
+            }
+            onDispose {}
+        }
+
+        Surface(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surface)
+                .statusBarsPadding()
+                .imePadding(),
+            color = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+            ) {
+                // 1. 顶部操作栏（精简且功能完备：返回/保存/格式化/折行/预览）
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = {
+                                haptics.tick()
+                                onDismiss()
+                            },
+                            modifier = Modifier
+                                .size(36.dp)
+                                .bouncyPress(scaleDown = 0.88f)
+                                .testTag("editor_cancel_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "返回",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(4.dp))
+
+                        Text(
+                            text = if (snippet?.id != null && snippet.id > 0) "编辑代码" else "新建代码",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+
+                    // 右侧工具快捷键组
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        // 代码自动折行开关
+                        IconButton(
+                            onClick = {
+                                haptics.tick()
+                                isWordWrap = !isWordWrap
+                                Toast.makeText(
+                                    context,
+                                    if (isWordWrap) "已开启自动折行" else "已开启横向滚动",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            modifier = Modifier
+                                .size(34.dp)
+                                .bouncyPress(scaleDown = 0.86f)
+                                .testTag("editor_btn_word_wrap")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.WrapText,
+                                contentDescription = "折行切换",
+                                tint = if (isWordWrap) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+
+                        // 一键代码格式化美化
+                        IconButton(
+                            onClick = {
+                                haptics.confirm()
+                                val targetLang = CodeLanguage.fromDisplayName(selectedCategory)
+                                val formatted = CodeFormatter.format(content, targetLang)
+                                content = formatted
+                                Toast.makeText(context, "✨ 代码已格式化排版", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier
+                                .size(34.dp)
+                                .bouncyPress(scaleDown = 0.86f)
+                                .testTag("editor_btn_format")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AutoFixHigh,
+                                contentDescription = "代码排版",
+                                tint = BrandBlue,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+
+                        // 全屏预览
+                        IconButton(
+                            onClick = {
+                                haptics.tick()
+                                isFullscreenPreviewOpen = true
+                            },
+                            modifier = Modifier
+                                .size(34.dp)
+                                .bouncyPress(scaleDown = 0.86f)
+                                .testTag("editor_btn_fullscreen")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Fullscreen,
+                                contentDescription = "全屏预览",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        // 保存主操作按钮
+                        FilledTonalButton(
+                            onClick = {
+                                haptics.success()
+                                onSave(
+                                    snippet?.id ?: 0L,
+                                    title,
+                                    selectedCategory,
+                                    content,
+                                    isStarred,
+                                    tags
+                                )
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = BrandBlue,
+                                contentColor = Color.White
+                            ),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                            modifier = Modifier
+                                .height(34.dp)
+                                .bouncyPress(scaleDown = 0.92f)
+                                .testTag("editor_save_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Done,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("保存", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                // 2. 标题输入与星标收藏栏
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    BasicTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        textStyle = TextStyle(
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        ),
+                        singleLine = true,
+                        cursorBrush = SolidColor(BrandBlue),
+                        decorationBox = { innerTextField ->
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                if (title.isEmpty()) {
+                                    Text(
+                                        text = "片段名称...",
+                                        fontSize = 15.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("editor_title_input")
+                    )
+
+                    IconButton(
+                        onClick = {
+                            haptics.confirm()
+                            isStarred = !isStarred
+                        },
+                        modifier = Modifier
+                            .size(34.dp)
+                            .bouncyPress(scaleDown = 0.86f)
+                    ) {
+                        Icon(
+                            imageVector = if (isStarred) Icons.Default.Star else Icons.Default.StarBorder,
+                            contentDescription = "Star",
+                            tint = if (isStarred) BrandAmber else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                // 3. 语言切换药丸条（水平平滑滚动）
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    CodeLanguage.entries.forEach { lang ->
+                        val isSelected = selectedCategory.equals(lang.displayName, ignoreCase = true)
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .bouncyClickable(
+                                    scaleDown = 0.92f,
+                                    hapticStyle = HapticStyle.TICK,
+                                    onClick = {
+                                        selectedCategory = lang.displayName
+                                        if (content.isBlank() || content == CodeLanguage.fromDisplayName(selectedCategory).defaultTemplate) {
+                                            content = lang.defaultTemplate
+                                        }
+                                    }
+                                )
+                                .testTag("lang_pill_${lang.displayName.lowercase()}")
+                        ) {
+                            Text(
+                                text = lang.displayName,
+                                fontSize = 11.5.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isSelected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+
+                // 4. HTML 实时预览 Tab 分段选择器（仅针对 HTML）
+                if (isHtmlSnippet) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                            .padding(2.5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (!isEditorPreviewMode) MaterialTheme.colorScheme.surface else Color.Transparent,
+                            shadowElevation = if (!isEditorPreviewMode) 1.5.dp else 0.dp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { isEditorPreviewMode = false }
+                                .testTag("tab_editor_code")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(vertical = 5.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Code,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp),
+                                    tint = if (!isEditorPreviewMode) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "编写源码",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = if (!isEditorPreviewMode) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (!isEditorPreviewMode) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (isEditorPreviewMode) MaterialTheme.colorScheme.surface else Color.Transparent,
+                            shadowElevation = if (isEditorPreviewMode) 1.5.dp else 0.dp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { isEditorPreviewMode = true }
+                                .testTag("tab_editor_preview")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(vertical = 5.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Preview,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp),
+                                    tint = if (isEditorPreviewMode) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "实时网页预览",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = if (isEditorPreviewMode) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (isEditorPreviewMode) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 5. 核心代码编辑器画卷（占满全部垂直剩余空间）
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                ) {
+                    if (isHtmlSnippet && isEditorPreviewMode) {
+                        HtmlPreviewView(
+                            htmlContent = content,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        val codeLang = remember(selectedCategory) {
+                            CodeLanguage.fromDisplayName(selectedCategory)
+                        }
+                        SoraCodeEditorView(
+                            content = content,
+                            language = codeLang,
+                            themeType = themeType,
+                            isDarkTheme = themeType != CodeThemeType.CLEAN_LIGHT,
+                            isReadOnly = false,
+                            isWordWrap = isWordWrap,
+                            hasBorder = false,
+                            hasRoundedCorners = false,
+                            onContentChange = { newContent ->
+                                content = newContent
+                            },
+                            onEditorReady = { editor ->
+                                editorRef = editor
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+
+                // 6. 移动端快捷输入与编程符号辅助栏（Keyboard Symbol & Accessory Bar）
+                CodeSymbolAccessoryBar(
+                    onInsertSymbol = { sym ->
+                        haptics.tick()
+                        editorRef?.let { ed ->
+                            try {
+                                ed.insertText(sym, sym.length)
+                            } catch (_: Exception) {
+                                content += sym
+                            }
+                        } ?: run {
+                            content += sym
+                        }
+                    },
+                    onUndo = {
+                        haptics.tick()
+                        try {
+                            if (editorRef?.canUndo() == true) {
+                                editorRef?.undo()
+                            } else {
+                                Toast.makeText(context, "已无更早撤销历史", Toast.LENGTH_SHORT).show()
+                            }
+                        } catch (_: Exception) {}
+                    },
+                    onRedo = {
+                        haptics.tick()
+                        try {
+                            if (editorRef?.canRedo() == true) {
+                                editorRef?.redo()
+                            } else {
+                                Toast.makeText(context, "已无重做历史", Toast.LENGTH_SHORT).show()
+                            }
+                        } catch (_: Exception) {}
+                    },
+                    onHideKeyboard = {
+                        haptics.tick()
+                        keyboardController?.hide()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                        .padding(vertical = 4.dp)
+                )
+
+                // 7. 状态信息行（字符统计 / 编码）
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(horizontal = 14.dp, vertical = 4.dp)
+                        .navigationBarsPadding(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "$charCount 字符 · $lineCount 行 · $byteCount 字节",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "UTF-8 · $selectedCategory",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+
+    if (isFullscreenPreviewOpen) {
+        val previewSnippet = remember(title, selectedCategory, content, isStarred, tags) {
+            SnippetEntity(
+                id = snippet?.id ?: 0L,
+                title = if (title.isBlank()) "代码预览" else title,
+                category = selectedCategory,
+                content = content,
+                isStarred = isStarred,
+                tags = tags
+            )
+        }
+
+        FullscreenViewerModal(
+            snippet = previewSnippet,
+            initialThemeType = themeType,
+            initialIsPreview = isHtmlSnippet,
+            onDismiss = { isFullscreenPreviewOpen = false },
+            onEdit = { isFullscreenPreviewOpen = false },
+            onToggleStar = { isStarred = !isStarred },
+            onSyncGit = { },
+            onToast = { }
+        )
+    }
+}
+
+/**
+ * 编程快捷辅助键盘栏：针对小米等移动设备输入长括号、冒号、分号等难找符号的专属提效工具条
+ */
+@Composable
+fun CodeSymbolAccessoryBar(
+    onInsertSymbol: (String) -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onHideKeyboard: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val symbols = remember {
+        listOf("Tab", "{", "}", "(", ")", "[", "]", "<", ">", "=", "\"", "'", ":", ";", "/", "\\", "_", "!", "?", "#", "$", "%", "&", "|", "+", "-", "*", "`")
+    }
+
+    Row(
+        modifier = modifier
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        // 撤销 Undo
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier
+                .size(32.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { onUndo() }
+                .testTag("editor_bar_undo")
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Undo,
+                    contentDescription = "撤销",
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+
+        // 重做 Redo
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier
+                .size(32.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { onRedo() }
+                .testTag("editor_bar_redo")
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Redo,
+                    contentDescription = "重做",
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+
+        // 收起键盘
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier
+                .size(32.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { onHideKeyboard() }
+                .testTag("editor_bar_hide_kbd")
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Default.KeyboardHide,
+                    contentDescription = "收起键盘",
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        // 分隔微线
+        Box(
+            modifier = Modifier
+                .width(1.dp)
+                .height(18.dp)
+                .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+        )
+
+        // 常用编程符号列表
+        symbols.forEach { sym ->
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier
+                    .height(32.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable {
+                        if (sym == "Tab") {
+                            onInsertSymbol("    ")
+                        } else {
+                            onInsertSymbol(sym)
+                        }
+                    }
+                    .testTag("editor_sym_$sym")
+            ) {
+                Box(
+                    modifier = Modifier.padding(horizontal = if (sym.length > 1) 9.dp else 11.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = sym,
+                        fontSize = 13.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        }
+    }
+}
