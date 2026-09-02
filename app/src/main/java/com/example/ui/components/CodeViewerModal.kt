@@ -14,13 +14,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -148,43 +155,45 @@ fun CodeViewerModal(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.98f)
+                .fillMaxHeight(0.92f)
+                .navigationBarsPadding()
                 .padding(horizontal = 14.dp)
-                .padding(bottom = 12.dp)
+                .padding(bottom = 8.dp)
         ) {
-            // Clean Top Bar: [Close] ---- [Star] [Copy] [Edit] [More]
+            // Clean Top Bar: [Close] [Language] [Badge] ---- [Wrap] [Fullscreen] [Star] [Copy] [Edit] [More]
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 2.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Left: Close button
-                FilledTonalIconButton(
-                    onClick = {
-                        haptics.tick()
-                        onDismiss()
-                    },
-                    shape = CircleShape,
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    ),
-                    modifier = Modifier
-                        .size(36.dp)
-                        .bouncyPress(scaleDown = 0.88f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "关闭",
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-
-                // Center/Right: Language pill + Status
+                // Left: Close button + Language pill + Git badge
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    FilledTonalIconButton(
+                        onClick = {
+                            haptics.tick()
+                            onDismiss()
+                        },
+                        shape = CircleShape,
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        modifier = Modifier
+                            .size(34.dp)
+                            .bouncyPress(scaleDown = 0.88f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "关闭",
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = getLanguageColor(snippet.category).copy(alpha = 0.12f),
@@ -195,10 +204,10 @@ fun CodeViewerModal(
                     ) {
                         Text(
                             text = snippet.category,
-                            fontSize = 11.5.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = getLanguageColor(snippet.category),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                         )
                     }
 
@@ -208,7 +217,7 @@ fun CodeViewerModal(
                 // Right Actions
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     // Word wrap toggle button
                     if (!isPreviewActive) {
@@ -219,7 +228,7 @@ fun CodeViewerModal(
                                 onToast(if (isWordWrap) "已开启代码自动折行" else "已开启长行横向滚动")
                             },
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(32.dp)
                                 .bouncyPress(scaleDown = 0.85f)
                                 .testTag("viewer_word_wrap_btn")
                         ) {
@@ -227,7 +236,7 @@ fun CodeViewerModal(
                                 imageVector = Icons.AutoMirrored.Filled.WrapText,
                                 contentDescription = "自动折行",
                                 tint = if (isWordWrap) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(19.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -239,7 +248,7 @@ fun CodeViewerModal(
                             isFullscreenOpen = true
                         },
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(32.dp)
                             .bouncyPress(scaleDown = 0.85f)
                             .testTag("viewer_quick_fullscreen_btn")
                     ) {
@@ -247,7 +256,7 @@ fun CodeViewerModal(
                             imageVector = Icons.Default.Fullscreen,
                             contentDescription = "全屏沉浸阅读",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                     }
 
@@ -258,14 +267,14 @@ fun CodeViewerModal(
                             onToggleStar(snippet.id)
                         },
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(32.dp)
                             .bouncyPress(scaleDown = 0.85f)
                     ) {
                         Icon(
                             imageVector = if (snippet.isStarred) Icons.Default.Star else Icons.Default.StarBorder,
                             contentDescription = "收藏",
                             tint = if (snippet.isStarred) BrandAmber else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                     }
 
@@ -279,7 +288,7 @@ fun CodeViewerModal(
                             onToast("代码已复制到剪贴板")
                         },
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(32.dp)
                             .bouncyPress(scaleDown = 0.85f)
                             .testTag("viewer_copy_btn")
                     ) {
@@ -287,7 +296,7 @@ fun CodeViewerModal(
                             imageVector = Icons.Default.ContentCopy,
                             contentDescription = "复制",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(17.dp)
                         )
                     }
 
@@ -298,37 +307,37 @@ fun CodeViewerModal(
                             onDismiss()
                             onEdit(snippet)
                         },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.filledTonalButtonColors(
                             containerColor = MaterialTheme.colorScheme.primaryContainer,
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                         ),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp, vertical = 0.dp),
                         modifier = Modifier
-                            .height(34.dp)
+                            .height(32.dp)
                             .bouncyPress(scaleDown = 0.9f)
                             .testTag("viewer_edit_btn")
                     ) {
                         Icon(
                             imageVector = Icons.Default.Edit,
                             contentDescription = null,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(13.dp)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("编辑", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text("编辑", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
 
                     // More Menu Button
                     Box {
                         IconButton(
                             onClick = { isMenuExpanded = true },
-                            modifier = Modifier.size(36.dp).testTag("viewer_more_menu_btn")
+                            modifier = Modifier.size(32.dp).testTag("viewer_more_menu_btn")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.MoreVert,
                                 contentDescription = "更多操作",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
 

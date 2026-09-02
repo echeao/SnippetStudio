@@ -19,15 +19,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -148,7 +154,7 @@ fun FullscreenCodeEditorDialog(
         )
     ) {
         val view = LocalView.current
-        DisposableEffect(view) {
+        DisposableEffect(view, themeType) {
             var parent = view.parent
             while (parent != null) {
                 if (parent is DialogWindowProvider) {
@@ -162,6 +168,13 @@ fun FullscreenCodeEditorDialog(
                     WindowCompat.setDecorFitsSystemWindows(window, false)
                     window.statusBarColor = android.graphics.Color.TRANSPARENT
                     window.navigationBarColor = android.graphics.Color.TRANSPARENT
+
+                    // 针对小米17（HyperOS）状态栏及虚拟/手势导航条的深浅色适配
+                    val insetsController = WindowCompat.getInsetsController(window, window.decorView)
+                    val isDark = (themeType != CodeThemeType.CLEAN_LIGHT)
+                    insetsController.isAppearanceLightStatusBars = !isDark
+                    insetsController.isAppearanceLightNavigationBars = !isDark
+
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                         window.attributes = window.attributes.apply {
                             layoutInDisplayCutoutMode =
@@ -179,13 +192,15 @@ fun FullscreenCodeEditorDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.surface)
-                .statusBarsPadding()
-                .imePadding(),
+                .windowInsetsPadding(
+                    WindowInsets.statusBars.union(WindowInsets.displayCutout)
+                ),
             color = MaterialTheme.colorScheme.surface
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .imePadding()
             ) {
                 // 1. 顶部操作栏（精简且功能完备：返回/保存/格式化/折行/预览）
                 Row(
@@ -529,71 +544,77 @@ fun FullscreenCodeEditorDialog(
                     }
                 }
 
-                // 6. 移动端快捷输入与编程符号辅助栏（Keyboard Symbol & Accessory Bar）
-                CodeSymbolAccessoryBar(
-                    onInsertSymbol = { sym ->
-                        haptics.tick()
-                        editorRef?.let { ed ->
-                            try {
-                                ed.insertText(sym, sym.length)
-                            } catch (_: Exception) {
-                                content += sym
-                            }
-                        } ?: run {
-                            content += sym
-                        }
-                    },
-                    onUndo = {
-                        haptics.tick()
-                        try {
-                            if (editorRef?.canUndo() == true) {
-                                editorRef?.undo()
-                            } else {
-                                Toast.makeText(context, "已无更早撤销历史", Toast.LENGTH_SHORT).show()
-                            }
-                        } catch (_: Exception) {}
-                    },
-                    onRedo = {
-                        haptics.tick()
-                        try {
-                            if (editorRef?.canRedo() == true) {
-                                editorRef?.redo()
-                            } else {
-                                Toast.makeText(context, "已无重做历史", Toast.LENGTH_SHORT).show()
-                            }
-                        } catch (_: Exception) {}
-                    },
-                    onHideKeyboard = {
-                        haptics.tick()
-                        keyboardController?.hide()
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                        .padding(vertical = 4.dp)
-                )
-
-                // 7. 状态信息行（字符统计 / 编码）
-                Row(
+                // 6 & 7. 移动端快捷输入与编程符号辅助栏 + 状态信息行（统一纳入底部容器并安全避让底部导航条与小白条）
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(MaterialTheme.colorScheme.surface)
-                        .padding(horizontal = 14.dp, vertical = 4.dp)
-                        .navigationBarsPadding(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .windowInsetsPadding(WindowInsets.navigationBars)
                 ) {
-                    Text(
-                        text = "$charCount 字符 · $lineCount 行 · $byteCount 字节",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    CodeSymbolAccessoryBar(
+                        onInsertSymbol = { sym ->
+                            haptics.tick()
+                            editorRef?.let { ed ->
+                                try {
+                                    ed.insertText(sym, sym.length)
+                                } catch (_: Exception) {
+                                    content += sym
+                                }
+                            } ?: run {
+                                content += sym
+                            }
+                        },
+                        onUndo = {
+                            haptics.tick()
+                            try {
+                                if (editorRef?.canUndo() == true) {
+                                    editorRef?.undo()
+                                } else {
+                                    Toast.makeText(context, "已无更早撤销历史", Toast.LENGTH_SHORT).show()
+                                }
+                            } catch (_: Exception) {}
+                        },
+                        onRedo = {
+                            haptics.tick()
+                            try {
+                                if (editorRef?.canRedo() == true) {
+                                    editorRef?.redo()
+                                } else {
+                                    Toast.makeText(context, "已无重做历史", Toast.LENGTH_SHORT).show()
+                                }
+                            } catch (_: Exception) {}
+                        },
+                        onHideKeyboard = {
+                            haptics.tick()
+                            keyboardController?.hide()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                            .padding(vertical = 4.dp)
                     )
-                    Text(
-                        text = "UTF-8 · $selectedCategory",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+
+                    // 7. 状态信息行（字符统计 / 编码）
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surface)
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "$charCount 字符 · $lineCount 行 · $byteCount 字节",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "UTF-8 · $selectedCategory",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }

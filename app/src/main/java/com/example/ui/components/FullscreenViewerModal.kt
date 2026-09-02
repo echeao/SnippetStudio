@@ -134,9 +134,11 @@ fun FullscreenViewerModal(
             decorFitsSystemWindows = false
         )
     ) {
+        val isDarkCanvas = initialThemeType != CodeThemeType.CLEAN_LIGHT && !(isHtmlSnippet && isPreviewActive && previewBg == PreviewBackground.LIGHT)
+
         // 配置 Dialog Window 实现真正的 100% 满屏无界绘制，穿透状态栏和刘海
         val view = LocalView.current
-        DisposableEffect(view) {
+        DisposableEffect(view, isDarkCanvas) {
             var parent = view.parent
             while (parent != null) {
                 if (parent is DialogWindowProvider) {
@@ -150,6 +152,12 @@ fun FullscreenViewerModal(
                     WindowCompat.setDecorFitsSystemWindows(window, false)
                     window.statusBarColor = android.graphics.Color.TRANSPARENT
                     window.navigationBarColor = android.graphics.Color.TRANSPARENT
+
+                    // 针对小米17（HyperOS）状态栏及虚拟/手势导航条的深浅色适配
+                    val insetsController = WindowCompat.getInsetsController(window, window.decorView)
+                    insetsController.isAppearanceLightStatusBars = !isDarkCanvas
+                    insetsController.isAppearanceLightNavigationBars = !isDarkCanvas
+
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                         window.attributes = window.attributes.apply {
                             layoutInDisplayCutoutMode =
