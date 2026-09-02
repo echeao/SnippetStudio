@@ -119,10 +119,6 @@ fun CodeViewerModal(
 
     var isMenuExpanded by remember { mutableStateOf(false) }
 
-    val highlighted = remember(snippet.content, snippet.category, themeType) {
-        SyntaxHighlighter.highlight(snippet.content, snippet.category, themeColors)
-    }
-
     val formattedDate = remember(snippet.updatedAt) {
         val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
         sdf.format(Date(snippet.updatedAt))
@@ -510,62 +506,20 @@ fun CodeViewerModal(
                     onToast = onToast
                 )
             } else {
-                // Code Content Box with Line Numbers
-                Surface(
+                // Sora-Editor VSCode-grade Code Viewer
+                val codeLang = remember(snippet.category) {
+                    com.example.data.model.CodeLanguage.fromDisplayName(snippet.category)
+                }
+                SoraCodeEditorView(
+                    content = snippet.content,
+                    language = codeLang,
+                    themeType = themeType,
+                    isDarkTheme = themeType != CodeThemeType.CLEAN_LIGHT,
+                    isReadOnly = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .border(
-                            1.dp,
-                            MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
-                            RoundedCornerShape(16.dp)
-                        ),
-                    color = themeColors.background
-                ) {
-                    val verticalScroll = rememberScrollState()
-                    val horizontalScroll = rememberScrollState()
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(verticalScroll)
-                    ) {
-                        // Line numbers gutter
-                        Column(
-                            modifier = Modifier
-                                .width(44.dp)
-                                .background(themeColors.gutterBackground)
-                                .padding(vertical = 14.dp, horizontal = 6.dp),
-                            horizontalAlignment = Alignment.End
-                        ) {
-                            for (i in 1..snippet.lineCount) {
-                                Text(
-                                    text = "$i",
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 12.5.sp,
-                                    lineHeight = 19.sp,
-                                    color = themeColors.lineNumbers
-                                )
-                            }
-                        }
-
-                        // Highlighted Code text
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .horizontalScroll(horizontalScroll)
-                                .padding(14.dp)
-                        ) {
-                            Text(
-                                text = highlighted,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 12.5.sp,
-                                lineHeight = 19.sp
-                            )
-                        }
-                    }
-                }
+                )
             }
         }
     }

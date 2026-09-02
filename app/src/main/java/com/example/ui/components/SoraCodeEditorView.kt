@@ -1,0 +1,126 @@
+package com.example.ui.components
+
+import android.content.Context
+import android.graphics.Typeface
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.example.data.model.CodeLanguage
+import com.example.data.model.CodeThemeType
+import com.example.ui.syntax.SoraLanguageHelper
+import com.example.ui.syntax.SoraThemeHelper
+import io.github.rosemoe.sora.event.ContentChangeEvent
+import io.github.rosemoe.sora.event.Unsubscribe
+import io.github.rosemoe.sora.lang.Language
+import io.github.rosemoe.sora.widget.CodeEditor
+import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
+
+/**
+ * Jetpack Compose 对接 Sora-Editor 的专业代码编辑/查看组件
+ *
+ * @param content 代码文本正文
+ * @param language 编程语言（用于语法分词与智能缩进）
+ * @param themeType 代码主题配色方案
+ * @param isDarkTheme 是否暗夜深色模式
+ * @param isReadOnly 是否为只读模式（Viewer 查看器模式设为 true，Editor 模式设为 false）
+ * @param onContentChange 代码文本实时变更回调（仅编辑模式生效）
+ * @param modifier Compose Modifier 布局修饰符
+ * @param fontSizeSp 代码字号大小 (sp)
+ */
+@Composable
+fun SoraCodeEditorView(
+    content: String,
+    language: CodeLanguage,
+    themeType: CodeThemeType,
+    isDarkTheme: Boolean,
+    isReadOnly: Boolean = false,
+    onContentChange: ((String) -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    fontSizeSp: Float = 13.5f
+) {
+    val colorScheme: EditorColorScheme = remember(themeType, isDarkTheme) {
+        SoraThemeHelper.createColorScheme(themeType, isDarkTheme)
+    }
+
+    val editorLanguage: Language = remember(language) {
+        SoraLanguageHelper.createLanguage(language)
+    }
+
+    AndroidView<CodeEditor>(
+        factory = { ctx: Context ->
+            CodeEditor(ctx).apply {
+                // 1. 核心字体与排版
+                typefaceText = Typeface.MONOSPACE
+                typefaceLineNumber = Typeface.MONOSPACE
+                setTextSize(fontSizeSp)
+                setLineSpacing(0f, 1.25f)
+                setTabWidth(4)
+
+                // 2. 高级 IDE 辅助特性
+                isLineNumberEnabled = true
+                setPinLineNumber(true)
+                isHighlightCurrentLine = !isReadOnly
+                isHighlightBracketPair = true
+                setBlockLineEnabled(true) // 缩进对齐参考线
+                isWordwrap = false // 开启横向代码滚动
+
+                // 3. 配色方案与语言词法引擎
+                this.colorScheme = colorScheme
+                setEditorLanguage(editorLanguage)
+
+                // 4. 读写模式设置
+                isEditable = !isReadOnly
+
+                // 5. 初始代码正文
+                setText(content)
+
+                // 6. 监听文本实时变更
+                if (!isReadOnly && onContentChange != null) {
+                    subscribeEvent(ContentChangeEvent::class.java) { _: ContentChangeEvent, _: Unsubscribe ->
+                        val currentText = this.text.toString()
+                        onContentChange(currentText)
+                    }
+                }
+            }
+        },
+        update = { editor: CodeEditor ->
+            // 响应主题切换
+            if (editor.colorScheme != colorScheme) {
+                editor.colorScheme = colorScheme
+            }
+
+            // 响应语言切换
+            editor.setEditorLanguage(editorLanguage)
+
+            // 响应只读状态切换
+            editor.isEditable = !isReadOnly
+            editor.isHighlightCurrentLine = !isReadOnly
+
+            // 仅在外部内容发生显著非用户输入变更时同步文本
+            if (editor.text.toString() != content) {
+                val currentCursor = editor.cursor
+                val curLine = currentCursor.leftLine
+                val curCol = currentCursor.leftColumn
+                editor.setText(content)
+                try {
+                    editor.setSelection(curLine.coerceAtMost(editor.lineCount - 1), curCol)
+                } catch (_: Exception) {}
+            }
+        },
+        modifier = modifier
+            .fillMaxSize()
+            .clip(RoundedCornerShape(16.dp))
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
+                RoundedCornerShape(16.dp)
+            )
+    )
+}

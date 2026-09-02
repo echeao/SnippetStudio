@@ -360,75 +360,23 @@ fun CodeEditorSheet(
                         .weight(1f)
                 )
             } else {
-                // Code Editor Area with Line Numbers Gutter
-                Surface(
+                // Sora-Editor VSCode-grade Code Editor
+                val codeLang = remember(selectedCategory) {
+                    CodeLanguage.fromDisplayName(selectedCategory)
+                }
+                SoraCodeEditorView(
+                    content = content,
+                    language = codeLang,
+                    themeType = themeType,
+                    isDarkTheme = themeType != CodeThemeType.CLEAN_LIGHT,
+                    isReadOnly = false,
+                    onContentChange = { newContent ->
+                        content = newContent
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(16.dp)),
-                    color = themeColors.background
-                ) {
-                    val scrollState = rememberScrollState()
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(scrollState)
-                    ) {
-                        // Line numbers gutter
-                        Column(
-                            modifier = Modifier
-                                .width(42.dp)
-                                .background(themeColors.gutterBackground)
-                                .padding(vertical = 12.dp, horizontal = 6.dp),
-                            horizontalAlignment = Alignment.End
-                        ) {
-                            for (i in 1..maxOf(lineCount, 1)) {
-                                Text(
-                                    text = "$i",
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 12.sp,
-                                    lineHeight = 18.sp,
-                                    color = themeColors.lineNumbers
-                                )
-                            }
-                        }
-
-                        // Editable Code Area
-                        BasicTextField(
-                            value = content,
-                            onValueChange = { content = it },
-                            textStyle = TextStyle(
-                                color = themeColors.foreground,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 12.5.sp,
-                                lineHeight = 18.sp
-                            ),
-                            cursorBrush = SolidColor(BrandBlue),
-                            decorationBox = { innerTextField ->
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(12.dp)
-                                ) {
-                                    if (content.isEmpty()) {
-                                        Text(
-                                            text = "在此输入或粘贴代码内容...",
-                                            color = themeColors.lineNumbers,
-                                            fontFamily = FontFamily.Monospace,
-                                            fontSize = 12.5.sp
-                                        )
-                                    }
-                                    innerTextField()
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .testTag("editor_code_textarea")
-                        )
-                    }
-                }
+                )
             }
 
             Spacer(modifier = Modifier.height(10.dp))

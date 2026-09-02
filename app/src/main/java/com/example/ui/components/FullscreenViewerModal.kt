@@ -128,10 +128,6 @@ fun FullscreenViewerModal(
         }
     }
 
-    val highlighted = remember(snippet.content, snippet.category, currentThemeType) {
-        SyntaxHighlighter.highlight(snippet.content, snippet.category, themeColors)
-    }
-
     BackHandler {
         onDismiss()
     }
@@ -159,50 +155,24 @@ fun FullscreenViewerModal(
                     onToast = onToast
                 )
             } else {
-                // Code View with Line Numbers Gutter
-                val verticalScroll = rememberScrollState()
-                val horizontalScroll = rememberScrollState()
-
-                Row(
+                // Sora-Editor Fullscreen Code View
+                val codeLang = remember(snippet.category) {
+                    com.example.data.model.CodeLanguage.fromDisplayName(snippet.category)
+                }
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .statusBarsPadding()
                         .padding(top = if (isChromeVisible) 68.dp else 44.dp)
-                        .verticalScroll(verticalScroll)
                 ) {
-                    // Line numbers gutter
-                    Column(
-                        modifier = Modifier
-                            .width(50.dp)
-                            .background(themeColors.gutterBackground)
-                            .padding(vertical = 16.dp, horizontal = 8.dp),
-                        horizontalAlignment = Alignment.End
-                    ) {
-                        for (i in 1..snippet.lineCount) {
-                            Text(
-                                text = "$i",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 13.sp,
-                                lineHeight = 20.sp,
-                                color = themeColors.lineNumbers
-                            )
-                        }
-                    }
-
-                    // Highlighted Code Content Area
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .horizontalScroll(horizontalScroll)
-                            .padding(16.dp)
-                    ) {
-                        Text(
-                            text = highlighted,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 13.sp,
-                            lineHeight = 20.sp
-                        )
-                    }
+                    SoraCodeEditorView(
+                        content = snippet.content,
+                        language = codeLang,
+                        themeType = currentThemeType,
+                        isDarkTheme = currentThemeType != CodeThemeType.CLEAN_LIGHT,
+                        isReadOnly = true,
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
             }
 
