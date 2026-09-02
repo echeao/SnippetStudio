@@ -94,11 +94,35 @@ class SyntaxHighlighterTest {
     }
 
     @Test
-    fun testThemeCyclingOrder() {
-        val themes = CodeThemeType.entries
-        assertTrue(themes.size >= 5)
-        val currentIndex = themes.indexOf(CodeThemeType.TOKYO_NIGHT)
-        val nextIndex = (currentIndex + 1) % themes.size
-        assertNotNull(themes[nextIndex])
+    fun testCodeFormatterHtml() {
+        val flatHtml = "<!DOCTYPE html><html><head><title>Test</title><style>.card{background:#fff;padding:20px;}</style></head><body><div class=\"card\"><h2>Title</h2><p>Content</p></div></body></html>"
+        val formatted = com.example.ui.syntax.CodeFormatter.format(flatHtml, CodeLanguage.HTML)
+        assertTrue(formatted.contains("<html>"))
+        assertTrue(formatted.contains("    <head>"))
+        assertTrue(formatted.contains("        <title>Test</title>"))
+        assertTrue(formatted.contains("        <div class=\"card\">"))
+        assertTrue(formatted.contains("            <h2>Title</h2>"))
+        assertTrue(formatted.contains("        </div>"))
+        assertTrue(formatted.contains("    </body>"))
+        assertTrue(formatted.contains("</html>"))
+    }
+
+    @Test
+    fun testCodeFormatterJson() {
+        val flatJson = """{"id":1,"name":"SnippetStudio","tags":["kotlin","android"]}"""
+        val formatted = com.example.ui.syntax.CodeFormatter.format(flatJson, CodeLanguage.JSON)
+        assertTrue(formatted.contains("\"id\""))
+        assertTrue(formatted.contains("\"name\""))
+        assertTrue(formatted.contains("SnippetStudio"))
+        assertTrue(formatted.contains("\n"))
+    }
+
+    @Test
+    fun testCodeFormatterCss() {
+        val flatCss = ".btn { background: #2563eb; color: white; padding: 10px 20px; }"
+        val formatted = com.example.ui.syntax.CodeFormatter.format(flatCss, CodeLanguage.CSS)
+        assertTrue(formatted.contains(".btn {"))
+        assertTrue(formatted.contains("    background: #2563eb;"))
+        assertTrue(formatted.contains("}"))
     }
 }

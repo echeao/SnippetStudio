@@ -77,11 +77,28 @@ class GenericSyntaxLanguage(val codeLanguage: CodeLanguage) : EmptyLanguage() {
     override fun getIndentAdvance(content: ContentReference, line: Int, column: Int): Int {
         val text = content.getLine(line)
         val trimmed = text.substring(0, column.coerceAtMost(text.length)).trimEnd()
-        return if (trimmed.endsWith("{") || trimmed.endsWith("(") || trimmed.endsWith("[") || trimmed.endsWith(":")) {
-            4
-        } else {
-            0
+
+        // 1. 通用大括号、中括号、圆括号及 Python 冒号
+        if (trimmed.endsWith("{") || trimmed.endsWith("(") || trimmed.endsWith("[") || trimmed.endsWith(":")) {
+            return 4
         }
+
+        // 2. HTML 起始标签回车自动增加缩进
+        if (codeLanguage == CodeLanguage.HTML && trimmed.endsWith(">")) {
+            val isClosing = trimmed.startsWith("</")
+            val isSelfClosing = trimmed.endsWith("/>")
+            val isDoctype = trimmed.startsWith("<!", ignoreCase = true)
+            if (!isClosing && !isSelfClosing && !isDoctype) {
+                val tagMatch = Regex("<([a-zA-Z0-9]+)[^>]*>$").find(trimmed)
+                val tagName = tagMatch?.groupValues?.get(1)?.lowercase() ?: ""
+                val voidTags = setOf("area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr")
+                if (tagName.isNotEmpty() && tagName !in voidTags && !trimmed.contains("</$tagName>", ignoreCase = true)) {
+                    return 4
+                }
+            }
+        }
+
+        return 0
     }
 
     override fun useTab(): Boolean = false
@@ -250,6 +267,16 @@ class SyntaxAnalyzeManager(
             )
         }
 
+        fun addSpan(column: Int, type: Int) {
+            if (spans.isNotEmpty() && spans.last().column == column) {
+                spans.removeAt(spans.size - 1)
+            }
+            spans.add(SpanFactory.obtain(column, TextStyle.makeStyle(type)))
+        }
+
+        // 核心基准 Span：确保第 0 列拥有基准 TEXT_NORMAL 样式，前导缩进空格绝不被行渲染器吞并或左对齐折叠
+        addSpan(0, EditorColorScheme.TEXT_NORMAL)
+
         var inMultiComment = state?.inMultiLineComment ?: false
         var inHtmlComment = state?.inHtmlComment ?: false
         var inStyle = state?.inStyleBlock ?: (language == CodeLanguage.CSS)
@@ -261,11 +288,11 @@ class SyntaxAnalyzeManager(
             if (inHtmlComment) {
                 val endIdx = text.indexOf("-->", index)
                 if (endIdx != -1) {
-                    spans.add(SpanFactory.obtain(index, TextStyle.makeStyle(EditorColorScheme.COMMENT)))
+                    addSpan(index, EditorColorScheme.COMMENT)
                     index = endIdx + 3
                     inHtmlComment = false
                 } else {
-                    spans.add(SpanFactory.obtain(index, TextStyle.makeStyle(EditorColorScheme.COMMENT)))
+                    addSpan(index, EditorColorScheme.COMMENT)
                     index = len
                 }
                 continue
@@ -275,11 +302,11 @@ class SyntaxAnalyzeManager(
             if (inMultiComment) {
                 val endIdx = text.indexOf("*/", index)
                 if (endIdx != -1) {
-                    spans.add(SpanFactory.obtain(index, TextStyle.makeStyle(EditorColorScheme.COMMENT)))
+                    addSpan(index, EditorColorScheme.COMMENT)
                     index = endIdx + 2
                     inMultiComment = false
                 } else {
-                    spans.add(SpanFactory.obtain(index, TextStyle.makeStyle(EditorColorScheme.COMMENT)))
+                    addSpan(index, EditorColorScheme.COMMENT)
                     index = len
                 }
                 continue
@@ -287,7 +314,7 @@ class SyntaxAnalyzeManager(
 
             // 3. HTML 注释起始 <!--
             if ((language == CodeLanguage.HTML || !inStyle) && text.startsWith("<!--", index)) {
-                spans.add(SpanFactory.obtain(index, TextStyle.makeStyle(EditorColorScheme.COMMENT)))
+                addSpan(index, EditorColorScheme.COMMENT)
                 val endIdx = text.indexOf("-->", index + 4)
                 if (endIdx != -1) {
                     index = endIdx + 3
@@ -303,13 +330,13 @@ class SyntaxAnalyzeManager(
                 ((language == CodeLanguage.PYTHON || language == CodeLanguage.SHELL) && text[index] == '#') ||
                 (language == CodeLanguage.SQL && text.startsWith("--", index))
             ) {
-                spans.add(SpanFactory.obtain(index, TextStyle.makeStyle(EditorColorScheme.COMMENT)))
+                addSpan(index, EditorColorScheme.COMMENT)
                 break
             }
 
             // 5. 通用多行注释起始 /*
             if (text.startsWith("/*", index)) {
-                spans.add(SpanFactory.obtain(index, TextStyle.makeStyle(EditorColorScheme.COMMENT)))
+                addSpan(index, EditorColorScheme.COMMENT)
                 val endIdx = text.indexOf("*/", index + 2)
                 if (endIdx != -1) {
                     index = endIdx + 2
@@ -324,7 +351,7 @@ class SyntaxAnalyzeManager(
             if (language == CodeLanguage.HTML && text.startsWith("<!DOCTYPE", index, ignoreCase = true)) {
                 val endIdx = text.indexOf('>', index)
                 val targetEnd = if (endIdx != -1) endIdx + 1 else len
-                spans.add(SpanFactory.obtain(index, TextStyle.makeStyle(EditorColorScheme.KEYWORD)))
+                addSpan(index, EditorColorScheme.KEYWORD)
                 index = targetEnd
                 continue
             }
@@ -332,13 +359,13 @@ class SyntaxAnalyzeManager(
             // 7. <style> 与 </style> 标签切换
             if (language == CodeLanguage.HTML) {
                 if (text.startsWith("<style", index, ignoreCase = true)) {
-                    spans.add(SpanFactory.obtain(index, TextStyle.makeStyle(EditorColorScheme.HTML_TAG)))
+                    addSpan(index, EditorColorScheme.HTML_TAG)
                     val endTag = text.indexOf('>', index)
                     index = if (endTag != -1) endTag + 1 else index + 6
                     inStyle = true
                     continue
                 } else if (text.startsWith("</style>", index, ignoreCase = true)) {
-                    spans.add(SpanFactory.obtain(index, TextStyle.makeStyle(EditorColorScheme.HTML_TAG)))
+                    addSpan(index, EditorColorScheme.HTML_TAG)
                     index += 8
                     inStyle = false
                     continue
@@ -350,14 +377,14 @@ class SyntaxAnalyzeManager(
                 // 闭合标签 </tag>
                 if (text.startsWith("</", index)) {
                     val tagEnd = findTagEnd(text, index + 2)
-                    spans.add(SpanFactory.obtain(index, TextStyle.makeStyle(EditorColorScheme.HTML_TAG)))
+                    addSpan(index, EditorColorScheme.HTML_TAG)
                     index = tagEnd
                     continue
                 }
                 // 起始/自闭合标签 <tag ...>
                 if (text[index] == '<' && index + 1 < len && (text[index + 1].isLetter() || text[index + 1] == '!')) {
                     val tagEnd = findTagEnd(text, index + 1)
-                    spans.add(SpanFactory.obtain(index, TextStyle.makeStyle(EditorColorScheme.HTML_TAG)))
+                    addSpan(index, EditorColorScheme.HTML_TAG)
                     index = tagEnd
                     continue
                 }
@@ -373,7 +400,7 @@ class SyntaxAnalyzeManager(
                 } else {
                     EditorColorScheme.LITERAL
                 }
-                spans.add(SpanFactory.obtain(index, TextStyle.makeStyle(stringColor)))
+                addSpan(index, stringColor)
                 var closeIdx = index + 1
                 while (closeIdx < len) {
                     if (text[closeIdx] == '\\') {
@@ -397,7 +424,7 @@ class SyntaxAnalyzeManager(
                 while (index < len && isHexDigit(text[index])) {
                     index++
                 }
-                spans.add(SpanFactory.obtain(hexStart, TextStyle.makeStyle(EditorColorScheme.LITERAL)))
+                addSpan(hexStart, EditorColorScheme.LITERAL)
                 continue
             }
 
@@ -408,13 +435,13 @@ class SyntaxAnalyzeManager(
                 while (index < len && (text[index].isLetterOrDigit() || text[index] == '-' || text[index] == '_')) {
                     index++
                 }
-                spans.add(SpanFactory.obtain(classStart, TextStyle.makeStyle(EditorColorScheme.FUNCTION_NAME)))
+                addSpan(classStart, EditorColorScheme.FUNCTION_NAME)
                 continue
             }
 
             // 12. 注解符号 (@Composable, @Override)
             if (c == '@' && index + 1 < len && text[index + 1].isLetter()) {
-                spans.add(SpanFactory.obtain(index, TextStyle.makeStyle(EditorColorScheme.ATTRIBUTE_NAME)))
+                addSpan(index, EditorColorScheme.ATTRIBUTE_NAME)
                 while (index < len && (text[index].isLetterOrDigit() || text[index] == '_' || text[index] == '@')) {
                     index++
                 }
@@ -441,17 +468,17 @@ class SyntaxAnalyzeManager(
                 val isFuncCall = (peek < len && text[peek] == '(')
 
                 if (isHtmlAttr) {
-                    spans.add(SpanFactory.obtain(wordStart, TextStyle.makeStyle(EditorColorScheme.ATTRIBUTE_NAME)))
+                    addSpan(wordStart, EditorColorScheme.ATTRIBUTE_NAME)
                 } else if (isCssProp || word in keywords || (language == CodeLanguage.SQL && word.uppercase() in keywords)) {
-                    spans.add(SpanFactory.obtain(wordStart, TextStyle.makeStyle(EditorColorScheme.KEYWORD)))
+                    addSpan(wordStart, EditorColorScheme.KEYWORD)
                 } else if (isFuncCall) {
-                    spans.add(SpanFactory.obtain(wordStart, TextStyle.makeStyle(EditorColorScheme.FUNCTION_NAME)))
+                    addSpan(wordStart, EditorColorScheme.FUNCTION_NAME)
                 } else if (word.firstOrNull()?.isUpperCase() == true) {
-                    spans.add(SpanFactory.obtain(wordStart, TextStyle.makeStyle(EditorColorScheme.FUNCTION_NAME)))
+                    addSpan(wordStart, EditorColorScheme.FUNCTION_NAME)
                 } else if (inStyle && (word.endsWith("px") || word.endsWith("rem") || word.endsWith("vh") || word.endsWith("vw") || word.endsWith("deg") || word.endsWith("ms") || word.endsWith("s"))) {
-                    spans.add(SpanFactory.obtain(wordStart, TextStyle.makeStyle(EditorColorScheme.LITERAL)))
+                    addSpan(wordStart, EditorColorScheme.LITERAL)
                 } else {
-                    spans.add(SpanFactory.obtain(wordStart, TextStyle.makeStyle(EditorColorScheme.TEXT_NORMAL)))
+                    addSpan(wordStart, EditorColorScheme.TEXT_NORMAL)
                 }
                 continue
             }
@@ -462,7 +489,7 @@ class SyntaxAnalyzeManager(
                 while (index < len && (text[index].isLetterOrDigit() || text[index] == '.' || text[index] == '%')) {
                     index++
                 }
-                spans.add(SpanFactory.obtain(numStart, TextStyle.makeStyle(EditorColorScheme.LITERAL)))
+                addSpan(numStart, EditorColorScheme.LITERAL)
                 continue
             }
 
@@ -473,7 +500,7 @@ class SyntaxAnalyzeManager(
                 } else {
                     EditorColorScheme.OPERATOR
                 }
-                spans.add(SpanFactory.obtain(index, TextStyle.makeStyle(opStyle)))
+                addSpan(index, opStyle)
                 index++
                 continue
             }

@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Preview
@@ -46,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -56,6 +59,7 @@ import com.example.data.model.CodeLanguage
 import com.example.data.model.CodeThemeType
 import com.example.data.model.CodeThemes
 import com.example.data.model.SnippetEntity
+import com.example.ui.syntax.CodeFormatter
 import com.example.ui.theme.BrandAmber
 import com.example.ui.theme.BrandBlue
 
@@ -67,6 +71,7 @@ fun CodeEditorSheet(
     onDismiss: () -> Unit,
     onSave: (id: Long, title: String, category: String, content: String, isStarred: Boolean, tags: String) -> Unit
 ) {
+    val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val themeColors = remember(themeType) { CodeThemes.getTheme(themeType) }
 
@@ -144,6 +149,26 @@ fun CodeEditorSheet(
                 )
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    // 一键代码格式化美化
+                    IconButton(
+                        onClick = {
+                            val targetLang = CodeLanguage.fromDisplayName(selectedCategory)
+                            val formatted = CodeFormatter.format(content, targetLang)
+                            content = formatted
+                            Toast.makeText(context, "✨ 代码已格式化排版", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.size(32.dp).testTag("editor_btn_format")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoFixHigh,
+                            contentDescription = "一键格式化代码与规范缩进",
+                            tint = BrandBlue,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(4.dp))
+
                     IconButton(
                         onClick = { isFullscreenPreviewOpen = true },
                         modifier = Modifier.size(32.dp).testTag("editor_btn_fullscreen")

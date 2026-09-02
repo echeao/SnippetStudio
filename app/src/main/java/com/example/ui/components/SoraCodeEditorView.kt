@@ -115,7 +115,10 @@ fun SoraCodeEditorView(
                 val curCol = currentCursor.leftColumn
                 editor.setText(content)
                 try {
-                    editor.setSelection(curLine.coerceAtMost(editor.lineCount - 1), curCol)
+                    val maxLine = (editor.lineCount - 1).coerceAtLeast(0)
+                    val safeLine = curLine.coerceIn(0, maxLine)
+                    val safeCol = curCol.coerceIn(0, editor.text.getLine(safeLine).length)
+                    editor.setSelection(safeLine, safeCol)
                 } catch (_: Exception) {}
             }
         },
