@@ -108,8 +108,9 @@ fun SoraCodeEditorView(
                 editor.isHighlightCurrentLine = targetEditable
             }
 
-            // 仅在外部内容发生显著非用户输入变更时同步文本
-            if (editor.text.toString() != content) {
+            // 仅在外部内容发生显著非用户输入变更时同步文本（避免每次重组调用 toString() 产生长字符串对象）
+            val editorContent = editor.text
+            if (editorContent.length != content.length || !editorContent.contentEquals(content)) {
                 val currentCursor = editor.cursor
                 val curLine = currentCursor.leftLine
                 val curCol = currentCursor.leftColumn

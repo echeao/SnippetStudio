@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -75,6 +77,12 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
     private val _viewingSnippet = MutableStateFlow<SnippetEntity?>(null)
     private val _toastMessage = MutableStateFlow<String?>(null)
 
+    // 搜索查询防抖流：隔离高频按键输入，打字即时响应而后台计算不掉帧
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    private val debouncedSearchQuery = _searchQuery
+        .debounce(100L)
+        .distinctUntilChanged()
+
     val uiState: StateFlow<SnippetUiState> = combine(
         repository.allSnippets,
         repository.gitConfigFlow,
@@ -82,7 +90,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         repository.appThemeModeFlow,
         repository.syncHistory,
         _activeTab,
-        _searchQuery,
+        debouncedSearchQuery,
         _selectedFilterTag,
         _sortOption,
         _isSyncing,
@@ -112,7 +120,10 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         val viewingSnippet = args[14] as? SnippetEntity
         val toastMessage = args[15] as? String
 
-        // Filter snippets
+        // 高效过滤代码片段
+        val trimmedQuery = query.trim()
+        val hasSearch = trimmedQuery.isNotEmpty()
+
         val filtered = allSnippets.filter { snippet ->
             val matchesFilter = when {
                 filterTag == "all" -> true
@@ -120,13 +131,14 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
                 filterTag == "synced" -> snippet.gitSyncStatus == "SYNCED"
                 else -> snippet.category.equals(filterTag, ignoreCase = true)
             }
-            val matchesSearch = query.isBlank() ||
-                    snippet.title.contains(query, ignoreCase = true) ||
-                    snippet.content.contains(query, ignoreCase = true) ||
-                    snippet.category.contains(query, ignoreCase = true) ||
-                    snippet.tags.contains(query, ignoreCase = true)
+            if (!matchesFilter) return@filter false
 
-            matchesFilter && matchesSearch
+            if (!hasSearch) return@filter true
+
+            snippet.title.contains(trimmedQuery, ignoreCase = true) ||
+                    snippet.content.contains(trimmedQuery, ignoreCase = true) ||
+                    snippet.category.contains(trimmedQuery, ignoreCase = true) ||
+                    snippet.tags.contains(trimmedQuery, ignoreCase = true)
         }.let { list ->
             when (sort) {
                 SortOption.RECENT -> list.sortedByDescending { it.updatedAt }
@@ -152,7 +164,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             appThemeMode = appThemeMode,
             syncHistory = syncHistory,
             activeTab = activeTab,
-            searchQuery = query,
+            searchQuery = _searchQuery.value,
             selectedFilterTag = filterTag,
             sortOption = sort,
             isSyncing = isSyncing,

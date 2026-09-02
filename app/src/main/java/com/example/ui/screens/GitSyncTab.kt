@@ -572,18 +572,27 @@ fun GitSyncTab(
                 }
             }
         } else {
-            items(uiState.syncHistory, key = { it.id }) { log ->
+            items(
+                items = uiState.syncHistory,
+                key = { it.id },
+                contentType = { "sync_log_card" }
+            ) { log ->
                 SyncLogCard(log)
             }
         }
     }
 }
 
+private val threadLocalSyncLogDateFormat = object : ThreadLocal<SimpleDateFormat>() {
+    override fun initialValue(): SimpleDateFormat {
+        return SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault())
+    }
+}
+
 @Composable
 private fun SyncLogCard(log: SyncHistoryEntity) {
     val formattedTime = remember(log.timestamp) {
-        val sdf = SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault())
-        sdf.format(Date(log.timestamp))
+        threadLocalSyncLogDateFormat.get()?.format(Date(log.timestamp)) ?: ""
     }
 
     val (statusColor, statusIcon) = when (log.status) {

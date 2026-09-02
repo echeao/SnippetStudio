@@ -198,7 +198,11 @@ fun DashboardTab(
                 }
             }
         } else {
-            items(uiState.recentSnippets, key = { it.id }) { snippet ->
+            items(
+                items = uiState.recentSnippets,
+                key = { it.id },
+                contentType = { "snippet_card" }
+            ) { snippet ->
                 SnippetCard(
                     snippet = snippet,
                     themeType = uiState.currentTheme,

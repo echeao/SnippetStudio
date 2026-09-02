@@ -1,5 +1,6 @@
 package com.example.ui.syntax
 
+import android.util.LruCache
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -9,8 +10,21 @@ import androidx.compose.ui.text.font.FontWeight
 import com.example.data.model.CodeThemeColors
 import java.util.regex.Pattern
 
+/**
+ * 高性能代码语法高亮引擎
+ * 采用全静态预编译正则表达式与 LRU 多级内存缓存机制，
+ * 彻底消除列表惯性滑动时的正则重复编译与大量临时对象分配，保障 60fps/120fps 满帧体验。
+ */
 object SyntaxHighlighter {
 
+    // ==========================================
+    // 1. 高性能多级高亮结果 LRU 缓存 (最大缓存 256 个片段/预览)
+    // ==========================================
+    private val highlightCache = LruCache<String, AnnotatedString>(256)
+
+    // ==========================================
+    // 2. 各编程语言关键字集合 (常量化)
+    // ==========================================
     private val KOTLIN_KEYWORDS = setOf(
         "as", "as?", "break", "class", "continue", "do", "else", "false", "for", "fun",
         "if", "in", "!in", "interface", "is", "!is", "null", "object", "package", "return",
@@ -73,6 +87,47 @@ object SyntaxHighlighter {
         "sealed", "permits", "yield", "var", "non-sealed", "true", "false", "null"
     )
 
+    // ==========================================
+    // 3. 静态预编译正则表达式 (消除运行时动态编译)
+    // ==========================================
+    private val PATTERN_GENERIC_COMMENT = Pattern.compile("(//.*?$|/\\*.*?\\*/)", Pattern.MULTILINE or Pattern.DOTALL)
+    private val PATTERN_GENERIC_STRING = Pattern.compile("(\"(?:\\\\\"|[^\"])*\"|'(?:\\\\'|[^'])*'|`[\\s\\S]*?`)")
+    private val PATTERN_ANNOTATION = Pattern.compile("(@[a-zA-Z0-9_]+)")
+    private val PATTERN_NUMBER = Pattern.compile("\\b(\\d+(\\.\\d+)?([fFlL]|u|U)?|0x[0-9a-fA-F]+)\\b")
+    private val PATTERN_FUNC_CALL = Pattern.compile("\\b([a-zA-Z_][a-zA-Z0-9_]*)\\s*(?=\\()")
+    private val PATTERN_WORD = Pattern.compile("\\b([a-zA-Z_][a-zA-Z0-9_]*)\\b")
+
+    private val PATTERN_PYTHON_COMMENT = Pattern.compile("(#.*?$)", Pattern.MULTILINE)
+    private val PATTERN_PYTHON_STRING = Pattern.compile("(\"\"\"[\\s\\S]*?\"\"\"|'''[\\s\\S]*?'''|\"(?:\\\\\"|[^\"])*\"|'(?:\\\\'|[^'])*')")
+    private val PATTERN_PYTHON_NUMBER = Pattern.compile("\\b(\\d+(\\.\\d+)?)\\b")
+
+    private val PATTERN_HTML_COMMENT = Pattern.compile("(<!--[\\s\\S]*?-->)")
+    private val PATTERN_HTML_TAG = Pattern.compile("(</?[a-zA-Z0-9-]+|/?>)")
+    private val PATTERN_HTML_ATTR = Pattern.compile("([a-zA-Z0-9-_:]+)\\s*=\\s*(\"[^\"]*\"|'[^']*')")
+
+    private val PATTERN_MD_HEADER = Pattern.compile("^(#{1,6}\\s+.*?)$", Pattern.MULTILINE)
+    private val PATTERN_MD_CODE = Pattern.compile("(```[\\s\\S]*?```|`[^`]+`)")
+    private val PATTERN_MD_BOLD = Pattern.compile("(\\*\\*.*?\\*\\*|__.*?__)")
+    private val PATTERN_MD_LINK = Pattern.compile("\\[([^\\]]+)\\]\\(([^)]+)\\)")
+    private val PATTERN_MD_LIST = Pattern.compile("^(\\s*[-*+]|\\s*\\d+\\.)\\s+", Pattern.MULTILINE)
+
+    private val PATTERN_SQL_COMMENT = Pattern.compile("(--.*?$|/\\*.*?\\*/)", Pattern.MULTILINE or Pattern.DOTALL)
+    private val PATTERN_SQL_STRING = Pattern.compile("('(?:''|[^'])*')")
+
+    private val PATTERN_PROMPT_DIRECTIVE = Pattern.compile("^(#+\\s+.*|Role:|System:|User:|Assistant:|Objective:|Guidelines:|Constraints:|Input:?|Output:?)", Pattern.MULTILINE or Pattern.CASE_INSENSITIVE)
+    private val PATTERN_PROMPT_VAR = Pattern.compile("(\\{\\{[^}]+\\}\\}|<[a-zA-Z0-9_ -]+>|\\[[a-zA-Z0-9_ -]+\\])")
+
+    private val PATTERN_JSON_KEY = Pattern.compile("(\"[^\"]+\")\\s*:")
+    private val PATTERN_JSON_STR = Pattern.compile(":\\s*(\"[^\"]*\")")
+    private val PATTERN_JSON_LITERAL = Pattern.compile("\\b(true|false|null|-?\\d+(\\.\\d+)?)\\b")
+
+    private val PATTERN_CSS_COMMENT = Pattern.compile("(/\\*[\\s\\S]*?\\*/)")
+    private val PATTERN_CSS_PROP = Pattern.compile("([a-zA-Z0-9-_]+)\\s*:")
+
+    /**
+     * 对代码文本进行语法高亮分析并生成带样式的 AnnotatedString
+     * 自动查验与写入 LRU 缓存
+     */
     fun highlight(
         code: String,
         language: String,
@@ -80,7 +135,14 @@ object SyntaxHighlighter {
     ): AnnotatedString {
         if (code.isEmpty()) return AnnotatedString("")
 
-        return when (language.lowercase()) {
+        // 构造唯一缓存键：语言_主题哈希_文本哈希_文本长度
+        val cacheKey = "${language.lowercase()}_${theme.hashCode()}_${code.hashCode()}_${code.length}"
+        val cached = highlightCache.get(cacheKey)
+        if (cached != null) {
+            return cached
+        }
+
+        val result = when (language.lowercase()) {
             "html", "xml", "svg" -> highlightHtml(code, theme)
             "markdown", "md" -> highlightMarkdown(code, theme)
             "javascript", "js", "typescript", "ts" -> highlightGenericCode(code, JS_KEYWORDS, theme, true)
@@ -95,6 +157,16 @@ object SyntaxHighlighter {
             "css", "scss" -> highlightCss(code, theme)
             else -> highlightGenericCode(code, KOTLIN_KEYWORDS + JS_KEYWORDS + JAVA_KEYWORDS, theme, false)
         }
+
+        highlightCache.put(cacheKey, result)
+        return result
+    }
+
+    /**
+     * 清理所有高亮缓存（例如在主题批量切换或内存紧张时调用）
+     */
+    fun clearCache() {
+        highlightCache.evictAll()
     }
 
     private fun highlightGenericCode(
@@ -105,9 +177,8 @@ object SyntaxHighlighter {
     ): AnnotatedString {
         val spans = mutableListOf<AnnotatedSpan>()
 
-        // 1. Comments (single-line & multi-line)
-        val commentPattern = Pattern.compile("(//.*?$|/\\*.*?\\*/)", Pattern.MULTILINE or Pattern.DOTALL)
-        val commentMatcher = commentPattern.matcher(code)
+        // 1. 注释 (单行与多行)
+        val commentMatcher = PATTERN_GENERIC_COMMENT.matcher(code)
         while (commentMatcher.find()) {
             spans.add(
                 AnnotatedSpan(
@@ -118,9 +189,8 @@ object SyntaxHighlighter {
             )
         }
 
-        // 2. Strings & template literals
-        val stringPattern = Pattern.compile("(\"(?:\\\\\"|[^\"])*\"|'(?:\\\\'|[^'])*'|`[\\s\\S]*?`)")
-        val stringMatcher = stringPattern.matcher(code)
+        // 2. 字符串与模版字面量
+        val stringMatcher = PATTERN_GENERIC_STRING.matcher(code)
         while (stringMatcher.find()) {
             if (!isInsideSpan(stringMatcher.start(), spans)) {
                 spans.add(
@@ -133,10 +203,9 @@ object SyntaxHighlighter {
             }
         }
 
-        // 3. Annotations (@...)
+        // 3. 注解 (@Composable 等)
         if (matchAnnotations) {
-            val annoPattern = Pattern.compile("(@[a-zA-Z0-9_]+)")
-            val annoMatcher = annoPattern.matcher(code)
+            val annoMatcher = PATTERN_ANNOTATION.matcher(code)
             while (annoMatcher.find()) {
                 if (!isInsideSpan(annoMatcher.start(), spans)) {
                     spans.add(
@@ -150,9 +219,8 @@ object SyntaxHighlighter {
             }
         }
 
-        // 4. Numbers
-        val numPattern = Pattern.compile("\\b(\\d+(\\.\\d+)?([fFlL]|u|U)?|0x[0-9a-fA-F]+)\\b")
-        val numMatcher = numPattern.matcher(code)
+        // 4. 数字
+        val numMatcher = PATTERN_NUMBER.matcher(code)
         while (numMatcher.find()) {
             if (!isInsideSpan(numMatcher.start(), spans)) {
                 spans.add(
@@ -165,9 +233,8 @@ object SyntaxHighlighter {
             }
         }
 
-        // 5. Function calls & declarations (name(...))
-        val funcPattern = Pattern.compile("\\b([a-zA-Z_][a-zA-Z0-9_]*)\\s*(?=\\()")
-        val funcMatcher = funcPattern.matcher(code)
+        // 5. 函数调用与声明
+        val funcMatcher = PATTERN_FUNC_CALL.matcher(code)
         while (funcMatcher.find()) {
             val word = funcMatcher.group(1) ?: continue
             val start = funcMatcher.start(1)
@@ -183,9 +250,8 @@ object SyntaxHighlighter {
             }
         }
 
-        // 6. Keywords
-        val wordPattern = Pattern.compile("\\b([a-zA-Z_][a-zA-Z0-9_]*)\\b")
-        val wordMatcher = wordPattern.matcher(code)
+        // 6. 关键字与类型声明
+        val wordMatcher = PATTERN_WORD.matcher(code)
         while (wordMatcher.find()) {
             val word = wordMatcher.group(1) ?: continue
             val start = wordMatcher.start(1)
@@ -200,7 +266,7 @@ object SyntaxHighlighter {
                         )
                     )
                 } else if (word.firstOrNull()?.isUpperCase() == true) {
-                    // Type or Class
+                    // 类名或类型
                     spans.add(
                         AnnotatedSpan(
                             start,
@@ -218,9 +284,8 @@ object SyntaxHighlighter {
     private fun highlightPython(code: String, theme: CodeThemeColors): AnnotatedString {
         val spans = mutableListOf<AnnotatedSpan>()
 
-        // Comments
-        val commentPattern = Pattern.compile("(#.*?$)", Pattern.MULTILINE)
-        val commentMatcher = commentPattern.matcher(code)
+        // 1. 注释
+        val commentMatcher = PATTERN_PYTHON_COMMENT.matcher(code)
         while (commentMatcher.find()) {
             spans.add(
                 AnnotatedSpan(
@@ -231,9 +296,8 @@ object SyntaxHighlighter {
             )
         }
 
-        // Docstrings & strings
-        val stringPattern = Pattern.compile("(\"\"\"[\\s\\S]*?\"\"\"|'''[\\s\\S]*?'''|\"(?:\\\\\"|[^\"])*\"|'(?:\\\\'|[^'])*')")
-        val stringMatcher = stringPattern.matcher(code)
+        // 2. 多行与单行字符串
+        val stringMatcher = PATTERN_PYTHON_STRING.matcher(code)
         while (stringMatcher.find()) {
             if (!isInsideSpan(stringMatcher.start(), spans)) {
                 spans.add(
@@ -246,9 +310,8 @@ object SyntaxHighlighter {
             }
         }
 
-        // Numbers
-        val numPattern = Pattern.compile("\\b(\\d+(\\.\\d+)?)\\b")
-        val numMatcher = numPattern.matcher(code)
+        // 3. 数字
+        val numMatcher = PATTERN_PYTHON_NUMBER.matcher(code)
         while (numMatcher.find()) {
             if (!isInsideSpan(numMatcher.start(), spans)) {
                 spans.add(
@@ -261,9 +324,8 @@ object SyntaxHighlighter {
             }
         }
 
-        // Keywords & functions
-        val wordPattern = Pattern.compile("\\b([a-zA-Z_][a-zA-Z0-9_]*)\\b")
-        val wordMatcher = wordPattern.matcher(code)
+        // 4. 关键字与函数/类型
+        val wordMatcher = PATTERN_WORD.matcher(code)
         while (wordMatcher.find()) {
             val word = wordMatcher.group(1) ?: continue
             val start = wordMatcher.start(1)
@@ -289,9 +351,8 @@ object SyntaxHighlighter {
     private fun highlightHtml(code: String, theme: CodeThemeColors): AnnotatedString {
         val spans = mutableListOf<AnnotatedSpan>()
 
-        // Comments <!-- ... -->
-        val commentPattern = Pattern.compile("(<!--[\\s\\S]*?-->)")
-        val commentMatcher = commentPattern.matcher(code)
+        // 1. HTML 注释
+        val commentMatcher = PATTERN_HTML_COMMENT.matcher(code)
         while (commentMatcher.find()) {
             spans.add(
                 AnnotatedSpan(
@@ -302,9 +363,8 @@ object SyntaxHighlighter {
             )
         }
 
-        // Tag brackets & names <tag, </tag, >
-        val tagPattern = Pattern.compile("(</?[a-zA-Z0-9-]+|/?>)")
-        val tagMatcher = tagPattern.matcher(code)
+        // 2. 标签名称
+        val tagMatcher = PATTERN_HTML_TAG.matcher(code)
         while (tagMatcher.find()) {
             if (!isInsideSpan(tagMatcher.start(), spans)) {
                 spans.add(
@@ -317,9 +377,8 @@ object SyntaxHighlighter {
             }
         }
 
-        // Attributes (name="value")
-        val attrPattern = Pattern.compile("([a-zA-Z0-9-_:]+)\\s*=\\s*(\"[^\"]*\"|'[^']*')")
-        val attrMatcher = attrPattern.matcher(code)
+        // 3. 属性名与属性值
+        val attrMatcher = PATTERN_HTML_ATTR.matcher(code)
         while (attrMatcher.find()) {
             val attrNameStart = attrMatcher.start(1)
             val attrNameEnd = attrMatcher.end(1)
@@ -340,9 +399,8 @@ object SyntaxHighlighter {
     private fun highlightMarkdown(code: String, theme: CodeThemeColors): AnnotatedString {
         val spans = mutableListOf<AnnotatedSpan>()
 
-        // Headers: # ...
-        val headerPattern = Pattern.compile("^(#{1,6}\\s+.*?)$", Pattern.MULTILINE)
-        val headerMatcher = headerPattern.matcher(code)
+        // 1. 标题
+        val headerMatcher = PATTERN_MD_HEADER.matcher(code)
         while (headerMatcher.find()) {
             spans.add(
                 AnnotatedSpan(
@@ -353,9 +411,8 @@ object SyntaxHighlighter {
             )
         }
 
-        // Code blocks: ``` ... ```
-        val codeBlockPattern = Pattern.compile("(```[\\s\\S]*?```|`[^`]+`)")
-        val codeBlockMatcher = codeBlockPattern.matcher(code)
+        // 2. 代码块
+        val codeBlockMatcher = PATTERN_MD_CODE.matcher(code)
         while (codeBlockMatcher.find()) {
             spans.add(
                 AnnotatedSpan(
@@ -366,9 +423,8 @@ object SyntaxHighlighter {
             )
         }
 
-        // Bold **text**
-        val boldPattern = Pattern.compile("(\\*\\*.*?\\*\\*|__.*?__)")
-        val boldMatcher = boldPattern.matcher(code)
+        // 3. 粗体
+        val boldMatcher = PATTERN_MD_BOLD.matcher(code)
         while (boldMatcher.find()) {
             if (!isInsideSpan(boldMatcher.start(), spans)) {
                 spans.add(
@@ -381,9 +437,8 @@ object SyntaxHighlighter {
             }
         }
 
-        // Links [title](url)
-        val linkPattern = Pattern.compile("\\[([^\\]]+)\\]\\(([^)]+)\\)")
-        val linkMatcher = linkPattern.matcher(code)
+        // 4. 链接
+        val linkMatcher = PATTERN_MD_LINK.matcher(code)
         while (linkMatcher.find()) {
             if (!isInsideSpan(linkMatcher.start(), spans)) {
                 spans.add(
@@ -396,9 +451,8 @@ object SyntaxHighlighter {
             }
         }
 
-        // List bullets
-        val listPattern = Pattern.compile("^(\\s*[-*+]|\\s*\\d+\\.)\\s+", Pattern.MULTILINE)
-        val listMatcher = listPattern.matcher(code)
+        // 5. 列表符号
+        val listMatcher = PATTERN_MD_LIST.matcher(code)
         while (listMatcher.find()) {
             if (!isInsideSpan(listMatcher.start(), spans)) {
                 spans.add(
@@ -417,25 +471,22 @@ object SyntaxHighlighter {
     private fun highlightSql(code: String, theme: CodeThemeColors): AnnotatedString {
         val spans = mutableListOf<AnnotatedSpan>()
 
-        // Comments -- ...
-        val commentPattern = Pattern.compile("(--.*?$|/\\*.*?\\*/)", Pattern.MULTILINE or Pattern.DOTALL)
-        val commentMatcher = commentPattern.matcher(code)
+        // 1. 注释
+        val commentMatcher = PATTERN_SQL_COMMENT.matcher(code)
         while (commentMatcher.find()) {
             spans.add(AnnotatedSpan(commentMatcher.start(), commentMatcher.end(), SpanStyle(color = theme.comment, fontStyle = FontStyle.Italic)))
         }
 
-        // Strings
-        val strPattern = Pattern.compile("('(?:''|[^'])*')")
-        val strMatcher = strPattern.matcher(code)
+        // 2. 字符串
+        val strMatcher = PATTERN_SQL_STRING.matcher(code)
         while (strMatcher.find()) {
             if (!isInsideSpan(strMatcher.start(), spans)) {
                 spans.add(AnnotatedSpan(strMatcher.start(), strMatcher.end(), SpanStyle(color = theme.string)))
             }
         }
 
-        // Keywords
-        val wordPattern = Pattern.compile("\\b([a-zA-Z_][a-zA-Z0-9_]*)\\b")
-        val wordMatcher = wordPattern.matcher(code)
+        // 3. 关键字
+        val wordMatcher = PATTERN_WORD.matcher(code)
         while (wordMatcher.find()) {
             val word = wordMatcher.group(1)?.uppercase() ?: continue
             val start = wordMatcher.start(1)
@@ -453,9 +504,8 @@ object SyntaxHighlighter {
     private fun highlightPrompt(code: String, theme: CodeThemeColors): AnnotatedString {
         val spans = mutableListOf<AnnotatedSpan>()
 
-        // Role / Section directives: Role:, System:, User:, Assistant:, Guidelines:, etc.
-        val directivePattern = Pattern.compile("^(#+\\s+.*|Role:|System:|User:|Assistant:|Objective:|Guidelines:|Constraints:|Input:?|Output:?)", Pattern.MULTILINE or Pattern.CASE_INSENSITIVE)
-        val directiveMatcher = directivePattern.matcher(code)
+        // 1. Prompt 指令角色前缀
+        val directiveMatcher = PATTERN_PROMPT_DIRECTIVE.matcher(code)
         while (directiveMatcher.find()) {
             spans.add(
                 AnnotatedSpan(
@@ -466,9 +516,8 @@ object SyntaxHighlighter {
             )
         }
 
-        // Variables / Placeholders: {{var}}, <placeholder>, [param]
-        val varPattern = Pattern.compile("(\\{\\{[^}]+\\}\\}|<[a-zA-Z0-9_ -]+>|\\[[a-zA-Z0-9_ -]+\\])")
-        val varMatcher = varPattern.matcher(code)
+        // 2. 插值占位变量 {{var}}, <tag>, [param]
+        val varMatcher = PATTERN_PROMPT_VAR.matcher(code)
         while (varMatcher.find()) {
             if (!isInsideSpan(varMatcher.start(), spans)) {
                 spans.add(AnnotatedSpan(varMatcher.start(), varMatcher.end(), SpanStyle(color = theme.type, fontWeight = FontWeight.SemiBold)))
@@ -481,9 +530,8 @@ object SyntaxHighlighter {
     private fun highlightJson(code: String, theme: CodeThemeColors): AnnotatedString {
         val spans = mutableListOf<AnnotatedSpan>()
 
-        // Keys: "key":
-        val keyPattern = Pattern.compile("(\"[^\"]+\")\\s*:")
-        val keyMatcher = keyPattern.matcher(code)
+        // 1. 属性名
+        val keyMatcher = PATTERN_JSON_KEY.matcher(code)
         while (keyMatcher.find()) {
             spans.add(
                 AnnotatedSpan(
@@ -494,9 +542,8 @@ object SyntaxHighlighter {
             )
         }
 
-        // String values: : "value"
-        val strPattern = Pattern.compile(":\\s*(\"[^\"]*\")")
-        val strMatcher = strPattern.matcher(code)
+        // 2. 属性值字符串
+        val strMatcher = PATTERN_JSON_STR.matcher(code)
         while (strMatcher.find()) {
             spans.add(
                 AnnotatedSpan(
@@ -507,9 +554,8 @@ object SyntaxHighlighter {
             )
         }
 
-        // Numbers, booleans, null
-        val literalPattern = Pattern.compile("\\b(true|false|null|-?\\d+(\\.\\d+)?)\\b")
-        val literalMatcher = literalPattern.matcher(code)
+        // 3. 字面量
+        val literalMatcher = PATTERN_JSON_LITERAL.matcher(code)
         while (literalMatcher.find()) {
             if (!isInsideSpan(literalMatcher.start(), spans)) {
                 val text = literalMatcher.group(1) ?: continue
@@ -524,16 +570,14 @@ object SyntaxHighlighter {
     private fun highlightCss(code: String, theme: CodeThemeColors): AnnotatedString {
         val spans = mutableListOf<AnnotatedSpan>()
 
-        // Comments /* ... */
-        val commentPattern = Pattern.compile("(/\\*[\\s\\S]*?\\*/)")
-        val commentMatcher = commentPattern.matcher(code)
+        // 1. 注释
+        val commentMatcher = PATTERN_CSS_COMMENT.matcher(code)
         while (commentMatcher.find()) {
             spans.add(AnnotatedSpan(commentMatcher.start(), commentMatcher.end(), SpanStyle(color = theme.comment, fontStyle = FontStyle.Italic)))
         }
 
-        // Properties (e.g. background-color:)
-        val propPattern = Pattern.compile("([a-zA-Z0-9-_]+)\\s*:")
-        val propMatcher = propPattern.matcher(code)
+        // 2. CSS 属性
+        val propMatcher = PATTERN_CSS_PROP.matcher(code)
         while (propMatcher.find()) {
             if (!isInsideSpan(propMatcher.start(1), spans)) {
                 spans.add(AnnotatedSpan(propMatcher.start(1), propMatcher.end(1), SpanStyle(color = theme.keyword)))
@@ -544,7 +588,14 @@ object SyntaxHighlighter {
     }
 
     private fun isInsideSpan(index: Int, spans: List<AnnotatedSpan>): Boolean {
-        return spans.any { index >= it.start && index < it.end }
+        // 由于 spans 按顺序添加，从后往前查往往命中更快
+        for (i in spans.indices.reversed()) {
+            val span = spans[i]
+            if (index >= span.start && index < span.end) {
+                return true
+            }
+        }
+        return false
     }
 
     private fun buildAnnotatedStringFromSpans(

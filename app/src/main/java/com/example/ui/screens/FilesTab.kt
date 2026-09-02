@@ -332,7 +332,11 @@ fun FilesTab(
                 }
             }
         } else {
-            items(uiState.filteredSnippets, key = { it.id }) { snippet ->
+            items(
+                items = uiState.filteredSnippets,
+                key = { it.id },
+                contentType = { "snippet_card" }
+            ) { snippet ->
                 SnippetCard(
                     snippet = snippet,
                     themeType = uiState.currentTheme,

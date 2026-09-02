@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 
+    SnippetStudio 全新品牌升级 - 极光双S互锁晶体 单色动态主题遮罩 (Monochrome Layer)
+    小米澎湃 OS (Xiaomi HyperOS 3) & Android 13+ 桌面调色盘专用
+    
+    设计规范：
+    1. 纯白 (#FFFFFF) 基底搭配不同 Alpha 透明度阶梯，供 HyperOS 3 桌面着色器 (Tint Engine) 进行自然过渡。
+    2. 严格收敛于 68dp 黄金安全圈内，防止视差动效穿模。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Snippet S 环（左半环 - 基础透明度灰阶） -->
+    <path
+        android:pathData="M54,24 C38,24 25,36 25,50 C25,60 33,67 44,71 L44,60 C37,57 33,54 33,50 C33,40 42,32 54,32 C60,32 66,35 70,39 L77,32 C71,27 63,24 54,24 Z"
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.30"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.2"
+        android:strokeAlpha="0.80" />
+
+    <!-- Studio S 环（右半环 - 增强透明度灰阶） -->
+    <path
+        android:pathData="M54,84 C70,84 83,72 83,58 C83,48 75,41 64,37 L64,48 C71,51 75,54 75,58 C75,68 66,76 54,76 C48,76 42,73 38,69 L31,76 C37,81 45,84 54,84 Z"
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.45"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.2"
+        android:strokeAlpha="0.90" />
+
+    <!-- 核心代码符号：< (高亮纯白左尖括号) -->
+    <path
+        android:pathData="M44,47 L37,54 L44,61"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeAlpha="1.0" />
+
+    <!-- 核心代码符号：/ (高亮纯白代码斜杠) -->
+    <path
+        android:pathData="M51,64 L57,44"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:strokeAlpha="1.0" />
+
+    <!-- 核心代码符号：> (高亮纯白右尖括号) -->
+    <path
+        android:pathData="M64,47 L71,54 L64,61"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeAlpha="1.0" />
+
+    <!-- 右上角灵感星芒 -->
+    <path
+        android:pathData="M78,21 L79.3,24.3 L82.5,25 L79.3,25.7 L78,29 L76.7,25.7 L73.5,25 L76.7,24.3 Z"
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.9" />
+
+    <!-- 左下角微光粒子点缀 -->
+    <path
+        android:pathData="M29,82 A1.5,1.5 0 1,0 29,82.01"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.0"
+        android:strokeAlpha="0.6" />
+</vector>
