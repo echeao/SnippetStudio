@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Html
 import androidx.compose.material.icons.filled.Javascript
 import androidx.compose.material.icons.filled.MoreVert
@@ -74,6 +75,7 @@ import com.example.data.model.CodeThemes
 import com.example.data.model.SnippetEntity
 import com.example.ui.syntax.SyntaxHighlighter
 import com.example.ui.theme.BrandAmber
+import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.BrandEmerald
 import com.example.ui.theme.BrandRose
 import com.example.ui.theme.CodeTypography
@@ -487,8 +489,34 @@ fun SnippetCard(
                         )
                     }
 
-                    // Git Status Badge
-                    GitSyncBadge(snippet.gitSyncStatus)
+                    // Git or Local Disk Status Badge
+                    if (snippet.storageSource == "LOCAL_DISK") {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(BrandBlue.copy(alpha = 0.12f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Folder,
+                                contentDescription = "本地磁盘",
+                                tint = BrandBlue,
+                                modifier = Modifier.size(11.dp)
+                            )
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text(
+                                text = snippet.localFileName ?: "本地磁盘文件",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = BrandBlue,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    } else {
+                        GitSyncBadge(snippet.gitSyncStatus)
+                    }
                 }
 
                 Text(

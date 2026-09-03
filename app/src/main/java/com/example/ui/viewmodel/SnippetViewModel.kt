@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.AppDatabase
 import com.example.data.local.GitPreferences
+import com.example.data.local.LocalDiskStorageService
 import com.example.data.model.AppThemeMode
 import com.example.data.model.CodeLanguage
 import com.example.data.model.CodeThemeType
@@ -57,18 +58,24 @@ data class SnippetUiState(
     val viewingSnippet: SnippetEntity? = null,
     val toastMessage: String? = null,
     val isTemplateManagerOpen: Boolean = false,
-    val editingTemplate: SnippetTemplateEntity? = null
+    val editingTemplate: SnippetTemplateEntity? = null,
+    val isCompactView: Boolean = false,
+    val localFolderUri: String? = null,
+    val localFolderName: String? = null,
+    val isLocalFolderEnabled: Boolean = false
 )
 
 class SnippetViewModel(application: Application) : AndroidViewModel(application) {
 
     private val database = AppDatabase.getDatabase(application, viewModelScope)
     private val preferences = GitPreferences(application)
+    private val localDiskService = LocalDiskStorageService(application)
     private val repository = SnippetRepository(
         snippetDao = database.snippetDao(),
         syncHistoryDao = database.syncHistoryDao(),
         templateDao = database.snippetTemplateDao(),
-        gitPreferences = preferences
+        gitPreferences = preferences,
+        localDiskStorageService = localDiskService
     )
 
     private val _activeTab = MutableStateFlow(0)
@@ -110,7 +117,11 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         _toastMessage,
         repository.allTemplates,
         _isTemplateManagerOpen,
-        _editingTemplate
+        _editingTemplate,
+        repository.isCompactViewFlow,
+        repository.localFolderUriFlow,
+        repository.localFolderNameFlow,
+        repository.isLocalFolderEnabledFlow
     ) { args: Array<Any?> ->
         @Suppress("UNCHECKED_CAST")
         val allSnippets = args[0] as List<SnippetEntity>
@@ -134,6 +145,10 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         val allTemplates = args[16] as List<SnippetTemplateEntity>
         val isTemplateManagerOpen = args[17] as Boolean
         val editingTemplate = args[18] as? SnippetTemplateEntity
+        val isCompactView = args[19] as Boolean
+        val localFolderUri = args[20] as? String
+        val localFolderName = args[21] as? String
+        val isLocalFolderEnabled = args[22] as Boolean
 
         // 高效过滤代码片段
         val trimmedQuery = query.trim()
@@ -191,13 +206,70 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             viewingSnippet = viewingSnippet,
             toastMessage = toastMessage,
             isTemplateManagerOpen = isTemplateManagerOpen,
-            editingTemplate = editingTemplate
+            editingTemplate = editingTemplate,
+            isCompactView = isCompactView,
+            localFolderUri = localFolderUri,
+            localFolderName = localFolderName,
+            isLocalFolderEnabled = isLocalFolderEnabled
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = SnippetUiState()
     )
+
+    fun toggleFilesViewMode() {
+        val current = uiState.value.isCompactView
+        repository.setCompactView(!current)
+    }
+
+    fun setFilesViewMode(isCompact: Boolean) {
+        repository.setCompactView(isCompact)
+    }
+
+    /**
+     * 用户通过 SAF 选择手机本地磁盘文件夹后的回调处理
+     */
+    fun onLocalFolderSelected(treeUri: android.net.Uri, folderName: String) {
+        localDiskService.takePersistablePermissions(treeUri)
+        viewModelScope.launch {
+            repository.setLocalFolderRepo(treeUri.toString(), folderName)
+            showToast("已绑定本地磁盘目录: $folderName")
+        }
+    }
+
+    /**
+     * 手动扫描与刷新本地磁盘文件夹内的代码文件
+     */
+    fun scanLocalFolderRepo() {
+        viewModelScope.launch {
+            val count = repository.syncLocalFolderSnippets()
+            if (count > 0) {
+                showToast("已扫描导入 $count 个本地代码文件")
+            } else {
+                showToast("本地文件夹扫描完成，已是最新状态")
+            }
+        }
+    }
+
+    /**
+     * 切换本地文件夹仓库开关状态
+     */
+    fun toggleLocalFolderEnabled() {
+        val current = uiState.value.isLocalFolderEnabled
+        repository.setLocalFolderEnabled(!current)
+        showToast(if (!current) "已启用本地磁盘目录保存" else "已切换回内置数据库模式")
+    }
+
+    /**
+     * 解绑断开当前选定的本地磁盘文件夹
+     */
+    fun unlinkLocalFolderRepo() {
+        viewModelScope.launch {
+            repository.clearLocalFolderRepo()
+            showToast("已断开本地磁盘目录关联")
+        }
+    }
 
     fun setActiveTab(tab: Int) {
         _activeTab.value = tab

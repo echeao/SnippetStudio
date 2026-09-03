@@ -11,12 +11,14 @@ import com.example.data.model.SnippetEntity
 fun CodeEditorSheet(
     snippet: SnippetEntity?,
     themeType: CodeThemeType,
+    localFolderName: String? = null,
     onDismiss: () -> Unit,
     onSave: (id: Long, title: String, category: String, content: String, isStarred: Boolean, tags: String) -> Unit
 ) {
     FullscreenCodeEditorDialog(
         snippet = snippet,
         themeType = themeType,
+        localFolderName = localFolderName,
         onDismiss = onDismiss,
         onSave = onSave
     )

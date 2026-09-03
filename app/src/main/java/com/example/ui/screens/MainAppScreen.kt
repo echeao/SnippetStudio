@@ -163,6 +163,26 @@ fun MainAppScreen(
                             haptics.confirm()
                             viewModel.toggleAppThemeMode(isDarkTheme)
                         },
+                        onToggleViewMode = {
+                            haptics.tick()
+                            viewModel.toggleFilesViewMode()
+                        },
+                        onLocalFolderSelected = { uri, name ->
+                            haptics.confirm()
+                            viewModel.onLocalFolderSelected(uri, name)
+                        },
+                        onToggleLocalFolderEnabled = {
+                            haptics.confirm()
+                            viewModel.toggleLocalFolderEnabled()
+                        },
+                        onScanLocalFolder = {
+                            haptics.tick()
+                            viewModel.scanLocalFolderRepo()
+                        },
+                        onUnlinkLocalFolder = {
+                            haptics.heavy()
+                            viewModel.unlinkLocalFolderRepo()
+                        },
                         onSearchChange = { query ->
                             viewModel.setSearchQuery(query)
                         },
@@ -303,6 +323,7 @@ fun MainAppScreen(
             CodeEditorSheet(
                 snippet = uiState.editingSnippet,
                 themeType = uiState.currentTheme,
+                localFolderName = if (uiState.isLocalFolderEnabled) uiState.localFolderName else null,
                 onDismiss = { viewModel.closeEditor() },
                 onSave = { id, title, category, content, isStarred, tags ->
                     viewModel.saveSnippet(

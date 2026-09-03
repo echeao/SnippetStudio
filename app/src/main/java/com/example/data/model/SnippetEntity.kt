@@ -40,7 +40,16 @@ data class SnippetEntity(
     val updatedAt: Long = System.currentTimeMillis(),
     
     @ColumnInfo(name = "last_synced_at")
-    val lastSyncedAt: Long? = null
+    val lastSyncedAt: Long? = null,
+
+    @ColumnInfo(name = "storage_source")
+    val storageSource: String = "INTERNAL", // "INTERNAL" 或 "LOCAL_DISK"
+
+    @ColumnInfo(name = "local_file_uri")
+    val localFileUri: String? = null,
+
+    @ColumnInfo(name = "local_file_name")
+    val localFileName: String? = null
 ) {
     val lineCount: Int
         get() = content.split("\n").size

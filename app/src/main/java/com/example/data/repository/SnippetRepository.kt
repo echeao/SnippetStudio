@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import com.example.data.local.AppDatabase
 import com.example.data.local.GitPreferences
+import com.example.data.local.LocalDiskStorageService
 import com.example.data.local.SnippetDao
 import com.example.data.local.SnippetTemplateDao
 import com.example.data.local.SyncHistoryDao
@@ -23,6 +24,7 @@ class SnippetRepository(
     private val syncHistoryDao: SyncHistoryDao,
     private val templateDao: SnippetTemplateDao,
     private val gitPreferences: GitPreferences,
+    private val localDiskStorageService: LocalDiskStorageService? = null,
     private val gitSyncService: GitSyncService = GitSyncService()
 ) {
     val allSnippets: Flow<List<SnippetEntity>> = snippetDao.getAllSnippets()
@@ -33,6 +35,80 @@ class SnippetRepository(
     val appThemeModeFlow: Flow<AppThemeMode> = gitPreferences.appThemeModeFlow
     val syncHistory: Flow<List<SyncHistoryEntity>> = syncHistoryDao.getRecentHistory()
     val allTemplates: Flow<List<SnippetTemplateEntity>> = templateDao.getAllTemplates()
+    val isCompactViewFlow: Flow<Boolean> = gitPreferences.isCompactViewFlow
+    val localFolderUriFlow: Flow<String?> = gitPreferences.localFolderUriFlow
+    val localFolderNameFlow: Flow<String?> = gitPreferences.localFolderNameFlow
+    val isLocalFolderEnabledFlow: Flow<Boolean> = gitPreferences.isLocalFolderEnabledFlow
+
+    fun setCompactView(isCompact: Boolean) {
+        gitPreferences.saveIsCompactView(isCompact)
+    }
+
+    /**
+     * 保存选定的本地磁盘文件夹仓库
+     */
+    suspend fun setLocalFolderRepo(uriString: String, folderName: String) = withContext(Dispatchers.IO) {
+        gitPreferences.saveLocalFolder(uriString, folderName)
+        syncLocalFolderSnippets()
+    }
+
+    /**
+     * 切换本地文件夹启用状态
+     */
+    fun setLocalFolderEnabled(enabled: Boolean) {
+        gitPreferences.setLocalFolderEnabled(enabled)
+    }
+
+    /**
+     * 解绑断开本地文件夹仓库
+     */
+    suspend fun clearLocalFolderRepo() = withContext(Dispatchers.IO) {
+        val currentUri = gitPreferences.localFolderUriFlow.value
+        if (currentUri != null && localDiskStorageService != null) {
+            try {
+                localDiskStorageService.releasePersistablePermissions(android.net.Uri.parse(currentUri))
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+        gitPreferences.clearLocalFolder()
+    }
+
+    /**
+     * 扫描本地磁盘文件夹并将新文件同步进代码库
+     */
+    suspend fun syncLocalFolderSnippets(): Int = withContext(Dispatchers.IO) {
+        val uriStr = gitPreferences.localFolderUriFlow.value ?: return@withContext 0
+        val service = localDiskStorageService ?: return@withContext 0
+        val scanned = service.scanLocalDirectory(uriStr)
+
+        var newImportCount = 0
+        for (item in scanned) {
+            val existing = snippetDao.getSnippetByLocalUri(item.fileUriString)
+            if (existing == null) {
+                val newSnippet = SnippetEntity(
+                    title = item.title,
+                    category = item.category,
+                    content = item.content,
+                    storageSource = "LOCAL_DISK",
+                    localFileUri = item.fileUriString,
+                    localFileName = item.fileName,
+                    createdAt = item.lastModified,
+                    updatedAt = item.lastModified
+                )
+                snippetDao.insertSnippet(newSnippet)
+                newImportCount++
+            } else if (existing.content != item.content) {
+                // 本地磁盘外部被修改，同步回缓存
+                val updatedSnippet = existing.copy(
+                    content = item.content,
+                    updatedAt = item.lastModified
+                )
+                snippetDao.updateSnippet(updatedSnippet)
+            }
+        }
+        newImportCount
+    }
 
     /**
      * 保存或更新代码模板
@@ -68,11 +144,41 @@ class SnippetRepository(
     }
 
     suspend fun saveSnippet(snippet: SnippetEntity): Long = withContext(Dispatchers.IO) {
-        val id = if (snippet.id == 0L) {
-            snippetDao.insertSnippet(snippet.copy(createdAt = System.currentTimeMillis(), updatedAt = System.currentTimeMillis()))
+        val isLocalFolderEnabled = gitPreferences.isLocalFolderEnabledFlow.value
+        val localFolderUri = gitPreferences.localFolderUriFlow.value
+
+        var targetSnippet = snippet
+        // 若当前启用了本地磁盘文件夹仓库，且服务可用
+        if (isLocalFolderEnabled && !localFolderUri.isNullOrBlank() && localDiskStorageService != null) {
+            if (targetSnippet.localFileUri.isNullOrBlank()) {
+                // 新建磁盘文件
+                val created = localDiskStorageService.createSnippetFile(
+                    treeUriString = localFolderUri,
+                    title = targetSnippet.title,
+                    category = targetSnippet.category,
+                    content = targetSnippet.content
+                )
+                if (created != null) {
+                    targetSnippet = targetSnippet.copy(
+                        storageSource = "LOCAL_DISK",
+                        localFileUri = created.first,
+                        localFileName = created.second
+                    )
+                }
+            } else {
+                // 更新现有磁盘文件
+                localDiskStorageService.updateSnippetFile(
+                    fileUriString = targetSnippet.localFileUri!!,
+                    content = targetSnippet.content
+                )
+            }
+        }
+
+        val id = if (targetSnippet.id == 0L) {
+            snippetDao.insertSnippet(targetSnippet.copy(createdAt = System.currentTimeMillis(), updatedAt = System.currentTimeMillis()))
         } else {
-            snippetDao.updateSnippet(snippet.copy(updatedAt = System.currentTimeMillis()))
-            snippet.id
+            snippetDao.updateSnippet(targetSnippet.copy(updatedAt = System.currentTimeMillis()))
+            targetSnippet.id
         }
 
         val config = gitPreferences.gitConfigFlow.value
@@ -86,6 +192,13 @@ class SnippetRepository(
     }
 
     suspend fun deleteSnippet(snippet: SnippetEntity) = withContext(Dispatchers.IO) {
+        if (snippet.storageSource == "LOCAL_DISK" && !snippet.localFileUri.isNullOrBlank() && localDiskStorageService != null) {
+            try {
+                localDiskStorageService.deleteSnippetFile(snippet.localFileUri)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
         snippetDao.deleteSnippet(snippet)
     }
 

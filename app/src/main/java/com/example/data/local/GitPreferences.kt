@@ -22,6 +22,22 @@ class GitPreferences(context: Context) {
     private val _appThemeModeFlow = MutableStateFlow(loadAppThemeMode())
     val appThemeModeFlow: StateFlow<AppThemeMode> = _appThemeModeFlow.asStateFlow()
 
+    private val _isCompactViewFlow = MutableStateFlow(loadIsCompactView())
+    val isCompactViewFlow: StateFlow<Boolean> = _isCompactViewFlow.asStateFlow()
+
+    private val _localFolderUriFlow = MutableStateFlow(prefs.getString("local_folder_uri", null))
+    val localFolderUriFlow: StateFlow<String?> = _localFolderUriFlow.asStateFlow()
+
+    private val _localFolderNameFlow = MutableStateFlow(prefs.getString("local_folder_name", null))
+    val localFolderNameFlow: StateFlow<String?> = _localFolderNameFlow.asStateFlow()
+
+    private val _isLocalFolderEnabledFlow = MutableStateFlow(prefs.getBoolean("is_local_folder_enabled", false))
+    val isLocalFolderEnabledFlow: StateFlow<Boolean> = _isLocalFolderEnabledFlow.asStateFlow()
+
+    private fun loadIsCompactView(): Boolean {
+        return prefs.getBoolean("files_is_compact_view", false)
+    }
+
     private fun loadAppThemeMode(): AppThemeMode {
         val modeStr = prefs.getString("app_night_mode_setting", AppThemeMode.SYSTEM.name)
         return try {
@@ -90,6 +106,38 @@ class GitPreferences(context: Context) {
     fun saveAppThemeMode(mode: AppThemeMode) {
         prefs.edit().putString("app_night_mode_setting", mode.name).apply()
         _appThemeModeFlow.value = mode
+    }
+
+    fun saveIsCompactView(isCompact: Boolean) {
+        prefs.edit().putBoolean("files_is_compact_view", isCompact).apply()
+        _isCompactViewFlow.value = isCompact
+    }
+
+    fun saveLocalFolder(uriString: String, folderName: String) {
+        prefs.edit()
+            .putString("local_folder_uri", uriString)
+            .putString("local_folder_name", folderName)
+            .putBoolean("is_local_folder_enabled", true)
+            .apply()
+        _localFolderUriFlow.value = uriString
+        _localFolderNameFlow.value = folderName
+        _isLocalFolderEnabledFlow.value = true
+    }
+
+    fun setLocalFolderEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("is_local_folder_enabled", enabled).apply()
+        _isLocalFolderEnabledFlow.value = enabled
+    }
+
+    fun clearLocalFolder() {
+        prefs.edit()
+            .remove("local_folder_uri")
+            .remove("local_folder_name")
+            .putBoolean("is_local_folder_enabled", false)
+            .apply()
+        _localFolderUriFlow.value = null
+        _localFolderNameFlow.value = null
+        _isLocalFolderEnabledFlow.value = false
     }
 
     fun clearAuth() {

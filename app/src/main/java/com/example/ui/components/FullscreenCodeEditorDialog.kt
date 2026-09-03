@@ -46,6 +46,7 @@ import androidx.compose.material.icons.automirrored.filled.WrapText
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Done
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.KeyboardHide
 import androidx.compose.material.icons.filled.Preview
@@ -114,6 +115,7 @@ import io.github.rosemoe.sora.widget.CodeEditor
 fun FullscreenCodeEditorDialog(
     snippet: SnippetEntity?,
     themeType: CodeThemeType,
+    localFolderName: String? = null,
     onDismiss: () -> Unit,
     onSave: (id: Long, title: String, category: String, content: String, isStarred: Boolean, tags: String) -> Unit
 ) {
@@ -444,6 +446,39 @@ fun FullscreenCodeEditorDialog(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
+                    }
+                }
+
+                // 目标存储位置提示（若选定了本地磁盘仓库或当前文件来源于本地磁盘）
+                val currentStorageSource = snippet?.storageSource ?: if (!localFolderName.isNullOrBlank()) "LOCAL_DISK" else "INTERNAL"
+                if (currentStorageSource == "LOCAL_DISK" || !localFolderName.isNullOrBlank()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Folder,
+                            contentDescription = null,
+                            tint = BrandBlue,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        val storageText = if (snippet?.localFileName != null) {
+                            "本地磁盘文件: ${localFolderName ?: "本地仓库"}/${snippet.localFileName}"
+                        } else if (!localFolderName.isNullOrBlank()) {
+                            "新文件将保存至本地磁盘: $localFolderName"
+                        } else {
+                            "已关联手机本地磁盘"
+                        }
+                        Text(
+                            text = storageText,
+                            fontSize = 11.sp,
+                            color = BrandBlue,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
 

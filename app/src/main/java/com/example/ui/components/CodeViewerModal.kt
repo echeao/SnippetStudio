@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInBrowser
@@ -212,7 +213,33 @@ fun CodeViewerModal(
                         )
                     }
 
-                    GitSyncBadge(snippet.gitSyncStatus)
+                    if (snippet.storageSource == "LOCAL_DISK") {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(com.example.ui.theme.BrandBlue.copy(alpha = 0.12f))
+                                .padding(horizontal = 7.dp, vertical = 3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Folder,
+                                contentDescription = "本地磁盘文件",
+                                tint = com.example.ui.theme.BrandBlue,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(modifier = Modifier.width(3.5.dp))
+                            Text(
+                                text = snippet.localFileName ?: "磁盘文件",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = com.example.ui.theme.BrandBlue,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    } else {
+                        GitSyncBadge(snippet.gitSyncStatus)
+                    }
                 }
 
                 // Right Actions

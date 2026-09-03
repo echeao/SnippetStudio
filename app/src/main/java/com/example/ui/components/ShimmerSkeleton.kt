@@ -139,3 +139,94 @@ fun SnippetCardSkeleton(
         }
     }
 }
+
+/**
+ * 紧凑型代码片段卡片的骨架屏占位
+ */
+@Composable
+fun CompactSnippetCardSkeleton(
+    isDark: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f),
+                shape = RoundedCornerShape(14.dp)
+            ),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .shimmerPlaceholder(RoundedCornerShape(10.dp), isDark = isDark)
+            )
+
+            Spacer(modifier = Modifier.width(11.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(120.dp)
+                            .height(14.dp)
+                            .shimmerPlaceholder(RoundedCornerShape(4.dp), isDark = isDark)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(60.dp)
+                            .height(10.dp)
+                            .shimmerPlaceholder(RoundedCornerShape(3.dp), isDark = isDark)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.75f)
+                        .height(11.dp)
+                        .shimmerPlaceholder(RoundedCornerShape(3.dp), isDark = isDark)
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .width(42.dp)
+                            .height(13.dp)
+                            .shimmerPlaceholder(RoundedCornerShape(4.dp), isDark = isDark)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(55.dp)
+                            .height(13.dp)
+                            .shimmerPlaceholder(RoundedCornerShape(4.dp), isDark = isDark)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .shimmerPlaceholder(CircleShape, isDark = isDark)
+            )
+        }
+    }
+}

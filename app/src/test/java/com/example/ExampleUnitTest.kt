@@ -18,5 +18,13 @@ class ExampleUnitTest {
     assertEquals("暗夜深色", AppThemeMode.DARK.displayName)
     assertEquals(3, AppThemeMode.entries.size)
   }
+
+  @Test
+  fun snippetUiState_compactViewDefaultIsFalse() {
+    val state = com.example.ui.viewmodel.SnippetUiState()
+    assertEquals(false, state.isCompactView)
+    val toggledState = state.copy(isCompactView = true)
+    assertEquals(true, toggledState.isCompactView)
+  }
 }
 

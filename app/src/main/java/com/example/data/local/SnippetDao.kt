@@ -56,6 +56,12 @@ interface SnippetDao {
     @Query("DELETE FROM snippets")
     suspend fun deleteAllSnippets()
 
+    @Query("SELECT * FROM snippets WHERE local_file_uri = :uri LIMIT 1")
+    suspend fun getSnippetByLocalUri(uri: String): SnippetEntity?
+
+    @Query("DELETE FROM snippets WHERE storage_source = 'LOCAL_DISK'")
+    suspend fun deleteLocalDiskSnippets()
+
     @Query("SELECT * FROM snippets")
     suspend fun getAllSnippetsList(): List<SnippetEntity>
 }
