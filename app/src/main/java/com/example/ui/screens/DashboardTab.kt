@@ -75,7 +75,7 @@ fun DashboardTab(
         contentPadding = PaddingValues(
             start = 18.dp,
             end = 18.dp,
-            top = statusBarTop + 14.dp,
+            top = statusBarTop + 24.dp,
             bottom = navBarBottom + 112.dp
         ),
         verticalArrangement = Arrangement.spacedBy(18.dp)

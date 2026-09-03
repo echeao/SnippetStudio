@@ -15,9 +15,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -237,9 +240,31 @@ fun MainAppScreen(
             }
         }
 
-        // Xiaomi 17 超窄边全面屏底部柔光羽化渐变遮罩 (Bottom Gradient Scrim)
-        // 确保长列表向上滚动时平滑淡出，彻底杜绝代码卡片与悬浮 Dock 栏发生文字叠透与视觉撕裂
+        // 全面屏顶底对称空气感遮罩体系
         val scrimBaseColor = if (isDarkTheme) Color(0xFF0F141C) else Color(0xFFF6F8FA)
+        val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+
+        // 🌟 1. 顶部状态栏沉浸羽化渐变遮罩 (Top Atmospheric Gradient Scrim)
+        // 彻底根绝长列表向上滚动时内容穿透至状态栏系统图标（时间、电量、5G信号）下方发生叠印
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(statusBarTop + 24.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            scrimBaseColor,
+                            scrimBaseColor.copy(alpha = 0.95f),
+                            scrimBaseColor.copy(alpha = 0.70f),
+                            Color.Transparent
+                        )
+                    )
+                )
+        )
+
+        // 🌟 2. Xiaomi 17 超窄边全面屏底部柔光羽化渐变遮罩 (Bottom Gradient Scrim)
+        // 确保长列表向上滚动时平滑淡出，彻底杜绝代码卡片与悬浮 Dock 栏发生文字叠透与视觉撕裂
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
