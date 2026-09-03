@@ -80,6 +80,8 @@ fun HtmlPreviewView(
     modifier: Modifier = Modifier,
     previewBg: PreviewBackground = PreviewBackground.LIGHT,
     reloadTrigger: Int = 0,
+    hasRoundedCorners: Boolean = true,
+    hasBorder: Boolean = true,
     onToast: ((String) -> Unit)? = null
 ) {
     var isLoading by remember { mutableStateOf(true) }
@@ -114,11 +116,18 @@ fun HtmlPreviewView(
         }
     }
 
+    val shape = if (hasRoundedCorners) RoundedCornerShape(16.dp) else RoundedCornerShape(0.dp)
     Box(
         modifier = modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(16.dp))
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f), RoundedCornerShape(16.dp))
+            .then(if (hasRoundedCorners) Modifier.clip(shape) else Modifier)
+            .then(
+                if (hasBorder) Modifier.border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
+                    shape
+                ) else Modifier
+            )
             .background(
                 when (previewBg) {
                     PreviewBackground.LIGHT -> Color(0xFFFFFFFF)

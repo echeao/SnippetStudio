@@ -85,6 +85,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.example.data.model.CodeLanguage
 import com.example.data.model.CodeThemeType
 import com.example.data.model.CodeThemes
@@ -156,6 +158,7 @@ fun FullscreenCodeEditorDialog(
         val view = LocalView.current
         DisposableEffect(view, themeType) {
             var parent = view.parent
+            var insetsControllerRef: WindowInsetsControllerCompat? = null
             while (parent != null) {
                 if (parent is DialogWindowProvider) {
                     val window = parent.window
@@ -169,11 +172,17 @@ fun FullscreenCodeEditorDialog(
                     window.statusBarColor = android.graphics.Color.TRANSPARENT
                     window.navigationBarColor = android.graphics.Color.TRANSPARENT
 
-                    // 针对小米17（HyperOS）状态栏及虚拟/手势导航条的深浅色适配
+                    // 针对小米17（HyperOS 3）真隐藏状态栏与系统栏行为适配
                     val insetsController = WindowCompat.getInsetsController(window, window.decorView)
+                    insetsControllerRef = insetsController
                     val isDark = (themeType != CodeThemeType.CLEAN_LIGHT)
                     insetsController.isAppearanceLightStatusBars = !isDark
                     insetsController.isAppearanceLightNavigationBars = !isDark
+
+                    // 轻扫边缘临时呼出状态栏，随后自动沉浸式隐退
+                    insetsController.systemBarsBehavior =
+                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    insetsController.hide(WindowInsetsCompat.Type.statusBars())
 
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                         window.attributes = window.attributes.apply {
@@ -185,7 +194,9 @@ fun FullscreenCodeEditorDialog(
                 }
                 parent = parent.parent
             }
-            onDispose {}
+            onDispose {
+                insetsControllerRef?.show(WindowInsetsCompat.Type.statusBars())
+            }
         }
 
         Surface(
