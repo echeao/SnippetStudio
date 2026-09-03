@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.CodeLanguage
 import com.example.data.model.SnippetEntity
 import com.example.ui.components.SnippetCard
+import com.example.ui.components.SnippetCardSkeleton
 import com.example.ui.theme.BrandBlue
 import com.example.ui.util.HapticStyle
 import com.example.ui.util.bouncyClickable
@@ -336,27 +337,59 @@ fun FilesTab(
             }
         }
 
-        // List of Snippets
-        if (uiState.filteredSnippets.isEmpty()) {
+        // List of Snippets with Smooth Physics Item Animations
+        if (uiState.isLoading) {
+            items(3) {
+                SnippetCardSkeleton(
+                    isDark = isDarkTheme,
+                    modifier = Modifier.animateItem()
+                )
+            }
+        } else if (uiState.filteredSnippets.isEmpty()) {
             item {
-                Column(
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 50.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .padding(vertical = 24.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = null,
-                        modifier = Modifier.size(42.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = "没有找到匹配的代码片段",
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Column(
+                        modifier = Modifier.padding(32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = null,
+                                modifier = Modifier.size(26.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text(
+                            text = "未检索到匹配的代码片段",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "可尝试切换上方分类标签，或点击右上方新建片段",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         } else {
@@ -371,7 +404,8 @@ fun FilesTab(
                     onClick = { onSnippetClick(snippet) },
                     onToggleStar = { onToggleStar(snippet.id) },
                     onDelete = { onDeleteSnippet(snippet) },
-                    onCopy = onCopySnippet
+                    onCopy = onCopySnippet,
+                    modifier = Modifier.animateItem()
                 )
             }
         }

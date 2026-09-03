@@ -1,7 +1,9 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -42,9 +45,11 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.CodeLanguage
 import com.example.data.model.SnippetEntity
 import com.example.ui.components.SnippetCard
+import com.example.ui.components.SnippetCardSkeleton
 import com.example.ui.components.StorageOverviewHero
 import com.example.ui.components.TemplateShortcutsGrid
 import com.example.ui.theme.BrandBlue
+import com.example.ui.theme.rememberShimmerBrush
 import com.example.ui.util.bouncyPress
 import com.example.ui.viewmodel.SnippetUiState
 
@@ -197,7 +202,15 @@ fun DashboardTab(
         }
 
         // Recent Snippet Items
-        if (uiState.recentSnippets.isEmpty()) {
+        if (uiState.isLoading) {
+            // Xiaomi 17 旗舰高刷屏 骨架屏扫掠占位 (Shimmer Skeleton)
+            items(3) {
+                SnippetCardSkeleton(
+                    isDark = isDarkTheme,
+                    modifier = Modifier.animateItem()
+                )
+            }
+        } else if (uiState.recentSnippets.isEmpty()) {
             item {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -228,7 +241,8 @@ fun DashboardTab(
                     onClick = { onSnippetClick(snippet) },
                     onToggleStar = { onToggleStar(snippet.id) },
                     onDelete = { onDeleteSnippet(snippet) },
-                    onCopy = onCopySnippet
+                    onCopy = onCopySnippet,
+                    modifier = Modifier.animateItem()
                 )
             }
         }

@@ -1,5 +1,11 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,12 +52,27 @@ fun StorageOverviewHero(
     gitConfig: GitConfig,
     modifier: Modifier = Modifier
 ) {
+    val pulseTransition = rememberInfiniteTransition(label = "pulse_hero_dot")
+    val dotAlpha by pulseTransition.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "hero_dot_alpha"
+    )
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), RoundedCornerShape(24.dp)),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.24f),
+                shape = RoundedCornerShape(24.dp)
+            ),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
         shadowElevation = 2.dp
     ) {
         Column(
@@ -67,39 +89,41 @@ fun StorageOverviewHero(
                         imageVector = Icons.Default.Storage,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = MaterialTheme.colorScheme.primary
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "存储概览",
-                        fontSize = 13.sp,
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
 
                 // Status pulse badge
+                val badgeBg = if (gitConfig.isAuthenticated) Color(0x1F38BDF8) else PulseGreenBg
+                val badgeColor = if (gitConfig.isAuthenticated) BrandCyan else BrandEmerald
+                val badgeTextColor = if (gitConfig.isAuthenticated) BrandCyan else PulseGreenText
+
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            if (gitConfig.isAuthenticated) Color(0x1F38BDF8) else PulseGreenBg
-                        )
+                        .background(badgeBg)
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(6.dp)
+                            .size(7.dp)
                             .clip(CircleShape)
-                            .background(if (gitConfig.isAuthenticated) BrandCyan else BrandEmerald)
+                            .background(badgeColor.copy(alpha = dotAlpha))
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = if (gitConfig.isAuthenticated) "Git 已连接" else "本地 SQLite 引擎",
-                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (gitConfig.isAuthenticated) BrandCyan else PulseGreenText
+                        color = badgeTextColor
                     )
                 }
             }
@@ -144,8 +168,12 @@ private fun MetricItem(
     Surface(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f), RoundedCornerShape(14.dp)),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+            .border(
+                width = 0.8.dp,
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f),
+                shape = RoundedCornerShape(14.dp)
+            ),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.40f)
     ) {
         Column(
             modifier = Modifier
@@ -155,7 +183,7 @@ private fun MetricItem(
         ) {
             Text(
                 text = value,
-                fontSize = 22.sp,
+                style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 color = valueColor,
                 letterSpacing = (-0.5).sp
@@ -163,7 +191,7 @@ private fun MetricItem(
             Spacer(modifier = Modifier.height(3.dp))
             Text(
                 text = label,
-                fontSize = 11.sp,
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }

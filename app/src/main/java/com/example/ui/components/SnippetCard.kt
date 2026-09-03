@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -22,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.CloudSync
@@ -40,8 +42,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +58,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -63,10 +69,12 @@ import com.example.ui.syntax.SyntaxHighlighter
 import com.example.ui.theme.BrandAmber
 import com.example.ui.theme.BrandEmerald
 import com.example.ui.theme.BrandRose
+import com.example.ui.theme.CodeTypography
 import com.example.ui.util.HapticStyle
 import com.example.ui.util.bouncyClickable
 import com.example.ui.util.bouncyPress
 import com.example.ui.util.rememberAppHaptics
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -103,11 +111,21 @@ fun SnippetCard(
 ) {
     val context = LocalContext.current
     val themeColors = remember(themeType) { CodeThemes.getTheme(themeType) }
+    var hasCopied by remember { mutableStateOf(false) }
+
+    LaunchedEffect(hasCopied) {
+        if (hasCopied) {
+            delay(1600)
+            hasCopied = false
+        }
+    }
 
     // 截取前 5 行预览文本（使用优化算法提取，避免超大代码全量 split）
-    val previewText = remember(snippet.content) {
-        val lines = snippet.content.lineSequence().take(5).joinToString("\n")
-        lines
+    val previewLines = remember(snippet.content) {
+        snippet.content.lineSequence().take(5).toList()
+    }
+    val previewText = remember(previewLines) {
+        previewLines.joinToString("\n")
     }
 
     // 语法高亮（内部已全面接入 LRU 内存缓存，快速滑动直接 O(1) 命中）
@@ -130,17 +148,17 @@ fun SnippetCard(
             .clip(RoundedCornerShape(18.dp))
             .border(
                 width = 1.dp,
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f),
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f),
                 shape = RoundedCornerShape(18.dp)
             )
             .bouncyClickable(
-                scaleDown = 0.975f,
+                scaleDown = 0.98f,
                 hapticStyle = HapticStyle.TICK,
                 onClick = onClick
             )
             .testTag("snippet_card_${snippet.id}"),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-        shadowElevation = 0.dp
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 1.5.dp
     ) {
         Column(
             modifier = Modifier.padding(14.dp)
@@ -158,17 +176,17 @@ fun SnippetCard(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(38.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(langColor.copy(alpha = 0.12f))
-                            .border(1.dp, langColor.copy(alpha = 0.2f), RoundedCornerShape(10.dp)),
+                            .background(langColor.copy(alpha = 0.14f))
+                            .border(1.dp, langColor.copy(alpha = 0.28f), RoundedCornerShape(10.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = langIcon,
                             contentDescription = snippet.category,
                             tint = langColor,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                     }
 
@@ -177,7 +195,7 @@ fun SnippetCard(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = snippet.title,
-                            fontSize = 14.5.sp,
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
@@ -186,7 +204,7 @@ fun SnippetCard(
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = formattedDate,
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -197,9 +215,10 @@ fun SnippetCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    // Copy button
+                    // Copy button with instant success feedback
                     IconButton(
                         onClick = {
+                            hasCopied = true
                             haptics.success()
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             val clip = ClipData.newPlainText("code", snippet.content)
@@ -212,9 +231,9 @@ fun SnippetCard(
                             .testTag("card_copy_${snippet.id}")
                     ) {
                         Icon(
-                            imageVector = Icons.Default.ContentCopy,
-                            contentDescription = "复制",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            imageVector = if (hasCopied) Icons.Default.Check else Icons.Default.ContentCopy,
+                            contentDescription = if (hasCopied) "已复制" else "复制",
+                            tint = if (hasCopied) BrandEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -265,24 +284,55 @@ fun SnippetCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Code Preview Box (Tokyo Night / Selected Theme style)
+            // Professional Code Preview Box with IDE-style Line Numbers Gutter
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 110.dp)
+                    .heightIn(max = 114.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(themeColors.background)
-                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
-                    .padding(10.dp)
+                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 8.dp, vertical = 8.dp)
             ) {
-                Text(
-                    text = highlightedPreview,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.5.sp,
-                    lineHeight = 16.5.sp,
-                    maxLines = 5,
-                    overflow = TextOverflow.Clip
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    // Left gutter: Line numbers
+                    Column(
+                        modifier = Modifier
+                            .padding(end = 8.dp),
+                        horizontalAlignment = Alignment.End
+                    ) {
+                        previewLines.indices.forEach { index ->
+                            Text(
+                                text = "${index + 1}",
+                                style = CodeTypography.lineNumber,
+                                color = themeColors.comment.copy(alpha = 0.5f),
+                                textAlign = TextAlign.End
+                            )
+                        }
+                    }
+
+                    // Divider line
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height((previewLines.size * 18).dp)
+                            .background(themeColors.lineNumbers.copy(alpha = 0.3f))
+                    )
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    // Right: Code Content
+                    Text(
+                        text = highlightedPreview,
+                        style = CodeTypography.codePreview,
+                        maxLines = 5,
+                        overflow = TextOverflow.Clip,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
 
                 // Bottom gradient fade-out overlay
                 Box(
@@ -307,16 +357,19 @@ fun SnippetCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Category pill
+                    // Category pill with refined tech border
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                        color = langColor.copy(alpha = 0.10f),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            langColor.copy(alpha = 0.22f)
+                        )
                     ) {
                         Text(
                             text = snippet.category,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = CodeTypography.tagMonospace,
+                            color = langColor,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                         )
                     }
@@ -329,14 +382,14 @@ fun SnippetCard(
 
                 Text(
                     text = "${snippet.lineCount} 行 · ${snippet.byteCount} B",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
     }
 }
+
 
 @Composable
 fun GitSyncBadge(status: String) {

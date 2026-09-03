@@ -46,6 +46,7 @@ data class SnippetUiState(
     val searchQuery: String = "",
     val selectedFilterTag: String = "all",
     val sortOption: SortOption = SortOption.RECENT,
+    val isLoading: Boolean = false,
     val isSyncing: Boolean = false,
     val isTestingAuth: Boolean = false,
     val isEditorOpen: Boolean = false,

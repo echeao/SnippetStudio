@@ -1,27 +1,48 @@
 package com.example.ui.theme
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
-// Primary & Brand Tokens
+// ==========================================
+// 旗舰级品牌色彩系统 (Brand & Accent Tokens)
+// ==========================================
 val BrandBlue = Color(0xFF2563EB)
+val BrandBlueLight = Color(0xFF3B82F6)
 val BrandBlueGlow = Color(0x402563EB)
-val BrandCyan = Color(0xFF38BDF8)
+val BrandCyan = Color(0xFF06B6D4)
+val BrandCyanGlow = Color(0x3306B6D4)
 val BrandPurple = Color(0xFF8B5CF6)
 val BrandAmber = Color(0xFFF59E0B)
 val BrandEmerald = Color(0xFF10B981)
-val BrandRose = Color(0xFFEF4444)
+val BrandRose = Color(0xFFF43F5E)
 
-// Dark Theme Surfaces & Gradients
-val DarkBgMain = Color(0xFF0B0F19)
-val DarkSurfaceCard = Color(0xFF131B2E)
-val DarkSurfaceGutter = Color(0xFF0E1524)
-val DarkBorderSubtle = Color(0x2E94A3B8)
+// ==========================================
+// 旗舰暗色模式 (OLED Pure & Deep Slate Surfaces)
+// 专为高端 AMOLED 屏幕深度定制，对比度与省电兼顾
+// ==========================================
+val DarkBgMain = Color(0xFF07090E)
+val DarkSurfaceCard = Color(0xFF101623)
+val DarkSurfaceGutter = Color(0xFF0C101A)
+val DarkSurfaceElevated = Color(0xFF172033)
+val DarkBorderSubtle = Color(0x24FFFFFF)
+val DarkBorderFocused = Color(0x4D38BDF8)
+
+// 符合 WCAG AA 级高对比度的文本体系
 val DarkTextPrimary = Color(0xFFF8FAFC)
-val DarkTextSecondary = Color(0xFF94A3B8)
-val DarkTextMuted = Color(0xFF64748B)
+val DarkTextSecondary = Color(0xFFA5B4CB)
+val DarkTextMuted = Color(0xFF718096)
 
-// Light Theme Surfaces & Gradients
+// ==========================================
+// 旗舰浅色模式 (Chalk White & Frosted Slate)
+// ==========================================
 val LightBgMain = Color(0xFFF8FAFC)
 val LightBgGradientStart = Color(0xFFFFFFFF)
 val LightBgGradientMid = Color(0xFFF1F5F9)
@@ -30,9 +51,11 @@ val LightCardBg = Color(0xFFFFFFFF)
 val LightCardBorder = Color(0x2664748B)
 val LightTextPrimary = Color(0xFF0F172A)
 val LightTextSecondary = Color(0xFF475569)
-val LightTextMuted = Color(0xFF94A3B8)
+val LightTextMuted = Color(0xFF64748B)
 
-// Modern Gradients
+// ==========================================
+// 亚克力玻璃渐变与氛围流光 (Acrylic & Glass)
+// ==========================================
 val GlassGradient = Brush.linearGradient(
     colors = listOf(
         Color(0xFAFFFFFF),
@@ -42,16 +65,16 @@ val GlassGradient = Brush.linearGradient(
 
 val DarkGlassGradient = Brush.linearGradient(
     colors = listOf(
-        Color(0xEE1E293B),
-        Color(0xFA0F172A)
+        Color(0xF0141D2E),
+        Color(0xFA0B0F19)
     )
 )
 
 val DarkBackgroundGradient = Brush.verticalGradient(
     colors = listOf(
-        Color(0xFF0F172A),
-        Color(0xFF0B0F19),
-        Color(0xFF070A10)
+        Color(0xFF0D1322),
+        Color(0xFF07090E),
+        Color(0xFF04060A)
     )
 )
 
@@ -59,7 +82,7 @@ val LightBackgroundGradient = Brush.verticalGradient(
     colors = listOf(
         Color(0xFFFFFFFF),
         Color(0xFFF8FAFC),
-        Color(0xFFF1F5F9)
+        Color(0xFFEEF2F6)
     )
 )
 
@@ -72,3 +95,41 @@ val BrandHeroGradient = Brush.linearGradient(
 
 val PulseGreenBg = Color(0x1F10B981)
 val PulseGreenText = Color(0xFF059669)
+
+/**
+ * 旗舰级微光骨架屏动效画刷 (Shimmer Brush for Skeleton Loading)
+ */
+@Composable
+fun rememberShimmerBrush(isDark: Boolean): Brush {
+    val transition = rememberInfiniteTransition(label = "shimmer_infinite")
+    val translateAnim = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1000f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "shimmer_translate"
+    )
+
+    val colors = if (isDark) {
+        listOf(
+            Color(0xFF131B2A),
+            Color(0xFF222F46),
+            Color(0xFF131B2A)
+        )
+    } else {
+        listOf(
+            Color(0xFFE2E8F0),
+            Color(0xFFF1F5F9),
+            Color(0xFFE2E8F0)
+        )
+    }
+
+    return Brush.linearGradient(
+        colors = colors,
+        start = Offset.Zero,
+        end = Offset(x = translateAnim.value, y = translateAnim.value)
+    )
+}
+

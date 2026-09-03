@@ -1,9 +1,14 @@
 package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -72,15 +77,15 @@ fun FloatingDockBar(
             modifier = Modifier
                 .widthIn(max = 420.dp)
                 .fillMaxWidth()
-                .height(64.dp)
-                .clip(RoundedCornerShape(32.dp))
+                .height(66.dp)
+                .clip(RoundedCornerShape(33.dp))
                 .border(
                     width = 1.dp,
-                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f),
-                    shape = RoundedCornerShape(32.dp)
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
+                    shape = RoundedCornerShape(33.dp)
                 ),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
-            shadowElevation = 18.dp
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+            shadowElevation = 16.dp
         ) {
             BoxWithConstraints(
                 modifier = Modifier
@@ -88,9 +93,26 @@ fun FloatingDockBar(
                     .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
+                // 顶部微光晶体高光线 (Specular Glass Hairline)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .align(Alignment.TopCenter)
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                )
+
                 val totalWidth = maxWidth
                 val slotWidth = totalWidth / 5
-                val itemSize = 44.dp
+                val itemSize = 46.dp
 
                 // 映射当前 Tab 到 5 个槽位中的对应索引 (0, 1, [FAB=2], 3, 4)
                 val targetSlotIndex = when (activeTab) {
@@ -103,12 +125,12 @@ fun FloatingDockBar(
 
                 val targetOffset = slotWidth * targetSlotIndex + (slotWidth - itemSize) / 2
 
-                // 物理弹簧阻尼驱动的平滑游标位移
+                // 物理弹簧阻尼驱动的平滑游标位移 (针对 120Hz+ LTPO 旗舰屏调优)
                 val animatedPillOffset by animateDpAsState(
                     targetValue = targetOffset,
                     animationSpec = spring(
-                        dampingRatio = 0.78f,
-                        stiffness = Spring.StiffnessLow
+                        dampingRatio = 0.80f,
+                        stiffness = Spring.StiffnessMediumLow
                     ),
                     label = "dock_indicator_spring"
                 )
@@ -122,14 +144,14 @@ fun FloatingDockBar(
                         .background(
                             Brush.radialGradient(
                                 colors = listOf(
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.06f)
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.04f)
                                 )
                             )
                         )
                         .border(
                             width = 1.dp,
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
                             shape = CircleShape
                         )
                 )
@@ -167,29 +189,71 @@ fun FloatingDockBar(
                     // Center Floating Add Button with Bouncy Spring Physics & Tactile Snap
                     DockSlot(slotWidth = slotWidth) {
                         Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .shadow(10.dp, CircleShape, spotColor = BrandBlue.copy(alpha = 0.5f))
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.linearGradient(
-                                        colors = listOf(BrandBlue, BrandCyan)
-                                    )
-                                )
-                                .bouncyClickable(
-                                    scaleDown = 0.90f,
-                                    hapticStyle = HapticStyle.CONFIRM,
-                                    onClick = onAddClick
-                                )
-                                .testTag("fab_create_snippet"),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Add,
-                                contentDescription = "新建代码片段",
-                                tint = Color.White,
-                                modifier = Modifier.size(24.dp)
+                            // Xiaomi 17 HyperOS Dynamic Breathing Glow Ring
+                            val fabPulseTransition = rememberInfiniteTransition(label = "fab_pulse_ring")
+                            val fabPulseScale by fabPulseTransition.animateFloat(
+                                initialValue = 0.95f,
+                                targetValue = 1.18f,
+                                animationSpec = infiniteRepeatable(
+                                    animation = tween(1500, easing = FastOutSlowInEasing),
+                                    repeatMode = RepeatMode.Reverse
+                                ),
+                                label = "fab_pulse_scale"
                             )
+                            val fabPulseAlpha by fabPulseTransition.animateFloat(
+                                initialValue = 0.32f,
+                                targetValue = 0.04f,
+                                animationSpec = infiniteRepeatable(
+                                    animation = tween(1500, easing = FastOutSlowInEasing),
+                                    repeatMode = RepeatMode.Reverse
+                                ),
+                                label = "fab_pulse_alpha"
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(52.dp)
+                                    .graphicsLayer {
+                                        scaleX = fabPulseScale
+                                        scaleY = fabPulseScale
+                                    }
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.radialGradient(
+                                            listOf(
+                                                BrandCyan.copy(alpha = fabPulseAlpha),
+                                                Color.Transparent
+                                            )
+                                        )
+                                    )
+                            )
+
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .shadow(12.dp, CircleShape, spotColor = BrandBlue.copy(alpha = 0.55f))
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.linearGradient(
+                                            colors = listOf(BrandBlue, BrandCyan)
+                                        )
+                                    )
+                                    .bouncyClickable(
+                                        scaleDown = 0.90f,
+                                        hapticStyle = HapticStyle.CONFIRM,
+                                        onClick = onAddClick
+                                    )
+                                    .testTag("fab_create_snippet"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = "新建代码片段",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
                         }
                     }
 

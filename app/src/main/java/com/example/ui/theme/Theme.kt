@@ -18,19 +18,19 @@ import androidx.core.view.WindowCompat
 private val DarkColorScheme = darkColorScheme(
     primary = BrandCyan,
     onPrimary = Color(0xFF00354E),
-    primaryContainer = Color(0xFF004D6F),
-    onPrimaryContainer = Color(0xFFCBE6FF),
+    primaryContainer = Color(0xFF0E384D),
+    onPrimaryContainer = Color(0xFFCEF1FC),
     secondary = BrandPurple,
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFF4F378B),
-    onSecondaryContainer = Color(0xFFEADDFF),
+    secondaryContainer = Color(0xFF3B2766),
+    onSecondaryContainer = Color(0xFFEADBFF),
     tertiary = BrandAmber,
     onTertiary = Color(0xFF452B00),
     background = DarkBgMain,
     onBackground = DarkTextPrimary,
     surface = DarkSurfaceCard,
     onSurface = DarkTextPrimary,
-    surfaceVariant = Color(0xFF1E293B),
+    surfaceVariant = DarkSurfaceElevated,
     onSurfaceVariant = DarkTextSecondary,
     outline = DarkBorderSubtle,
     error = BrandRose
@@ -53,7 +53,7 @@ private val LightColorScheme = lightColorScheme(
     onSurface = LightTextPrimary,
     surfaceVariant = Color(0xFFF1F5F9),
     onSurfaceVariant = LightTextSecondary,
-    outline = Color(0x3364748B),
+    outline = LightCardBorder,
     error = BrandRose
 )
 
