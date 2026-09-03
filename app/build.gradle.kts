@@ -1,4 +1,10 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.util.Properties
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 plugins {
   alias(libs.plugins.android.application)
@@ -9,6 +15,42 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
+// 自动版本管理规则：读取/回写根目录 version.properties
+val versionPropsFile = rootProject.file("version.properties")
+val versionProps = Properties()
+if (versionPropsFile.exists()) {
+  FileInputStream(versionPropsFile).use { versionProps.load(it) }
+} else {
+  versionProps["major"] = "1"
+  versionProps["minor"] = "0"
+  versionProps["patch"] = "0"
+  versionProps["build"] = "1"
+}
+
+val major = versionProps.getProperty("major", "1").toInt()
+val minor = versionProps.getProperty("minor", "0").toInt()
+val patch = versionProps.getProperty("patch", "0").toInt()
+var buildNumber = versionProps.getProperty("build", "1").toInt()
+
+// 仅在明确执行构建/组装/打包任务时自动自增 build 编号
+val startTasks = gradle.startParameter.taskNames
+val isPackagingTask = startTasks.any { task ->
+  val lower = task.lowercase()
+  lower.contains("assemble") || lower.contains("package") || lower.contains("bundle")
+}
+
+if (isPackagingTask) {
+  buildNumber += 1
+  versionProps["build"] = buildNumber.toString()
+  FileOutputStream(versionPropsFile).use {
+    versionProps.store(it, "Auto-incremented build count on assemble")
+  }
+}
+
+val computedVersionCode = major * 10000 + minor * 1000 + patch * 100 + buildNumber
+val timeStamp = SimpleDateFormat("MMdd-HHmm", Locale.getDefault()).format(Date())
+val computedVersionName = "$major.$minor.$patch (build $buildNumber · $timeStamp)"
+
 android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -17,8 +59,11 @@ android {
     applicationId = "com.aistudio.snippetstudio.cdev"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = computedVersionCode
+    versionName = computedVersionName
+
+    buildConfigField("String", "APP_VERSION_NAME", "\"$computedVersionName\"")
+    buildConfigField("int", "APP_BUILD_NUMBER", "$buildNumber")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

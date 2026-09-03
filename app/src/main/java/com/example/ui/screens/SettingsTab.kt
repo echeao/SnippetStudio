@@ -518,6 +518,28 @@ fun SettingsTab(
                         )
                     }
                 }
+
+                // 底部版本标识与构建快照展示
+                Spacer(modifier = Modifier.height(28.dp))
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "Snippet Studio",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = "v${com.example.BuildConfig.APP_VERSION_NAME}",
+                        fontSize = 11.sp,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                    )
+                }
+                Spacer(modifier = Modifier.height(32.dp))
             }
         }
     }

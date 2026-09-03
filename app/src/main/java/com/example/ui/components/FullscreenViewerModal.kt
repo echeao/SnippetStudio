@@ -238,7 +238,7 @@ fun FullscreenViewerModal(
                     com.example.data.model.CodeLanguage.fromDisplayName(snippet.category)
                 }
                 // 去除卡片圆角和边框，浑然一体的真全屏代码画卷
-                // 顶部仅根据控制岛展开态给予极适度内衬（展开46dp，纯净态20dp），画布与行号槽贯穿至屏顶！
+                // 顶部留足避让灵动岛与前摄的安全上边距（展开态56dp，纯净收起态48dp），第一行代码绝不与灵动岛重叠！
                 SoraCodeEditorView(
                     content = snippet.content,
                     language = codeLang,
@@ -250,7 +250,7 @@ fun FullscreenViewerModal(
                     hasRoundedCorners = false,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(top = if (isChromeVisible) 46.dp else 20.dp)
+                        .padding(top = if (isChromeVisible) 56.dp else 48.dp)
                         .navigationBarsPadding()
                 )
             }
