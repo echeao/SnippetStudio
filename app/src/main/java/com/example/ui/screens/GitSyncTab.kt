@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -61,6 +62,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -147,56 +151,90 @@ fun GitSyncTab(
 
         // 1. GitHub 账户认证与状态卡片（实色Surface，避免半透明透底色差）
         item {
+            val authGlowColor = if (uiState.gitConfig.isAuthenticated) BrandEmerald else BrandBlue
+
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surface,
                 border = androidx.compose.foundation.BorderStroke(
                     1.dp,
-                    MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
                 ),
                 shadowElevation = 1.5.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    // Account Connection Status
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    // 🌟 1. 右上角极光弥散柔光场
+                    Canvas(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .align(Alignment.TopEnd)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (uiState.gitConfig.isAuthenticated) Color(0xFF1E293B) else MaterialTheme.colorScheme.surfaceVariant
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = if (uiState.gitConfig.isAuthenticated) Icons.Default.Person else Icons.Default.Lock,
-                                    contentDescription = null,
-                                    tint = if (uiState.gitConfig.isAuthenticated) BrandCyan else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(22.dp)
-                                )
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    authGlowColor.copy(alpha = 0.13f),
+                                    authGlowColor.copy(alpha = 0.03f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(size.width * 0.95f, size.height * 0.10f),
+                                radius = size.width * 0.85f
+                            )
+                        )
+                    }
+
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        // Account Connection Status
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                // 3D 拟物果冻立体徽章 (Claymorphism Squircle Badge)
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .shadow(
+                                            elevation = 5.dp,
+                                            shape = RoundedCornerShape(13.dp),
+                                            ambientColor = authGlowColor.copy(alpha = 0.35f),
+                                            spotColor = authGlowColor.copy(alpha = 0.50f)
+                                        )
+                                        .clip(RoundedCornerShape(13.dp))
+                                        .background(
+                                            Brush.verticalGradient(
+                                                colors = listOf(
+                                                    authGlowColor.copy(alpha = 0.85f),
+                                                    authGlowColor
+                                                )
+                                            )
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (uiState.gitConfig.isAuthenticated) Icons.Default.Person else Icons.Default.Lock,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        text = if (uiState.gitConfig.isAuthenticated) "@${uiState.gitConfig.username}" else "GitHub 开发者云同步",
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = if (uiState.gitConfig.isAuthenticated) "安全连接 · ${uiState.gitConfig.publicGistsCount} 个远程 Gists" else "输入 Personal Access Token 授权",
+                                        fontSize = 11.5.sp,
+                                        color = if (uiState.gitConfig.isAuthenticated) BrandEmerald else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = if (uiState.gitConfig.isAuthenticated) "@${uiState.gitConfig.username}" else "GitHub 未连接",
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = if (uiState.gitConfig.isAuthenticated) "已授权 · ${uiState.gitConfig.publicGistsCount} 个远程 Gists" else "输入 Personal Access Token",
-                                    fontSize = 11.5.sp,
-                                    color = if (uiState.gitConfig.isAuthenticated) BrandEmerald else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
 
                         // Badge
                         Row(
@@ -261,7 +299,16 @@ fun GitSyncTab(
                             containerColor = BrandBlue,
                             contentColor = Color.White
                         ),
-                        modifier = Modifier.fillMaxWidth().height(46.dp).testTag("btn_test_git_auth")
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                            .shadow(
+                                elevation = if (tokenInput.isNotBlank()) 4.dp else 0.dp,
+                                shape = RoundedCornerShape(14.dp),
+                                ambientColor = BrandBlue.copy(alpha = 0.35f),
+                                spotColor = BrandBlue.copy(alpha = 0.50f)
+                            )
+                            .testTag("btn_test_git_auth")
                     ) {
                         if (uiState.isTestingAuth) {
                             CircularProgressIndicator(
@@ -284,6 +331,7 @@ fun GitSyncTab(
                 }
             }
         }
+    }
 
         // 2. 同步目标与模式选项卡片
         item {
@@ -292,18 +340,38 @@ fun GitSyncTab(
                 color = MaterialTheme.colorScheme.surface,
                 border = androidx.compose.foundation.BorderStroke(
                     1.dp,
-                    MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
                 ),
                 shadowElevation = 1.5.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Text(
-                        text = "同步目标模式",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    // 🌟 2. 右上角青蓝弥散柔光场
+                    Canvas(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .align(Alignment.TopEnd)
+                    ) {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    BrandCyan.copy(alpha = 0.12f),
+                                    BrandCyan.copy(alpha = 0.03f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(size.width * 0.95f, size.height * 0.08f),
+                                radius = size.width * 0.85f
+                            )
+                        )
+                    }
+
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Text(
+                            text = "同步目标模式",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
 
                     Spacer(modifier = Modifier.height(10.dp))
 
@@ -514,6 +582,12 @@ fun GitSyncTab(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
+                            .shadow(
+                                elevation = if (!uiState.isSyncing) 5.dp else 0.dp,
+                                shape = RoundedCornerShape(14.dp),
+                                ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                                spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.50f)
+                            )
                             .testTag("btn_sync_all_now")
                     ) {
                         if (uiState.isSyncing) {
@@ -548,6 +622,7 @@ fun GitSyncTab(
                 }
             }
         }
+    }
 
         // 3. 同步日志与历史
         item {

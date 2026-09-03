@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -53,6 +54,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -165,109 +169,128 @@ fun SettingsTab(
             }
         }
 
-        // 1. 应用外观模式切换卡片（实色Surface，避免半透明透底色差）
+        // 1. 应用外观模式切换卡片（带温暖/深邃弥散微光场）
         item {
+            val themeGlowColor = if (isDarkTheme) Color(0xFF6366F1) else Color(0xFFF59E0B)
+
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surface,
                 border = androidx.compose.foundation.BorderStroke(
                     1.dp,
-                    MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
                 ),
                 shadowElevation = 1.5.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    // 🌟 1. 右上角外观专属柔光场
+                    Canvas(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .align(Alignment.TopEnd)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = if (isDarkTheme) Icons.Default.DarkMode else Icons.Default.LightMode,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    themeGlowColor.copy(alpha = 0.13f),
+                                    themeGlowColor.copy(alpha = 0.03f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(size.width * 0.95f, size.height * 0.10f),
+                                radius = size.width * 0.85f
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "应用外观模式",
-                                fontSize = 14.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-
-                        // 当前外观状态徽章
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
-                        ) {
-                            Text(
-                                text = when (uiState.appThemeMode) {
-                                    AppThemeMode.SYSTEM -> "系统自适应 (${if (isDarkTheme) "暗夜" else "白昼"})"
-                                    AppThemeMode.LIGHT -> "明亮白昼"
-                                    AppThemeMode.DARK -> "暗夜深色"
-                                },
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
+                        )
                     }
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = if (isDarkTheme) Icons.Default.DarkMode else Icons.Default.LightMode,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "应用外观模式",
+                                    fontSize = 14.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
 
-                    // 3段式外观模式选择器（跟随系统 / 明亮白昼 / 暗夜深色）
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        val modes = listOf(
-                            Triple(AppThemeMode.SYSTEM, "跟随系统", Icons.Default.BrightnessAuto),
-                            Triple(AppThemeMode.LIGHT, "明亮白昼", Icons.Default.LightMode),
-                            Triple(AppThemeMode.DARK, "暗夜深色", Icons.Default.DarkMode)
-                        )
-
-                        modes.forEach { (mode, label, icon) ->
-                            val isSelected = uiState.appThemeMode == mode
+                            // 当前外观状态徽章
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                border = androidx.compose.foundation.BorderStroke(
-                                    1.dp,
-                                    if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .bouncyClickable(
-                                        scaleDown = 0.93f,
-                                        hapticStyle = HapticStyle.CONFIRM,
-                                        onClick = { onSetAppThemeMode(mode) }
-                                    )
-                                    .testTag("btn_theme_mode_${mode.name.lowercase()}")
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
+                                Text(
+                                    text = when (uiState.appThemeMode) {
+                                        AppThemeMode.SYSTEM -> "系统自适应 (${if (isDarkTheme) "暗夜" else "白昼"})"
+                                        AppThemeMode.LIGHT -> "明亮白昼"
+                                        AppThemeMode.DARK -> "暗夜深色"
+                                    },
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        // 3 个外观模式选择按钮
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                Triple(AppThemeMode.SYSTEM, "跟随系统", Icons.Default.BrightnessAuto),
+                                Triple(AppThemeMode.LIGHT, "明亮白昼", Icons.Default.LightMode),
+                                Triple(AppThemeMode.DARK, "暗夜深色", Icons.Default.DarkMode)
+                            ).forEach { (mode, label, icon) ->
+                                val isSelected = uiState.appThemeMode == mode
+
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { onSetAppThemeMode(mode) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                    border = if (isSelected) null else androidx.compose.foundation.BorderStroke(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
+                                    ),
+                                    shadowElevation = if (isSelected) 3.dp else 0.dp
                                 ) {
-                                    Icon(
-                                        imageVector = icon,
-                                        contentDescription = label,
-                                        tint = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Text(
-                                        text = label,
-                                        fontSize = 12.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                                    )
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 12.dp, horizontal = 4.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Icon(
+                                            imageVector = icon,
+                                            contentDescription = label,
+                                            tint = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(
+                                            text = label,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -276,51 +299,83 @@ fun SettingsTab(
             }
         }
 
-        // 2. 应用品牌与版本概览卡片
+        // 2. 应用品牌与版本概览卡片 (3D黑曜石极光微晶Squircle Logo + 极光弥散柔光)
         item {
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surface,
                 border = androidx.compose.foundation.BorderStroke(
                     1.dp,
-                    MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
                 ),
                 shadowElevation = 1.5.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    modifier = Modifier.padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    // 🌟 2. 右上角青蓝极光弥散柔光场
+                    Canvas(
                         modifier = Modifier
-                            .size(50.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF0F172A))
-                            .border(1.5.dp, BrandCyan, CircleShape),
-                        contentAlignment = Alignment.Center
+                            .matchParentSize()
+                            .align(Alignment.TopEnd)
                     ) {
-                        Text(
-                            text = "SS",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    BrandCyan.copy(alpha = 0.12f),
+                                    BrandCyan.copy(alpha = 0.03f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(size.width * 0.95f, size.height * 0.10f),
+                                radius = size.width * 0.85f
+                            )
                         )
                     }
-                    Spacer(modifier = Modifier.width(14.dp))
-                    Column {
-                        Text(
-                            text = "Snippet Studio Pro",
-                            fontSize = 16.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(3.dp))
-                        Text(
-                            text = "Room SQLite 本地持久化 · Git 远程同步引擎",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+
+                    Row(
+                        modifier = Modifier.padding(18.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // 3D 黑曜石极光微晶 Squircle Logo
+                        Box(
+                            modifier = Modifier
+                                .size(50.dp)
+                                .shadow(
+                                    elevation = 6.dp,
+                                    shape = RoundedCornerShape(14.dp),
+                                    ambientColor = BrandCyan.copy(alpha = 0.35f),
+                                    spotColor = BrandCyan.copy(alpha = 0.50f)
+                                )
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(Color(0xFF1E293B), Color(0xFF0F172A))
+                                    )
+                                )
+                                .border(1.2.dp, BrandCyan.copy(alpha = 0.45f), RoundedCornerShape(14.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "SS",
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column {
+                            Text(
+                                text = "Snippet Studio Pro",
+                                fontSize = 16.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = "Room SQLite 本地持久化 · Git 远程同步引擎",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
