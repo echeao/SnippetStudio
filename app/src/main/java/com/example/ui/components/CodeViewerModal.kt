@@ -99,6 +99,7 @@ fun CodeViewerModal(
     themeType: CodeThemeType,
     onDismiss: () -> Unit,
     onEdit: (SnippetEntity) -> Unit,
+    onSave: ((id: Long, title: String, category: String, content: String, isStarred: Boolean, tags: String) -> Unit)? = null,
     onToggleStar: (Long) -> Unit,
     onSyncGit: (SnippetEntity) -> Unit,
     onToast: (String) -> Unit
@@ -613,6 +614,7 @@ fun CodeViewerModal(
                 onDismiss()
                 onEdit(snip)
             },
+            onSave = onSave,
             onToggleStar = onToggleStar,
             onSyncGit = onSyncGit,
             onToast = onToast

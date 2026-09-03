@@ -326,6 +326,16 @@ fun MainAppScreen(
                 onEdit = { snippet ->
                     viewModel.openEditEditor(snippet)
                 },
+                onSave = { id, title, category, content, isStarred, tags ->
+                    viewModel.saveSnippet(
+                        id = id,
+                        title = title,
+                        category = category,
+                        content = content,
+                        isStarred = isStarred,
+                        tags = tags
+                    )
+                },
                 onToggleStar = { id ->
                     viewModel.toggleStar(id)
                 },
