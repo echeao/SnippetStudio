@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -33,12 +34,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.GitConfig
 import com.example.ui.theme.BrandAmber
+import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.BrandCyan
 import com.example.ui.theme.BrandEmerald
 import com.example.ui.theme.PulseGreenBg
@@ -69,38 +73,46 @@ fun StorageOverviewHero(
             .clip(RoundedCornerShape(24.dp))
             .border(
                 width = 1.dp,
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.24f),
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.20f),
                 shape = RoundedCornerShape(24.dp)
             ),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
-        shadowElevation = 2.dp
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 1.5.dp
     ) {
         Column(
             modifier = Modifier.padding(18.dp)
         ) {
-            // Header with status pulse
+            // 顶部状态栏与脉冲指示徽章
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.Storage,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Storage,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "存储概览",
+                        text = "数据洞察概览",
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
 
-                // Status pulse badge
+                // 云端 / 本地状态脉冲微徽章
                 val badgeBg = if (gitConfig.isAuthenticated) Color(0x1F38BDF8) else PulseGreenBg
                 val badgeColor = if (gitConfig.isAuthenticated) BrandCyan else BrandEmerald
                 val badgeTextColor = if (gitConfig.isAuthenticated) BrandCyan else PulseGreenText
@@ -120,7 +132,7 @@ fun StorageOverviewHero(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (gitConfig.isAuthenticated) "Git 已连接" else "本地 SQLite 引擎",
+                        text = if (gitConfig.isAuthenticated) "Git 云同步就绪" else "本地 SQLite 毫秒级",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = badgeTextColor
@@ -128,29 +140,32 @@ fun StorageOverviewHero(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // 3 metrics cards
+            // 现代 3 联空气感微光统计卡 (仿顶级设计规范：大数字 + 右上角专属径向微光)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                MetricItem(
-                    label = "总代码片段",
+                GlowMetricItem(
+                    label = "全部片段",
+                    subLabel = "Total",
                     value = totalCount.toString(),
-                    valueColor = MaterialTheme.colorScheme.onSurface,
+                    accentColor = BrandBlue,
                     modifier = Modifier.weight(1f)
                 )
-                MetricItem(
+                GlowMetricItem(
                     label = "星标收藏",
+                    subLabel = "Starred",
                     value = starredCount.toString(),
-                    valueColor = BrandAmber,
+                    accentColor = BrandAmber,
                     modifier = Modifier.weight(1f)
                 )
-                MetricItem(
-                    label = "支持语法",
+                GlowMetricItem(
+                    label = "语言种类",
+                    subLabel = "Languages",
                     value = formatsCount.toString(),
-                    valueColor = BrandCyan,
+                    accentColor = BrandEmerald,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -158,42 +173,70 @@ fun StorageOverviewHero(
     }
 }
 
+/**
+ * 具有右上角弥散柔光场（Atmospheric Radial Glow）的空气感指标卡片
+ */
 @Composable
-private fun MetricItem(
+private fun GlowMetricItem(
     label: String,
+    subLabel: String,
     value: String,
-    valueColor: Color,
+    accentColor: Color,
     modifier: Modifier = Modifier
 ) {
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .border(
-                width = 0.8.dp,
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f),
-                shape = RoundedCornerShape(14.dp)
+                width = 1.dp,
+                color = accentColor.copy(alpha = 0.20f),
+                shape = RoundedCornerShape(16.dp)
             ),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.40f)
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 12.dp, horizontal = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+        Box(
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = valueColor,
-                letterSpacing = (-0.5).sp
-            )
-            Spacer(modifier = Modifier.height(3.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            // 右上角向内消融的微光场
+            Canvas(
+                modifier = Modifier
+                    .matchParentSize()
+                    .align(Alignment.TopEnd)
+            ) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            accentColor.copy(alpha = 0.16f),
+                            accentColor.copy(alpha = 0.04f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.95f, size.height * 0.10f),
+                        radius = size.width * 0.9f
+                    )
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp, horizontal = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = label,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = value,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = accentColor,
+                    letterSpacing = (-0.5).sp
+                )
+            }
         }
     }
 }
