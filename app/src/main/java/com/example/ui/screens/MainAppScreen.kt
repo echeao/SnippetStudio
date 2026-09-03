@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -261,6 +262,28 @@ fun MainAppScreen(
         val scrimBaseColor = if (isDarkTheme) Color(0xFF060910) else Color(0xFFF6F8FA)
         val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
+        val topScrimBrush = remember(scrimBaseColor) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    scrimBaseColor,
+                    scrimBaseColor.copy(alpha = 0.95f),
+                    scrimBaseColor.copy(alpha = 0.70f),
+                    Color.Transparent
+                )
+            )
+        }
+
+        val bottomScrimBrush = remember(scrimBaseColor) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    scrimBaseColor.copy(alpha = 0.65f),
+                    scrimBaseColor.copy(alpha = 0.95f),
+                    scrimBaseColor
+                )
+            )
+        }
+
         // 🌟 1. 顶部状态栏沉浸羽化渐变遮罩 (Top Atmospheric Gradient Scrim)
         // 彻底根绝长列表向上滚动时内容穿透至状态栏系统图标（时间、电量、5G信号）下方发生叠印
         Box(
@@ -268,16 +291,7 @@ fun MainAppScreen(
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .height(statusBarTop + 24.dp)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            scrimBaseColor,
-                            scrimBaseColor.copy(alpha = 0.95f),
-                            scrimBaseColor.copy(alpha = 0.70f),
-                            Color.Transparent
-                        )
-                    )
-                )
+                .background(topScrimBrush)
         )
 
         // 🌟 2. Xiaomi 17 超窄边全面屏底部柔光羽化渐变遮罩 (Bottom Gradient Scrim)
@@ -287,16 +301,7 @@ fun MainAppScreen(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .height(128.dp)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            scrimBaseColor.copy(alpha = 0.65f),
-                            scrimBaseColor.copy(alpha = 0.95f),
-                            scrimBaseColor
-                        )
-                    )
-                )
+                .background(bottomScrimBrush)
         )
 
         // Floating Bottom Dock Bar (with 4 tabs + center FAB)

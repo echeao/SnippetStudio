@@ -3,9 +3,10 @@ package com.example.ui.components
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -35,6 +35,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,8 +45,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -59,9 +58,6 @@ import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.BrandEmerald
 import com.example.ui.theme.BrandRose
 import com.example.ui.theme.CodeTypography
-import com.example.ui.util.HapticStyle
-import com.example.ui.util.bouncyClickable
-import com.example.ui.util.bouncyPress
 import com.example.ui.util.rememberAppHaptics
 import kotlinx.coroutines.delay
 
@@ -108,6 +104,7 @@ fun CompactSnippetCard(
     val langIcon = remember(snippet.category) { getLanguageIcon(snippet.category) }
     val langColor = remember(snippet.category) { getLanguageColor(snippet.category) }
     val haptics = rememberAppHaptics()
+    val interactionSource = remember { MutableInteractionSource() }
 
     Surface(
         modifier = modifier
@@ -118,10 +115,13 @@ fun CompactSnippetCard(
                 color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f),
                 shape = RoundedCornerShape(14.dp)
             )
-            .bouncyClickable(
-                scaleDown = 0.985f,
-                hapticStyle = HapticStyle.TICK,
-                onClick = onClick
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(bounded = true),
+                onClick = {
+                    haptics.tick()
+                    onClick()
+                }
             )
             .testTag("compact_snippet_card_${snippet.id}"),
         color = MaterialTheme.colorScheme.surface,
@@ -133,25 +133,12 @@ fun CompactSnippetCard(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 1. 语言立体微徽章 (Compact Squircle Badge)
+            // 1. 语言立体微徽章 (扁平化高性能背景，零 Draw 阶段 Gradient 分配与动态阴影)
             Box(
                 modifier = Modifier
                     .size(38.dp)
-                    .shadow(
-                        elevation = 3.dp,
-                        shape = RoundedCornerShape(10.dp),
-                        ambientColor = langColor.copy(alpha = 0.3f),
-                        spotColor = langColor.copy(alpha = 0.45f)
-                    )
                     .clip(RoundedCornerShape(10.dp))
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                langColor.copy(alpha = 0.9f),
-                                langColor
-                            )
-                        )
-                    ),
+                    .background(langColor),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -279,7 +266,7 @@ fun CompactSnippetCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(1.dp)
             ) {
-                // 收藏按钮
+                // 收藏按钮 (直接即时渲染状态，杜绝滑动列表时为每个可见项初始化 animateColorAsState)
                 IconButton(
                     onClick = {
                         haptics.confirm()
@@ -287,13 +274,9 @@ fun CompactSnippetCard(
                     },
                     modifier = Modifier
                         .size(32.dp)
-                        .bouncyPress(scaleDown = 0.85f)
                         .testTag("compact_card_star_${snippet.id}")
                 ) {
-                    val starColor by animateColorAsState(
-                        targetValue = if (snippet.isStarred) BrandAmber else MaterialTheme.colorScheme.onSurfaceVariant,
-                        label = "compact_star_color"
-                    )
+                    val starColor = if (snippet.isStarred) BrandAmber else MaterialTheme.colorScheme.onSurfaceVariant
                     Icon(
                         imageVector = if (snippet.isStarred) Icons.Default.Star else Icons.Default.StarBorder,
                         contentDescription = "收藏",
@@ -311,7 +294,6 @@ fun CompactSnippetCard(
                         },
                         modifier = Modifier
                             .size(32.dp)
-                            .bouncyPress(scaleDown = 0.85f)
                             .testTag("compact_card_more_${snippet.id}")
                     ) {
                         Icon(
@@ -322,99 +304,101 @@ fun CompactSnippetCard(
                         )
                     }
 
-                    DropdownMenu(
-                        expanded = isMenuOpen,
-                        onDismissRequest = { isMenuOpen = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Default.Edit,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("查看 / 编辑代码", fontSize = 13.5.sp)
-                                }
-                            },
-                            onClick = {
-                                isMenuOpen = false
-                                onClick()
-                            }
-                        )
-
-                        DropdownMenuItem(
-                            text = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = if (hasCopied) Icons.Default.Check else Icons.Default.ContentCopy,
-                                        contentDescription = null,
-                                        tint = if (hasCopied) BrandEmerald else MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(if (hasCopied) "已复制" else "复制完整代码", fontSize = 13.5.sp)
-                                }
-                            },
-                            onClick = {
-                                isMenuOpen = false
-                                hasCopied = true
-                                haptics.success()
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                val clip = ClipData.newPlainText("code", snippet.content)
-                                clipboard.setPrimaryClip(clip)
-                                onCopy()
-                            }
-                        )
-
-                        if (onSyncGit != null) {
+                    if (isMenuOpen) {
+                        DropdownMenu(
+                            expanded = isMenuOpen,
+                            onDismissRequest = { isMenuOpen = false }
+                        ) {
                             DropdownMenuItem(
                                 text = {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(
-                                            imageVector = Icons.Default.CloudSync,
+                                            imageVector = Icons.Default.Edit,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
-                                        Text("同步至 Git", fontSize = 13.5.sp)
+                                        Text("查看 / 编辑代码", fontSize = 13.5.sp)
                                     }
                                 },
                                 onClick = {
                                     isMenuOpen = false
-                                    onSyncGit()
+                                    onClick()
                                 }
                             )
-                        }
 
-                        DropdownMenuItem(
-                            text = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Default.Delete,
-                                        contentDescription = null,
-                                        tint = BrandRose,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        "删除代码片段",
-                                        fontSize = 13.5.sp,
-                                        color = BrandRose,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
+                            DropdownMenuItem(
+                                text = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = if (hasCopied) Icons.Default.Check else Icons.Default.ContentCopy,
+                                            contentDescription = null,
+                                            tint = if (hasCopied) BrandEmerald else MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(if (hasCopied) "已复制" else "复制完整代码", fontSize = 13.5.sp)
+                                    }
+                                },
+                                onClick = {
+                                    isMenuOpen = false
+                                    hasCopied = true
+                                    haptics.success()
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    val clip = ClipData.newPlainText("code", snippet.content)
+                                    clipboard.setPrimaryClip(clip)
+                                    onCopy()
                                 }
-                            },
-                            onClick = {
-                                isMenuOpen = false
-                                haptics.heavy()
-                                onDelete()
-                            },
-                            modifier = Modifier.testTag("compact_card_delete_${snippet.id}")
-                        )
+                            )
+
+                            if (onSyncGit != null) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                imageVector = Icons.Default.CloudSync,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text("同步至 Git", fontSize = 13.5.sp)
+                                        }
+                                    },
+                                    onClick = {
+                                        isMenuOpen = false
+                                        onSyncGit()
+                                    }
+                                )
+                            }
+
+                            DropdownMenuItem(
+                                text = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = Icons.Default.Delete,
+                                            contentDescription = null,
+                                            tint = BrandRose,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            "删除代码片段",
+                                            fontSize = 13.5.sp,
+                                            color = BrandRose,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    isMenuOpen = false
+                                    haptics.heavy()
+                                    onDelete()
+                                },
+                                modifier = Modifier.testTag("compact_card_delete_${snippet.id}")
+                            )
+                        }
                     }
                 }
             }

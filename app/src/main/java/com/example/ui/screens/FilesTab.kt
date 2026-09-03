@@ -645,8 +645,7 @@ fun FilesTab(
                         onClick = { onSnippetClick(snippet) },
                         onToggleStar = { onToggleStar(snippet.id) },
                         onDelete = { onDeleteSnippet(snippet) },
-                        onCopy = onCopySnippet,
-                        modifier = Modifier.animateItem()
+                        onCopy = onCopySnippet
                     )
                 } else {
                     SnippetCard(
@@ -655,8 +654,7 @@ fun FilesTab(
                         onClick = { onSnippetClick(snippet) },
                         onToggleStar = { onToggleStar(snippet.id) },
                         onDelete = { onDeleteSnippet(snippet) },
-                        onCopy = onCopySnippet,
-                        modifier = Modifier.animateItem()
+                        onCopy = onCopySnippet
                     )
                 }
             }
