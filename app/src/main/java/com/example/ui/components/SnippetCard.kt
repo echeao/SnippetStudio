@@ -30,12 +30,16 @@ import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Html
 import androidx.compose.material.icons.filled.Javascript
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.SyncProblem
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -112,6 +116,7 @@ fun SnippetCard(
     val context = LocalContext.current
     val themeColors = remember(themeType) { CodeThemes.getTheme(themeType) }
     var hasCopied by remember { mutableStateOf(false) }
+    var isMenuOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(hasCopied) {
         if (hasCopied) {
@@ -210,12 +215,12 @@ fun SnippetCard(
                     }
                 }
 
-                // Action Toolbars (Copy, Star, Delete) - 物理微弹簧动效 + 触觉震动
+                // Action Toolbars (Copy, Star, More Menu) - 物理微弹簧动效 + 触觉震动与防误触
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    // Copy button with instant success feedback
+                    // 1. 复制按钮 (一键安全高频操作)
                     IconButton(
                         onClick = {
                             hasCopied = true
@@ -238,7 +243,7 @@ fun SnippetCard(
                         )
                     }
 
-                    // Star button
+                    // 2. 收藏按钮
                     IconButton(
                         onClick = {
                             haptics.confirm()
@@ -261,23 +266,91 @@ fun SnippetCard(
                         )
                     }
 
-                    // Delete button
-                    IconButton(
-                        onClick = {
-                            haptics.heavy()
-                            onDelete()
-                        },
-                        modifier = Modifier
-                            .size(32.dp)
-                            .bouncyPress(scaleDown = 0.85f)
-                            .testTag("card_delete_${snippet.id}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Delete,
-                            contentDescription = "删除",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                            modifier = Modifier.size(17.dp)
-                        )
+                    // 3. 更多管理菜单 (将删除等破坏性/次级操作收纳，彻底杜绝小米17高刷滑动时的手滑误删)
+                    Box {
+                        IconButton(
+                            onClick = {
+                                haptics.tick()
+                                isMenuOpen = true
+                            },
+                            modifier = Modifier
+                                .size(32.dp)
+                                .bouncyPress(scaleDown = 0.85f)
+                                .testTag("card_more_${snippet.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.MoreVert,
+                                contentDescription = "更多操作",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        DropdownMenu(
+                            expanded = isMenuOpen,
+                            onDismissRequest = { isMenuOpen = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = Icons.Default.Edit,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text("查看 / 编辑代码", fontSize = 13.5.sp)
+                                    }
+                                },
+                                onClick = {
+                                    isMenuOpen = false
+                                    onClick()
+                                }
+                            )
+
+                            if (onSyncGit != null) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                imageVector = Icons.Default.CloudSync,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text("同步至 Git", fontSize = 13.5.sp)
+                                        }
+                                    },
+                                    onClick = {
+                                        isMenuOpen = false
+                                        onSyncGit()
+                                    }
+                                )
+                            }
+
+                            DropdownMenuItem(
+                                text = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = Icons.Default.Delete,
+                                            contentDescription = null,
+                                            tint = BrandRose,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text("删除代码片段", fontSize = 13.5.sp, color = BrandRose, fontWeight = FontWeight.SemiBold)
+                                    }
+                                },
+                                onClick = {
+                                    isMenuOpen = false
+                                    haptics.heavy()
+                                    onDelete()
+                                },
+                                modifier = Modifier.testTag("card_delete_${snippet.id}")
+                            )
+                        }
                     }
                 }
             }

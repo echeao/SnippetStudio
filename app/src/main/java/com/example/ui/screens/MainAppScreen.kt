@@ -16,6 +16,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -24,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.components.AppToast
 import com.example.ui.components.CodeEditorSheet
@@ -233,6 +236,26 @@ fun MainAppScreen(
                 }
             }
         }
+
+        // Xiaomi 17 超窄边全面屏底部柔光羽化渐变遮罩 (Bottom Gradient Scrim)
+        // 确保长列表向上滚动时平滑淡出，彻底杜绝代码卡片与悬浮 Dock 栏发生文字叠透与视觉撕裂
+        val scrimBaseColor = if (isDarkTheme) Color(0xFF0F141C) else Color(0xFFF6F8FA)
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(128.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            scrimBaseColor.copy(alpha = 0.65f),
+                            scrimBaseColor.copy(alpha = 0.95f),
+                            scrimBaseColor
+                        )
+                    )
+                )
+        )
 
         // Floating Bottom Dock Bar (with 4 tabs + center FAB)
         FloatingDockBar(

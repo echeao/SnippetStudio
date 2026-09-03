@@ -412,7 +412,7 @@ fun SettingsTab(
             }
         }
 
-        // 4. 数据备份与导出清理卡片
+        // 4. 数据备份与导出卡片
         item {
             Surface(
                 shape = RoundedCornerShape(22.dp),
@@ -424,11 +424,12 @@ fun SettingsTab(
                 shadowElevation = 1.5.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)) {
                     // 导出为 Markdown 合集
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
                             .clickable {
                                 val bundle = buildString {
                                     append("# Snippet Studio Export\n\n")
@@ -447,99 +448,192 @@ fun SettingsTab(
                                 }
                                 context.startActivity(Intent.createChooser(sendIntent, "导出代码片段合集"))
                             }
-                            .padding(vertical = 14.dp),
+                            .padding(vertical = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.Share,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = "导出所有代码片段为 Markdown",
-                                fontSize = 14.sp,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Share,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "导出所有代码片段为 Markdown",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "生成离线 .md 文档包，可自由分享或多端存储",
+                                    fontSize = 11.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                            modifier = Modifier.size(14.dp)
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.size(13.dp)
                         )
                     }
+                }
+            }
+        }
 
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
-                    )
+        // 5. 危险操作隔离区 (Danger Zone - HyperOS 规范实体安全底色设计，彻底杜绝渲染穿帮)
+        item {
+            val dangerCardBg = if (isDarkTheme) Color(0xFF231317) else Color(0xFFFFF1F2)
+            val dangerCardBorder = if (isDarkTheme) Color(0xFF4C2028) else Color(0xFFFECDD3)
+            val dangerBtnBg = if (isDarkTheme) Color(0xFF35171E) else Color.White
+            val dangerBtnBorder = if (isDarkTheme) Color(0xFF5C242F) else Color(0xFFFCA5A5)
 
-                    // 清空所有本地代码片段
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = dangerCardBg,
+                border = androidx.compose.foundation.BorderStroke(1.dp, dangerCardBorder),
+                shadowElevation = 0.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(18.dp)) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .bouncyClickable(
-                                scaleDown = 0.97f,
-                                hapticStyle = HapticStyle.HEAVY,
-                                onClick = { showClearDialog = true }
-                            )
-                            .padding(vertical = 14.dp, horizontal = 4.dp)
-                            .testTag("btn_clear_all_data"),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(BrandRose.copy(alpha = if (isDarkTheme) 0.25f else 0.12f)),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Icon(
                                 imageVector = Icons.Default.Delete,
                                 contentDescription = null,
                                 tint = BrandRose,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = "清空所有本地代码片段",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = BrandRose
+                                modifier = Modifier.size(16.dp)
                             )
                         }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
-                            contentDescription = null,
-                            tint = BrandRose.copy(alpha = 0.6f),
-                            modifier = Modifier.size(14.dp)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "危险区域 (Danger Zone)",
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = BrandRose
                         )
                     }
-                }
 
-                // 底部版本标识与构建快照展示
-                Spacer(modifier = Modifier.height(28.dp))
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
+                    Spacer(modifier = Modifier.height(10.dp))
+
                     Text(
-                        text = "Snippet Studio",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                        text = "以下操作具有破坏性且不可撤销，请确保重要代码片段已备份至 Git 或本地导出。",
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        lineHeight = 16.sp
                     )
-                    Spacer(modifier = Modifier.height(3.dp))
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // 清空所有本地代码片段高危触发条 (实体白底高反差圆角卡片)
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = dangerBtnBg,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, dangerBtnBorder),
+                        shadowElevation = if (isDarkTheme) 0.dp else 1.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .bouncyClickable(
+                                scaleDown = 0.96f,
+                                hapticStyle = HapticStyle.HEAVY,
+                                onClick = { showClearDialog = true }
+                            )
+                            .testTag("btn_clear_all_data")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 13.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = null,
+                                    tint = BrandRose,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = "清空所有本地代码片段",
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = BrandRose
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
+                                contentDescription = null,
+                                tint = BrandRose.copy(alpha = 0.7f),
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 6. 独立底部版本标识与设备生态徽章（彻底杜绝任何布局叠印冲突）
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 16.dp, bottom = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                    )
                     Text(
-                        text = "v${com.example.BuildConfig.APP_VERSION_NAME}",
-                        fontSize = 11.sp,
-                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                        text = "Snippet Studio Pro",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
                     )
                 }
-                Spacer(modifier = Modifier.height(32.dp))
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "v${com.example.BuildConfig.APP_VERSION_NAME} · Optimized for Xiaomi 17 & HyperOS",
+                    fontSize = 10.5.sp,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                )
             }
         }
     }

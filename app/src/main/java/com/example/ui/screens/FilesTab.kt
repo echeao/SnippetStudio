@@ -204,26 +204,6 @@ fun FilesTab(
                             modifier = Modifier.size(19.dp)
                         )
                     }
-
-                    // Add button
-                    FilledIconButton(
-                        onClick = onNewSnippetClick,
-                        shape = CircleShape,
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        modifier = Modifier
-                            .size(40.dp)
-                            .bouncyPress(scaleDown = 0.88f)
-                            .testTag("btn_files_add")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.CreateNewFolder,
-                            contentDescription = "新建片段",
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
                 }
             }
         }

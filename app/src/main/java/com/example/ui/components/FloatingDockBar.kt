@@ -84,8 +84,8 @@ fun FloatingDockBar(
                     color = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
                     shape = RoundedCornerShape(33.dp)
                 ),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-            shadowElevation = 16.dp
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
+            shadowElevation = 14.dp
         ) {
             BoxWithConstraints(
                 modifier = Modifier
