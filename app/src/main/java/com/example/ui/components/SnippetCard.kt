@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -54,6 +55,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -150,11 +153,11 @@ fun SnippetCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(20.dp))
             .border(
                 width = 1.dp,
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f),
-                shape = RoundedCornerShape(18.dp)
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f),
+                shape = RoundedCornerShape(20.dp)
             )
             .bouncyClickable(
                 scaleDown = 0.98f,
@@ -165,37 +168,70 @@ fun SnippetCard(
         color = MaterialTheme.colorScheme.surface,
         shadowElevation = 1.5.dp
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp)
-        ) {
-            // Card Top Row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+        Box(modifier = Modifier.fillMaxWidth()) {
+            // 🌟 1. 右上角语言专属径向弥散柔光场 (Language Ambient Radial Glow)
+            Canvas(
+                modifier = Modifier
+                    .matchParentSize()
+                    .align(Alignment.TopEnd)
             ) {
-                // Identity (Icon + Title + Date)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            langColor.copy(alpha = 0.12f),
+                            langColor.copy(alpha = 0.03f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.95f, size.height * 0.10f),
+                        radius = size.width * 0.85f
+                    )
+                )
+            }
+
+            Column(
+                modifier = Modifier.padding(15.dp)
+            ) {
+                // Card Top Row
                 Row(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(langColor.copy(alpha = 0.14f))
-                            .border(1.dp, langColor.copy(alpha = 0.28f), RoundedCornerShape(10.dp)),
-                        contentAlignment = Alignment.Center
+                    // Identity (Icon + Title + Date)
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = langIcon,
-                            contentDescription = snippet.category,
-                            tint = langColor,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
+                        // 3D 果冻质感立体语言徽章 (Claymorphism Squircle Badge)
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .shadow(
+                                    elevation = 5.dp,
+                                    shape = RoundedCornerShape(13.dp),
+                                    ambientColor = langColor.copy(alpha = 0.35f),
+                                    spotColor = langColor.copy(alpha = 0.50f)
+                                )
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            langColor.copy(alpha = 0.85f),
+                                            langColor
+                                        )
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = langIcon,
+                                contentDescription = snippet.category,
+                                tint = Color.White,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
 
-                    Spacer(modifier = Modifier.width(10.dp))
+                        Spacer(modifier = Modifier.width(11.dp))
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -421,33 +457,35 @@ fun SnippetCard(
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // Card Bottom (Category badge, lines, bytes, git status)
+            // 底部元数据药丸栏 (Category pill, Git status, lines/bytes)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Category pill with refined tech border
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Category pill with refined micro-border
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = langColor.copy(alpha = 0.10f),
+                        shape = RoundedCornerShape(8.dp),
+                        color = langColor.copy(alpha = 0.12f),
                         border = androidx.compose.foundation.BorderStroke(
                             1.dp,
-                            langColor.copy(alpha = 0.22f)
+                            langColor.copy(alpha = 0.25f)
                         )
                     ) {
                         Text(
                             text = snippet.category,
                             style = CodeTypography.tagMonospace,
                             color = langColor,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                     }
-
-                    Spacer(modifier = Modifier.width(8.dp))
 
                     // Git Status Badge
                     GitSyncBadge(snippet.gitSyncStatus)
@@ -456,11 +494,12 @@ fun SnippetCard(
                 Text(
                     text = "${snippet.lineCount} 行 · ${snippet.byteCount} B",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
                 )
             }
         }
     }
+}
 }
 
 
