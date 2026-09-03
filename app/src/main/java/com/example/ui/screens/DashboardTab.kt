@@ -1,9 +1,7 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,17 +17,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -42,45 +38,49 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.model.CodeLanguage
-import com.example.data.model.SnippetEntity
-import com.example.ui.components.SnippetCard
-import com.example.ui.components.SnippetCardSkeleton
+import com.example.data.model.SnippetTemplateEntity
 import com.example.ui.components.StorageOverviewHero
 import com.example.ui.components.TemplateShortcutsGrid
-import com.example.ui.theme.BrandBlue
-import com.example.ui.theme.rememberShimmerBrush
 import com.example.ui.util.bouncyPress
 import com.example.ui.viewmodel.SnippetUiState
 
+/**
+ * 仪表盘概览与快捷创作页面 (DashboardTab)
+ *
+ * 核心设计：
+ * 1. 顶部操作栏：包含暗黑/白昼模式一键切换、全量 Git 同步触发；
+ * 2. 存储概览 Hero 卡片：代码片段总数、星标收藏数、语言分类数及 Git 同步状态概览；
+ * 3. 快捷模板创作工作室：动态呈现用户自定义与预设的快捷代码模板，支持一键创建、长按编辑，
+ *    并在标题行提供「管理模板」专属入口，彻底移除首页长列表干扰，释放 120Hz LTPO 降频节能优势。
+ */
 @Composable
 fun DashboardTab(
     uiState: SnippetUiState,
     isDarkTheme: Boolean,
     onToggleThemeMode: () -> Unit,
-    onSelectTemplate: (CodeLanguage) -> Unit,
-    onSnippetClick: (SnippetEntity) -> Unit,
-    onToggleStar: (Long) -> Unit,
-    onDeleteSnippet: (SnippetEntity) -> Unit,
-    onCopySnippet: () -> Unit,
+    onSelectTemplate: (SnippetTemplateEntity) -> Unit,
+    onAddNewTemplate: () -> Unit,
+    onManageTemplates: () -> Unit,
     onSyncAll: () -> Unit,
-    onViewAllClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onLongClickTemplate: ((SnippetTemplateEntity) -> Unit)? = null
 ) {
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     LazyColumn(
-        modifier = modifier.fillMaxSize().testTag("screen_dashboard"),
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("screen_dashboard"),
         contentPadding = PaddingValues(
             start = 18.dp,
             end = 18.dp,
             top = statusBarTop + 24.dp,
             bottom = navBarBottom + 112.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        // Header Bar
+        // 🌟 1. 顶部标题与操作栏 (Header Bar)
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -107,7 +107,7 @@ fun DashboardTab(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Day/Night Mode Switch Button
+                    // 白昼/暗夜模式快速切换
                     FilledIconButton(
                         onClick = onToggleThemeMode,
                         shape = CircleShape,
@@ -127,6 +127,7 @@ fun DashboardTab(
                         )
                     }
 
+                    // 全量 Git 同步按钮
                     FilledIconButton(
                         onClick = onSyncAll,
                         shape = CircleShape,
@@ -149,7 +150,7 @@ fun DashboardTab(
             }
         }
 
-        // Overview Hero
+        // 🌟 2. 存储概览数据看板 (Storage Overview Hero)
         item {
             StorageOverviewHero(
                 totalCount = uiState.totalCount,
@@ -159,90 +160,73 @@ fun DashboardTab(
             )
         }
 
-        // Section: Template Shortcuts
+        // 🌟 3. 快捷模板创作工作室 (Template Shortcuts Studio)
         item {
-            Column {
-                Text(
-                    text = "快捷模板创建",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                TemplateShortcutsGrid(onSelectTemplate = onSelectTemplate)
-            }
-        }
-
-        // Section: Recent Modified
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "最近修改",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-
-                Text(
-                    text = "查看全部",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable(onClick = onViewAllClick)
-                        .padding(horizontal = 6.dp, vertical = 4.dp)
-                        .testTag("btn_view_all_recent")
-                )
-            }
-        }
-
-        // Recent Snippet Items
-        if (uiState.isLoading) {
-            // Xiaomi 17 旗舰高刷屏 骨架屏扫掠占位 (Shimmer Skeleton)
-            items(3) {
-                SnippetCardSkeleton(
-                    isDark = isDarkTheme,
-                    modifier = Modifier.animateItem()
-                )
-            }
-        } else if (uiState.recentSnippets.isEmpty()) {
-            item {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                    modifier = Modifier.fillMaxWidth()
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
-                        modifier = Modifier.padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "暂无代码片段，点击下方 + 或上方快捷模板创建",
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = "快捷模板创建",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+
+                        // 模板总数微徽标
+                        Surface(
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Text(
+                                text = "${uiState.templates.size}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+
+                    // 自定义模板管理入口
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onManageTemplates)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .testTag("btn_manage_templates")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Tune,
+                            contentDescription = "管理模板",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "管理模板",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
-            }
-        } else {
-            items(
-                items = uiState.recentSnippets,
-                key = { it.id },
-                contentType = { "snippet_card" }
-            ) { snippet ->
-                SnippetCard(
-                    snippet = snippet,
-                    themeType = uiState.currentTheme,
-                    onClick = { onSnippetClick(snippet) },
-                    onToggleStar = { onToggleStar(snippet.id) },
-                    onDelete = { onDeleteSnippet(snippet) },
-                    onCopy = onCopySnippet,
-                    modifier = Modifier.animateItem()
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // 动态模板网格组件
+                TemplateShortcutsGrid(
+                    templates = uiState.templates,
+                    onSelectTemplate = onSelectTemplate,
+                    onAddNewTemplate = onAddNewTemplate,
+                    onLongClickTemplate = onLongClickTemplate
                 )
             }
         }

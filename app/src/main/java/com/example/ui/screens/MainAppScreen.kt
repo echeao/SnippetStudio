@@ -35,13 +35,17 @@ import com.example.ui.components.AppToast
 import com.example.ui.components.CodeEditorSheet
 import com.example.ui.components.CodeViewerModal
 import com.example.ui.components.FloatingDockBar
-import com.example.ui.theme.BrandBlue
-import com.example.ui.theme.BrandCyan
-import com.example.ui.theme.DarkBackgroundGradient
+import com.example.ui.components.TemplateManageDialog
 import com.example.ui.theme.LightBackgroundGradient
 import com.example.ui.util.rememberAppHaptics
 import com.example.ui.viewmodel.SnippetViewModel
 
+/**
+ * 应用主屏幕架构 (MainAppScreen)
+ *
+ * 承载四大核心 Tab 页面的切换、全景微孔屏穿透渲染、沉浸式柔光背景光晕、
+ * 底部浮动导航 Dock 栏、代码全屏编辑器/查看器以及快捷模板自定义管理模块。
+ */
 @Composable
 fun MainAppScreen(
     viewModel: SnippetViewModel = viewModel(),
@@ -131,33 +135,25 @@ fun MainAppScreen(
                             haptics.confirm()
                             viewModel.toggleAppThemeMode(isDarkTheme)
                         },
-                        onSelectTemplate = { lang ->
+                        onSelectTemplate = { template ->
                             haptics.tick()
-                            viewModel.openNewEditor(templateLang = lang)
+                            viewModel.createSnippetFromTemplate(template)
                         },
-                        onSnippetClick = { snippet ->
+                        onAddNewTemplate = {
+                            haptics.quickRise()
+                            viewModel.openTemplateManager()
+                        },
+                        onManageTemplates = {
                             haptics.tick()
-                            viewModel.openViewer(snippet)
+                            viewModel.openTemplateManager()
                         },
-                        onToggleStar = { id ->
-                            haptics.confirm()
-                            viewModel.toggleStar(id)
-                        },
-                        onDeleteSnippet = { snippet ->
-                            haptics.heavy()
-                            viewModel.deleteSnippet(snippet)
-                        },
-                        onCopySnippet = {
-                            haptics.success()
-                            viewModel.showToast("已成功复制到剪贴板")
+                        onLongClickTemplate = { template ->
+                            haptics.subtle()
+                            viewModel.openTemplateManager(template)
                         },
                         onSyncAll = {
                             haptics.confirm()
                             viewModel.syncAll()
-                        },
-                        onViewAllClick = {
-                            haptics.tick()
-                            viewModel.setActiveTab(1)
                         }
                     )
                     1 -> FilesTab(
@@ -338,6 +334,35 @@ fun MainAppScreen(
                 },
                 onToast = { msg ->
                     viewModel.showToast(msg)
+                }
+            )
+        }
+
+        // 快捷代码模板自定义管理模块弹窗
+        if (uiState.isTemplateManagerOpen) {
+            TemplateManageDialog(
+                templates = uiState.templates,
+                editingTemplate = uiState.editingTemplate,
+                onDismiss = { viewModel.closeTemplateManager() },
+                onSaveTemplate = { id, title, desc, lang, content, icon, color ->
+                    viewModel.saveTemplate(
+                        id = id,
+                        title = title,
+                        description = desc,
+                        languageName = lang,
+                        templateContent = content,
+                        iconKey = icon,
+                        colorHex = color
+                    )
+                },
+                onDeleteTemplate = { template ->
+                    viewModel.deleteTemplate(template)
+                },
+                onResetDefault = {
+                    viewModel.resetDefaultTemplates()
+                },
+                onUseTemplate = { template ->
+                    viewModel.createSnippetFromTemplate(template)
                 }
             )
         }

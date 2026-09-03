@@ -1,13 +1,16 @@
 package com.example.data.repository
 
+import com.example.data.local.AppDatabase
 import com.example.data.local.GitPreferences
 import com.example.data.local.SnippetDao
+import com.example.data.local.SnippetTemplateDao
 import com.example.data.local.SyncHistoryDao
 import com.example.data.model.AppThemeMode
 import com.example.data.model.CodeThemeType
 import com.example.data.model.GitConfig
 import com.example.data.model.GitTargetType
 import com.example.data.model.SnippetEntity
+import com.example.data.model.SnippetTemplateEntity
 import com.example.data.model.SyncHistoryEntity
 import com.example.data.remote.GitSyncService
 import com.example.data.remote.SyncResult
@@ -18,6 +21,7 @@ import kotlinx.coroutines.withContext
 class SnippetRepository(
     private val snippetDao: SnippetDao,
     private val syncHistoryDao: SyncHistoryDao,
+    private val templateDao: SnippetTemplateDao,
     private val gitPreferences: GitPreferences,
     private val gitSyncService: GitSyncService = GitSyncService()
 ) {
@@ -28,6 +32,34 @@ class SnippetRepository(
     val themeFlow: Flow<CodeThemeType> = gitPreferences.themeFlow
     val appThemeModeFlow: Flow<AppThemeMode> = gitPreferences.appThemeModeFlow
     val syncHistory: Flow<List<SyncHistoryEntity>> = syncHistoryDao.getRecentHistory()
+    val allTemplates: Flow<List<SnippetTemplateEntity>> = templateDao.getAllTemplates()
+
+    /**
+     * 保存或更新代码模板
+     */
+    suspend fun saveTemplate(template: SnippetTemplateEntity): Long = withContext(Dispatchers.IO) {
+        if (template.id == 0L) {
+            templateDao.insertTemplate(template.copy(createdAt = System.currentTimeMillis()))
+        } else {
+            templateDao.updateTemplate(template)
+            template.id
+        }
+    }
+
+    /**
+     * 删除指定的代码模板
+     */
+    suspend fun deleteTemplate(template: SnippetTemplateEntity) = withContext(Dispatchers.IO) {
+        templateDao.deleteTemplate(template)
+    }
+
+    /**
+     * 重置所有模板为出厂默认的 6 大主流语言预设
+     */
+    suspend fun resetDefaultTemplates() = withContext(Dispatchers.IO) {
+        templateDao.deleteAllTemplates()
+        templateDao.insertAll(AppDatabase.getDefaultPresetTemplates())
+    }
 
     fun searchSnippets(query: String): Flow<List<SnippetEntity>> = snippetDao.searchSnippets(query)
 

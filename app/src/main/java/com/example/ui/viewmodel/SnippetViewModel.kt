@@ -11,6 +11,7 @@ import com.example.data.model.CodeLanguage
 import com.example.data.model.CodeThemeType
 import com.example.data.model.GitConfig
 import com.example.data.model.SnippetEntity
+import com.example.data.model.SnippetTemplateEntity
 import com.example.data.model.SyncHistoryEntity
 import com.example.data.remote.SyncResult
 import com.example.data.repository.SnippetRepository
@@ -35,6 +36,7 @@ data class SnippetUiState(
     val snippets: List<SnippetEntity> = emptyList(),
     val filteredSnippets: List<SnippetEntity> = emptyList(),
     val recentSnippets: List<SnippetEntity> = emptyList(),
+    val templates: List<SnippetTemplateEntity> = emptyList(),
     val totalCount: Int = 0,
     val starredCount: Int = 0,
     val supportedLanguagesCount: Int = CodeLanguage.entries.size,
@@ -53,7 +55,9 @@ data class SnippetUiState(
     val editingSnippet: SnippetEntity? = null,
     val isViewerOpen: Boolean = false,
     val viewingSnippet: SnippetEntity? = null,
-    val toastMessage: String? = null
+    val toastMessage: String? = null,
+    val isTemplateManagerOpen: Boolean = false,
+    val editingTemplate: SnippetTemplateEntity? = null
 )
 
 class SnippetViewModel(application: Application) : AndroidViewModel(application) {
@@ -63,6 +67,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
     private val repository = SnippetRepository(
         snippetDao = database.snippetDao(),
         syncHistoryDao = database.syncHistoryDao(),
+        templateDao = database.snippetTemplateDao(),
         gitPreferences = preferences
     )
 
@@ -77,6 +82,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
     private val _isViewerOpen = MutableStateFlow(false)
     private val _viewingSnippet = MutableStateFlow<SnippetEntity?>(null)
     private val _toastMessage = MutableStateFlow<String?>(null)
+    private val _isTemplateManagerOpen = MutableStateFlow(false)
+    private val _editingTemplate = MutableStateFlow<SnippetTemplateEntity?>(null)
 
     // 搜索查询防抖流：隔离高频按键输入，打字即时响应而后台计算不掉帧
     @OptIn(kotlinx.coroutines.FlowPreview::class)
@@ -100,7 +107,10 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         _editingSnippet,
         _isViewerOpen,
         _viewingSnippet,
-        _toastMessage
+        _toastMessage,
+        repository.allTemplates,
+        _isTemplateManagerOpen,
+        _editingTemplate
     ) { args: Array<Any?> ->
         @Suppress("UNCHECKED_CAST")
         val allSnippets = args[0] as List<SnippetEntity>
@@ -120,6 +130,10 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         val isViewerOpen = args[13] as Boolean
         val viewingSnippet = args[14] as? SnippetEntity
         val toastMessage = args[15] as? String
+        @Suppress("UNCHECKED_CAST")
+        val allTemplates = args[16] as List<SnippetTemplateEntity>
+        val isTemplateManagerOpen = args[17] as Boolean
+        val editingTemplate = args[18] as? SnippetTemplateEntity
 
         // 高效过滤代码片段
         val trimmedQuery = query.trim()
@@ -158,6 +172,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             snippets = allSnippets,
             filteredSnippets = filtered,
             recentSnippets = recent,
+            templates = allTemplates,
             totalCount = allSnippets.size,
             starredCount = starred,
             gitConfig = gitConfig,
@@ -174,7 +189,9 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             editingSnippet = editingSnippet,
             isViewerOpen = isViewerOpen,
             viewingSnippet = viewingSnippet,
-            toastMessage = toastMessage
+            toastMessage = toastMessage,
+            isTemplateManagerOpen = isTemplateManagerOpen,
+            editingTemplate = editingTemplate
         )
     }.stateIn(
         scope = viewModelScope,
@@ -224,6 +241,99 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
     fun closeEditor() {
         _isEditorOpen.value = false
         _editingSnippet.value = null
+    }
+
+    /**
+     * 打开快捷模板管理弹窗
+     * @param templateToEdit 若传入则直接进入该模板的编辑表单，若为空则打开管理列表
+     */
+    fun openTemplateManager(templateToEdit: SnippetTemplateEntity? = null) {
+        _editingTemplate.value = templateToEdit
+        _isTemplateManagerOpen.value = true
+    }
+
+    /**
+     * 关闭快捷模板管理弹窗
+     */
+    fun closeTemplateManager() {
+        _isTemplateManagerOpen.value = false
+        _editingTemplate.value = null
+    }
+
+    /**
+     * 设置当前正在编辑的模板（为 null 时返回管理列表）
+     */
+    fun setEditingTemplate(template: SnippetTemplateEntity?) {
+        _editingTemplate.value = template
+    }
+
+    /**
+     * 基于快捷模板快速创建新代码片段
+     */
+    fun createSnippetFromTemplate(template: SnippetTemplateEntity) {
+        val lang = CodeLanguage.fromDisplayName(template.languageName)
+        val initialTitle = "${template.title}_${System.currentTimeMillis().toString().takeLast(4)}"
+        openNewEditor(
+            templateLang = lang,
+            initialTitle = initialTitle,
+            initialContent = template.templateContent
+        )
+    }
+
+    /**
+     * 保存或更新代码模板
+     */
+    fun saveTemplate(
+        id: Long,
+        title: String,
+        description: String,
+        languageName: String,
+        templateContent: String,
+        iconKey: String,
+        colorHex: String
+    ) {
+        viewModelScope.launch {
+            val cleanTitle = title.trim().ifBlank { "${languageName}_模板" }
+            val cleanDesc = description.trim().ifBlank { "自定义代码模板" }
+            val cleanContent = templateContent.ifBlank { "// 空模板内容" }
+
+            val template = SnippetTemplateEntity(
+                id = id,
+                title = cleanTitle,
+                description = cleanDesc,
+                languageName = languageName,
+                templateContent = cleanContent,
+                iconKey = iconKey,
+                colorHex = colorHex,
+                isPreset = false
+            )
+            repository.saveTemplate(template)
+            _editingTemplate.value = null
+            showToast(if (id > 0L) "模板已成功更新" else "自定义模板创建成功")
+        }
+    }
+
+    /**
+     * 删除指定的代码模板
+     */
+    fun deleteTemplate(template: SnippetTemplateEntity) {
+        viewModelScope.launch {
+            repository.deleteTemplate(template)
+            if (_editingTemplate.value?.id == template.id) {
+                _editingTemplate.value = null
+            }
+            showToast("模板已删除")
+        }
+    }
+
+    /**
+     * 恢复出厂默认预设模板
+     */
+    fun resetDefaultTemplates() {
+        viewModelScope.launch {
+            repository.resetDefaultTemplates()
+            showToast("已恢复出厂默认预设模板")
+        }
     }
 
     fun openViewer(snippet: SnippetEntity) {

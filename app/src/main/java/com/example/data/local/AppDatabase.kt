@@ -5,20 +5,23 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.example.data.model.CodeLanguage
 import com.example.data.model.SnippetEntity
+import com.example.data.model.SnippetTemplateEntity
 import com.example.data.model.SyncHistoryEntity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 @Database(
-    entities = [SnippetEntity::class, SyncHistoryEntity::class],
-    version = 1,
+    entities = [SnippetEntity::class, SyncHistoryEntity::class, SnippetTemplateEntity::class],
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun snippetDao(): SnippetDao
     abstract fun syncHistoryDao(): SyncHistoryDao
+    abstract fun snippetTemplateDao(): SnippetTemplateDao
 
     companion object {
         @Volatile
@@ -39,6 +42,80 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * 获取系统出厂内置的 6 大主流语言快捷模板（指定固定主键 ID 以确保幂等性）
+         */
+        fun getDefaultPresetTemplates(): List<SnippetTemplateEntity> {
+            return listOf(
+                SnippetTemplateEntity(
+                    id = 1L,
+                    title = "Kotlin",
+                    description = "Android & 协程代码",
+                    languageName = "Kotlin",
+                    templateContent = CodeLanguage.KOTLIN.defaultTemplate,
+                    iconKey = "code",
+                    colorHex = "#8B5CF6",
+                    isPreset = true,
+                    sortOrder = 0
+                ),
+                SnippetTemplateEntity(
+                    id = 2L,
+                    title = "Python",
+                    description = "脚本与数据分析",
+                    languageName = "Python",
+                    templateContent = CodeLanguage.PYTHON.defaultTemplate,
+                    iconKey = "terminal",
+                    colorHex = "#10B981",
+                    isPreset = true,
+                    sortOrder = 1
+                ),
+                SnippetTemplateEntity(
+                    id = 3L,
+                    title = "JavaScript",
+                    description = "全栈与业务函数",
+                    languageName = "JavaScript",
+                    templateContent = CodeLanguage.JAVASCRIPT.defaultTemplate,
+                    iconKey = "javascript",
+                    colorHex = "#F59E0B",
+                    isPreset = true,
+                    sortOrder = 2
+                ),
+                SnippetTemplateEntity(
+                    id = 4L,
+                    title = "Prompt",
+                    description = "AI 专家通用提示词",
+                    languageName = "Prompt",
+                    templateContent = CodeLanguage.PROMPT.defaultTemplate,
+                    iconKey = "prompt",
+                    colorHex = "#06B6D4",
+                    isPreset = true,
+                    sortOrder = 3
+                ),
+                SnippetTemplateEntity(
+                    id = 5L,
+                    title = "Markdown",
+                    description = "技术文档与日志",
+                    languageName = "Markdown",
+                    templateContent = CodeLanguage.MARKDOWN.defaultTemplate,
+                    iconKey = "article",
+                    colorHex = "#EC4899",
+                    isPreset = true,
+                    sortOrder = 4
+                ),
+                SnippetTemplateEntity(
+                    id = 6L,
+                    title = "HTML/Web",
+                    description = "前端结构与组件",
+                    languageName = "HTML",
+                    templateContent = CodeLanguage.HTML.defaultTemplate,
+                    iconKey = "web",
+                    colorHex = "#3B82F6",
+                    isPreset = true,
+                    sortOrder = 5
+                )
+            )
+        }
+
         private class AppDatabaseCallback(
             private val scope: CoroutineScope
         ) : RoomDatabase.Callback() {
@@ -47,6 +124,34 @@ abstract class AppDatabase : RoomDatabase() {
                 INSTANCE?.let { database ->
                     scope.launch(Dispatchers.IO) {
                         populateInitialSnippets(database.snippetDao())
+                        populateInitialTemplates(database.snippetTemplateDao())
+                    }
+                }
+            }
+
+            override fun onOpen(db: SupportSQLiteDatabase) {
+                super.onOpen(db)
+                INSTANCE?.let { database ->
+                    scope.launch(Dispatchers.IO) {
+                        val templateDao = database.snippetTemplateDao()
+                        val allTemplates = templateDao.getAllTemplatesList()
+                        if (allTemplates.isEmpty()) {
+                            populateInitialTemplates(templateDao)
+                        } else {
+                            // 🌟 存量数据自愈去重机制：
+                            // 检查并清洗由于早期并发回调导致的重复预设模板
+                            val presetTemplates = allTemplates.filter { it.isPreset }
+                            val groupedByTitle = presetTemplates.groupBy { it.title.trim().lowercase() }
+                            for ((_, list) in groupedByTitle) {
+                                if (list.size > 1) {
+                                    // 仅保留首个模板，其余多余副本一并清理
+                                    val duplicates = list.drop(1)
+                                    for (dup in duplicates) {
+                                        templateDao.deleteTemplateById(dup.id)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -253,6 +358,10 @@ def sync_to_github_gist(token: str, filename: str, content: str):
                     )
                 )
                 snippetDao.insertAll(sampleSnippets)
+            }
+
+            suspend fun populateInitialTemplates(templateDao: SnippetTemplateDao) {
+                templateDao.insertAll(getDefaultPresetTemplates())
             }
         }
     }
