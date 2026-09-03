@@ -32,7 +32,7 @@ abstract class AppDatabase : RoomDatabase() {
                     "snippet_studio_database"
                 )
                 .addCallback(AppDatabaseCallback(scope))
-                .fallbackToDestructiveMigration()
+                .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
                 INSTANCE = instance
                 instance

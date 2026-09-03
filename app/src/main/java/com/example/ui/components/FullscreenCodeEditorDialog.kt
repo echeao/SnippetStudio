@@ -169,7 +169,9 @@ fun FullscreenCodeEditorDialog(
                     window.setDimAmount(0f)
                     window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
                     WindowCompat.setDecorFitsSystemWindows(window, false)
+                    @Suppress("DEPRECATION")
                     window.statusBarColor = android.graphics.Color.TRANSPARENT
+                    @Suppress("DEPRECATION")
                     window.navigationBarColor = android.graphics.Color.TRANSPARENT
 
                     // 针对小米17（HyperOS 3）真隐藏状态栏与系统栏行为适配
