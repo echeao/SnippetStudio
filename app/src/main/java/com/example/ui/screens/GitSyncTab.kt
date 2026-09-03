@@ -269,12 +269,19 @@ fun GitSyncTab(
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    // Token Input Field (微晶软底槽设计：无切线边框 + 浅底内嵌 + 左侧钥匙徽章)
+                    // Token 表单项：外置独立微标题 + 360° 无缝闭合软底槽
+                    Text(
+                        text = "GitHub 访问凭证 (Token)",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+
                     OutlinedTextField(
                         value = tokenInput,
                         onValueChange = { tokenInput = it },
-                        label = { Text("GitHub 访问凭证 (Token)") },
-                        placeholder = { Text("ghp_xxxxxxxxxxxx") },
+                        placeholder = { Text("粘贴 ghp_ 开头的 Personal Access Token", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)) },
                         singleLine = true,
                         visualTransformation = if (isTokenVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         leadingIcon = {
@@ -472,77 +479,95 @@ fun GitSyncTab(
                             modifier = Modifier.padding(top = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            OutlinedTextField(
-                                value = repoNameInput,
-                                onValueChange = {
-                                    repoNameInput = it
-                                    onUpdateConfig(uiState.gitConfig.copy(repoName = it))
-                                },
-                                label = { Text("仓库名 (Repository Name)") },
-                                placeholder = { Text("例如：snippet-studio-vault") },
-                                singleLine = true,
-                                leadingIcon = {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(32.dp)
-                                            .clip(RoundedCornerShape(9.dp))
-                                            .background(BrandCyan.copy(alpha = 0.12f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Folder,
-                                            contentDescription = null,
-                                            tint = BrandCyan,
-                                            modifier = Modifier.size(17.dp)
-                                        )
-                                    }
-                                },
-                                shape = RoundedCornerShape(14.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = fieldBgColor,
-                                    unfocusedContainerColor = fieldBgColor,
-                                    focusedBorderColor = BrandCyan,
-                                    unfocusedBorderColor = Color.Transparent,
-                                    cursorColor = BrandCyan
-                                ),
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                            // 仓库名表单项
+                            Column {
+                                Text(
+                                    text = "仓库名 (Repository Name)",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(
+                                    value = repoNameInput,
+                                    onValueChange = {
+                                        repoNameInput = it
+                                        onUpdateConfig(uiState.gitConfig.copy(repoName = it))
+                                    },
+                                    placeholder = { Text("例如：snippet-studio-vault", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)) },
+                                    singleLine = true,
+                                    leadingIcon = {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(32.dp)
+                                                .clip(RoundedCornerShape(9.dp))
+                                                .background(BrandCyan.copy(alpha = 0.12f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Folder,
+                                                contentDescription = null,
+                                                tint = BrandCyan,
+                                                modifier = Modifier.size(17.dp)
+                                            )
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = fieldBgColor,
+                                        unfocusedContainerColor = fieldBgColor,
+                                        focusedBorderColor = BrandCyan,
+                                        unfocusedBorderColor = Color.Transparent,
+                                        cursorColor = BrandCyan
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
 
-                            OutlinedTextField(
-                                value = branchInput,
-                                onValueChange = {
-                                    branchInput = it
-                                    onUpdateConfig(uiState.gitConfig.copy(branch = it))
-                                },
-                                label = { Text("同步分支 (Branch)") },
-                                placeholder = { Text("main") },
-                                singleLine = true,
-                                leadingIcon = {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(32.dp)
-                                            .clip(RoundedCornerShape(9.dp))
-                                            .background(BrandEmerald.copy(alpha = 0.12f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.AltRoute,
-                                            contentDescription = null,
-                                            tint = BrandEmerald,
-                                            modifier = Modifier.size(17.dp)
-                                        )
-                                    }
-                                },
-                                shape = RoundedCornerShape(14.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = fieldBgColor,
-                                    unfocusedContainerColor = fieldBgColor,
-                                    focusedBorderColor = BrandEmerald,
-                                    unfocusedBorderColor = Color.Transparent,
-                                    cursorColor = BrandEmerald
-                                ),
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                            // 分支名表单项
+                            Column {
+                                Text(
+                                    text = "同步分支 (Branch)",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(
+                                    value = branchInput,
+                                    onValueChange = {
+                                        branchInput = it
+                                        onUpdateConfig(uiState.gitConfig.copy(branch = it))
+                                    },
+                                    placeholder = { Text("main", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)) },
+                                    singleLine = true,
+                                    leadingIcon = {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(32.dp)
+                                                .clip(RoundedCornerShape(9.dp))
+                                                .background(BrandEmerald.copy(alpha = 0.12f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.AltRoute,
+                                                contentDescription = null,
+                                                tint = BrandEmerald,
+                                                modifier = Modifier.size(17.dp)
+                                            )
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = fieldBgColor,
+                                        unfocusedContainerColor = fieldBgColor,
+                                        focusedBorderColor = BrandEmerald,
+                                        unfocusedBorderColor = Color.Transparent,
+                                        cursorColor = BrandEmerald
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                         }
                     }
 
