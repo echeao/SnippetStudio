@@ -50,7 +50,8 @@ fun MainAppScreen(
     val uiState by viewModel.uiState.collectAsState()
     val haptics = rememberAppHaptics()
 
-    val backgroundBrush = if (isDarkTheme) DarkBackgroundGradient else LightBackgroundGradient
+    // Xiaomi 17 OLED 极致纯黑深度省电与广色域光场
+    val backgroundBrush = if (isDarkTheme) com.example.ui.theme.OledDarkBackgroundGradient else LightBackgroundGradient
 
     // 真正沉浸式全屏画卷 (True Full-Bleed Edge-to-Edge)
     // 状态栏与手势条全通透，背景与流光氛围直接穿透屏幕边界
@@ -59,10 +60,10 @@ fun MainAppScreen(
             .fillMaxSize()
             .background(backgroundBrush)
     ) {
-        // 旗舰级环境柔光微光场 (Ambient Atmospheric Glow Orbs)
+        // 旗舰级环境柔光微光场 (Ambient Atmospheric Glow Orbs) - 深度利用 Xiaomi 17 P3 广色域面板
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val cyanGlow = BrandCyan.copy(alpha = if (isDarkTheme) 0.08f else 0.04f)
-            val blueGlow = BrandBlue.copy(alpha = if (isDarkTheme) 0.07f else 0.035f)
+            val cyanGlow = com.example.ui.theme.P3NeonCyan.copy(alpha = if (isDarkTheme) 0.08f else 0.04f)
+            val blueGlow = com.example.ui.theme.P3ElectricBlue.copy(alpha = if (isDarkTheme) 0.07f else 0.035f)
 
             // 顶部右上角柔光（渗透入透明状态栏）
             drawCircle(
@@ -240,8 +241,8 @@ fun MainAppScreen(
             }
         }
 
-        // 全面屏顶底对称空气感遮罩体系
-        val scrimBaseColor = if (isDarkTheme) Color(0xFF0F141C) else Color(0xFFF6F8FA)
+        // 全面屏顶底对称空气感遮罩体系（精准契合 Xiaomi 17 OLED 黑色阶）
+        val scrimBaseColor = if (isDarkTheme) Color(0xFF060910) else Color(0xFFF6F8FA)
         val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
         // 🌟 1. 顶部状态栏沉浸羽化渐变遮罩 (Top Atmospheric Gradient Scrim)

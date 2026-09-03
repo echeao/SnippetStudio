@@ -14,12 +14,15 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
 
 /**
- * 触觉触感类型选项
+ * 触觉触感类型选项（深度适配小米17 CyberEngine X轴马达原生物理波形）
  */
 enum class HapticStyle {
     NONE,
     TICK,
+    SUBTLE,
     CONFIRM,
+    SPIN,
+    QUICK_RISE,
     HEAVY,
     SUCCESS
 }
@@ -85,7 +88,10 @@ fun Modifier.bouncyClickable(
             onClick = {
                 when (hapticStyle) {
                     HapticStyle.TICK -> haptics.tick()
+                    HapticStyle.SUBTLE -> haptics.subtle()
                     HapticStyle.CONFIRM -> haptics.confirm()
+                    HapticStyle.SPIN -> haptics.spin()
+                    HapticStyle.QUICK_RISE -> haptics.quickRise()
                     HapticStyle.HEAVY -> haptics.heavy()
                     HapticStyle.SUCCESS -> haptics.success()
                     HapticStyle.NONE -> Unit

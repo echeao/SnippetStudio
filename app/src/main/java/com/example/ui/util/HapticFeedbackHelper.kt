@@ -65,13 +65,37 @@ class AppHapticFeedback(
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val composition = VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.7f)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.65f)
                     .compose()
                 playEffect(composition)
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 playEffect(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                playEffect(VibrationEffect.createOneShot(10, 80))
+                playEffect(VibrationEffect.createOneShot(8, 70))
+            } else {
+                runFallbackTick()
+            }
+        } catch (_: Throwable) {
+            runFallbackTick()
+        }
+    }
+
+    /**
+     * 超轻量触碰微震 (Subtle Whisper)
+     * 适用于：光标在代码间移动、轻微划过操作项
+     */
+    fun subtle() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val composition = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.45f)
+                    .compose()
+                playEffect(composition)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val composition = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.35f)
+                    .compose()
+                playEffect(composition)
             } else {
                 runFallbackTick()
             }
@@ -95,7 +119,54 @@ class AppHapticFeedback(
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 playEffect(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                playEffect(VibrationEffect.createOneShot(18, 160))
+                playEffect(VibrationEffect.createOneShot(16, 150))
+            } else {
+                runFallbackConfirm()
+            }
+        } catch (_: Throwable) {
+            runFallbackConfirm()
+        }
+    }
+
+    /**
+     * 机械滚轮微感 (Spin Gear)
+     * 适用于：连续滚动刻度、滑动吸附、切换模板轮播
+     */
+    fun spin() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val composition = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_SPIN, 0.6f)
+                    .compose()
+                playEffect(composition)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val composition = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.5f)
+                    .compose()
+                playEffect(composition)
+            } else {
+                runFallbackTick()
+            }
+        } catch (_: Throwable) {
+            runFallbackTick()
+        }
+    }
+
+    /**
+     * 上升阻尼感 (Quick Rise)
+     * 适用于：底部弹窗 (ModalBottomSheet) 展开、浮层上拉、FAB 新建面板升起
+     */
+    fun quickRise() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val composition = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, 0.75f)
+                    .compose()
+                playEffect(composition)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val timings = longArrayOf(0, 10, 20, 15)
+                val amplitudes = intArrayOf(0, 80, 0, 160)
+                playEffect(VibrationEffect.createWaveform(timings, amplitudes, -1))
             } else {
                 runFallbackConfirm()
             }
@@ -119,7 +190,7 @@ class AppHapticFeedback(
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 playEffect(VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK))
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                playEffect(VibrationEffect.createOneShot(35, 220))
+                playEffect(VibrationEffect.createOneShot(32, 210))
             } else {
                 runFallbackHeavy()
             }
@@ -138,12 +209,12 @@ class AppHapticFeedback(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val composition = VibrationEffect.startComposition()
                     .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.6f)
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.9f, 45)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.9f, 40)
                     .compose()
                 playEffect(composition)
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val timings = longArrayOf(0, 15, 60, 20)
-                val amplitudes = intArrayOf(0, 160, 0, 230)
+                val timings = longArrayOf(0, 12, 50, 18)
+                val amplitudes = intArrayOf(0, 150, 0, 220)
                 playEffect(VibrationEffect.createWaveform(timings, amplitudes, -1))
             } else {
                 runFallbackConfirm()
@@ -162,12 +233,12 @@ class AppHapticFeedback(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val composition = VibrationEffect.startComposition()
                     .addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_FALL, 0.9f)
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 1.0f, 35)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 1.0f, 30)
                     .compose()
                 playEffect(composition)
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val timings = longArrayOf(0, 25, 40, 35)
-                val amplitudes = intArrayOf(0, 200, 0, 240)
+                val timings = longArrayOf(0, 22, 35, 30)
+                val amplitudes = intArrayOf(0, 190, 0, 230)
                 playEffect(VibrationEffect.createWaveform(timings, amplitudes, -1))
             } else {
                 runFallbackHeavy()

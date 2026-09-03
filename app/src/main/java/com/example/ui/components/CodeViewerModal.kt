@@ -244,7 +244,7 @@ fun CodeViewerModal(
                     // Quick Fullscreen button
                     IconButton(
                         onClick = {
-                            haptics.tick()
+                            haptics.quickRise()
                             isFullscreenOpen = true
                         },
                         modifier = Modifier
@@ -330,7 +330,10 @@ fun CodeViewerModal(
                     // More Menu Button
                     Box {
                         IconButton(
-                            onClick = { isMenuExpanded = true },
+                            onClick = {
+                                haptics.subtle()
+                                isMenuExpanded = true
+                            },
                             modifier = Modifier.size(32.dp).testTag("viewer_more_menu_btn")
                         ) {
                             Icon(

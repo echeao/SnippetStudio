@@ -28,12 +28,18 @@ val BrandRose = Color(0xFFF43F5E)
 // 旗舰暗色模式 (OLED Pure & Deep Slate Surfaces)
 // 专为高端 AMOLED 屏幕深度定制，对比度与省电兼顾
 // ==========================================
+val PureOledBlack = Color(0xFF000000) // Xiaomi 17 OLED 像素完全关断纯黑，发光二极管 0 功耗
 val DarkBgMain = Color(0xFF07090E)
 val DarkSurfaceCard = Color(0xFF101623)
 val DarkSurfaceGutter = Color(0xFF0C101A)
 val DarkSurfaceElevated = Color(0xFF172033)
 val DarkBorderSubtle = Color(0x24FFFFFF)
 val DarkBorderFocused = Color(0x4D38BDF8)
+
+// Xiaomi 17 DCI-P3 广色域荧光增强色
+val P3NeonCyan = Color(0xFF00F2FE)
+val P3ElectricBlue = Color(0xFF38BDF8)
+val P3VibrantPurple = Color(0xFFA855F7)
 
 // 符合 WCAG AA 级高对比度的文本体系
 val DarkTextPrimary = Color(0xFFF8FAFC)
@@ -75,6 +81,14 @@ val DarkBackgroundGradient = Brush.verticalGradient(
         Color(0xFF0D1322),
         Color(0xFF07090E),
         Color(0xFF04060A)
+    )
+)
+
+val OledDarkBackgroundGradient = Brush.verticalGradient(
+    colors = listOf(
+        Color(0xFF060910),
+        Color(0xFF000000),
+        Color(0xFF000000)
     )
 )
 

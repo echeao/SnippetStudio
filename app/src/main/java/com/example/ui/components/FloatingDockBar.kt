@@ -124,22 +124,27 @@ fun FloatingDockBar(
                 }
 
                 val targetOffset = slotWidth * targetSlotIndex + (slotWidth - itemSize) / 2
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                val targetOffsetPx = with(density) { targetOffset.toPx() }
 
                 // 物理弹簧阻尼驱动的平滑游标位移 (针对 120Hz+ LTPO 旗舰屏调优)
-                val animatedPillOffset by animateDpAsState(
-                    targetValue = targetOffset,
+                // 采用 Float 像素驱动，直接作用于 GPU graphicsLayer，彻底跳过 Compose Measure 与 Layout 阶段
+                val animatedPillOffsetPx by animateFloatAsState(
+                    targetValue = targetOffsetPx,
                     animationSpec = spring(
-                        dampingRatio = 0.80f,
+                        dampingRatio = 0.82f,
                         stiffness = Spring.StiffnessMediumLow
                     ),
-                    label = "dock_indicator_spring"
+                    label = "dock_indicator_spring_px"
                 )
 
-                // 极具质感的平滑滑动背景游标
+                // 极具质感的平滑滑动背景游标 (全硬件加速图层)
                 Box(
                     modifier = Modifier
-                        .offset(x = animatedPillOffset)
                         .size(itemSize)
+                        .graphicsLayer {
+                            translationX = animatedPillOffsetPx
+                        }
                         .clip(CircleShape)
                         .background(
                             Brush.radialGradient(
@@ -191,22 +196,22 @@ fun FloatingDockBar(
                         Box(
                             contentAlignment = Alignment.Center
                         ) {
-                            // Xiaomi 17 HyperOS Dynamic Breathing Glow Ring
+                            // Xiaomi 17 HyperOS Dynamic Breathing Glow Ring (GPU 合成层驱动，避免重复创建 Brush 分配垃圾)
                             val fabPulseTransition = rememberInfiniteTransition(label = "fab_pulse_ring")
                             val fabPulseScale by fabPulseTransition.animateFloat(
-                                initialValue = 0.95f,
-                                targetValue = 1.18f,
+                                initialValue = 0.96f,
+                                targetValue = 1.15f,
                                 animationSpec = infiniteRepeatable(
-                                    animation = tween(1500, easing = FastOutSlowInEasing),
+                                    animation = tween(1600, easing = FastOutSlowInEasing),
                                     repeatMode = RepeatMode.Reverse
                                 ),
                                 label = "fab_pulse_scale"
                             )
                             val fabPulseAlpha by fabPulseTransition.animateFloat(
-                                initialValue = 0.32f,
-                                targetValue = 0.04f,
+                                initialValue = 0.30f,
+                                targetValue = 0.05f,
                                 animationSpec = infiniteRepeatable(
-                                    animation = tween(1500, easing = FastOutSlowInEasing),
+                                    animation = tween(1600, easing = FastOutSlowInEasing),
                                     repeatMode = RepeatMode.Reverse
                                 ),
                                 label = "fab_pulse_alpha"
@@ -217,12 +222,13 @@ fun FloatingDockBar(
                                     .graphicsLayer {
                                         scaleX = fabPulseScale
                                         scaleY = fabPulseScale
+                                        alpha = fabPulseAlpha
                                     }
                                     .clip(CircleShape)
                                     .background(
                                         Brush.radialGradient(
                                             listOf(
-                                                BrandCyan.copy(alpha = fabPulseAlpha),
+                                                BrandCyan,
                                                 Color.Transparent
                                             )
                                         )
@@ -241,7 +247,7 @@ fun FloatingDockBar(
                                     )
                                     .bouncyClickable(
                                         scaleDown = 0.90f,
-                                        hapticStyle = HapticStyle.CONFIRM,
+                                        hapticStyle = HapticStyle.QUICK_RISE, // 触发小米澎湃OS上升阻尼触感
                                         onClick = onAddClick
                                     )
                                     .testTag("fab_create_snippet"),
