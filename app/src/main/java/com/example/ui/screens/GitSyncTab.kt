@@ -25,7 +25,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.AltRoute
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudDownload
@@ -33,6 +35,7 @@ import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
@@ -113,6 +116,8 @@ fun GitSyncTab(
 
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val isDark = isSystemInDarkTheme()
+    val fieldBgColor = if (isDark) Color(0xFF131A26) else Color(0xFFF1F5F9)
 
     LazyColumn(
         modifier = modifier.fillMaxSize().testTag("screen_git_sync"),
@@ -264,14 +269,30 @@ fun GitSyncTab(
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    // Token Input Field
+                    // Token Input Field (微晶软底槽设计：无切线边框 + 浅底内嵌 + 左侧钥匙徽章)
                     OutlinedTextField(
                         value = tokenInput,
                         onValueChange = { tokenInput = it },
-                        label = { Text("GitHub Token (ghp_... 或 Fine-grained)") },
+                        label = { Text("GitHub 访问凭证 (Token)") },
                         placeholder = { Text("ghp_xxxxxxxxxxxx") },
                         singleLine = true,
                         visualTransformation = if (isTokenVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        leadingIcon = {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(BrandBlue.copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Key,
+                                    contentDescription = null,
+                                    tint = BrandBlue,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                        },
                         trailingIcon = {
                             IconButton(onClick = { isTokenVisible = !isTokenVisible }) {
                                 Icon(
@@ -281,9 +302,13 @@ fun GitSyncTab(
                                 )
                             }
                         },
+                        shape = RoundedCornerShape(14.dp),
                         colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = fieldBgColor,
+                            unfocusedContainerColor = fieldBgColor,
                             focusedBorderColor = BrandBlue,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                            unfocusedBorderColor = Color.Transparent,
+                            cursorColor = BrandBlue
                         ),
                         modifier = Modifier.fillMaxWidth().testTag("input_git_token")
                     )
@@ -454,7 +479,32 @@ fun GitSyncTab(
                                     onUpdateConfig(uiState.gitConfig.copy(repoName = it))
                                 },
                                 label = { Text("仓库名 (Repository Name)") },
+                                placeholder = { Text("例如：snippet-studio-vault") },
                                 singleLine = true,
+                                leadingIcon = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .background(BrandCyan.copy(alpha = 0.12f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Folder,
+                                            contentDescription = null,
+                                            tint = BrandCyan,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = fieldBgColor,
+                                    unfocusedContainerColor = fieldBgColor,
+                                    focusedBorderColor = BrandCyan,
+                                    unfocusedBorderColor = Color.Transparent,
+                                    cursorColor = BrandCyan
+                                ),
                                 modifier = Modifier.fillMaxWidth()
                             )
 
@@ -464,8 +514,33 @@ fun GitSyncTab(
                                     branchInput = it
                                     onUpdateConfig(uiState.gitConfig.copy(branch = it))
                                 },
-                                label = { Text("分支 (Branch)") },
+                                label = { Text("同步分支 (Branch)") },
+                                placeholder = { Text("main") },
                                 singleLine = true,
+                                leadingIcon = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .background(BrandEmerald.copy(alpha = 0.12f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.AltRoute,
+                                            contentDescription = null,
+                                            tint = BrandEmerald,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = fieldBgColor,
+                                    unfocusedContainerColor = fieldBgColor,
+                                    focusedBorderColor = BrandEmerald,
+                                    unfocusedBorderColor = Color.Transparent,
+                                    cursorColor = BrandEmerald
+                                ),
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
