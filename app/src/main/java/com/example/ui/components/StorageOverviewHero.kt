@@ -56,33 +56,70 @@ fun StorageOverviewHero(
     gitConfig: GitConfig,
     modifier: Modifier = Modifier
 ) {
-    val pulseTransition = rememberInfiniteTransition(label = "pulse_hero_dot")
-    val dotAlpha by pulseTransition.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "hero_dot_alpha"
-    )
+    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
+
+    // 🌟 1. 45° 迎光微晶高光切边描边（硬件加速单 Pass 线性着色器）
+    val specularBorderBrush = androidx.compose.runtime.remember(isDark) {
+        if (isDark) {
+            Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.28f), // 左上角晶体迎光高反光
+                    Color.White.copy(alpha = 0.10f),
+                    Color(0x18FFFFFF),
+                    Color(0x06000000)                // 右下角背光面深暗消融
+                ),
+                start = Offset.Zero,
+                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+            )
+        } else {
+            Brush.linearGradient(
+                colors = listOf(
+                    Color.White,       // 迎光切角纯白微光
+                    Color(0xFFE2E8F0), // 极细冷调浅石板线，明亮干净
+                    Color(0xFFE2E8F0)  // 闭环清晰轮廓，0 黑色插值，0 灰泥
+                ),
+                start = Offset.Zero,
+                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+            )
+        }
+    }
+
+    // 🌟 2. 极光纯净微晶雾面基底（去灰提纯，剔透晶莹）
+    val frostedSurfaceBrush = androidx.compose.runtime.remember(isDark) {
+        if (isDark) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xB8151D2A), // 深黑微晶透光雾面 (72% alpha)
+                    Color(0x9E0E1422)  // 62% alpha 透出底部深邃黑阶
+                )
+            )
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xFAFFFFFF), // 98% alpha 纯净微晶透白，告别沉郁发灰
+                    Color(0xEEF8FAFF)  // 93% alpha 极净冰透白，与环境光柔和交融
+                )
+            )
+        }
+    }
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
+            .background(frostedSurfaceBrush)
             .border(
                 width = 1.dp,
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.20f),
+                brush = specularBorderBrush,
                 shape = RoundedCornerShape(24.dp)
             ),
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 1.5.dp
+        color = Color.Transparent,
+        shadowElevation = 0.dp // 彻底重置为 0.dp，掐断 Android 系统黑漫反射阴影，消灭四周脏灰黑圈
     ) {
         Column(
             modifier = Modifier.padding(18.dp)
         ) {
-            // 顶部状态栏与脉冲指示徽章
+            // 顶部状态栏与微光指示徽章
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -93,7 +130,7 @@ fun StorageOverviewHero(
                         modifier = Modifier
                             .size(28.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)),
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -112,7 +149,7 @@ fun StorageOverviewHero(
                     )
                 }
 
-                // 云端 / 本地状态脉冲微徽章
+                // 云端 / 本地状态指示徽章（静态微光晕，无常驻无限重绘，保障 Xiaomi 17 LTPO 1Hz 节能）
                 val badgeBg = if (gitConfig.isAuthenticated) Color(0x1F38BDF8) else PulseGreenBg
                 val badgeColor = if (gitConfig.isAuthenticated) BrandCyan else BrandEmerald
                 val badgeTextColor = if (gitConfig.isAuthenticated) BrandCyan else PulseGreenText
@@ -128,7 +165,7 @@ fun StorageOverviewHero(
                         modifier = Modifier
                             .size(7.dp)
                             .clip(CircleShape)
-                            .background(badgeColor.copy(alpha = dotAlpha))
+                            .background(badgeColor)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
@@ -142,7 +179,7 @@ fun StorageOverviewHero(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // 现代 3 联空气感微光统计卡 (仿顶级设计规范：大数字 + 右上角专属径向微光)
+            // 现代 3 联微水晶磨砂统计小卡片（大数字 + 晶格专属焦散微光）
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -174,7 +211,7 @@ fun StorageOverviewHero(
 }
 
 /**
- * 具有右上角弥散柔光场（Atmospheric Radial Glow）的空气感指标卡片
+ * 具有 45° 高光切边与右上角弥散焦散柔光场的微水晶指标卡片
  */
 @Composable
 private fun GlowMetricItem(
@@ -184,20 +221,67 @@ private fun GlowMetricItem(
     accentColor: Color,
     modifier: Modifier = Modifier
 ) {
+    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
+
+    // 迎光切边微高光线（与主强调色复合）
+    val borderBrush = androidx.compose.runtime.remember(isDark, accentColor) {
+        if (isDark) {
+            Brush.linearGradient(
+                colors = listOf(
+                    accentColor.copy(alpha = 0.35f),
+                    Color.White.copy(alpha = 0.12f),
+                    Color.Transparent
+                ),
+                start = Offset.Zero,
+                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+            )
+        } else {
+            Brush.linearGradient(
+                colors = listOf(
+                    Color.White,
+                    accentColor.copy(alpha = 0.40f),
+                    Color(0xFFE2E8F0) // 精工浅石板微轮廓，边界清晰
+                ),
+                start = Offset.Zero,
+                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+            )
+        }
+    }
+
+    val itemBgBrush = androidx.compose.runtime.remember(isDark) {
+        if (isDark) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color(0x4D1A2333),
+                    Color(0x33101726)
+                )
+            )
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color(0x90FFFFFF),
+                    Color(0x55F8FAFD)
+                )
+            )
+        }
+    }
+
     Surface(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
+            .background(itemBgBrush)
             .border(
                 width = 1.dp,
-                color = accentColor.copy(alpha = 0.20f),
+                brush = borderBrush,
                 shape = RoundedCornerShape(16.dp)
             ),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+        color = Color.Transparent,
+        shadowElevation = 0.dp // 彻底重置为 0.dp，消灭黑脏圈
     ) {
         Box(
             modifier = Modifier.fillMaxWidth()
         ) {
-            // 右上角向内消融的微光场
+            // 右上角向内消融的晶体折射微光场
             Canvas(
                 modifier = Modifier
                     .matchParentSize()
@@ -206,13 +290,15 @@ private fun GlowMetricItem(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            accentColor.copy(alpha = 0.16f),
-                            accentColor.copy(alpha = 0.04f),
+                            accentColor.copy(alpha = if (isDark) 0.18f else 0.12f),
+                            accentColor.copy(alpha = if (isDark) 0.05f else 0.03f),
                             Color.Transparent
                         ),
                         center = Offset(size.width * 0.95f, size.height * 0.10f),
                         radius = size.width * 0.9f
-                    )
+                    ),
+                    radius = size.width * 0.9f,
+                    center = Offset(size.width * 0.95f, size.height * 0.10f)
                 )
             }
 

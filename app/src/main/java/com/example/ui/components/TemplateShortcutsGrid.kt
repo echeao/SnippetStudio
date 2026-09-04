@@ -105,10 +105,11 @@ fun TemplateShortcutsGrid(
 }
 
 /**
- * 现代顶级 Categories 质感卡片：
- * 1. 右上角弥散专属柔光微光场 (Ambient Mesh Glow)
- * 2. 3D 拟物果冻 Squircle 立体徽章 (Claymorphism Squircle Badge)
- * 3. 右上角斜向轻交互箭头 (NorthEast Arrow)
+ * 现代微水晶磨砂质感模板卡片 (Micro-Crystal Frosted Glass Card)：
+ * 1. 45° 倒角迎光物理高光切边（Specular Rim Light）
+ * 2. 85%~92% 高透微晶雾面基板（Frosted Translucent Surface）
+ * 3. 晶内焦散漫反射光晕（Subsurface Ambient Caustics），与模板主题色深度联动
+ * 4. 3D 拟物果冻 Squircle 立体徽章与 CyberEngine 阻尼交互反馈
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -120,47 +121,111 @@ private fun ShortcutCard(
 ) {
     val themeColor = parseTemplateColor(template.colorHex)
     val icon = getTemplateIcon(template.iconKey)
+    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
+
+    // 🌟 1. 45° 迎光微晶高光切边描边（硬件加速单 Pass 线性着色器）
+    val specularBorderBrush = androidx.compose.runtime.remember(isDark) {
+        if (isDark) {
+            Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.28f), // 左上角晶体受光面高反光
+                    Color.White.copy(alpha = 0.10f),
+                    Color(0x1AFFFFFF),
+                    Color(0x05000000)                // 右下角背光面深暗消融
+                ),
+                start = Offset.Zero,
+                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+            )
+        } else {
+            Brush.linearGradient(
+                colors = listOf(
+                    Color.White,       // 迎光切角纯白微光
+                    Color(0xFFE2E8F0), // 极细冷调浅石板线，明亮干净
+                    Color(0xFFE2E8F0)  // 闭环清晰轮廓，0 黑色插值，0 灰泥
+                ),
+                start = Offset.Zero,
+                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+            )
+        }
+    }
+
+    // 🌟 2. 极光纯净微晶雾面基底（去灰提纯，剔透晶莹）
+    val frostedSurfaceBrush = androidx.compose.runtime.remember(isDark) {
+        if (isDark) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xB3151D2A), // 深黑微晶透光雾面 (70% alpha)
+                    Color(0x990D131F)  // 60% alpha 透出底部深邃黑阶
+                )
+            )
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xFAFFFFFF), // 98% alpha 纯净微晶透白，告别沉郁发灰
+                    Color(0xEEF8FAFF)  // 93% alpha 极净冰透白，与环境光柔和交融
+                )
+            )
+        }
+    }
 
     Surface(
         modifier = modifier
             .clip(RoundedCornerShape(20.dp))
+            .background(frostedSurfaceBrush)
             .border(
                 width = 1.dp,
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f),
+                brush = specularBorderBrush,
                 shape = RoundedCornerShape(20.dp)
             )
-            .bouncyPress(scaleDown = 0.95f)
+            .bouncyPress(scaleDown = 0.96f)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
             )
             .testTag("template_${template.title.lowercase()}"),
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 1.5.dp
+        color = Color.Transparent, // 基底交给微晶雾面 Brush 处理
+        shadowElevation = 0.dp     // 彻底重置为 0.dp，掐断 Android 系统级 AmbientShadow 黑色漫反射阴影，杜绝脏暗黑圈
     ) {
         Box(
             modifier = Modifier.fillMaxWidth()
         ) {
-            // 🌟 1. 右上角专属径向弥散柔光场
+            // 🌟 3. 晶内焦散柔光场（Subsurface Glow）：左上角晶核漫反射 + 右上角折射微光
             Canvas(
                 modifier = Modifier
                     .matchParentSize()
-                    .align(Alignment.TopEnd)
             ) {
+                // 左上角：模板 3D 徽章背后的同色系晶内漫反射焦散光（提纯亮度与通透度）
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            themeColor.copy(alpha = 0.15f),
-                            themeColor.copy(alpha = 0.04f),
+                            themeColor.copy(alpha = if (isDark) 0.18f else 0.15f),
+                            themeColor.copy(alpha = if (isDark) 0.05f else 0.04f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.22f, size.height * 0.28f),
+                        radius = size.width * 0.48f
+                    ),
+                    radius = size.width * 0.48f,
+                    center = Offset(size.width * 0.22f, size.height * 0.28f)
+                )
+
+                // 右上角：向内消融的斜向折射冷光
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            themeColor.copy(alpha = if (isDark) 0.14f else 0.11f),
+                            themeColor.copy(alpha = if (isDark) 0.03f else 0.025f),
                             Color.Transparent
                         ),
                         center = Offset(size.width * 0.95f, size.height * 0.10f),
                         radius = size.width * 0.85f
-                    )
+                    ),
+                    radius = size.width * 0.85f,
+                    center = Offset(size.width * 0.95f, size.height * 0.10f)
                 )
             }
 
-            // 🌟 2. 核心内容排版
+            // 🌟 4. 核心内容排版
             Column(
                 modifier = Modifier.padding(14.dp)
             ) {
@@ -174,16 +239,16 @@ private fun ShortcutCard(
                         modifier = Modifier
                             .size(42.dp)
                             .shadow(
-                                elevation = 5.dp,
+                                elevation = 6.dp,
                                 shape = RoundedCornerShape(13.dp),
                                 ambientColor = themeColor.copy(alpha = 0.35f),
-                                spotColor = themeColor.copy(alpha = 0.50f)
+                                spotColor = themeColor.copy(alpha = 0.55f)
                             )
                             .clip(RoundedCornerShape(13.dp))
                             .background(
                                 Brush.verticalGradient(
                                     colors = listOf(
-                                        themeColor.copy(alpha = 0.85f),
+                                        themeColor.copy(alpha = 0.88f),
                                         themeColor
                                     )
                                 )
@@ -202,7 +267,7 @@ private fun ShortcutCard(
                     Icon(
                         imageVector = Icons.Default.NorthEast,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.40f),
                         modifier = Modifier.size(15.dp)
                     )
                 }
@@ -255,32 +320,56 @@ private fun ShortcutCard(
 }
 
 /**
- * 网格末尾的「+ 自定义模板」虚线轻量卡片
+ * 网格末尾的「+ 自定义模板」微晶磨砂虚线轻量卡片
  */
 @Composable
 private fun AddTemplateCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val borderColor = if (isDark) {
+        Color.White.copy(alpha = 0.22f)
+    } else {
+        Color(0xFFCBD5E1) // 清晰可辨的精工浅石板虚线，边界鲜明
+    }
+
+    val frostedBgBrush = androidx.compose.runtime.remember(isDark) {
+        if (isDark) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color(0x4D1A2333),
+                    Color(0x33101726)
+                )
+            )
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color(0x90FFFFFF),
+                    Color(0x60F8FAFD)
+                )
+            )
+        }
+    }
 
     Surface(
         modifier = modifier
             .clip(RoundedCornerShape(20.dp))
-            .bouncyPress(scaleDown = 0.95f)
+            .background(frostedBgBrush)
+            .bouncyPress(scaleDown = 0.96f)
             .clickable(onClick = onClick)
             .testTag("template_btn_add_custom"),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
+        color = Color.Transparent,
         shape = RoundedCornerShape(20.dp)
     ) {
         Box(
             modifier = Modifier.fillMaxWidth()
         ) {
-            // 虚线边框绘制
+            // 虚线边框绘制（模拟微晶切面边缘）
             Canvas(modifier = Modifier.matchParentSize()) {
                 val stroke = Stroke(
-                    width = 1.5.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f)
+                    width = 1.2.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
                 )
                 drawRoundRect(
                     color = borderColor,
@@ -295,12 +384,12 @@ private fun AddTemplateCard(
                     .padding(14.dp),
                 horizontalAlignment = Alignment.Start
             ) {
-                // 加号圆圈徽章
+                // 加号圆圈微晶徽章
                 Box(
                     modifier = Modifier
                         .size(42.dp)
                         .clip(RoundedCornerShape(13.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)),
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(

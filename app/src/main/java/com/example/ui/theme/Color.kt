@@ -94,9 +94,9 @@ val OledDarkBackgroundGradient = Brush.verticalGradient(
 
 val LightBackgroundGradient = Brush.verticalGradient(
     colors = listOf(
-        Color(0xFFFFFFFF),
-        Color(0xFFF8FAFC),
-        Color(0xFFEEF2F6)
+        Color(0xFFF6F8FB), // 优雅系统级浅冷灰底，与纯白卡片形成 5%~8% 自然明度差，彻底解决卡片边界隐形融合
+        Color(0xFFF1F4F9),
+        Color(0xFFE9EFF5)
     )
 )
 

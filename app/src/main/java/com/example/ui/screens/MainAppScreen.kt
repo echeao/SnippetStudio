@@ -66,29 +66,30 @@ fun MainAppScreen(
             .background(backgroundBrush)
     ) {
         // 旗舰级环境柔光微光场 (Ambient Atmospheric Glow Orbs) - 深度利用 Xiaomi 17 P3 广色域面板
+        // 静态单 Pass 绘制，为上方微水晶磨砂半透卡片提供深邃的穿透折射背景，完全不阻碍 LTPO 1Hz 降频
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val cyanGlow = com.example.ui.theme.P3NeonCyan.copy(alpha = if (isDarkTheme) 0.08f else 0.04f)
-            val blueGlow = com.example.ui.theme.P3ElectricBlue.copy(alpha = if (isDarkTheme) 0.07f else 0.035f)
+            val cyanGlow = com.example.ui.theme.P3NeonCyan.copy(alpha = if (isDarkTheme) 0.10f else 0.065f)
+            val blueGlow = com.example.ui.theme.P3ElectricBlue.copy(alpha = if (isDarkTheme) 0.09f else 0.055f)
 
-            // 顶部右上角柔光（渗透入透明状态栏）
+            // 顶部右上角柔光（渗透入透明状态栏与看板卡片）
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(cyanGlow, Color.Transparent),
                     center = Offset(size.width * 0.9f, size.height * 0.08f),
-                    radius = size.width * 0.65f
+                    radius = size.width * 0.75f
                 ),
-                radius = size.width * 0.65f,
+                radius = size.width * 0.75f,
                 center = Offset(size.width * 0.9f, size.height * 0.08f)
             )
 
-            // 底部左下角柔光（渗透入悬浮磨砂 Dock 与导航栏）
+            // 底部左下角柔光（渗透入悬浮微水晶磨砂 Dock 与导航栏）
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(blueGlow, Color.Transparent),
                     center = Offset(size.width * 0.1f, size.height * 0.92f),
-                    radius = size.width * 0.7f
+                    radius = size.width * 0.8f
                 ),
-                radius = size.width * 0.7f,
+                radius = size.width * 0.8f,
                 center = Offset(size.width * 0.1f, size.height * 0.92f)
             )
         }
@@ -276,17 +277,6 @@ fun MainAppScreen(
             )
         }
 
-        val bottomScrimBrush = remember(scrimBaseColor) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color.Transparent,
-                    scrimBaseColor.copy(alpha = 0.65f),
-                    scrimBaseColor.copy(alpha = 0.95f),
-                    scrimBaseColor
-                )
-            )
-        }
-
         // 🌟 1. 顶部状态栏沉浸羽化渐变遮罩 (Top Atmospheric Gradient Scrim)
         // 彻底根绝长列表向上滚动时内容穿透至状态栏系统图标（时间、电量、5G信号）下方发生叠印
         Box(
@@ -297,15 +287,8 @@ fun MainAppScreen(
                 .background(topScrimBrush)
         )
 
-        // 🌟 2. Xiaomi 17 超窄边全面屏底部柔光羽化渐变遮罩 (Bottom Gradient Scrim)
-        // 确保长列表向上滚动时平滑淡出，彻底杜绝代码卡片与悬浮 Dock 栏发生文字叠透与视觉撕裂
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(128.dp)
-                .background(bottomScrimBrush)
-        )
+        // 🌟 2. 底部 FloatingDockBar 自带高遮蔽率微水晶雾面外壳，直接纯净悬浮，
+        // 彻底移除原先 128.dp 的底部遮罩，根除导致 Dock 栏腹部出现横向截断色块的图形学冲突。
 
         // Floating Bottom Dock Bar (with 4 tabs + center FAB)
         FloatingDockBar(

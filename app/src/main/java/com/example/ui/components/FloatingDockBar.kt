@@ -66,6 +66,53 @@ fun FloatingDockBar(
     onAddClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
+
+    // 🌟 1. 45° 迎光微晶高光切边描边（与卡片语言高度协同）
+    val specularBorderBrush = androidx.compose.runtime.remember(isDark) {
+        if (isDark) {
+            Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.32f), // 左上角高光切边
+                    Color.White.copy(alpha = 0.12f),
+                    Color(0x18FFFFFF),
+                    Color(0x08000000)
+                ),
+                start = androidx.compose.ui.geometry.Offset.Zero,
+                end = androidx.compose.ui.geometry.Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+            )
+        } else {
+            Brush.linearGradient(
+                colors = listOf(
+                    Color.White,       // 迎光纯白切边高光
+                    Color(0xFFE2E8F0), // 极细冷调浅石板线，与上方卡片高度统一
+                    Color(0xFFE2E8F0)  // 闭环利落轮廓，0 黑色脏泥
+                ),
+                start = androidx.compose.ui.geometry.Offset.Zero,
+                end = androidx.compose.ui.geometry.Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+            )
+        }
+    }
+
+    // 🌟 2. 极光微晶雾面渐变基底（防穿透叠印精调：高遮蔽率 + 微晶呼吸感）
+    val frostedDockBrush = androidx.compose.runtime.remember(isDark) {
+        if (isDark) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xF2131A26), // 95% alpha 深黑微晶雾面，强力遮蔽底层滚动文字叠印
+                    Color(0xEB0C111C)  // 92% alpha
+                )
+            )
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xFEFFFFFF), // 99.5% alpha 迎光纯净白，彻底杜绝底层卡片文字穿透叠印
+                    Color(0xF4F8FAFD)  // 96% alpha 极净微晶透白，保留光泽与呼吸感
+                )
+            )
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -79,13 +126,14 @@ fun FloatingDockBar(
                 .fillMaxWidth()
                 .height(66.dp)
                 .clip(RoundedCornerShape(33.dp))
+                .background(frostedDockBrush)
                 .border(
                     width = 1.dp,
-                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
+                    brush = specularBorderBrush,
                     shape = RoundedCornerShape(33.dp)
                 ),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
-            shadowElevation = 14.dp
+            color = Color.Transparent,
+            shadowElevation = 0.dp // 彻底置为 0.dp，消灭左右两端半圆和四周由 Android 硬件阴影管线投射的黑脏圈
         ) {
             BoxWithConstraints(
                 modifier = Modifier
@@ -93,23 +141,6 @@ fun FloatingDockBar(
                     .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
-                // 顶部微光晶体高光线 (Specular Glass Hairline)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .align(Alignment.TopCenter)
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
-                                    Color.Transparent
-                                )
-                            )
-                        )
-                )
-
                 val totalWidth = maxWidth
                 val slotWidth = totalWidth / 5
                 val itemSize = 46.dp
