@@ -14,6 +14,45 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
 
 /**
+ * 遵循 Apple WWDC Fluid Interfaces 物理动效标准的弹簧规格预设
+ * 将动画视作与物理世界的真实交互：
+ * - 无动量投射的常规 UI 位移严格使用临界阻尼 (Critically Damped, 1.0f)，杜绝多余晃动与眩晕；
+ * - 手势释放抛甩与微交互使用受控轻微回弹；
+ * - 按键按压遵循高频快速下沉与灵动回弹。
+ */
+object AppleSpringSpecs {
+    /**
+     * 临界阻尼弹簧 (Critically Damped, dampingRatio = 1.0f)
+     * 特点：绝对无超调晃动 (Zero Overshoot)，极致平顺、优雅收敛。
+     * 适用于：底部导航 Dock 游标滑动、Tab 页面切换、开关滑动、面板平移展开。
+     */
+    val CriticallyDamped = spring<Float>(
+        dampingRatio = 1.0f,
+        stiffness = Spring.StiffnessMediumLow
+    )
+
+    /**
+     * 带动量投射的微回弹弹簧 (Interactive Momentum, dampingRatio = 0.80f)
+     * 特点：在手指甩出 (Flick / Throw) 或拖拽释放时，带有极为克制的微小物理惯性回弹。
+     * 适用于：手势抛甩卡片、Toast 弹出下落、浮层拖拽吸附。
+     */
+    val InteractiveMomentum = spring<Float>(
+        dampingRatio = 0.80f,
+        stiffness = Spring.StiffnessLow
+    )
+
+    /**
+     * 物理按键瞬态弹簧 (Bouncy Press, dampingRatio = 0.75f)
+     * 特点：手指按下瞬时收缩沉降，松开时如微型机械轴体敏捷复位。
+     * 适用于：卡片微缩、浮动 FAB、图标按压形变。
+     */
+    val BouncyPress = spring<Float>(
+        dampingRatio = 0.75f,
+        stiffness = Spring.StiffnessMediumLow
+    )
+}
+
+/**
  * 触觉触感类型选项（深度适配小米17 CyberEngine X轴马达原生物理波形）
  */
 enum class HapticStyle {
@@ -41,10 +80,7 @@ fun Modifier.bouncyPress(
 
     val scale by animateFloatAsState(
         targetValue = if (isPressed) scaleDown else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
+        animationSpec = AppleSpringSpecs.BouncyPress,
         label = "bouncy_press_scale"
     )
 
@@ -55,7 +91,11 @@ fun Modifier.bouncyPress(
 }
 
 /**
- * 整合了物理弹簧按压反馈 + 机械触觉震动 + 无缝无多余水波纹毛刺的点击扩展
+ * 整合了 Apple Design 瞬时响应原则 (Kill Latency) 的物理弹簧按压反馈与机械触觉扩展：
+ * 1. 【即时响应 - Pointer-Down 零延迟】：在用户手指触碰接触面的第一帧（按下瞬间），
+ *    立即触发物理形变下沉与马达微震，彻底消除等待抬手 (Click-up) 判定的数十毫秒感知迟滞；
+ * 2. 【多模态同帧协同】：视觉缩放与 CyberEngine 触觉脉冲在同一帧发射，营造极度真实的实体微动开关质感；
+ * 3. 【无缝防误触】：若用户按下后手指滑移出控件安全范围，弹簧优雅复位且不触发点击回调。
  */
 fun Modifier.bouncyClickable(
     enabled: Boolean = true,
@@ -67,12 +107,25 @@ fun Modifier.bouncyClickable(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
+    // 遵循 Apple Design 原则 1 与原则 13：按下即刻激发触觉，与缩放动效在同帧共振
+    androidx.compose.runtime.LaunchedEffect(isPressed) {
+        if (isPressed && enabled) {
+            when (hapticStyle) {
+                HapticStyle.TICK -> haptics.tick()
+                HapticStyle.SUBTLE -> haptics.subtle()
+                HapticStyle.CONFIRM -> haptics.confirm()
+                HapticStyle.SPIN -> haptics.spin()
+                HapticStyle.QUICK_RISE -> haptics.quickRise()
+                HapticStyle.HEAVY -> haptics.heavy()
+                HapticStyle.SUCCESS -> haptics.success()
+                HapticStyle.NONE -> Unit
+            }
+        }
+    }
+
     val scale by animateFloatAsState(
         targetValue = if (isPressed && enabled) scaleDown else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
+        animationSpec = AppleSpringSpecs.BouncyPress,
         label = "bouncy_clickable_scale"
     )
 
@@ -85,18 +138,6 @@ fun Modifier.bouncyClickable(
             interactionSource = interactionSource,
             indication = null, // 使用物理缩放作为主触控形变反馈，避免与原生水波纹冲突
             enabled = enabled,
-            onClick = {
-                when (hapticStyle) {
-                    HapticStyle.TICK -> haptics.tick()
-                    HapticStyle.SUBTLE -> haptics.subtle()
-                    HapticStyle.CONFIRM -> haptics.confirm()
-                    HapticStyle.SPIN -> haptics.spin()
-                    HapticStyle.QUICK_RISE -> haptics.quickRise()
-                    HapticStyle.HEAVY -> haptics.heavy()
-                    HapticStyle.SUCCESS -> haptics.success()
-                    HapticStyle.NONE -> Unit
-                }
-                onClick()
-            }
+            onClick = onClick
         )
 }

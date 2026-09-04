@@ -13,4 +13,6 @@ local.properties
 debug.keystore
 /release/
 /realease/
+*.apk
+/docs/*.apk
 

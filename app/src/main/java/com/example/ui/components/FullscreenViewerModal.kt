@@ -10,6 +10,8 @@ import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -73,6 +75,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -104,26 +107,33 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * 径向扇形菜单项数据结构
+ * 经典斜向鼠标指针矢量图标（纯 Canvas 高性能无锯齿绘制，还原桌面级光标形态）
  */
-private data class RadialMenuItem(
-    val id: String,
-    val label: String,
-    val icon: ImageVector,
-    val tintColor: Color,
-    val badgeText: String? = null,
-    val onClick: () -> Unit
-)
+@Composable
+private fun MousePointerIcon(
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    androidx.compose.foundation.Canvas(modifier = modifier) {
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(size.width * 0.16f, size.height * 0.10f)
+            lineTo(size.width * 0.44f, size.height * 0.90f)
+            lineTo(size.width * 0.58f, size.height * 0.58f)
+            lineTo(size.width * 0.90f, size.height * 0.44f)
+            close()
+        }
+        drawPath(path = path, color = tint)
+    }
+}
 
 /**
  * Xiaomi 17 旗舰级标准：极致沉浸大视界全屏代码阅读与原地编辑组件
  *
  * 核心创新架构：
- * 1. 【物理挖孔绝对避让】：采用真实物理开孔（displayCutout）计算安全下沿，彻底解决全屏隐藏状态栏后顶栏压在摄像头上的问题；
- * 2. 【滚动联动浮动标题栏】：居中悬浮毛玻璃，向上滑动自然隐去，向下滑动顺滑浮现；
- * 3. 【无界扇形菜单展开层】：解绑尺寸锁，扇形菜单子项拥有完整自由宽度，文字微标签与彩色微球 100% 饱满渲染；
- * 4. 【主悬浮胶囊绝对锁定】：以右下角为物理坐标基准，无论展开收起绝对不发生位移漂移；
- * 5. 【原地全屏编辑】：全屏下点击编辑直接原地激活光标并升起键盘与符号栏，保存后原地恢复！
+ * 1. 【100% 满屏无界穿透】：彻底去除顶部任何盖板空白区域，代码画布从屏幕第 0 像素铺展至边缘；
+ * 2. 【灵动岛小胶囊 (图一收起态)】：居中横跨包裹前置微孔摄像头，左侧鼠标图标、右侧退出图标，微孔完美融入纯黑；
+ * 3. 【灵动岛操作大卡片 (图二展开态)】：轻触流体弹簧展开深色操作大卡片，内嵌编辑、复制、折行、预览等核心操作；
+ * 4. 【极简无杂质】：彻底移除右下角悬浮按钮，纯粹如画卷。
  */
 @Composable
 fun FullscreenViewerModal(
@@ -161,23 +171,9 @@ fun FullscreenViewerModal(
     var previewBg by remember { mutableStateOf(PreviewBackground.LIGHT) }
     var reloadPreviewTrigger by remember { mutableStateOf(0) }
 
-    // 🌟 顶部浮动标题栏显隐状态（支持滚动感知联动）
-    var isHeaderVisible by remember { mutableStateOf(true) }
-
-    // 扇形菜单展开状态
-    var isMenuExpanded by remember { mutableStateOf(false) }
-
-    // 胶囊闲置呼吸隐退（用户专注阅读代码时变淡为 30% 透明度）
-    var isCapsuleDimmed by remember { mutableStateOf(false) }
-    LaunchedEffect(isMenuExpanded, isEditingMode) {
-        if (!isMenuExpanded && !isEditingMode) {
-            isCapsuleDimmed = false
-            delay(3800)
-            isCapsuleDimmed = true
-        } else {
-            isCapsuleDimmed = false
-        }
-    }
+    // 🌟 灵动岛展开状态（方案C：默认进入全屏呈现精致小胶囊，按需轻触呼出展翼）
+    var isIslandExpanded by remember { mutableStateOf(false) }
+    var isAtTop by remember { mutableStateOf(true) }
 
     // 专属轻量气泡 Toast
     var modalToastMessage by remember { mutableStateOf<String?>(null) }
@@ -193,9 +189,9 @@ fun FullscreenViewerModal(
     }
 
     BackHandler {
-        if (isMenuExpanded) {
+        if (isIslandExpanded) {
             haptics.tick()
-            isMenuExpanded = false
+            isIslandExpanded = false
         } else if (isEditingMode) {
             haptics.confirm()
             isEditingMode = false
@@ -270,18 +266,19 @@ fun FullscreenViewerModal(
             themeColors.background
         }
 
-        // 🌟 计算真实的物理前摄挖孔避让高度（状态栏即便软件隐藏，物理挖孔硬件高度也绝对稳固保留）
-        val cutoutTop = WindowInsets.displayCutout.asPaddingValues().calculateTopPadding()
-        val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        val topCutoutSafePadding = max(max(cutoutTop, statusBarTop), 36.dp) + 8.dp
-        // 动态计算顶部留白：当顶栏随着上滑隐藏时，顶部留白平滑缩小为仅保留防挖孔物理安全距离；顶栏浮现时展开留白给顶栏
-        val codeCanvasTopPadding by androidx.compose.animation.core.animateDpAsState(
-            targetValue = if (isHeaderVisible && !isEditingMode) topCutoutSafePadding + 52.dp else topCutoutSafePadding + 4.dp,
-            animationSpec = androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
-            label = "codeCanvasTopPadding"
+        // 🌟 方案C首行代码避让缓冲区：
+        // 处于页面最顶部时保留 44dp 弹性留白，首行代码自然避开 Xiaomi 17 四曲大 R 角与居中小胶囊；
+        // 向上滑动浏览时伴随 Apple 临界阻尼平滑归零 (0.dp)，内容 100% 满屏穿透！
+        val canvasTopPadding by animateDpAsState(
+            targetValue = if (isAtTop && !isEditingMode) 44.dp else 0.dp,
+            animationSpec = spring(
+                dampingRatio = 1.0f,
+                stiffness = Spring.StiffnessMediumLow
+            ),
+            label = "canvas_top_padding"
         )
 
-        // 🌟 核心视图：真正 100% 满屏代码画布
+        // 🌟 核心视口：真正 100% 满屏代码画卷 (Pure Bleed-to-Edge Canvas)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -293,7 +290,7 @@ fun FullscreenViewerModal(
                     .fillMaxSize()
                     .imePadding()
             ) {
-                // 1. 核心代码/HTML画卷区（通过 topCutoutSafePadding 彻底避开前摄挖孔与大圆角吃字）
+                // 1. 核心代码/HTML画卷区：动态跟随滚动状态流体平移
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -308,15 +305,19 @@ fun FullscreenViewerModal(
                             hasBorder = false,
                             onScrollChange = { scrollY, oldScrollY ->
                                 val diff = scrollY - oldScrollY
-                                if (diff > 14 && isHeaderVisible) {
-                                    isHeaderVisible = false
-                                } else if (diff < -14 && !isHeaderVisible) {
-                                    isHeaderVisible = true
+                                if (diff > 10) {
+                                    isAtTop = false
+                                    if (isIslandExpanded) isIslandExpanded = false
+                                } else if (scrollY <= 4) {
+                                    isAtTop = true
                                 }
                             },
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(top = codeCanvasTopPadding),
+                                .padding(
+                                    top = canvasTopPadding,
+                                    bottom = if (isEditingMode) 0.dp else 16.dp
+                                ),
                             onToast = onToast
                         )
                     } else {
@@ -324,7 +325,6 @@ fun FullscreenViewerModal(
                             CodeLanguage.fromDisplayName(snippet.category)
                         }
 
-                        // 真全屏代码编辑器：支持原地从只读模式切换到编辑模式
                         SoraCodeEditorView(
                             content = currentContent,
                             language = codeLang,
@@ -339,56 +339,26 @@ fun FullscreenViewerModal(
                             },
                             onEditorReady = { editor ->
                                 editorInstance = editor
-                                // 原生 View 滚动联动监听：滚动超过阈值时控制顶栏显隐
+                                // 原生 SoraCodeEditor 滚动联动：上滑归零，回顶恢复44dp首行缓冲
                                 editor.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
                                     val diff = scrollY - oldScrollY
-                                    if (diff > 14 && isHeaderVisible) {
-                                        isHeaderVisible = false
-                                    } else if (diff < -14 && !isHeaderVisible) {
-                                        isHeaderVisible = true
+                                    if (diff > 10) {
+                                        isAtTop = false
+                                        if (isIslandExpanded) isIslandExpanded = false
+                                    } else if (scrollY <= 4) {
+                                        isAtTop = true
                                     }
                                 }
                             },
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(top = codeCanvasTopPadding, start = 4.dp, end = 4.dp)
+                                .padding(
+                                    top = canvasTopPadding,
+                                    bottom = if (isEditingMode) 0.dp else 16.dp,
+                                    start = 4.dp,
+                                    end = 4.dp
+                                )
                         )
-                    }
-
-                    // 专属气泡 Toast 浮标
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = modalToastMessage != null,
-                        enter = fadeIn() + slideInVertically { -it },
-                        exit = fadeOut() + slideOutVertically { -it },
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = topCutoutSafePadding + 56.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (isDarkCanvas) Color(0xF0182234) else Color(0xF2F1F5F9),
-                            border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.4f)),
-                            shadowElevation = 6.dp
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.CheckCircle,
-                                    contentDescription = null,
-                                    tint = Color(0xFF38BDF8),
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = modalToastMessage ?: "",
-                                    fontSize = 12.sp,
-                                    color = if (isDarkCanvas) Color.White else Color(0xFF0F172A),
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                        }
                     }
                 }
 
@@ -418,135 +388,28 @@ fun FullscreenViewerModal(
                 }
             }
 
-            // 🌟 3. 顶部滚动联动浮动标题栏 (Floating Glass Header)
-            // 采用 topCutoutSafePadding 严格避开前摄挖孔与物理大圆角，向上滑动自然收起，向下滑动顺滑浮现
-            androidx.compose.animation.AnimatedVisibility(
-                visible = isHeaderVisible && !isEditingMode,
-                enter = slideInVertically { -it } + fadeIn(),
-                exit = slideOutVertically { -it } + fadeOut(),
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = topCutoutSafePadding, start = 16.dp, end = 16.dp)
-                    .fillMaxWidth()
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = if (isDarkCanvas) Color(0xEE1E293B) else Color(0xF5FFFFFF),
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = if (isDarkCanvas) Color(0x3338BDF8) else Color(0x22000000)
-                    ),
-                    shadowElevation = 8.dp,
-                    modifier = Modifier.height(44.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // 返回按钮
-                        IconButton(
-                            onClick = {
-                                haptics.tick()
-                                onDismiss()
-                            },
-                            modifier = Modifier
-                                .size(32.dp)
-                                .bouncyPress(scaleDown = 0.88f)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "退出全屏",
-                                tint = if (isDarkCanvas) Color.White.copy(alpha = 0.95f) else Color.Black.copy(alpha = 0.85f),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+            // 🌟 3. 灵动岛交互体系 (Dynamic Island System - 单行超薄展翼流)
+            val islandTopOffset = 5.dp
 
-                        Spacer(modifier = Modifier.width(4.dp))
-
-                        // 细分割线
-                        Box(
-                            modifier = Modifier
-                                .width(1.dp)
-                                .height(14.dp)
-                                .background(
-                                    if (isDarkCanvas) Color.White.copy(alpha = 0.2f) else Color.Black.copy(alpha = 0.15f)
-                                )
-                        )
-
-                        Spacer(modifier = Modifier.width(8.dp))
-
-                        // 代码标题（粗体加黑，长文本从容展示）
-                        Text(
-                            text = snippet.title,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isDarkCanvas) Color.White else Color(0xFF0F172A),
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-
-                        Spacer(modifier = Modifier.width(8.dp))
-
-                        // 语言高亮 Chip
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = Color(0xFF3B82F6).copy(alpha = 0.18f)
-                        ) {
-                            Text(
-                                text = snippet.category,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF3B82F6),
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 🌟 4. 展开菜单时的半透明遮罩背景（点击任意空白处收起菜单）
-            val menuProgress by animateFloatAsState(
-                targetValue = if (isMenuExpanded) 1f else 0f,
-                animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
-                label = "radial_menu_progress"
-            )
-
-            if (menuProgress > 0.01f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.45f * menuProgress))
-                        .clickable(
-                            indication = null,
-                            interactionSource = remember { MutableInteractionSource() }
-                        ) {
-                            haptics.tick()
-                            isMenuExpanded = false
-                        }
-                )
-            }
-
-            // 🌟 5. 径向扇形展开菜单 (Radial Fan Arc Menu) 与主悬浮胶囊
-            // 采用全屏自由测量覆盖层，解绑尺寸死锁，标签与图标饱满显示，主球严格锁定在右下角
-            RadialArcCapsuleOverlay(
-                isExpanded = isMenuExpanded,
-                expandProgress = menuProgress,
+            DynamicIslandSystem(
+                isExpanded = isIslandExpanded,
                 isEditingMode = isEditingMode,
-                isCapsuleDimmed = isCapsuleDimmed,
-                isDarkCanvas = isDarkCanvas,
+                snippet = snippet,
                 isHtmlSnippet = isHtmlSnippet,
                 isPreviewActive = isPreviewActive,
                 isWordWrap = isWordWrap,
+                topPadding = islandTopOffset,
                 onToggleExpand = {
+                    haptics.spin()
+                    isIslandExpanded = !isIslandExpanded
+                },
+                onExitFullscreen = {
+                    haptics.tick()
+                    onDismiss()
+                },
+                onToggleEditMode = {
+                    haptics.confirm()
                     if (isEditingMode) {
-                        // 编辑模式下，主按钮充当“完成保存”
-                        haptics.confirm()
                         onSave?.invoke(
                             snippet.id,
                             snippet.title,
@@ -556,31 +419,20 @@ fun FullscreenViewerModal(
                             snippet.tags
                         )
                         isEditingMode = false
+                        isIslandExpanded = false
                         showModalToast("✨ 已成功保存修改")
                     } else {
-                        // 阅读模式下，切换扇形菜单展开/收起
-                        haptics.spin()
-                        isCapsuleDimmed = false
-                        isMenuExpanded = !isMenuExpanded
+                        isEditingMode = true
+                        isIslandExpanded = false
+                        showModalToast("已进入全屏编辑模式")
                     }
-                },
-                onExitFullscreen = {
-                    haptics.tick()
-                    isMenuExpanded = false
-                    onDismiss()
-                },
-                onEnterEditMode = {
-                    haptics.confirm()
-                    isMenuExpanded = false
-                    isEditingMode = true
-                    showModalToast("已进入全屏编辑模式")
                 },
                 onCopyCode = {
                     haptics.confirm()
-                    isMenuExpanded = false
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     val clip = ClipData.newPlainText("Code Snippet", currentContent)
                     clipboard.setPrimaryClip(clip)
+                    isIslandExpanded = false
                     showModalToast("已成功复制完整代码")
                 },
                 onToggleWordWrap = {
@@ -591,270 +443,278 @@ fun FullscreenViewerModal(
                 onTogglePreview = {
                     haptics.tick()
                     isPreviewActive = !isPreviewActive
-                    isMenuExpanded = false
-                }
+                    isIslandExpanded = false
+                },
+                modifier = Modifier.align(Alignment.TopCenter)
             )
         }
     }
 }
 
 /**
- * 径向扇形悬浮胶囊全覆盖系统 (Radial Arc Capsule Overlay)
+ * Xiaomi 17 灵动岛单行流体展翼系统 (Dynamic Island Wings System - 方案 C & B 融合)
  *
- * 架构特点：
- * 1. 采用自由测量全屏覆盖层，彻底消除子元素被强制裁剪压缩的 Bug；
- * 2. 主悬浮球严格锚定在右下角（距右 20dp、距底 26dp），绝无任何位移漂移；
- * 3. 扇形菜单微球向左上方（175° ~ 270°）弧形展开；
- * 4. 每个微球左侧伴随独立微胶囊文字标签，错落排布，无重叠、图标清晰完整展现。
+ * 收起态：居中黑色小胶囊（126dp × 36dp），左侧鼠标光标，中间包覆摄像头，右侧退出
+ * 展翼态：单行水平向两侧水滴延展（320dp × 40dp），左翼收起与语言微Chip，中央摄像头隐匿，右翼微胶囊快捷操作
  */
 @Composable
-private fun BoxScope.RadialArcCapsuleOverlay(
+private fun DynamicIslandSystem(
     isExpanded: Boolean,
-    expandProgress: Float,
     isEditingMode: Boolean,
-    isCapsuleDimmed: Boolean,
-    isDarkCanvas: Boolean,
+    snippet: SnippetEntity,
     isHtmlSnippet: Boolean,
     isPreviewActive: Boolean,
     isWordWrap: Boolean,
+    topPadding: androidx.compose.ui.unit.Dp,
     onToggleExpand: () -> Unit,
     onExitFullscreen: () -> Unit,
-    onEnterEditMode: () -> Unit,
+    onToggleEditMode: () -> Unit,
     onCopyCode: () -> Unit,
     onToggleWordWrap: () -> Unit,
-    onTogglePreview: () -> Unit
+    onTogglePreview: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    // 扇形弹射半径：加大至 118dp，确保弧长充裕，各个微单元之间留有大片呼吸空间
-    val fanRadiusDp = 118.dp
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val fanRadiusPx = with(density) { fanRadiusDp.toPx() }
-
-    // 构建扇形菜单项列表（精炼双字标签，极致紧凑高级）
-    val menuItems = remember(isHtmlSnippet, isPreviewActive, isWordWrap) {
-        mutableListOf<RadialMenuItem>().apply {
-            // 1. 退出全屏 (正上方)
-            add(
-                RadialMenuItem(
-                    id = "exit",
-                    label = "退出",
-                    icon = Icons.Default.FullscreenExit,
-                    tintColor = Color(0xFFEF4444),
-                    onClick = onExitFullscreen
-                )
-            )
-            // 2. 原地编辑 (斜上)
-            add(
-                RadialMenuItem(
-                    id = "edit",
-                    label = "编辑",
-                    icon = Icons.Default.Edit,
-                    tintColor = Color(0xFF3B82F6),
-                    onClick = onEnterEditMode
-                )
-            )
-            // 3. 一键复制 (斜左上)
-            add(
-                RadialMenuItem(
-                    id = "copy",
-                    label = "复制",
-                    icon = Icons.Default.ContentCopy,
-                    tintColor = Color(0xFF10B981),
-                    onClick = onCopyCode
-                )
-            )
-            // 4. 代码折行 (左偏上)
-            add(
-                RadialMenuItem(
-                    id = "wrap",
-                    label = if (isWordWrap) "单行" else "折行",
-                    icon = Icons.AutoMirrored.Filled.WrapText,
-                    tintColor = if (isWordWrap) Color(0xFF3B82F6) else Color(0xFFF59E0B),
-                    badgeText = if (isWordWrap) "ON" else null,
-                    onClick = onToggleWordWrap
-                )
-            )
-            // 5. 若为 HTML 代码，加入源码/预览切换 (正左方)
-            if (isHtmlSnippet) {
-                add(
-                    RadialMenuItem(
-                        id = "preview",
-                        label = if (isPreviewActive) "源码" else "预览",
-                        icon = if (isPreviewActive) Icons.Default.Code else Icons.Default.Preview,
-                        tintColor = Color(0xFF8B5CF6),
-                        onClick = onTogglePreview
-                    )
-                )
-            }
-        }
-    }
-
-    // 角度分布：向左上方（第二象限 170° ~ 270°）均匀扇形舒展
-    val count = menuItems.size
-    val startAngleDeg = 270.0 // 正上方 (exit)
-    val endAngleDeg = 170.0   // 正左方
-    val stepAngleDeg = if (count > 1) (endAngleDeg - startAngleDeg) / (count - 1) else 0.0
-
-    // 胶囊透明度动画
-    val capsuleAlpha by animateFloatAsState(
-        targetValue = if (isCapsuleDimmed) 0.35f else 1.0f,
-        label = "capsule_alpha"
+    // 动态尺寸与圆角弹性插值：从 126dp 单行横向拉长至 320dp，高度仅轻微变动为 40dp
+    val islandWidth by animateDpAsState(
+        targetValue = if (isExpanded) 320.dp else 126.dp,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+        label = "island_width"
+    )
+    val islandHeight by animateDpAsState(
+        targetValue = if (isExpanded) 40.dp else 36.dp,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+        label = "island_height"
+    )
+    val islandCorner by animateDpAsState(
+        targetValue = if (isExpanded) 20.dp else 18.dp,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+        label = "island_corner"
     )
 
-    // 胶囊背景色
-    val capsuleBg by animateColorAsState(
-        targetValue = if (isEditingMode) {
-            Color(0xFF2563EB)
-        } else if (isDarkCanvas) {
-            Color(0xEE1E293B)
-        } else {
-            Color(0xF5FFFFFF)
-        },
-        label = "capsule_bg"
-    )
-
-    // 🌟 外层容器充满屏幕右下角区域，允许子项自由向外展开，绝不限制子项宽度！
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .navigationBarsPadding()
-            .padding(end = 20.dp, bottom = if (isEditingMode) 56.dp else 26.dp)
+    Surface(
+        shape = RoundedCornerShape(islandCorner),
+        color = Color(0xFF000000), // 贴合 OLED PureBlack 关断像素
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isExpanded) Color(0x38FFFFFF) else Color(0x28FFFFFF)
+        ),
+        shadowElevation = if (isExpanded) 14.dp else 8.dp,
+        modifier = modifier
+            .padding(top = topPadding)
+            .size(islandWidth, islandHeight)
+            .testTag("dynamic_island_container")
     ) {
-        // 🌟 A. 扇形弹射微单元（图上文下一体化径向单元，彻底消灭横向挤压与相撞重叠！）
-        if (expandProgress > 0.01f) {
-            menuItems.forEachIndexed { index, item ->
-                val angleDeg = startAngleDeg + index * stepAngleDeg
-                val angleRad = angleDeg * (PI / 180.0)
-                val offsetX = (fanRadiusPx * cos(angleRad) * expandProgress).roundToInt()
-                val offsetY = (fanRadiusPx * sin(angleRad) * expandProgress).roundToInt()
-
-                // 以右下角主球为锚点，向左上方施加圆弧位移，每个子项自身是垂直图文对齐
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .offset { IntOffset(offsetX, offsetY) }
-                        .scale(0.3f + 0.7f * expandProgress)
-                        .alpha(expandProgress)
-                        .clickable(
-                            indication = null,
-                            interactionSource = remember { MutableInteractionSource() }
-                        ) {
-                            item.onClick()
-                        }
-                        .testTag("radial_item_${item.id}"),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    // 1. 上方：彩色发光圆形功能微球
-                    Surface(
-                        shape = CircleShape,
-                        color = if (isDarkCanvas) Color(0xF41E293B) else Color(0xF9FFFFFF),
-                        border = BorderStroke(1.2.dp, item.tintColor.copy(alpha = 0.55f)),
-                        shadowElevation = 8.dp,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .bouncyPress(scaleDown = 0.86f)
+        if (!isExpanded) {
+            // 🌟 方案C默认形态：灵动岛精致收起态小胶囊 (Compact Island Pill)
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() }
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = item.icon,
-                                contentDescription = item.label,
-                                tint = item.tintColor,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                        onToggleExpand()
+                    }
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                // 左侧：鼠标图标 (轻触展开单行展翼)
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .bouncyPress(scaleDown = 0.85f)
+                        .clickable {
+                            onToggleExpand()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    MousePointerIcon(
+                        tint = Color.White.copy(alpha = 0.95f),
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+
+                // 中间：前置摄像头避让纯黑区（让硬件微孔完全隐匿在胶囊内）
+                Spacer(modifier = Modifier.width(36.dp))
+
+                // 右侧：退出全屏图标
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .bouncyPress(scaleDown = 0.85f)
+                        .clickable {
+                            onExitFullscreen()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.FullscreenExit,
+                        contentDescription = "退出全屏",
+                        tint = Color.White.copy(alpha = 0.95f),
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+            }
+        } else {
+            // 🌟 方案B展翼形态：以中央物理摄像头为几何绝对中心的左右黄金对称排布
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 6.dp)
+            ) {
+                // 【左翼】：收起按钮 + 语言微 Chip + 原地编辑/保存
+                Row(
+                    modifier = Modifier.align(Alignment.CenterStart),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    IconButton(
+                        onClick = onToggleExpand,
+                        modifier = Modifier
+                            .size(26.dp)
+                            .bouncyPress(scaleDown = 0.85f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "收起",
+                            tint = Color.White.copy(alpha = 0.8f),
+                            modifier = Modifier.size(14.5.dp)
+                        )
                     }
 
-                    // 2. 下方：极简微胶囊文字标签（图文自洽居中，绝对不向外侧伸出，彻底杜绝重叠！）
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (isDarkCanvas) Color(0xF20F172A) else Color(0xF8FFFFFF),
-                        border = BorderStroke(0.8.dp, item.tintColor.copy(alpha = 0.35f)),
-                        shadowElevation = 4.dp
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color(0xFF3B82F6).copy(alpha = 0.28f)
                     ) {
                         Text(
-                            text = item.label,
-                            fontSize = 10.5.sp,
+                            text = snippet.category,
+                            fontSize = 9.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isDarkCanvas) Color.White.copy(alpha = 0.95f) else Color(0xFF0F172A),
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            color = Color(0xFF60A5FA),
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                        )
+                    }
+
+                    // 1. 原地编辑 / 完成保存（放置于左翼，彻底避开中央物理摄像头）
+                    WingMiniAction(
+                        label = if (isEditingMode) "完成" else "编辑",
+                        icon = if (isEditingMode) Icons.Default.Check else Icons.Default.Edit,
+                        accentColor = if (isEditingMode) Color(0xFF10B981) else Color(0xFF3B82F6),
+                        isPrimary = isEditingMode,
+                        onClick = onToggleEditMode
+                    )
+                }
+
+                // 【中央】：前置摄像头绝对几何避让纯黑区（严格居中对齐，硬件微孔完美隐匿于纯黑）
+                Spacer(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .width(36.dp)
+                )
+
+                // 【右翼】：复制 + 折行 + 退出全屏（HTML时附带预览）
+                Row(
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    // 2. 复制代码
+                    WingMiniAction(
+                        label = "复制",
+                        icon = Icons.Default.ContentCopy,
+                        accentColor = Color(0xFF38BDF8),
+                        isPrimary = false,
+                        onClick = onCopyCode
+                    )
+
+                    // 3. 代码折行
+                    WingMiniAction(
+                        label = if (isWordWrap) "单行" else "折行",
+                        icon = Icons.AutoMirrored.Filled.WrapText,
+                        accentColor = if (isWordWrap) Color(0xFFF59E0B) else Color(0xFF94A3B8),
+                        isPrimary = false,
+                        onClick = onToggleWordWrap
+                    )
+
+                    // 4. HTML 源码/预览切换
+                    if (isHtmlSnippet) {
+                        WingMiniAction(
+                            label = if (isPreviewActive) "源码" else "预览",
+                            icon = if (isPreviewActive) Icons.Default.Code else Icons.Default.Preview,
+                            accentColor = Color(0xFFA855F7),
+                            isPrimary = false,
+                            onClick = onTogglePreview
+                        )
+                    }
+
+                    // 5. 退出全屏独立按钮
+                    IconButton(
+                        onClick = onExitFullscreen,
+                        modifier = Modifier
+                            .size(26.dp)
+                            .bouncyPress(scaleDown = 0.85f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.FullscreenExit,
+                            contentDescription = "退出全屏",
+                            tint = Color(0xFFEF4444),
+                            modifier = Modifier.size(15.5.dp)
                         )
                     }
                 }
             }
         }
+    }
+}
 
-        // 🌟 B. 核心主悬浮胶囊按钮 (严格锁定在右下角，绝无位移漂移)
-        val rotationDegree by animateFloatAsState(
-            targetValue = if (isExpanded) 45f else 0f,
-            animationSpec = spring(dampingRatio = 0.75f, stiffness = 450f),
-            label = "fab_rotation"
-        )
-
-        Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = capsuleBg.copy(alpha = capsuleAlpha),
-            border = BorderStroke(
-                width = 1.2.dp,
-                brush = Brush.linearGradient(
-                    colors = if (isEditingMode) {
-                        listOf(Color(0xFF60A5FA), Color(0xFF2563EB))
-                    } else if (isDarkCanvas) {
-                        listOf(Color(0x5538BDF8), Color(0x22FFFFFF))
-                    } else {
-                        listOf(Color(0x33000000), Color(0x15000000))
-                    }
-                )
-            ),
-            shadowElevation = if (isCapsuleDimmed) 4.dp else 10.dp,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .size(if (isEditingMode) 104.dp else 52.dp, 52.dp)
-                .clip(RoundedCornerShape(26.dp))
-                .bouncyPress(scaleDown = 0.90f)
-                .clickable {
-                    onToggleExpand()
-                }
-                .testTag("fullscreen_capsule_fab")
+/**
+ * 灵动展翼单行微操作胶囊按钮
+ */
+@Composable
+private fun WingMiniAction(
+    label: String,
+    icon: ImageVector,
+    accentColor: Color,
+    isPrimary: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (isPrimary) accentColor else Color(0xFF1E293B),
+        border = BorderStroke(
+            width = 0.8.dp,
+            color = if (isPrimary) Color.Transparent else accentColor.copy(alpha = 0.35f)
+        ),
+        modifier = modifier
+            .height(28.dp)
+            .bouncyPress(scaleDown = 0.90f)
+            .clickable { onClick() }
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
         ) {
-            if (isEditingMode) {
-                // 编辑态：高亮药丸形态「✓ 完成保存」
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = "保存修改",
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = "完成保存",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                }
-            } else {
-                // 阅读态：精致灵动微球（图标清晰饱满）
-                Box(
-                    modifier = Modifier.size(52.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (isExpanded) Icons.Default.Close else Icons.Default.Menu,
-                        contentDescription = "工具菜单",
-                        tint = if (isDarkCanvas) Color.White else Color(0xFF0F172A),
-                        modifier = Modifier
-                            .size(22.dp)
-                            .rotate(rotationDegree)
-                    )
-                }
-            }
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (isPrimary) Color.White else accentColor,
+                modifier = Modifier.size(12.5.dp)
+            )
+            Spacer(modifier = Modifier.width(3.dp))
+            Text(
+                text = label,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (isPrimary) Color.White else Color(0xFFE2E8F0),
+                maxLines = 1
+            )
         }
     }
 }
+
+

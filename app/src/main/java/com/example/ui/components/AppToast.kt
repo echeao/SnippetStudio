@@ -65,9 +65,19 @@ fun AppToast(
     ) {
         AnimatedVisibility(
             visible = message != null,
+            // 遵循 Apple Design 空间对称性与灵动岛胶囊物理动效：进场带受控惯性微弹，退场平滑原路收回
             enter = fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) +
-                slideInVertically(spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)) { -it },
-            exit = fadeOut() + slideOutVertically { -it }
+                slideInVertically(spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow)) { -it } +
+                androidx.compose.animation.scaleIn(
+                    initialScale = 0.92f,
+                    animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow)
+                ),
+            exit = fadeOut(animationSpec = androidx.compose.animation.core.tween(180)) +
+                slideOutVertically(spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow)) { -it } +
+                androidx.compose.animation.scaleOut(
+                    targetScale = 0.92f,
+                    animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow)
+                )
         ) {
             if (message != null) {
                 Surface(

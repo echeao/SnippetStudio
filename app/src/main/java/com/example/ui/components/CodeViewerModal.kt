@@ -146,11 +146,11 @@ fun CodeViewerModal(
         dragHandle = {
             Box(
                 modifier = Modifier
-                    .padding(top = 10.dp, bottom = 6.dp)
-                    .width(40.dp)
-                    .height(4.dp)
+                    .padding(top = 12.dp, bottom = 10.dp)
+                    .width(36.dp)
+                    .height(4.5.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f))
+                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f))
             )
         }
     ) {
@@ -245,130 +245,94 @@ fun CodeViewerModal(
                 // Right Actions
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    // Word wrap toggle button
-                    if (!isPreviewActive) {
-                        IconButton(
-                            onClick = {
-                                haptics.tick()
-                                isWordWrap = !isWordWrap
-                                onToast(if (isWordWrap) "已开启代码自动折行" else "已开启长行横向滚动")
-                            },
-                            modifier = Modifier
-                                .size(32.dp)
-                                .bouncyPress(scaleDown = 0.85f)
-                                .testTag("viewer_word_wrap_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.WrapText,
-                                contentDescription = "自动折行",
-                                tint = if (isWordWrap) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
+                    // 🌟 遵循 Apple Design 层级收敛原则 (Simplicity & Hierarchy)：
+                    // 彻底根绝 8 个按钮横向硬塞的逼仄杂乱，顶栏右侧仅保留最关键高频的 3 个操作组：
+                    // [全屏阅读] + [收藏] + [主编辑胶囊] + [更多 ⋯ 菜单]
+                    // 次要操作（折行切换、复制代码等）收纳进更多菜单，给予界面从容呼吸感与单手防误触余量
 
-                    // Quick Fullscreen button
+                    // 1. 全屏沉浸阅读
                     IconButton(
                         onClick = {
                             haptics.quickRise()
                             isFullscreenOpen = true
                         },
                         modifier = Modifier
-                            .size(32.dp)
-                            .bouncyPress(scaleDown = 0.85f)
+                            .size(34.dp)
+                            .bouncyPress(scaleDown = 0.86f)
                             .testTag("viewer_quick_fullscreen_btn")
                     ) {
                         Icon(
                             imageVector = Icons.Default.Fullscreen,
                             contentDescription = "全屏沉浸阅读",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(19.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
 
-                    // Star button
+                    // 2. 收藏切换
                     IconButton(
                         onClick = {
                             haptics.confirm()
                             onToggleStar(snippet.id)
                         },
                         modifier = Modifier
-                            .size(32.dp)
-                            .bouncyPress(scaleDown = 0.85f)
+                            .size(34.dp)
+                            .bouncyPress(scaleDown = 0.86f)
                     ) {
                         Icon(
                             imageVector = if (snippet.isStarred) Icons.Default.Star else Icons.Default.StarBorder,
                             contentDescription = "收藏",
                             tint = if (snippet.isStarred) BrandAmber else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(19.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
 
-                    // Copy button
-                    IconButton(
-                        onClick = {
-                            haptics.success()
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            val clip = ClipData.newPlainText("code", snippet.content)
-                            clipboard.setPrimaryClip(clip)
-                            onToast("代码已复制到剪贴板")
-                        },
-                        modifier = Modifier
-                            .size(32.dp)
-                            .bouncyPress(scaleDown = 0.85f)
-                            .testTag("viewer_copy_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ContentCopy,
-                            contentDescription = "复制",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
-
-                    // Primary Edit button
+                    // 3. 核心主编辑按钮（Apple 质感胶囊）
                     FilledTonalButton(
                         onClick = {
                             haptics.confirm()
                             onDismiss()
                             onEdit(snippet)
                         },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.filledTonalButtonColors(
                             containerColor = MaterialTheme.colorScheme.primaryContainer,
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                         ),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp, vertical = 0.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 11.dp, vertical = 0.dp),
                         modifier = Modifier
-                            .height(32.dp)
-                            .bouncyPress(scaleDown = 0.9f)
+                            .height(34.dp)
+                            .bouncyPress(scaleDown = 0.90f)
                             .testTag("viewer_edit_btn")
                     ) {
                         Icon(
                             imageVector = Icons.Default.Edit,
                             contentDescription = null,
-                            modifier = Modifier.size(13.dp)
+                            modifier = Modifier.size(14.dp)
                         )
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text("编辑", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("编辑", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                     }
 
-                    // More Menu Button
+                    // 4. 优雅收拢的更多操作菜单（包含复制、折行等辅助功能）
                     Box {
                         IconButton(
                             onClick = {
                                 haptics.subtle()
                                 isMenuExpanded = true
                             },
-                            modifier = Modifier.size(32.dp).testTag("viewer_more_menu_btn")
+                            modifier = Modifier
+                                .size(34.dp)
+                                .bouncyPress(scaleDown = 0.86f)
+                                .testTag("viewer_more_menu_btn")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.MoreVert,
                                 contentDescription = "更多操作",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
 
@@ -436,16 +400,36 @@ fun CodeViewerModal(
                             }
 
                             DropdownMenuItem(
-                                text = { Text("全屏沉浸展示") },
+                                text = { Text("复制代码") },
                                 leadingIcon = {
-                                    Icon(Icons.Default.Fullscreen, contentDescription = null, tint = BrandBlue)
+                                    Icon(Icons.Default.ContentCopy, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 },
                                 onClick = {
                                     isMenuExpanded = false
-                                    isFullscreenOpen = true
+                                    haptics.success()
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    val clip = ClipData.newPlainText("code", snippet.content)
+                                    clipboard.setPrimaryClip(clip)
+                                    onToast("代码已复制到剪贴板")
                                 },
-                                modifier = Modifier.testTag("viewer_btn_fullscreen")
+                                modifier = Modifier.testTag("viewer_copy_btn")
                             )
+
+                            if (!isPreviewActive) {
+                                DropdownMenuItem(
+                                    text = { Text(if (isWordWrap) "单行展示 (横向滚动)" else "自动折行") },
+                                    leadingIcon = {
+                                        Icon(Icons.AutoMirrored.Filled.WrapText, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    },
+                                    onClick = {
+                                        isMenuExpanded = false
+                                        haptics.tick()
+                                        isWordWrap = !isWordWrap
+                                        onToast(if (isWordWrap) "已开启代码自动折行" else "已开启长行横向滚动")
+                                    },
+                                    modifier = Modifier.testTag("viewer_word_wrap_btn")
+                                )
+                            }
 
                             DropdownMenuItem(
                                 text = { Text("同步至 Git") },

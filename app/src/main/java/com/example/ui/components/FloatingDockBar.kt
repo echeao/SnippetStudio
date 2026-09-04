@@ -127,18 +127,19 @@ fun FloatingDockBar(
                 val density = androidx.compose.ui.platform.LocalDensity.current
                 val targetOffsetPx = with(density) { targetOffset.toPx() }
 
-                // 物理弹簧阻尼驱动的平滑游标位移 (针对 120Hz+ LTPO 旗舰屏调优)
-                // 采用 Float 像素驱动，直接作用于 GPU graphicsLayer，彻底跳过 Compose Measure 与 Layout 阶段
+                // 遵循 Apple WWDC Fluid Interfaces 铁律：
+                // 内部指示标位移严格使用临界阻尼 (dampingRatio = 1.0f)，从当前值平滑过渡至目标，
+                // 绝对无超调晃动 (Zero Overshoot)，在 120Hz+ LTPO 屏上迅速收敛并允许屏幕降频节能
                 val animatedPillOffsetPx by animateFloatAsState(
                     targetValue = targetOffsetPx,
                     animationSpec = spring(
-                        dampingRatio = 0.82f,
+                        dampingRatio = 1.0f,
                         stiffness = Spring.StiffnessMediumLow
                     ),
                     label = "dock_indicator_spring_px"
                 )
 
-                // 极具质感的平滑滑动背景游标 (全硬件加速图层)
+                // 极具质感的平滑滑动背景游标 (Apple Specular Rim + 全硬件加速图层)
                 Box(
                     modifier = Modifier
                         .size(itemSize)
@@ -149,14 +150,20 @@ fun FloatingDockBar(
                         .background(
                             Brush.radialGradient(
                                 colors = listOf(
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.04f)
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.06f),
+                                    Color.Transparent
                                 )
                             )
                         )
                         .border(
                             width = 1.dp,
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.50f),
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                                )
+                            ),
                             shape = CircleShape
                         )
                 )
@@ -322,7 +329,7 @@ private fun DockItem(
 
     val iconScale by animateFloatAsState(
         targetValue = if (selected) 1.08f else 1.0f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+        animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow),
         label = "dock_icon_scale"
     )
 

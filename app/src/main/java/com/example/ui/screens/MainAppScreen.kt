@@ -98,31 +98,34 @@ fun MainAppScreen(
             AnimatedContent(
                 targetState = uiState.activeTab,
                 transitionSpec = {
+                    // 遵循 Apple Design 空间一致性 (Spatial Consistency) 与临界阻尼铁律：
+                    // 大面积界面容器切换采用绝对无超调晃动的临界阻尼 (dampingRatio = 1.0f)，
+                    // 确保 120Hz 满帧滑动到位后瞬间静止，允许 Xiaomi 17 LTPO 屏幕立即降频至 1Hz 节能
                     val springSpec = spring<Float>(
-                        dampingRatio = 0.82f,
+                        dampingRatio = 1.0f,
                         stiffness = Spring.StiffnessMediumLow
                     )
                     val springOffsetSpec = spring<androidx.compose.ui.unit.IntOffset>(
-                        dampingRatio = 0.82f,
+                        dampingRatio = 1.0f,
                         stiffness = Spring.StiffnessMediumLow
                     )
                     if (targetState > initialState) {
-                        (slideInHorizontally(animationSpec = springOffsetSpec) { width -> (width * 0.28f).toInt() } +
+                        (slideInHorizontally(animationSpec = springOffsetSpec) { width -> (width * 0.22f).toInt() } +
                             fadeIn(animationSpec = tween(220)) +
-                            scaleIn(initialScale = 0.96f, animationSpec = springSpec))
+                            scaleIn(initialScale = 0.98f, animationSpec = springSpec))
                             .togetherWith(
-                                slideOutHorizontally(animationSpec = springOffsetSpec) { width -> -(width * 0.28f).toInt() } +
+                                slideOutHorizontally(animationSpec = springOffsetSpec) { width -> -(width * 0.22f).toInt() } +
                                     fadeOut(animationSpec = tween(180)) +
-                                    scaleOut(targetScale = 0.96f, animationSpec = springSpec)
+                                    scaleOut(targetScale = 0.98f, animationSpec = springSpec)
                             )
                     } else {
-                        (slideInHorizontally(animationSpec = springOffsetSpec) { width -> -(width * 0.28f).toInt() } +
+                        (slideInHorizontally(animationSpec = springOffsetSpec) { width -> -(width * 0.22f).toInt() } +
                             fadeIn(animationSpec = tween(220)) +
-                            scaleIn(initialScale = 0.96f, animationSpec = springSpec))
+                            scaleIn(initialScale = 0.98f, animationSpec = springSpec))
                             .togetherWith(
-                                slideOutHorizontally(animationSpec = springOffsetSpec) { width -> (width * 0.28f).toInt() } +
+                                slideOutHorizontally(animationSpec = springOffsetSpec) { width -> (width * 0.22f).toInt() } +
                                     fadeOut(animationSpec = tween(180)) +
-                                    scaleOut(targetScale = 0.96f, animationSpec = springSpec)
+                                    scaleOut(targetScale = 0.98f, animationSpec = springSpec)
                             )
                     }
                 },
