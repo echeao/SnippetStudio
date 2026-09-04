@@ -470,7 +470,11 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
                 gitHtmlUrl = existing?.gitHtmlUrl,
                 createdAt = existing?.createdAt ?: System.currentTimeMillis(),
                 updatedAt = System.currentTimeMillis(),
-                lastSyncedAt = existing?.lastSyncedAt
+                lastSyncedAt = existing?.lastSyncedAt,
+                // 🌟 工业级闭环关键修复：完整继承保留已有物理磁盘文件关联，彻底杜绝分叉新建 _1.kt 文件
+                storageSource = existing?.storageSource ?: "INTERNAL",
+                localFileUri = existing?.localFileUri,
+                localFileName = existing?.localFileName
             )
 
             repository.saveSnippet(snippet)

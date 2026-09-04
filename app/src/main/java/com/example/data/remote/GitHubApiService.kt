@@ -64,6 +64,18 @@ interface GitHubApiService {
         @Query("ref") ref: String = "main"
     ): Response<RepoContentResponse>
 
+    /**
+     * 获取 GitHub 仓库指定目录下所有文件列表（用于仓库模式双向下拉拉取）
+     */
+    @GET("repos/{owner}/{repo}/contents/{path}")
+    suspend fun getRepoDirectoryContents(
+        @Header("Authorization") authHeader: String,
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("path") path: String,
+        @Query("ref") ref: String = "main"
+    ): Response<List<RepoContentResponse>>
+
     @PUT("repos/{owner}/{repo}/contents/{path}")
     suspend fun createOrUpdateRepoFile(
         @Header("Authorization") authHeader: String,
@@ -72,6 +84,18 @@ interface GitHubApiService {
         @Path("path") path: String,
         @Body request: RepoContentRequest
     ): Response<RepoContentResponse>
+
+    /**
+     * 删除 GitHub 仓库指定路径的文件（使用 @HTTP 注解携带含 SHA 的请求体）
+     */
+    @retrofit2.http.HTTP(method = "DELETE", path = "repos/{owner}/{repo}/contents/{path}", hasBody = true)
+    suspend fun deleteRepoFile(
+        @Header("Authorization") authHeader: String,
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("path") path: String,
+        @Body request: DeleteRepoContentRequest
+    ): Response<ResponseBody>
 
     @POST("user/repos")
     suspend fun createRepository(

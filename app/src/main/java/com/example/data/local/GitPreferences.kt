@@ -149,4 +149,32 @@ class GitPreferences(context: Context) {
             .apply()
         _gitConfigFlow.value = loadConfig()
     }
+
+    /**
+     * 添加待删除远端对象的墓碑记录 (Tombstone)，防御离线删除导致的死而复生
+     * @param tombstoneKey 标识格式："gist:GIST_ID" 或 "repo:FILE_NAME"
+     */
+    fun addPendingRemoteDeletion(tombstoneKey: String) {
+        val current = prefs.getStringSet("pending_remote_deletions", emptySet()) ?: emptySet()
+        val updated = HashSet(current).apply { add(tombstoneKey) }
+        prefs.edit().putStringSet("pending_remote_deletions", updated).apply()
+    }
+
+    /**
+     * 获取所有尚未从 GitHub 远端清理的墓碑集合
+     */
+    fun getPendingRemoteDeletions(): Set<String> {
+        return prefs.getStringSet("pending_remote_deletions", emptySet()) ?: emptySet()
+    }
+
+    /**
+     * 移除已被远端成功删除的墓碑记录
+     */
+    fun removePendingRemoteDeletion(tombstoneKey: String) {
+        val current = prefs.getStringSet("pending_remote_deletions", emptySet()) ?: emptySet()
+        if (current.contains(tombstoneKey)) {
+            val updated = HashSet(current).apply { remove(tombstoneKey) }
+            prefs.edit().putStringSet("pending_remote_deletions", updated).apply()
+        }
+    }
 }

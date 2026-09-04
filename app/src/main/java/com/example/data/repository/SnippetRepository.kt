@@ -15,8 +15,11 @@ import com.example.data.model.SnippetTemplateEntity
 import com.example.data.model.SyncHistoryEntity
 import com.example.data.remote.GitSyncService
 import com.example.data.remote.SyncResult
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class SnippetRepository(
@@ -27,6 +30,9 @@ class SnippetRepository(
     private val localDiskStorageService: LocalDiskStorageService? = null,
     private val gitSyncService: GitSyncService = GitSyncService()
 ) {
+    // 仓库层独立的后台作业协程作用域 (绑定 SupervisorJob，异常隔离且不影响主作业)
+    private val repositoryScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+
     val allSnippets: Flow<List<SnippetEntity>> = snippetDao.getAllSnippets()
     val totalCount: Flow<Int> = snippetDao.getTotalCount()
     val starredCount: Flow<Int> = snippetDao.getStarredCount()
@@ -99,14 +105,32 @@ class SnippetRepository(
                 snippetDao.insertSnippet(newSnippet)
                 newImportCount++
             } else if (existing.content != item.content) {
-                // 本地磁盘外部被修改，同步回缓存
+                // 本地磁盘外部被修改，同步回缓存，并标记为 MODIFIED 确保能推送至云端
                 val updatedSnippet = existing.copy(
                     content = item.content,
-                    updatedAt = item.lastModified
+                    updatedAt = item.lastModified,
+                    gitSyncStatus = "MODIFIED"
                 )
                 snippetDao.updateSnippet(updatedSnippet)
             }
         }
+
+        // 🌟 工业级闭环关键机制：外部文件丢失防丢兜底（孤儿检测与安全降级）
+        // 若用户在外部文件管理器中删除了物理文件，不盲目物理删除数据库记录，而是安全降级为内部存储 INTERNAL，保障数据安全不丢失！
+        val scannedUris = scanned.map { it.fileUriString }.toSet()
+        val allLocalSnippets = snippetDao.getAllSnippetsList().filter { it.storageSource == "LOCAL_DISK" }
+        for (snippet in allLocalSnippets) {
+            if (!snippet.localFileUri.isNullOrBlank() && snippet.localFileUri !in scannedUris) {
+                val safeFallbackSnippet = snippet.copy(
+                    storageSource = "INTERNAL",
+                    localFileUri = null,
+                    localFileName = null,
+                    updatedAt = System.currentTimeMillis()
+                )
+                snippetDao.updateSnippet(safeFallbackSnippet)
+            }
+        }
+
         newImportCount
     }
 
@@ -191,7 +215,24 @@ class SnippetRepository(
         id
     }
 
+    /**
+     * 清剿积压的远端待删除墓碑队列 (Pending Tombstones)
+     */
+    private suspend fun flushPendingRemoteDeletions(config: GitConfig) {
+        if (!config.isAuthenticated || config.token.isBlank()) return
+        val tombstones = gitPreferences.getPendingRemoteDeletions()
+        if (tombstones.isEmpty()) return
+
+        for (tombstoneKey in tombstones) {
+            val res = gitSyncService.deleteRemoteByTombstone(tombstoneKey, config)
+            if (res.isSuccess) {
+                gitPreferences.removePendingRemoteDeletion(tombstoneKey)
+            }
+        }
+    }
+
     suspend fun deleteSnippet(snippet: SnippetEntity) = withContext(Dispatchers.IO) {
+        // 1. 删除手机磁盘物理文件
         if (snippet.storageSource == "LOCAL_DISK" && !snippet.localFileUri.isNullOrBlank() && localDiskStorageService != null) {
             try {
                 localDiskStorageService.deleteSnippetFile(snippet.localFileUri)
@@ -199,7 +240,28 @@ class SnippetRepository(
                 e.printStackTrace()
             }
         }
+
+        // 2. 🌟 工业级闭环关键机制：登记远端待删除墓碑 (Tombstone)
+        // 无论当前是否联网，先将远端映射放入持久化墓碑队列，杜绝离线删除后再次全量同步时“死而复生”
+        val gistId = snippet.gitGistId
+        val gitFileName = snippet.gitFileName ?: snippet.safeGitFileName
+        if (!gistId.isNullOrBlank()) {
+            gitPreferences.addPendingRemoteDeletion("gist:$gistId")
+        }
+        if (!snippet.gitHtmlUrl.isNullOrBlank() || snippet.gitSyncStatus == "SYNCED") {
+            gitPreferences.addPendingRemoteDeletion("repo:$gitFileName")
+        }
+
+        // 3. 立即从本地 Room 数据库物理删除（确保 UI 乐观更新，0毫秒瞬时响应关闭弹窗）
         snippetDao.deleteSnippet(snippet)
+
+        // 4. 后台异步尝试立即清剿该墓碑（若在线则秒删，若离线留待下次全量同步时统一清缴）
+        val config = gitPreferences.gitConfigFlow.value
+        if (config.isAuthenticated && config.token.isNotBlank()) {
+            repositoryScope.launch {
+                flushPendingRemoteDeletions(config)
+            }
+        }
     }
 
     suspend fun toggleStar(id: Long) = withContext(Dispatchers.IO) {
@@ -283,11 +345,54 @@ class SnippetRepository(
         }
 
         try {
-            val localList = snippetDao.getAllSnippetsList()
+            // 🌟 步骤 1：首要任务 —— 清剿所有积压的离线待删除墓碑 (Tombstones)，彻底杜绝复活
+            flushPendingRemoteDeletions(config)
+
+            // 🌟 步骤 2：先拉取远端变更 (Pull First)，吸收云端更新，彻底杜绝本地陈旧数据倒灌覆写云端！
+            val initialLocalList = snippetDao.getAllSnippetsList()
+            var pulledCount = 0
+            val pullRes = if (config.targetType == GitTargetType.GITHUB_GIST) {
+                gitSyncService.pullRemoteGists(config, initialLocalList)
+            } else {
+                gitSyncService.pullRemoteRepoSnippets(config, initialLocalList)
+            }
+
+            pullRes.onSuccess { remoteList ->
+                for (remote in remoteList) {
+                    val localExisting = initialLocalList.firstOrNull {
+                        if (config.targetType == GitTargetType.GITHUB_GIST) {
+                            it.gitGistId == remote.gitGistId
+                        } else {
+                            it.gitFileName == remote.gitFileName || it.safeGitFileName == remote.safeGitFileName
+                        }
+                    }
+
+                    // 冲突保护：若本地有尚未推送的新改动 (MODIFIED) 且本地修改时间晚于远端，保留本地优先待上推
+                    if (localExisting != null && localExisting.gitSyncStatus == "MODIFIED" && localExisting.updatedAt > remote.updatedAt) {
+                        continue
+                    }
+
+                    snippetDao.insertSnippet(remote)
+                    // 反向穿透刷写物理磁盘
+                    if (remote.storageSource == "LOCAL_DISK" && !remote.localFileUri.isNullOrBlank() && localDiskStorageService != null) {
+                        try {
+                            localDiskStorageService.updateSnippetFile(remote.localFileUri, remote.content)
+                        } catch (e: Exception) {
+                            e.printStackTrace()
+                        }
+                    }
+                    pulledCount++
+                }
+            }
+
+            // 🌟 步骤 3：后推送本地增量 (Push Dirty Only)，只推 MODIFIED 或 LOCAL_ONLY，绝不重复覆写已同步片段！
+            val freshLocalList = snippetDao.getAllSnippetsList()
+            val dirtySnippets = freshLocalList.filter {
+                it.gitSyncStatus == "MODIFIED" || it.gitSyncStatus == "LOCAL_ONLY"
+            }
             var pushSuccessCount = 0
 
-            // 1. Push local snippets
-            for (snippet in localList) {
+            for (snippet in dirtySnippets) {
                 val pushRes = if (config.targetType == GitTargetType.GITHUB_GIST) {
                     gitSyncService.pushSnippetToGist(snippet, config)
                 } else {
@@ -299,22 +404,10 @@ class SnippetRepository(
                 }
             }
 
-            // 2. Pull remote Gists if using Gist target
-            var pulledCount = 0
-            if (config.targetType == GitTargetType.GITHUB_GIST) {
-                val pullRes = gitSyncService.pullRemoteGists(config, localList)
-                pullRes.onSuccess { remoteList ->
-                    for (remote in remoteList) {
-                        snippetDao.insertSnippet(remote)
-                        pulledCount++
-                    }
-                }
-            }
-
             val updatedConfig = config.copy(lastSyncTime = System.currentTimeMillis())
             gitPreferences.saveConfig(updatedConfig)
 
-            val summaryMsg = "同步成功: 上传 $pushSuccessCount 个片段, 拉取 $pulledCount 个片段"
+            val summaryMsg = "同步成功: 拉取 $pulledCount 个片段, 上传 $pushSuccessCount 个改动"
             syncHistoryDao.insert(
                 SyncHistoryEntity(
                     action = "SYNC_ALL",

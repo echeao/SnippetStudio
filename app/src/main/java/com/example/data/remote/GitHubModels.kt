@@ -85,3 +85,16 @@ data class CreateRepoRequest(
     @param:Json(name = "auto_init")
     val autoInit: Boolean = true
 )
+
+/**
+ * 删除 GitHub 仓库指定路径文件的请求载荷
+ * @property message Git 提交日志说明
+ * @property sha 待删除文件的最新 Blob SHA 校验哈希（GitHub 强制要求校验）
+ * @property branch 提交目标分支，默认 "main"
+ */
+@JsonClass(generateAdapter = true)
+data class DeleteRepoContentRequest(
+    val message: String,
+    val sha: String,
+    val branch: String = "main"
+)
