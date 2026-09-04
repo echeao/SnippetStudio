@@ -4,6 +4,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,16 +37,25 @@ import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -61,6 +73,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AppThemeMode
@@ -81,12 +94,27 @@ fun SettingsTab(
     onToggleThemeMode: () -> Unit,
     onSetAppThemeMode: (AppThemeMode) -> Unit,
     onUpdateTheme: (CodeThemeType) -> Unit,
+    onLocalFolderSelected: (Uri, String) -> Unit = { _, _ -> },
+    onToggleLocalFolderEnabled: () -> Unit = {},
+    onScanLocalFolder: () -> Unit = {},
+    onUnlinkLocalFolder: () -> Unit = {},
     onClearAllData: () -> Unit,
     onToast: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var showClearDialog by remember { mutableStateOf(false) }
+
+    // SAF 手机本地文件夹选择器 Launcher
+    val folderPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            val docFile = androidx.documentfile.provider.DocumentFile.fromTreeUri(context, uri)
+            val displayName = docFile?.name ?: "本地文件夹"
+            onLocalFolderSelected(uri, displayName)
+        }
+    }
 
     if (showClearDialog) {
         AlertDialog(
@@ -141,7 +169,7 @@ fun SettingsTab(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "暗夜白天外观、代码主题与数据备份",
+                        text = "外观主题、本地磁盘仓库与数据备份",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -467,7 +495,220 @@ fun SettingsTab(
             }
         }
 
-        // 4. 数据备份与导出卡片
+        // 4. 手机本地磁盘仓库配置卡片 (精工 Material 3 极光流体卡片)
+        item {
+            val hasLocalFolder = !uiState.localFolderUri.isNullOrBlank()
+            val isFolderActive = hasLocalFolder && uiState.isLocalFolderEnabled
+            val folderAccentColor = if (isFolderActive) BrandCyan else BrandBlue
+
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    if (isFolderActive) {
+                        folderAccentColor.copy(alpha = 0.40f)
+                    } else {
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.20f)
+                    }
+                ),
+                shadowElevation = 1.5.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("card_local_folder_settings")
+            ) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    // 🌟 背景专属极光弥散柔光场
+                    Canvas(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .align(Alignment.TopEnd)
+                    ) {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    folderAccentColor.copy(alpha = if (isFolderActive) 0.12f else 0.05f),
+                                    folderAccentColor.copy(alpha = 0.02f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(size.width * 0.95f, size.height * 0.12f),
+                                radius = size.width * 0.85f
+                            )
+                        )
+                    }
+
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        // 标题栏与启用状态开关
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(
+                                            if (isFolderActive) folderAccentColor.copy(alpha = 0.16f)
+                                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (hasLocalFolder) Icons.Default.FolderOpen else Icons.Default.Folder,
+                                        contentDescription = null,
+                                        tint = if (isFolderActive) folderAccentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = "手机本地磁盘仓库",
+                                            fontSize = 14.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        if (isFolderActive) {
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Surface(
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = folderAccentColor.copy(alpha = 0.15f)
+                                            ) {
+                                                Text(
+                                                    text = "已启用",
+                                                    fontSize = 10.5.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = folderAccentColor,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = if (hasLocalFolder) {
+                                            "当前目录: ${uiState.localFolderName ?: "本地文件夹"}"
+                                        } else {
+                                            "绑定手机任意文件夹作为本地持久化代码库"
+                                        },
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            if (hasLocalFolder) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Switch(
+                                    checked = uiState.isLocalFolderEnabled,
+                                    onCheckedChange = { onToggleLocalFolderEnabled() },
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                                        checkedTrackColor = MaterialTheme.colorScheme.primary
+                                    ),
+                                    modifier = Modifier.testTag("switch_local_folder_enabled")
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        if (!hasLocalFolder) {
+                            // 未绑定状态：引导绑定
+                            FilledTonalButton(
+                                onClick = { folderPickerLauncher.launch(null) },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .bouncyPress(scaleDown = 0.96f)
+                                    .testTag("btn_select_local_folder")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.FolderOpen,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("选择手机本地文件夹进行绑定", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            }
+                        } else {
+                            // 已绑定状态：更换目录、扫描磁盘、解除绑定
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedButton(
+                                    onClick = { folderPickerLauncher.launch(null) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(38.dp)
+                                        .bouncyPress(scaleDown = 0.94f)
+                                        .testTag("btn_change_local_folder")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.FolderOpen,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text("更换目录", fontSize = 12.sp)
+                                }
+
+                                FilledTonalButton(
+                                    onClick = onScanLocalFolder,
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(38.dp)
+                                        .bouncyPress(scaleDown = 0.94f)
+                                        .testTag("btn_scan_local_folder")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Refresh,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text("扫描磁盘", fontSize = 12.sp)
+                                }
+
+                                IconButton(
+                                    onClick = onUnlinkLocalFolder,
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f), RoundedCornerShape(10.dp))
+                                        .bouncyPress(scaleDown = 0.88f)
+                                        .testTag("btn_unlink_local_folder")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.LinkOff,
+                                        contentDescription = "解除绑定",
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5. 数据备份与导出卡片
         item {
             Surface(
                 shape = RoundedCornerShape(22.dp),

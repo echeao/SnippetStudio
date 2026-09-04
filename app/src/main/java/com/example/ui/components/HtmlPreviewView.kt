@@ -95,6 +95,13 @@ class NestedScrollWebView @JvmOverloads constructor(
     }
     private var lastMotionY = 0f
 
+    var onScrollListener: ((scrollY: Int, oldScrollY: Int) -> Unit)? = null
+
+    override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+        super.onScrollChanged(l, t, oldl, oldt)
+        onScrollListener?.invoke(t, oldt)
+    }
+
     init {
         isNestedScrollingEnabled = true
         isVerticalScrollBarEnabled = true
@@ -205,7 +212,9 @@ fun HtmlPreviewView(
     reloadTrigger: Int = 0,
     hasRoundedCorners: Boolean = true,
     hasBorder: Boolean = true,
-    onToast: ((String) -> Unit)? = null
+    onToast: ((String) -> Unit)? = null,
+    onScrollChange: ((scrollY: Int, oldScrollY: Int) -> Unit)? = null,
+    onWebViewReady: ((WebView) -> Unit)? = null
 ) {
     var isLoading by remember { mutableStateOf(true) }
     var lastError by remember { mutableStateOf<String?>(null) }
@@ -236,6 +245,14 @@ fun HtmlPreviewView(
                 "UTF-8",
                 null
             )
+        }
+    }
+
+    // 防御性保障：即使某些 HTML 页面因静默阻塞未触发 onPageFinished，最多 1.2 秒后强制结束加载转圈
+    LaunchedEffect(isLoading) {
+        if (isLoading) {
+            kotlinx.coroutines.delay(1200)
+            isLoading = false
         }
     }
 
@@ -287,6 +304,13 @@ fun HtmlPreviewView(
                         override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
                             return true
                         }
+
+                        override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                            super.onProgressChanged(view, newProgress)
+                            if (newProgress >= 70) {
+                                isLoading = false
+                            }
+                        }
                     }
 
                     webViewClient = object : WebViewClient() {
@@ -327,7 +351,9 @@ fun HtmlPreviewView(
                         }
                     }
 
+                    this.onScrollListener = onScrollChange
                     webViewRef = this
+                    onWebViewReady?.invoke(this)
                     loadDataWithBaseURL(
                         "https://snippetstudio.local/",
                         processedHtml,
@@ -336,6 +362,9 @@ fun HtmlPreviewView(
                         null
                     )
                 }
+            },
+            update = { webView ->
+                (webView as? NestedScrollWebView)?.onScrollListener = onScrollChange
             },
             modifier = Modifier.fillMaxSize()
         )

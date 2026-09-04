@@ -11,10 +11,6 @@
 local.properties
 .env
 debug.keystore
-# *.apk
-!/.build-outputs/app-debug.apk
-!*.apk
-/release/*
-!/release/*.apk
+/release/
 /realease/
 

@@ -123,7 +123,7 @@ cp .env.example .env
   # Windows PowerShell
   .\gradlew.bat assembleDebug
   ```
-- 编译生成的 APK 文件位于：`app/build/outputs/apk/debug/app-debug.apk`。
+- 编译生成的 APK 文件位于：`app/build/outputs/apk/debug/app-debug.apk`，并已同步归档至 `docs/app-debug.apk`。
 
 ---
 

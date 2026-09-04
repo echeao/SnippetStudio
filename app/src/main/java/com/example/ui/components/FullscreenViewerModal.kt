@@ -274,7 +274,12 @@ fun FullscreenViewerModal(
         val cutoutTop = WindowInsets.displayCutout.asPaddingValues().calculateTopPadding()
         val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val topCutoutSafePadding = max(max(cutoutTop, statusBarTop), 36.dp) + 8.dp
-        val codeCanvasTopPadding = topCutoutSafePadding + 52.dp
+        // 动态计算顶部留白：当顶栏随着上滑隐藏时，顶部留白平滑缩小为仅保留防挖孔物理安全距离；顶栏浮现时展开留白给顶栏
+        val codeCanvasTopPadding by androidx.compose.animation.core.animateDpAsState(
+            targetValue = if (isHeaderVisible && !isEditingMode) topCutoutSafePadding + 52.dp else topCutoutSafePadding + 4.dp,
+            animationSpec = androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
+            label = "codeCanvasTopPadding"
+        )
 
         // 🌟 核心视图：真正 100% 满屏代码画布
         Box(
@@ -301,6 +306,14 @@ fun FullscreenViewerModal(
                             reloadTrigger = reloadPreviewTrigger,
                             hasRoundedCorners = false,
                             hasBorder = false,
+                            onScrollChange = { scrollY, oldScrollY ->
+                                val diff = scrollY - oldScrollY
+                                if (diff > 14 && isHeaderVisible) {
+                                    isHeaderVisible = false
+                                } else if (diff < -14 && !isHeaderVisible) {
+                                    isHeaderVisible = true
+                                }
+                            },
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(top = codeCanvasTopPadding),

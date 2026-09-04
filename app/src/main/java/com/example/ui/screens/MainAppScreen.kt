@@ -168,22 +168,6 @@ fun MainAppScreen(
                             haptics.tick()
                             viewModel.toggleFilesViewMode()
                         },
-                        onLocalFolderSelected = { uri, name ->
-                            haptics.confirm()
-                            viewModel.onLocalFolderSelected(uri, name)
-                        },
-                        onToggleLocalFolderEnabled = {
-                            haptics.confirm()
-                            viewModel.toggleLocalFolderEnabled()
-                        },
-                        onScanLocalFolder = {
-                            haptics.tick()
-                            viewModel.scanLocalFolderRepo()
-                        },
-                        onUnlinkLocalFolder = {
-                            haptics.heavy()
-                            viewModel.unlinkLocalFolderRepo()
-                        },
                         onSearchChange = { query ->
                             viewModel.setSearchQuery(query)
                         },
@@ -245,6 +229,22 @@ fun MainAppScreen(
                         onUpdateTheme = { theme ->
                             haptics.tick()
                             viewModel.updateTheme(theme)
+                        },
+                        onLocalFolderSelected = { uri, name ->
+                            haptics.confirm()
+                            viewModel.onLocalFolderSelected(uri, name)
+                        },
+                        onToggleLocalFolderEnabled = {
+                            haptics.confirm()
+                            viewModel.toggleLocalFolderEnabled()
+                        },
+                        onScanLocalFolder = {
+                            haptics.tick()
+                            viewModel.scanLocalFolderRepo()
+                        },
+                        onUnlinkLocalFolder = {
+                            haptics.heavy()
+                            viewModel.unlinkLocalFolderRepo()
                         },
                         onClearAllData = {
                             haptics.heavy()
