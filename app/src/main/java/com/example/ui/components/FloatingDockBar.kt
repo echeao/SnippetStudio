@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.BrandBlue
@@ -65,9 +66,10 @@ fun FloatingDockBar(
     activeTab: Int,
     onTabSelected: (Int) -> Unit,
     onAddClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isDarkTheme: Boolean? = null
 ) {
-    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val isDark = isDarkTheme ?: (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
 
     // 🌟 1. 45° 迎光微晶高光切边描边（与卡片语言高度协同）
     val specularBorderBrush = androidx.compose.runtime.remember(isDark) {
@@ -160,13 +162,14 @@ fun FloatingDockBar(
                 val targetOffsetPx = with(density) { targetOffset.toPx() }
 
                 // 遵循 Apple WWDC Fluid Interfaces 铁律：
-                // 内部指示标位移严格使用临界阻尼 (dampingRatio = 1.0f)，从当前值平滑过渡至目标，
-                // 绝对无超调晃动 (Zero Overshoot)，在 120Hz+ LTPO 屏上迅速收敛并允许屏幕降频节能
-                val animatedPillOffsetPx by animateFloatAsState(
+                // 内部指示标位移严格使用临界阻尼 (dampingRatio = 1.0f)，刚度提升至 StiffnessMedium，
+                // 绝对无超调晃动 (Zero Overshoot)，在 120Hz+ LTPO 屏上 160ms 极速干脆吸附到位，零拖沓迟滞！
+                // 核心优化：改用非委托 State，在 graphicsLayer 内部读取，彻底杜绝动画帧引发 Dock 栏整体重组！
+                val animatedPillOffsetState = animateFloatAsState(
                     targetValue = targetOffsetPx,
                     animationSpec = spring(
                         dampingRatio = 1.0f,
-                        stiffness = Spring.StiffnessMediumLow
+                        stiffness = Spring.StiffnessMedium
                     ),
                     label = "dock_indicator_spring_px"
                 )
@@ -208,7 +211,7 @@ fun FloatingDockBar(
                     modifier = Modifier
                         .size(itemSize)
                         .graphicsLayer {
-                            translationX = animatedPillOffsetPx
+                            translationX = animatedPillOffsetState.value
                         }
                         .clip(CircleShape)
                         .background(pillRadialBrush)

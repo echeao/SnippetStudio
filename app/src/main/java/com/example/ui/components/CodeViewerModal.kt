@@ -213,33 +213,8 @@ fun CodeViewerModal(
                         )
                     }
 
-                    if (snippet.storageSource == "LOCAL_DISK") {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(com.example.ui.theme.BrandBlue.copy(alpha = 0.12f))
-                                .padding(horizontal = 7.dp, vertical = 3.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Folder,
-                                contentDescription = "本地磁盘文件",
-                                tint = com.example.ui.theme.BrandBlue,
-                                modifier = Modifier.size(12.dp)
-                            )
-                            Spacer(modifier = Modifier.width(3.5.dp))
-                            Text(
-                                text = snippet.localFileName ?: "磁盘文件",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = com.example.ui.theme.BrandBlue,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    } else {
-                        GitSyncBadge(snippet.gitSyncStatus)
-                    }
+                    // 存储来源与 Git 同步状态极简微图标徽标 (形态 B - 纯色彩矢量微图标)
+                    StorageStatusBadge(snippet = snippet)
                 }
 
                 // Right Actions

@@ -23,32 +23,32 @@ import androidx.compose.ui.graphics.graphicsLayer
 object AppleSpringSpecs {
     /**
      * 临界阻尼弹簧 (Critically Damped, dampingRatio = 1.0f)
-     * 特点：绝对无超调晃动 (Zero Overshoot)，极致平顺、优雅收敛。
+     * 特点：绝对无超调晃动 (Zero Overshoot)，极速平顺、干净利落到位（约 160ms）。
      * 适用于：底部导航 Dock 游标滑动、Tab 页面切换、开关滑动、面板平移展开。
      */
     val CriticallyDamped = spring<Float>(
         dampingRatio = 1.0f,
-        stiffness = Spring.StiffnessMediumLow
+        stiffness = Spring.StiffnessMedium
     )
 
     /**
-     * 带动量投射的微回弹弹簧 (Interactive Momentum, dampingRatio = 0.80f)
-     * 特点：在手指甩出 (Flick / Throw) 或拖拽释放时，带有极为克制的微小物理惯性回弹。
+     * 带动量投射的微回弹弹簧 (Interactive Momentum, dampingRatio = 0.85f)
+     * 特点：在手指甩出 (Flick / Throw) 或拖拽释放时，敏捷复位并伴随极克制的微小物理惯性。
      * 适用于：手势抛甩卡片、Toast 弹出下落、浮层拖拽吸附。
      */
     val InteractiveMomentum = spring<Float>(
-        dampingRatio = 0.80f,
-        stiffness = Spring.StiffnessLow
+        dampingRatio = 0.85f,
+        stiffness = Spring.StiffnessMedium
     )
 
     /**
-     * 物理按键瞬态弹簧 (Bouncy Press, dampingRatio = 0.75f)
-     * 特点：手指按下瞬时收缩沉降，松开时如微型机械轴体敏捷复位。
+     * 物理按键瞬态弹簧 (Bouncy Press, dampingRatio = 0.82f, stiffness = 1500f)
+     * 特点：手指按下敏捷收缩下沉，松开时如微型机械轴体清脆复位（约 120ms），彻底告别黏手与迟滞感。
      * 适用于：卡片微缩、浮动 FAB、图标按压形变。
      */
     val BouncyPress = spring<Float>(
-        dampingRatio = 0.75f,
-        stiffness = Spring.StiffnessMediumLow
+        dampingRatio = 0.82f,
+        stiffness = Spring.StiffnessMedium
     )
 }
 
@@ -70,6 +70,10 @@ enum class HapticStyle {
  * 物理弹簧微动效修饰符 (Physics-based Bouncy Press Modifier)
  * 当用户按压组件时，以逼真的质量与阻尼将组件微缩（如 0.95x），
  * 松手时伴随弹簧物理学回弹（Spring Physics），赋予组件生动的机械手感。
+ *
+ * 核心流畅度优化：
+ * 动画状态直接在 graphicsLayer lambda 内部按需读取，将形变严格限定在 GPU 绘制图层，
+ * 彻底消灭每一帧动画导致的 Composition 重组，保障 120Hz 满帧不掉帧！
  */
 fun Modifier.bouncyPress(
     scaleDown: Float = 0.95f,
@@ -78,15 +82,15 @@ fun Modifier.bouncyPress(
     val source = interactionSource ?: remember { MutableInteractionSource() }
     val isPressed by source.collectIsPressedAsState()
 
-    val scale by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = if (isPressed) scaleDown else 1f,
         animationSpec = AppleSpringSpecs.BouncyPress,
         label = "bouncy_press_scale"
     )
 
     this.graphicsLayer {
-        scaleX = scale
-        scaleY = scale
+        scaleX = scaleState.value
+        scaleY = scaleState.value
     }
 }
 
@@ -95,7 +99,8 @@ fun Modifier.bouncyPress(
  * 1. 【即时响应 - Pointer-Down 零延迟】：在用户手指触碰接触面的第一帧（按下瞬间），
  *    立即触发物理形变下沉与马达微震，彻底消除等待抬手 (Click-up) 判定的数十毫秒感知迟滞；
  * 2. 【多模态同帧协同】：视觉缩放与 CyberEngine 触觉脉冲在同一帧发射，营造极度真实的实体微动开关质感；
- * 3. 【无缝防误触】：若用户按下后手指滑移出控件安全范围，弹簧优雅复位且不触发点击回调。
+ * 3. 【无缝防误触】：若用户按下后手指滑移出控件安全范围，弹簧优雅复位且不触发点击回调；
+ * 4. 【零重组渲染】：避免使用属性委托拆包，缩放矩阵完全交由 GPU 消费。
  */
 fun Modifier.bouncyClickable(
     enabled: Boolean = true,
@@ -123,7 +128,7 @@ fun Modifier.bouncyClickable(
         }
     }
 
-    val scale by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = if (isPressed && enabled) scaleDown else 1f,
         animationSpec = AppleSpringSpecs.BouncyPress,
         label = "bouncy_clickable_scale"
@@ -131,8 +136,8 @@ fun Modifier.bouncyClickable(
 
     this
         .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
+            scaleX = scaleState.value
+            scaleY = scaleState.value
         }
         .clickable(
             interactionSource = interactionSource,

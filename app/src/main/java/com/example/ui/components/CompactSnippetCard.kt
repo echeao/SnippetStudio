@@ -234,38 +234,8 @@ fun CompactSnippetCard(
                         softWrap = false
                     )
 
-                    if (snippet.storageSource == "LOCAL_DISK") {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .clip(RoundedCornerShape(5.dp))
-                                .background(BrandBlue.copy(alpha = 0.12f))
-                                .padding(horizontal = 5.dp, vertical = 1.5.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Folder,
-                                contentDescription = "本地磁盘",
-                                tint = BrandBlue,
-                                modifier = Modifier.size(10.dp)
-                            )
-                            Spacer(modifier = Modifier.width(2.5.dp))
-                            Text(
-                                text = snippet.localFileName ?: "磁盘文件",
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = BrandBlue,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    } else {
-                        GitSyncBadge(
-                            status = snippet.gitSyncStatus,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                    }
+                    // 存储来源与 Git 同步状态极简微图标徽标 (形态 B - 纯色彩矢量微图标)
+                    StorageStatusBadge(snippet = snippet)
                 }
             }
 

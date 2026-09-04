@@ -117,34 +117,27 @@ fun MainAppScreen(
             AnimatedContent(
                 targetState = uiState.activeTab,
                 transitionSpec = {
-                    // 遵循 Apple Design 空间一致性 (Spatial Consistency) 与临界阻尼铁律：
-                    // 大面积界面容器切换采用绝对无超调晃动的临界阻尼 (dampingRatio = 1.0f)，
-                    // 确保 120Hz 满帧滑动到位后瞬间静止，允许 Xiaomi 17 LTPO 屏幕立即降频至 1Hz 节能
-                    val springSpec = spring<Float>(
-                        dampingRatio = 1.0f,
-                        stiffness = Spring.StiffnessMediumLow
-                    )
+                    // 遵循移动端一流交互规范与 GPU 减负铁律：
+                    // 彻底移除大面积全屏容器的 scale 缩放（消灭 GPU 双重离屏渲染与显存带宽过载）；
+                    // 采用 5% 细微方向位移 + 150ms 极速交叉淡入淡出与 StiffnessMedium 敏捷弹簧，
+                    // 确保在 120Hz 下切页瞬间到位、如丝般顺滑，LTPO 屏幕瞬时进入节能状态。
                     val springOffsetSpec = spring<androidx.compose.ui.unit.IntOffset>(
                         dampingRatio = 1.0f,
-                        stiffness = Spring.StiffnessMediumLow
+                        stiffness = Spring.StiffnessMedium
                     )
                     if (targetState > initialState) {
-                        (slideInHorizontally(animationSpec = springOffsetSpec) { width -> (width * 0.22f).toInt() } +
-                            fadeIn(animationSpec = tween(220)) +
-                            scaleIn(initialScale = 0.98f, animationSpec = springSpec))
+                        (slideInHorizontally(animationSpec = springOffsetSpec) { width -> (width * 0.05f).toInt() } +
+                            fadeIn(animationSpec = tween(150)))
                             .togetherWith(
-                                slideOutHorizontally(animationSpec = springOffsetSpec) { width -> -(width * 0.22f).toInt() } +
-                                    fadeOut(animationSpec = tween(180)) +
-                                    scaleOut(targetScale = 0.98f, animationSpec = springSpec)
+                                slideOutHorizontally(animationSpec = springOffsetSpec) { width -> -(width * 0.05f).toInt() } +
+                                    fadeOut(animationSpec = tween(120))
                             )
                     } else {
-                        (slideInHorizontally(animationSpec = springOffsetSpec) { width -> -(width * 0.22f).toInt() } +
-                            fadeIn(animationSpec = tween(220)) +
-                            scaleIn(initialScale = 0.98f, animationSpec = springSpec))
+                        (slideInHorizontally(animationSpec = springOffsetSpec) { width -> -(width * 0.05f).toInt() } +
+                            fadeIn(animationSpec = tween(150)))
                             .togetherWith(
-                                slideOutHorizontally(animationSpec = springOffsetSpec) { width -> (width * 0.22f).toInt() } +
-                                    fadeOut(animationSpec = tween(180)) +
-                                    scaleOut(targetScale = 0.98f, animationSpec = springSpec)
+                                slideOutHorizontally(animationSpec = springOffsetSpec) { width -> (width * 0.05f).toInt() } +
+                                    fadeOut(animationSpec = tween(120))
                             )
                     }
                 },
@@ -224,6 +217,7 @@ fun MainAppScreen(
                     )
                     2 -> GitSyncTab(
                         uiState = uiState,
+                        isDarkTheme = isDarkTheme,
                         onTestAuth = { token ->
                             haptics.confirm()
                             viewModel.testGitAuth(token)
@@ -317,6 +311,7 @@ fun MainAppScreen(
             onAddClick = {
                 viewModel.openNewEditor()
             },
+            isDarkTheme = isDarkTheme,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
 

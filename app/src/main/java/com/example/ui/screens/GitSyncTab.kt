@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.AltRoute
 import androidx.compose.material.icons.filled.CheckCircle
@@ -96,7 +97,8 @@ fun GitSyncTab(
     onTestAuth: (String) -> Unit,
     onUpdateConfig: (GitConfig) -> Unit,
     onSyncAll: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isDarkTheme: Boolean? = null
 ) {
     var tokenInput by remember(uiState.gitConfig.token) { mutableStateOf(uiState.gitConfig.token) }
     var isTokenVisible by remember { mutableStateOf(false) }
@@ -116,7 +118,7 @@ fun GitSyncTab(
 
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val isDark = isSystemInDarkTheme()
+    val isDark = isDarkTheme ?: (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
     val fieldBgColor = if (isDark) Color(0xFF131A26) else Color(0xFFF1F5F9)
 
     LazyColumn(
@@ -125,7 +127,7 @@ fun GitSyncTab(
             start = 18.dp,
             end = 18.dp,
             top = statusBarTop + 24.dp,
-            bottom = navBarBottom + 112.dp
+            bottom = navBarBottom + 120.dp
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {

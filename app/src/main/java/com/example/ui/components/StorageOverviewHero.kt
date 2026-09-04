@@ -48,6 +48,7 @@ import com.example.ui.theme.BrandCyan
 import com.example.ui.theme.BrandEmerald
 import com.example.ui.theme.PulseGreenBg
 import com.example.ui.theme.PulseGreenText
+import androidx.compose.ui.graphics.luminance
 
 @Composable
 fun StorageOverviewHero(
@@ -55,9 +56,11 @@ fun StorageOverviewHero(
     starredCount: Int,
     formatsCount: Int,
     gitConfig: GitConfig,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isDarkTheme: Boolean? = null
 ) {
-    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
+    // 优先采用显式传入的应用主题，同时以 MaterialTheme surface 亮度进行可靠双重兜底防主题失步
+    val isDark = isDarkTheme ?: (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
 
     // 🌟 1. 45° 迎光微晶高光切边描边（硬件加速单 Pass 线性着色器）
     val specularBorderBrush = androidx.compose.runtime.remember(isDark) {
@@ -187,9 +190,10 @@ fun StorageOverviewHero(
             ) {
                 GlowMetricItem(
                     label = "全部片段",
-                    subLabel = "Total",
+                    subLabel = "Snippets",
                     value = totalCount.toString(),
                     accentColor = BrandBlue,
+                    isDarkTheme = isDark,
                     modifier = Modifier.weight(1f)
                 )
                 GlowMetricItem(
@@ -197,6 +201,7 @@ fun StorageOverviewHero(
                     subLabel = "Starred",
                     value = starredCount.toString(),
                     accentColor = BrandAmber,
+                    isDarkTheme = isDark,
                     modifier = Modifier.weight(1f)
                 )
                 GlowMetricItem(
@@ -204,6 +209,7 @@ fun StorageOverviewHero(
                     subLabel = "Languages",
                     value = formatsCount.toString(),
                     accentColor = BrandEmerald,
+                    isDarkTheme = isDark,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -220,9 +226,10 @@ private fun GlowMetricItem(
     subLabel: String,
     value: String,
     accentColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isDarkTheme: Boolean? = null
 ) {
-    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val isDark = isDarkTheme ?: (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
 
     // 迎光切边微高光线（与主强调色复合）
     val borderBrush = androidx.compose.runtime.remember(isDark, accentColor) {

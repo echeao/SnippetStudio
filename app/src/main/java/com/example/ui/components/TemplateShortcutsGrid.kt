@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -33,6 +34,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,8 +57,10 @@ fun TemplateShortcutsGrid(
     onSelectTemplate: (SnippetTemplateEntity) -> Unit,
     onAddNewTemplate: () -> Unit,
     onLongClickTemplate: ((SnippetTemplateEntity) -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isDarkTheme: Boolean? = null
 ) {
+    val isDark = isDarkTheme ?: (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
     // 将普通模板与最后的「+ 添加自定义模板」卡片组合成双列网格
     val totalSlots = templates.size + 1
 
@@ -74,11 +79,13 @@ fun TemplateShortcutsGrid(
                         template = templates[i],
                         onClick = { onSelectTemplate(templates[i]) },
                         onLongClick = onLongClickTemplate?.let { callback -> { callback(templates[i]) } },
+                        isDarkTheme = isDark,
                         modifier = Modifier.weight(1f)
                     )
                 } else {
                     AddTemplateCard(
                         onClick = onAddNewTemplate,
+                        isDarkTheme = isDark,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -90,11 +97,13 @@ fun TemplateShortcutsGrid(
                         template = templates[rightIndex],
                         onClick = { onSelectTemplate(templates[rightIndex]) },
                         onLongClick = onLongClickTemplate?.let { callback -> { callback(templates[rightIndex]) } },
+                        isDarkTheme = isDark,
                         modifier = Modifier.weight(1f)
                     )
                 } else if (rightIndex == templates.size) {
                     AddTemplateCard(
                         onClick = onAddNewTemplate,
+                        isDarkTheme = isDark,
                         modifier = Modifier.weight(1f)
                     )
                 } else {
@@ -118,11 +127,12 @@ private fun ShortcutCard(
     template: SnippetTemplateEntity,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isDarkTheme: Boolean? = null
 ) {
     val themeColor = parseTemplateColor(template.colorHex)
     val icon = getTemplateIcon(template.iconKey)
-    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val isDark = isDarkTheme ?: (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
 
     // 🌟 1. 45° 迎光微晶高光切边描边（硬件加速单 Pass 线性着色器）
     val specularBorderBrush = androidx.compose.runtime.remember(isDark) {
@@ -337,9 +347,10 @@ private fun ShortcutCard(
 @Composable
 private fun AddTemplateCard(
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isDarkTheme: Boolean? = null
 ) {
-    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val isDark = isDarkTheme ?: (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
     val borderColor = if (isDark) {
         Color.White.copy(alpha = 0.22f)
     } else {

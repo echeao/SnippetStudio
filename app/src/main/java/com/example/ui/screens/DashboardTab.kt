@@ -156,7 +156,8 @@ fun DashboardTab(
                 totalCount = uiState.totalCount,
                 starredCount = uiState.starredCount,
                 formatsCount = uiState.supportedLanguagesCount,
-                gitConfig = uiState.gitConfig
+                gitConfig = uiState.gitConfig,
+                isDarkTheme = isDarkTheme
             )
         }
 
@@ -226,7 +227,8 @@ fun DashboardTab(
                     templates = uiState.templates,
                     onSelectTemplate = onSelectTemplate,
                     onAddNewTemplate = onAddNewTemplate,
-                    onLongClickTemplate = onLongClickTemplate
+                    onLongClickTemplate = onLongClickTemplate,
+                    isDarkTheme = isDarkTheme
                 )
             }
         }

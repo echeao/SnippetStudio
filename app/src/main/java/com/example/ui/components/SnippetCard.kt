@@ -8,6 +8,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.ripple
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +42,9 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.SyncProblem
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Storage
+import android.widget.Toast
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -168,6 +173,7 @@ fun SnippetCard(
     }
 
     val haptics = rememberAppHaptics()
+    val cardInteractionSource = remember { MutableInteractionSource() }
 
     Surface(
         modifier = modifier
@@ -178,14 +184,20 @@ fun SnippetCard(
                 color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f),
                 shape = RoundedCornerShape(20.dp)
             )
-            .bouncyClickable(
-                scaleDown = 0.98f,
-                hapticStyle = HapticStyle.TICK,
-                onClick = onClick
+            // 遵循 Compose 120Hz 高刷列表铁律：
+            // 主卡片采用轻量原生 ripple 点击，抬手确认后触发清脆卡扣触感，
+            // 杜绝列表惯性飞速滑动时误判按下引发弹簧形变与并发马达震动！
+            .clickable(
+                interactionSource = cardInteractionSource,
+                indication = ripple(bounded = true),
+                onClick = {
+                    haptics.tick()
+                    onClick()
+                }
             )
             .testTag("snippet_card_${snippet.id}"),
         color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 1.5.dp
+        shadowElevation = 1.dp
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             // 🌟 核心性能优化 3：右上角语言专属径向弥散柔光场接入 Modifier.drawWithCache
@@ -229,15 +241,13 @@ fun SnippetCard(
                         modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // 3D 果冻质感立体语言徽章 (Claymorphism Squircle Badge)
+                        // 3D 果冻质感立体语言徽章 (轻量化硬件阴影，消除 GPU 离屏通道过载)
                         Box(
                             modifier = Modifier
                                 .size(42.dp)
                                 .shadow(
-                                    elevation = 5.dp,
-                                    shape = RoundedCornerShape(13.dp),
-                                    ambientColor = langColor.copy(alpha = 0.35f),
-                                    spotColor = langColor.copy(alpha = 0.50f)
+                                    elevation = 2.dp,
+                                    shape = RoundedCornerShape(13.dp)
                                 )
                                 .clip(RoundedCornerShape(13.dp))
                                 .background(badgeBgBrush),
@@ -503,34 +513,8 @@ fun SnippetCard(
                         )
                     }
 
-                    // Git or Local Disk Status Badge
-                    if (snippet.storageSource == "LOCAL_DISK") {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(BrandBlue.copy(alpha = 0.12f))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Folder,
-                                contentDescription = "本地磁盘",
-                                tint = BrandBlue,
-                                modifier = Modifier.size(11.dp)
-                            )
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text(
-                                text = snippet.localFileName ?: "本地磁盘文件",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = BrandBlue,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    } else {
-                        GitSyncBadge(snippet.gitSyncStatus)
-                    }
+                    // 存储来源与 Git 同步状态极简微图标徽标 (形态 B - 纯色彩矢量微图标)
+                    StorageStatusBadge(snippet = snippet)
                 }
 
                 Text(
@@ -545,39 +529,84 @@ fun SnippetCard(
 }
 
 
+/**
+ * 存储来源与 Git 同步状态极简微图标徽标 (形态 B - 纯彩色矢量微图标)
+ *
+ * 遵循 Xiaomi 17 屏幕紧凑度与极简设计原则：
+ * 1. 物理文件 (LOCAL_DISK)：采用高辨识度的蓝色手机存储微图标 (Icons.Default.PhoneAndroid)，标示物理设备存储
+ * 2. 云端已同步 (SYNCED)：采用翡翠绿云勾微图标 (Icons.Default.CloudDone)，标示 Git 同步安全一致
+ * 3. 待同步更改 (MODIFIED)：采用琥珀黄同步微图标 (Icons.Default.CloudSync)，标示本地有新改动待推送
+ * 4. 同步失败 (ERROR)：采用玫瑰红异常微图标 (Icons.Default.SyncProblem)，标示同步故障需排查
+ * 5. 本地内部存储 (LOCAL_ONLY / INTERNAL)：采用低调冷灰存储微图标 (Icons.Default.Storage)，消除原先 CloudQueue 产生的“云端误解”
+ *
+ * 交互与触感：
+ * - 点击/轻触微图标时，触发 Xiaomi 17 细腻线性马达轻微触感 (haptics.subtle()) 并弹出友好 Toast，解释其含义与文件路径信息
+ */
 @Composable
-fun GitSyncBadge(status: String, modifier: Modifier = Modifier) {
-    val (label, icon, color) = when (status) {
-        "SYNCED" -> Triple("Git 已同步", Icons.Default.CloudDone, BrandEmerald)
-        "MODIFIED" -> Triple("待同步更改", Icons.Default.CloudSync, BrandAmber)
-        "ERROR" -> Triple("同步失败", Icons.Default.SyncProblem, BrandRose)
-        else -> Triple("本地存储", Icons.Default.CloudQueue, Color(0xFF64748B))
+fun StorageStatusBadge(
+    storageSource: String,
+    gitSyncStatus: String,
+    localFileName: String? = null,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val haptics = rememberAppHaptics()
+
+    val (tooltipText, icon, color) = when {
+        storageSource == "LOCAL_DISK" -> {
+            val nameInfo = if (!localFileName.isNullOrBlank()) " ($localFileName)" else ""
+            Triple("手机存储文件$nameInfo", Icons.Default.PhoneAndroid, BrandBlue)
+        }
+        gitSyncStatus == "SYNCED" -> Triple("Git 已同步 (云端一致)", Icons.Default.CloudDone, BrandEmerald)
+        gitSyncStatus == "MODIFIED" -> Triple("待同步更改 (本地版本较新)", Icons.Default.CloudSync, BrandAmber)
+        gitSyncStatus == "ERROR" -> Triple("Git 同步失败", Icons.Default.SyncProblem, BrandRose)
+        else -> Triple("本地数据库存储 (未同步至云端)", Icons.Default.Storage, Color(0xFF64748B))
     }
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = modifier
             .clip(RoundedCornerShape(6.dp))
             .background(color.copy(alpha = 0.12f))
-            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .clickable {
+                haptics.subtle()
+                Toast.makeText(context, tooltipText, Toast.LENGTH_SHORT).show()
+            }
+            .padding(horizontal = 5.dp, vertical = 3.dp)
     ) {
         Icon(
             imageVector = icon,
-            contentDescription = label,
+            contentDescription = tooltipText,
             tint = color,
-            modifier = Modifier.size(11.dp)
-        )
-        Spacer(modifier = Modifier.width(3.dp))
-        Text(
-            text = label,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = color,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
+            modifier = Modifier.size(12.dp)
         )
     }
+}
+
+/**
+ * 针对 SnippetEntity 的便捷重载
+ */
+@Composable
+fun StorageStatusBadge(snippet: SnippetEntity, modifier: Modifier = Modifier) {
+    StorageStatusBadge(
+        storageSource = snippet.storageSource,
+        gitSyncStatus = snippet.gitSyncStatus,
+        localFileName = snippet.localFileName,
+        modifier = modifier
+    )
+}
+
+/**
+ * 保持向下兼容的 GitSyncBadge
+ */
+@Composable
+fun GitSyncBadge(status: String, modifier: Modifier = Modifier) {
+    StorageStatusBadge(
+        storageSource = "INTERNAL",
+        gitSyncStatus = status,
+        localFileName = null,
+        modifier = modifier
+    )
 }
 
 fun getLanguageIcon(category: String): ImageVector {
