@@ -15,6 +15,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -38,6 +40,8 @@ import com.example.ui.components.CodeViewerModal
 import com.example.ui.components.FloatingDockBar
 import com.example.ui.components.TemplateManageDialog
 import com.example.ui.theme.LightBackgroundGradient
+import com.example.ui.theme.P3ElectricBlue
+import com.example.ui.theme.P3NeonCyan
 import com.example.ui.util.rememberAppHaptics
 import com.example.ui.viewmodel.SnippetViewModel
 
@@ -66,33 +70,47 @@ fun MainAppScreen(
             .background(backgroundBrush)
     ) {
         // 旗舰级环境柔光微光场 (Ambient Atmospheric Glow Orbs) - 深度利用 Xiaomi 17 P3 广色域面板
-        // 静态单 Pass 绘制，为上方微水晶磨砂半透卡片提供深邃的穿透折射背景，完全不阻碍 LTPO 1Hz 降频
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val cyanGlow = com.example.ui.theme.P3NeonCyan.copy(alpha = if (isDarkTheme) 0.10f else 0.065f)
-            val blueGlow = com.example.ui.theme.P3ElectricBlue.copy(alpha = if (isDarkTheme) 0.09f else 0.055f)
+        // 使用 drawWithCache 实现静态单 Pass 绘制与着色器复用，彻底消灭每帧重绘的 Brush 分配，完全释放 LTPO 1Hz 降频能力
+        Spacer(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val cyanGlow = P3NeonCyan.copy(alpha = if (isDarkTheme) 0.10f else 0.065f)
+                    val blueGlow = P3ElectricBlue.copy(alpha = if (isDarkTheme) 0.09f else 0.055f)
 
-            // 顶部右上角柔光（渗透入透明状态栏与看板卡片）
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(cyanGlow, Color.Transparent),
-                    center = Offset(size.width * 0.9f, size.height * 0.08f),
-                    radius = size.width * 0.75f
-                ),
-                radius = size.width * 0.75f,
-                center = Offset(size.width * 0.9f, size.height * 0.08f)
-            )
+                    val topCenter = Offset(size.width * 0.9f, size.height * 0.08f)
+                    val topRadius = size.width * 0.75f
+                    val topBrush = Brush.radialGradient(
+                        colors = listOf(cyanGlow, Color.Transparent),
+                        center = topCenter,
+                        radius = topRadius
+                    )
 
-            // 底部左下角柔光（渗透入悬浮微水晶磨砂 Dock 与导航栏）
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(blueGlow, Color.Transparent),
-                    center = Offset(size.width * 0.1f, size.height * 0.92f),
-                    radius = size.width * 0.8f
-                ),
-                radius = size.width * 0.8f,
-                center = Offset(size.width * 0.1f, size.height * 0.92f)
-            )
-        }
+                    val bottomCenter = Offset(size.width * 0.1f, size.height * 0.92f)
+                    val bottomRadius = size.width * 0.8f
+                    val bottomBrush = Brush.radialGradient(
+                        colors = listOf(blueGlow, Color.Transparent),
+                        center = bottomCenter,
+                        radius = bottomRadius
+                    )
+
+                    onDrawBehind {
+                        // 顶部右上角柔光（渗透入透明状态栏与看板卡片）
+                        drawCircle(
+                            brush = topBrush,
+                            radius = topRadius,
+                            center = topCenter
+                        )
+
+                        // 底部左下角柔光（渗透入悬浮微水晶磨砂 Dock 与导航栏）
+                        drawCircle(
+                            brush = bottomBrush,
+                            radius = bottomRadius,
+                            center = bottomCenter
+                        )
+                    }
+                }
+        )
 
         // Main Tab Content - 具物理弹性阻尼的方向性感应横向过场动画
         Box(modifier = Modifier.fillMaxSize()) {

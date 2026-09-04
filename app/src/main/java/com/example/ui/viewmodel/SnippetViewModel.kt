@@ -26,6 +26,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+import androidx.compose.runtime.Immutable
+
 enum class SortOption(val displayName: String) {
     RECENT("最近修改"),
     TITLE("名称排序"),
@@ -33,6 +35,7 @@ enum class SortOption(val displayName: String) {
     STARRED_FIRST("星标优先")
 }
 
+@Immutable
 data class SnippetUiState(
     val snippets: List<SnippetEntity> = emptyList(),
     val filteredSnippets: List<SnippetEntity> = emptyList(),
@@ -63,6 +66,16 @@ data class SnippetUiState(
     val localFolderUri: String? = null,
     val localFolderName: String? = null,
     val isLocalFolderEnabled: Boolean = false
+)
+
+/**
+ * 核心数据管道输出包装类，实现重排序与过滤计算结果的完全隔离与缓存
+ */
+private data class FilteredData(
+    val allSnippets: List<SnippetEntity> = emptyList(),
+    val filteredSnippets: List<SnippetEntity> = emptyList(),
+    val recentSnippets: List<SnippetEntity> = emptyList(),
+    val starredCount: Int = 0
 )
 
 class SnippetViewModel(application: Application) : AndroidViewModel(application) {
@@ -98,59 +111,15 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         .debounce(100L)
         .distinctUntilChanged()
 
-    val uiState: StateFlow<SnippetUiState> = combine(
+    // 🌟 核心性能优化 1：独立的数据过滤与排序流水线
+    // 仅在真实代码列表、搜索词、分类标签或排序规则发生物理改变时触发计算，
+    // 彻底解耦弹窗开关、Tab切换、Toast弹出等 UI 瞬态操作，杜绝多余的密集计算
+    private val filteredDataFlow = combine(
         repository.allSnippets,
-        repository.gitConfigFlow,
-        repository.themeFlow,
-        repository.appThemeModeFlow,
-        repository.syncHistory,
-        _activeTab,
         debouncedSearchQuery,
         _selectedFilterTag,
-        _sortOption,
-        _isSyncing,
-        _isTestingAuth,
-        _isEditorOpen,
-        _editingSnippet,
-        _isViewerOpen,
-        _viewingSnippet,
-        _toastMessage,
-        repository.allTemplates,
-        _isTemplateManagerOpen,
-        _editingTemplate,
-        repository.isCompactViewFlow,
-        repository.localFolderUriFlow,
-        repository.localFolderNameFlow,
-        repository.isLocalFolderEnabledFlow
-    ) { args: Array<Any?> ->
-        @Suppress("UNCHECKED_CAST")
-        val allSnippets = args[0] as List<SnippetEntity>
-        val gitConfig = args[1] as GitConfig
-        val currentTheme = args[2] as CodeThemeType
-        val appThemeMode = args[3] as AppThemeMode
-        @Suppress("UNCHECKED_CAST")
-        val syncHistory = args[4] as List<SyncHistoryEntity>
-        val activeTab = args[5] as Int
-        val query = args[6] as String
-        val filterTag = args[7] as String
-        val sort = args[8] as SortOption
-        val isSyncing = args[9] as Boolean
-        val isTestingAuth = args[10] as Boolean
-        val isEditorOpen = args[11] as Boolean
-        val editingSnippet = args[12] as? SnippetEntity
-        val isViewerOpen = args[13] as Boolean
-        val viewingSnippet = args[14] as? SnippetEntity
-        val toastMessage = args[15] as? String
-        @Suppress("UNCHECKED_CAST")
-        val allTemplates = args[16] as List<SnippetTemplateEntity>
-        val isTemplateManagerOpen = args[17] as Boolean
-        val editingTemplate = args[18] as? SnippetTemplateEntity
-        val isCompactView = args[19] as Boolean
-        val localFolderUri = args[20] as? String
-        val localFolderName = args[21] as? String
-        val isLocalFolderEnabled = args[22] as Boolean
-
-        // 高效过滤代码片段
+        _sortOption
+    ) { allSnippets, query, filterTag, sort ->
         val trimmedQuery = query.trim()
         val hasSearch = trimmedQuery.isNotEmpty()
 
@@ -183,13 +152,70 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         val recent = allSnippets.sortedByDescending { it.updatedAt }.take(3)
         val starred = allSnippets.count { it.isStarred }
 
-        SnippetUiState(
-            snippets = allSnippets,
+        FilteredData(
+            allSnippets = allSnippets,
             filteredSnippets = filtered,
             recentSnippets = recent,
+            starredCount = starred
+        )
+    }.distinctUntilChanged()
+
+    val uiState: StateFlow<SnippetUiState> = combine(
+        filteredDataFlow,
+        repository.gitConfigFlow,
+        repository.themeFlow,
+        repository.appThemeModeFlow,
+        repository.syncHistory,
+        _activeTab,
+        _selectedFilterTag,
+        _sortOption,
+        _isSyncing,
+        _isTestingAuth,
+        _isEditorOpen,
+        _editingSnippet,
+        _isViewerOpen,
+        _viewingSnippet,
+        _toastMessage,
+        repository.allTemplates,
+        _isTemplateManagerOpen,
+        _editingTemplate,
+        repository.isCompactViewFlow,
+        repository.localFolderUriFlow,
+        repository.localFolderNameFlow,
+        repository.isLocalFolderEnabledFlow
+    ) { args: Array<Any?> ->
+        val filteredData = args[0] as FilteredData
+        val gitConfig = args[1] as GitConfig
+        val currentTheme = args[2] as CodeThemeType
+        val appThemeMode = args[3] as AppThemeMode
+        @Suppress("UNCHECKED_CAST")
+        val syncHistory = args[4] as List<SyncHistoryEntity>
+        val activeTab = args[5] as Int
+        val filterTag = args[6] as String
+        val sort = args[7] as SortOption
+        val isSyncing = args[8] as Boolean
+        val isTestingAuth = args[9] as Boolean
+        val isEditorOpen = args[10] as Boolean
+        val editingSnippet = args[11] as? SnippetEntity
+        val isViewerOpen = args[12] as Boolean
+        val viewingSnippet = args[13] as? SnippetEntity
+        val toastMessage = args[14] as? String
+        @Suppress("UNCHECKED_CAST")
+        val allTemplates = args[15] as List<SnippetTemplateEntity>
+        val isTemplateManagerOpen = args[16] as Boolean
+        val editingTemplate = args[17] as? SnippetTemplateEntity
+        val isCompactView = args[18] as Boolean
+        val localFolderUri = args[19] as? String
+        val localFolderName = args[20] as? String
+        val isLocalFolderEnabled = args[21] as Boolean
+
+        SnippetUiState(
+            snippets = filteredData.allSnippets,
+            filteredSnippets = filteredData.filteredSnippets,
+            recentSnippets = filteredData.recentSnippets,
             templates = allTemplates,
-            totalCount = allSnippets.size,
-            starredCount = starred,
+            totalCount = filteredData.allSnippets.size,
+            starredCount = filteredData.starredCount,
             gitConfig = gitConfig,
             currentTheme = currentTheme,
             appThemeMode = appThemeMode,

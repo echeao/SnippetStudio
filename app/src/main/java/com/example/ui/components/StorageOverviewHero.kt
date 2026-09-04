@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -281,26 +282,32 @@ private fun GlowMetricItem(
         Box(
             modifier = Modifier.fillMaxWidth()
         ) {
-            // 右上角向内消融的晶体折射微光场
-            Canvas(
+            // 右上角向内消融的晶体折射微光场（通过 drawWithCache 缓存 RadialGradient 着色器，零堆内存分配）
+            Spacer(
                 modifier = Modifier
                     .matchParentSize()
                     .align(Alignment.TopEnd)
-            ) {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            accentColor.copy(alpha = if (isDark) 0.18f else 0.12f),
-                            accentColor.copy(alpha = if (isDark) 0.05f else 0.03f),
-                            Color.Transparent
-                        ),
-                        center = Offset(size.width * 0.95f, size.height * 0.10f),
-                        radius = size.width * 0.9f
-                    ),
-                    radius = size.width * 0.9f,
-                    center = Offset(size.width * 0.95f, size.height * 0.10f)
-                )
-            }
+                    .drawWithCache {
+                        val centerOffset = Offset(size.width * 0.95f, size.height * 0.10f)
+                        val radius = size.width * 0.9f
+                        val radialBrush = Brush.radialGradient(
+                            colors = listOf(
+                                accentColor.copy(alpha = if (isDark) 0.18f else 0.12f),
+                                accentColor.copy(alpha = if (isDark) 0.05f else 0.03f),
+                                Color.Transparent
+                            ),
+                            center = centerOffset,
+                            radius = radius
+                        )
+                        onDrawBehind {
+                            drawCircle(
+                                brush = radialBrush,
+                                radius = radius,
+                                center = centerOffset
+                            )
+                        }
+                    }
+            )
 
             Column(
                 modifier = Modifier

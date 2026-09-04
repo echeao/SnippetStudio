@@ -44,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -170,6 +171,38 @@ fun FloatingDockBar(
                     label = "dock_indicator_spring_px"
                 )
 
+                val primaryColor = MaterialTheme.colorScheme.primary
+                val pillRadialBrush = remember(primaryColor) {
+                    Brush.radialGradient(
+                        colors = listOf(
+                            primaryColor.copy(alpha = 0.24f),
+                            primaryColor.copy(alpha = 0.06f),
+                            Color.Transparent
+                        )
+                    )
+                }
+                val pillBorderBrush = remember(primaryColor) {
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            primaryColor.copy(alpha = 0.50f),
+                            primaryColor.copy(alpha = 0.15f)
+                        )
+                    )
+                }
+                val fabGlowBrush = remember {
+                    Brush.radialGradient(
+                        listOf(
+                            BrandCyan.copy(alpha = 0.30f),
+                            Color.Transparent
+                        )
+                    )
+                }
+                val fabBgBrush = remember {
+                    Brush.linearGradient(
+                        colors = listOf(BrandBlue, BrandCyan)
+                    )
+                }
+
                 // 极具质感的平滑滑动背景游标 (Apple Specular Rim + 全硬件加速图层)
                 Box(
                     modifier = Modifier
@@ -178,23 +211,10 @@ fun FloatingDockBar(
                             translationX = animatedPillOffsetPx
                         }
                         .clip(CircleShape)
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.06f),
-                                    Color.Transparent
-                                )
-                            )
-                        )
+                        .background(pillRadialBrush)
                         .border(
                             width = 1.dp,
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.50f),
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
-                                )
-                            ),
+                            brush = pillBorderBrush,
                             shape = CircleShape
                         )
                 )
@@ -234,43 +254,12 @@ fun FloatingDockBar(
                         Box(
                             contentAlignment = Alignment.Center
                         ) {
-                            // Xiaomi 17 HyperOS Dynamic Breathing Glow Ring (GPU 合成层驱动，避免重复创建 Brush 分配垃圾)
-                            val fabPulseTransition = rememberInfiniteTransition(label = "fab_pulse_ring")
-                            val fabPulseScale by fabPulseTransition.animateFloat(
-                                initialValue = 0.96f,
-                                targetValue = 1.15f,
-                                animationSpec = infiniteRepeatable(
-                                    animation = tween(1600, easing = FastOutSlowInEasing),
-                                    repeatMode = RepeatMode.Reverse
-                                ),
-                                label = "fab_pulse_scale"
-                            )
-                            val fabPulseAlpha by fabPulseTransition.animateFloat(
-                                initialValue = 0.30f,
-                                targetValue = 0.05f,
-                                animationSpec = infiniteRepeatable(
-                                    animation = tween(1600, easing = FastOutSlowInEasing),
-                                    repeatMode = RepeatMode.Reverse
-                                ),
-                                label = "fab_pulse_alpha"
-                            )
+                            // 🌟 Xiaomi 17 HyperOS 柔光场（彻底消除常驻无休止的 infiniteRepeatable 动画，完全释放 120Hz LTPO 降频至 1Hz 节能）
                             Box(
                                 modifier = Modifier
-                                    .size(52.dp)
-                                    .graphicsLayer {
-                                        scaleX = fabPulseScale
-                                        scaleY = fabPulseScale
-                                        alpha = fabPulseAlpha
-                                    }
+                                    .size(54.dp)
                                     .clip(CircleShape)
-                                    .background(
-                                        Brush.radialGradient(
-                                            listOf(
-                                                BrandCyan,
-                                                Color.Transparent
-                                            )
-                                        )
-                                    )
+                                    .background(fabGlowBrush)
                             )
 
                             Box(
@@ -278,11 +267,7 @@ fun FloatingDockBar(
                                     .size(48.dp)
                                     .shadow(12.dp, CircleShape, spotColor = BrandBlue.copy(alpha = 0.55f))
                                     .clip(CircleShape)
-                                    .background(
-                                        Brush.linearGradient(
-                                            colors = listOf(BrandBlue, BrandCyan)
-                                        )
-                                    )
+                                    .background(fabBgBrush)
                                     .bouncyClickable(
                                         scaleDown = 0.90f,
                                         hapticStyle = HapticStyle.QUICK_RISE, // 触发小米澎湃OS上升阻尼触感

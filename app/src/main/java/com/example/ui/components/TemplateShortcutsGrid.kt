@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -189,41 +190,52 @@ private fun ShortcutCard(
         Box(
             modifier = Modifier.fillMaxWidth()
         ) {
-            // 🌟 3. 晶内焦散柔光场（Subsurface Glow）：左上角晶核漫反射 + 右上角折射微光
-            Canvas(
+            // 🌟 3. 晶内焦散柔光场（Subsurface Glow）：通过 drawWithCache 缓存 RadialGradient 着色器
+            Spacer(
                 modifier = Modifier
                     .matchParentSize()
-            ) {
-                // 左上角：模板 3D 徽章背后的同色系晶内漫反射焦散光（提纯亮度与通透度）
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            themeColor.copy(alpha = if (isDark) 0.18f else 0.15f),
-                            themeColor.copy(alpha = if (isDark) 0.05f else 0.04f),
-                            Color.Transparent
-                        ),
-                        center = Offset(size.width * 0.22f, size.height * 0.28f),
-                        radius = size.width * 0.48f
-                    ),
-                    radius = size.width * 0.48f,
-                    center = Offset(size.width * 0.22f, size.height * 0.28f)
-                )
+                    .drawWithCache {
+                        val centerLeft = Offset(size.width * 0.22f, size.height * 0.28f)
+                        val radiusLeft = size.width * 0.48f
+                        val radialBrushLeft = Brush.radialGradient(
+                            colors = listOf(
+                                themeColor.copy(alpha = if (isDark) 0.18f else 0.15f),
+                                themeColor.copy(alpha = if (isDark) 0.05f else 0.04f),
+                                Color.Transparent
+                            ),
+                            center = centerLeft,
+                            radius = radiusLeft
+                        )
 
-                // 右上角：向内消融的斜向折射冷光
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            themeColor.copy(alpha = if (isDark) 0.14f else 0.11f),
-                            themeColor.copy(alpha = if (isDark) 0.03f else 0.025f),
-                            Color.Transparent
-                        ),
-                        center = Offset(size.width * 0.95f, size.height * 0.10f),
-                        radius = size.width * 0.85f
-                    ),
-                    radius = size.width * 0.85f,
-                    center = Offset(size.width * 0.95f, size.height * 0.10f)
-                )
-            }
+                        val centerRight = Offset(size.width * 0.95f, size.height * 0.10f)
+                        val radiusRight = size.width * 0.85f
+                        val radialBrushRight = Brush.radialGradient(
+                            colors = listOf(
+                                themeColor.copy(alpha = if (isDark) 0.14f else 0.11f),
+                                themeColor.copy(alpha = if (isDark) 0.03f else 0.025f),
+                                Color.Transparent
+                            ),
+                            center = centerRight,
+                            radius = radiusRight
+                        )
+
+                        onDrawBehind {
+                            // 左上角：模板 3D 徽章背后的同色系晶内漫反射焦散光
+                            drawCircle(
+                                brush = radialBrushLeft,
+                                radius = radiusLeft,
+                                center = centerLeft
+                            )
+
+                            // 右上角：向内消融的斜向折射冷光
+                            drawCircle(
+                                brush = radialBrushRight,
+                                radius = radiusRight,
+                                center = centerRight
+                            )
+                        }
+                    }
+            )
 
             // 🌟 4. 核心内容排版
             Column(
@@ -365,18 +377,25 @@ private fun AddTemplateCard(
         Box(
             modifier = Modifier.fillMaxWidth()
         ) {
-            // 虚线边框绘制（模拟微晶切面边缘）
-            Canvas(modifier = Modifier.matchParentSize()) {
-                val stroke = Stroke(
-                    width = 1.2.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
-                )
-                drawRoundRect(
-                    color = borderColor,
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(20.dp.toPx()),
-                    style = stroke
-                )
-            }
+            // 虚线边框绘制（通过 drawWithCache 缓存 Stroke 与 DashPathEffect，避免每次绘制分配浮点数组）
+            Spacer(
+                modifier = Modifier
+                    .matchParentSize()
+                    .drawWithCache {
+                        val stroke = Stroke(
+                            width = 1.2.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                        )
+                        val cornerRadius = androidx.compose.ui.geometry.CornerRadius(20.dp.toPx())
+                        onDrawBehind {
+                            drawRoundRect(
+                                color = borderColor,
+                                cornerRadius = cornerRadius,
+                                style = stroke
+                            )
+                        }
+                    }
+            )
 
             Column(
                 modifier = Modifier

@@ -1,5 +1,6 @@
 package com.example.data.model
 
+import androidx.compose.runtime.Immutable
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
@@ -20,6 +21,7 @@ import androidx.room.PrimaryKey
  * @property sortOrder 排序权重，数值越小越靠前
  * @property createdAt 模板创建时间戳
  */
+@Immutable
 @Entity(tableName = "snippet_templates")
 data class SnippetTemplateEntity(
     @PrimaryKey(autoGenerate = true)

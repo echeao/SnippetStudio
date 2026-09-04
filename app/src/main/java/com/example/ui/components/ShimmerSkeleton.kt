@@ -20,12 +20,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.rememberShimmerBrush
 
 /**
- * 旗舰级流光骨架屏微动效修饰符
+ * 旗舰级流光骨架屏微动效修饰符（支持注入共享 Brush，杜绝动画实例膨胀）
+ */
+fun Modifier.shimmerPlaceholder(
+    brush: Brush,
+    shape: Shape = RoundedCornerShape(8.dp)
+): Modifier {
+    return this
+        .clip(shape)
+        .background(brush)
+}
+
+/**
+ * 兼容单组件调用的修饰符
  */
 @Composable
 fun Modifier.shimmerPlaceholder(
@@ -33,19 +46,19 @@ fun Modifier.shimmerPlaceholder(
     isDark: Boolean = true
 ): Modifier {
     val brush = rememberShimmerBrush(isDark = isDark)
-    return this
-        .clip(shape)
-        .background(brush)
+    return this.shimmerPlaceholder(brush = brush, shape = shape)
 }
 
 /**
- * 代码片段卡片的骨架屏占位
+ * 代码片段卡片的骨架屏占位（单卡片统一共享微光 Transition）
  */
 @Composable
 fun SnippetCardSkeleton(
     isDark: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val shimmerBrush = rememberShimmerBrush(isDark = isDark)
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -70,7 +83,7 @@ fun SnippetCardSkeleton(
                     Box(
                         modifier = Modifier
                             .size(36.dp)
-                            .shimmerPlaceholder(RoundedCornerShape(10.dp), isDark = isDark)
+                            .shimmerPlaceholder(brush = shimmerBrush, shape = RoundedCornerShape(10.dp))
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
@@ -78,14 +91,14 @@ fun SnippetCardSkeleton(
                             modifier = Modifier
                                 .width(130.dp)
                                 .height(16.dp)
-                                .shimmerPlaceholder(RoundedCornerShape(4.dp), isDark = isDark)
+                                .shimmerPlaceholder(brush = shimmerBrush, shape = RoundedCornerShape(4.dp))
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Box(
                             modifier = Modifier
                                 .width(80.dp)
                                 .height(10.dp)
-                                .shimmerPlaceholder(RoundedCornerShape(4.dp), isDark = isDark)
+                                .shimmerPlaceholder(brush = shimmerBrush, shape = RoundedCornerShape(4.dp))
                         )
                     }
                 }
@@ -94,12 +107,12 @@ fun SnippetCardSkeleton(
                     Box(
                         modifier = Modifier
                             .size(24.dp)
-                            .shimmerPlaceholder(CircleShape, isDark = isDark)
+                            .shimmerPlaceholder(brush = shimmerBrush, shape = CircleShape)
                     )
                     Box(
                         modifier = Modifier
                             .size(24.dp)
-                            .shimmerPlaceholder(CircleShape, isDark = isDark)
+                            .shimmerPlaceholder(brush = shimmerBrush, shape = CircleShape)
                     )
                 }
             }
@@ -111,7 +124,7 @@ fun SnippetCardSkeleton(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(84.dp)
-                    .shimmerPlaceholder(RoundedCornerShape(12.dp), isDark = isDark)
+                    .shimmerPlaceholder(brush = shimmerBrush, shape = RoundedCornerShape(12.dp))
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -126,14 +139,14 @@ fun SnippetCardSkeleton(
                     modifier = Modifier
                         .width(64.dp)
                         .height(18.dp)
-                        .shimmerPlaceholder(RoundedCornerShape(6.dp), isDark = isDark)
+                        .shimmerPlaceholder(brush = shimmerBrush, shape = RoundedCornerShape(6.dp))
                 )
 
                 Box(
                     modifier = Modifier
                         .width(72.dp)
                         .height(14.dp)
-                        .shimmerPlaceholder(RoundedCornerShape(4.dp), isDark = isDark)
+                        .shimmerPlaceholder(brush = shimmerBrush, shape = RoundedCornerShape(4.dp))
                 )
             }
         }
@@ -141,13 +154,15 @@ fun SnippetCardSkeleton(
 }
 
 /**
- * 紧凑型代码片段卡片的骨架屏占位
+ * 紧凑型代码片段卡片的骨架屏占位（单卡片统一共享微光 Transition）
  */
 @Composable
 fun CompactSnippetCardSkeleton(
     isDark: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val shimmerBrush = rememberShimmerBrush(isDark = isDark)
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -168,7 +183,7 @@ fun CompactSnippetCardSkeleton(
             Box(
                 modifier = Modifier
                     .size(38.dp)
-                    .shimmerPlaceholder(RoundedCornerShape(10.dp), isDark = isDark)
+                    .shimmerPlaceholder(brush = shimmerBrush, shape = RoundedCornerShape(10.dp))
             )
 
             Spacer(modifier = Modifier.width(11.dp))
@@ -183,13 +198,13 @@ fun CompactSnippetCardSkeleton(
                         modifier = Modifier
                             .width(120.dp)
                             .height(14.dp)
-                            .shimmerPlaceholder(RoundedCornerShape(4.dp), isDark = isDark)
+                            .shimmerPlaceholder(brush = shimmerBrush, shape = RoundedCornerShape(4.dp))
                     )
                     Box(
                         modifier = Modifier
                             .width(60.dp)
                             .height(10.dp)
-                            .shimmerPlaceholder(RoundedCornerShape(3.dp), isDark = isDark)
+                            .shimmerPlaceholder(brush = shimmerBrush, shape = RoundedCornerShape(3.dp))
                     )
                 }
 
@@ -199,7 +214,7 @@ fun CompactSnippetCardSkeleton(
                     modifier = Modifier
                         .fillMaxWidth(0.75f)
                         .height(11.dp)
-                        .shimmerPlaceholder(RoundedCornerShape(3.dp), isDark = isDark)
+                        .shimmerPlaceholder(brush = shimmerBrush, shape = RoundedCornerShape(3.dp))
                 )
 
                 Spacer(modifier = Modifier.height(6.dp))
@@ -209,13 +224,13 @@ fun CompactSnippetCardSkeleton(
                         modifier = Modifier
                             .width(42.dp)
                             .height(13.dp)
-                            .shimmerPlaceholder(RoundedCornerShape(4.dp), isDark = isDark)
+                            .shimmerPlaceholder(brush = shimmerBrush, shape = RoundedCornerShape(4.dp))
                     )
                     Box(
                         modifier = Modifier
                             .width(55.dp)
                             .height(13.dp)
-                            .shimmerPlaceholder(RoundedCornerShape(4.dp), isDark = isDark)
+                            .shimmerPlaceholder(brush = shimmerBrush, shape = RoundedCornerShape(4.dp))
                     )
                 }
             }
@@ -225,7 +240,7 @@ fun CompactSnippetCardSkeleton(
             Box(
                 modifier = Modifier
                     .size(24.dp)
-                    .shimmerPlaceholder(CircleShape, isDark = isDark)
+                    .shimmerPlaceholder(brush = shimmerBrush, shape = CircleShape)
             )
         }
     }

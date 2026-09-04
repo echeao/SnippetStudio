@@ -1,9 +1,11 @@
 package com.example.data.model
 
+import androidx.compose.runtime.Immutable
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
+@Immutable
 @Entity(tableName = "snippets")
 data class SnippetEntity(
     @PrimaryKey(autoGenerate = true)
@@ -51,11 +53,48 @@ data class SnippetEntity(
     @ColumnInfo(name = "local_file_name")
     val localFileName: String? = null
 ) {
+    /**
+     * 高性能零堆分配行数统计：
+     * 单趟扫描内容字符串中的换行符，避免每次滑动调用 split("\n") 产生大量临时 String 数组与对象垃圾
+     */
     val lineCount: Int
-        get() = content.split("\n").size
+        get() {
+            if (content.isEmpty()) return 0
+            var count = 1
+            val len = content.length
+            for (i in 0 until len) {
+                if (content[i] == '\n') {
+                    count++
+                }
+            }
+            return count
+        }
 
+    /**
+     * 高性能零堆分配 UTF-8 字节统计：
+     * 基于 Unicode 码点范围单次数学累加计算，彻底避免 toByteArray() 分配完整堆数组
+     */
     val byteCount: Int
-        get() = content.toByteArray(Charsets.UTF_8).size
+        get() {
+            val len = content.length
+            if (len == 0) return 0
+            var bytes = 0
+            var i = 0
+            while (i < len) {
+                val c = content[i]
+                when {
+                    c.code <= 0x7F -> bytes += 1
+                    c.code <= 0x7FF -> bytes += 2
+                    Character.isHighSurrogate(c) -> {
+                        bytes += 4
+                        i++ // 代理对跳过后续低代理字符
+                    }
+                    else -> bytes += 3
+                }
+                i++
+            }
+            return bytes
+        }
 
     val characterCount: Int
         get() = content.length
@@ -63,7 +102,7 @@ data class SnippetEntity(
     val safeGitFileName: String
         get() {
             val base = (if (gitFileName.isNullOrBlank()) title else gitFileName)
-                .replace("[^a-zA-Z0-9._-]".toRegex(), "_")
+                .replace(SAFE_FILENAME_REGEX, "_")
                 .trim('_')
             val lang = CodeLanguage.fromDisplayName(category)
             val ext = lang.extension
@@ -73,4 +112,11 @@ data class SnippetEntity(
                 "${if (base.isEmpty()) "snippet_${id}" else base}.$ext"
             }
         }
+
+    companion object {
+        /**
+         * 预编译静态文件名过滤正则，避免每次访问动态编译
+         */
+        private val SAFE_FILENAME_REGEX = Regex("[^a-zA-Z0-9._-]")
+    }
 }

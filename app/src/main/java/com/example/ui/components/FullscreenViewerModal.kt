@@ -72,6 +72,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
@@ -109,23 +110,27 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * 经典斜向鼠标指针矢量图标（纯 Canvas 高性能无锯齿绘制，还原桌面级光标形态）
+ * 经典斜向鼠标指针矢量图标（纯 Canvas 高性能无锯齿绘制，还原桌面级光标形态，使用 drawWithCache 缓存 Path 路径）
  */
 @Composable
 private fun MousePointerIcon(
     tint: Color,
     modifier: Modifier = Modifier
 ) {
-    androidx.compose.foundation.Canvas(modifier = modifier) {
-        val path = androidx.compose.ui.graphics.Path().apply {
-            moveTo(size.width * 0.16f, size.height * 0.10f)
-            lineTo(size.width * 0.44f, size.height * 0.90f)
-            lineTo(size.width * 0.58f, size.height * 0.58f)
-            lineTo(size.width * 0.90f, size.height * 0.44f)
-            close()
+    androidx.compose.foundation.layout.Spacer(
+        modifier = modifier.drawWithCache {
+            val path = androidx.compose.ui.graphics.Path().apply {
+                moveTo(size.width * 0.16f, size.height * 0.10f)
+                lineTo(size.width * 0.44f, size.height * 0.90f)
+                lineTo(size.width * 0.58f, size.height * 0.58f)
+                lineTo(size.width * 0.90f, size.height * 0.44f)
+                close()
+            }
+            onDrawBehind {
+                drawPath(path = path, color = tint)
+            }
         }
-        drawPath(path = path, color = tint)
-    }
+    )
 }
 
 /**
@@ -268,16 +273,18 @@ fun FullscreenViewerModal(
             themeColors.background
         }
 
-        // 🌟 方案C首行代码避让缓冲区：
+        // 🌟 方案C首行代码避让缓冲区（严格遵循 120Hz 渲染铁律）：
         // 处于页面最顶部时保留 44dp 弹性留白，首行代码自然避开 Xiaomi 17 四曲大 R 角与居中小胶囊；
-        // 向上滑动浏览时伴随 Apple 临界阻尼平滑归零 (0.dp)，内容 100% 满屏穿透！
-        val canvasTopPadding by animateDpAsState(
-            targetValue = if (isAtTop && !isEditingMode) 44.dp else 0.dp,
+        // 向上滑动浏览时走 graphicsLayer.translationY，完全杜绝连续 padding 触发每帧 View 重新 Measure/Layout 的开销！
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val targetCanvasOffsetPx = if (isAtTop && !isEditingMode) with(density) { 44.dp.toPx() } else 0f
+        val canvasTranslationY by animateFloatAsState(
+            targetValue = targetCanvasOffsetPx,
             animationSpec = spring(
                 dampingRatio = 1.0f,
                 stiffness = Spring.StiffnessMediumLow
             ),
-            label = "canvas_top_padding"
+            label = "canvas_translation_y"
         )
 
         // 🌟 核心视口：真正 100% 满屏代码画卷 (Pure Bleed-to-Edge Canvas)
@@ -292,11 +299,14 @@ fun FullscreenViewerModal(
                     .fillMaxSize()
                     .imePadding()
             ) {
-                // 1. 核心代码/HTML画卷区：动态跟随滚动状态流体平移
+                // 1. 核心代码/HTML画卷区：硬件加速图层隔离，满帧 120Hz 零 Layout 抖动
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
+                        .graphicsLayer {
+                            translationY = canvasTranslationY
+                        }
                 ) {
                     if (isHtmlSnippet && isPreviewActive) {
                         HtmlPreviewView(
@@ -317,7 +327,6 @@ fun FullscreenViewerModal(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(
-                                    top = canvasTopPadding,
                                     bottom = if (isEditingMode) 0.dp else 16.dp
                                 ),
                             onToast = onToast
@@ -355,7 +364,6 @@ fun FullscreenViewerModal(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(
-                                    top = canvasTopPadding,
                                     bottom = if (isEditingMode) 0.dp else 16.dp,
                                     start = 4.dp,
                                     end = 4.dp

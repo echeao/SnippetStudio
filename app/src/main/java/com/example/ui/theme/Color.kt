@@ -126,18 +126,20 @@ fun rememberShimmerBrush(isDark: Boolean): Brush {
         label = "shimmer_translate"
     )
 
-    val colors = if (isDark) {
-        listOf(
-            Color(0xFF131B2A),
-            Color(0xFF222F46),
-            Color(0xFF131B2A)
-        )
-    } else {
-        listOf(
-            Color(0xFFE2E8F0),
-            Color(0xFFF1F5F9),
-            Color(0xFFE2E8F0)
-        )
+    val colors = androidx.compose.runtime.remember(isDark) {
+        if (isDark) {
+            listOf(
+                Color(0xFF131B2A),
+                Color(0xFF222F46),
+                Color(0xFF131B2A)
+            )
+        } else {
+            listOf(
+                Color(0xFFE2E8F0),
+                Color(0xFFF1F5F9),
+                Color(0xFFE2E8F0)
+            )
+        }
     }
 
     return Brush.linearGradient(

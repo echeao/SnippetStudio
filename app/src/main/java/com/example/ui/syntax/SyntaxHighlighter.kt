@@ -20,10 +20,18 @@ object SyntaxHighlighter {
 
     // ==========================================
     // 1. 高性能多级高亮结果 LRU 缓存 (最大缓存 256 个片段/预览)
+    // 采用基元复合数据键，彻底消除每次查找字符串拼接分配开销
     // ==========================================
-    private val highlightCache: MutableMap<String, AnnotatedString> = Collections.synchronizedMap(
-        object : LinkedHashMap<String, AnnotatedString>(128, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, AnnotatedString>?): Boolean {
+    private data class HighlightKey(
+        val language: String,
+        val themeHash: Int,
+        val codeHash: Int,
+        val codeLength: Int
+    )
+
+    private val highlightCache: MutableMap<HighlightKey, AnnotatedString> = Collections.synchronizedMap(
+        object : LinkedHashMap<HighlightKey, AnnotatedString>(128, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<HighlightKey, AnnotatedString>?): Boolean {
                 return size > 256
             }
         }
@@ -142,9 +150,14 @@ object SyntaxHighlighter {
     ): AnnotatedString {
         if (code.isEmpty()) return AnnotatedString("")
 
-        // 构造唯一缓存键：语言_主题哈希_文本哈希_文本长度
-        val cacheKey = "${language.lowercase()}_${theme.hashCode()}_${code.hashCode()}_${code.length}"
-        val cached = highlightCache.get(cacheKey)
+        // 构造唯一复合缓存键，杜绝字符串拼接临时对象
+        val cacheKey = HighlightKey(
+            language = language.lowercase(),
+            themeHash = theme.hashCode(),
+            codeHash = code.hashCode(),
+            codeLength = code.length
+        )
+        val cached = highlightCache[cacheKey]
         if (cached != null) {
             return cached
         }
@@ -165,7 +178,7 @@ object SyntaxHighlighter {
             else -> highlightGenericCode(code, KOTLIN_KEYWORDS + JS_KEYWORDS + JAVA_KEYWORDS, theme, false)
         }
 
-        highlightCache.put(cacheKey, result)
+        highlightCache[cacheKey] = result
         return result
     }
 
@@ -607,13 +620,16 @@ object SyntaxHighlighter {
 
     private fun buildAnnotatedStringFromSpans(
         code: String,
-        spans: List<AnnotatedSpan>,
+        spans: MutableList<AnnotatedSpan>,
         defaultColor: androidx.compose.ui.graphics.Color
     ): AnnotatedString {
+        spans.sortBy { it.start }
         return buildAnnotatedString {
             append(code)
             addStyle(SpanStyle(color = defaultColor), 0, code.length)
-            for (span in spans.sortedBy { it.start }) {
+            val spanCount = spans.size
+            for (i in 0 until spanCount) {
+                val span = spans[i]
                 val start = span.start.coerceIn(0, code.length)
                 val end = span.end.coerceIn(0, code.length)
                 if (start < end) {

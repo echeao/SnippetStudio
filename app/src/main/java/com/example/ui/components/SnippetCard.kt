@@ -56,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -150,6 +151,22 @@ fun SnippetCard(
     val langIcon = remember(snippet.category) { getLanguageIcon(snippet.category) }
     val langColor = remember(snippet.category) { getLanguageColor(snippet.category) }
 
+    // 🌟 核心性能优化 2：预先记忆并缓存徽章渐变画刷与底部遮罩渐变画刷，避免每次重组分配堆对象
+    val badgeBgBrush = remember(langColor) {
+        Brush.verticalGradient(
+            colors = listOf(
+                langColor.copy(alpha = 0.85f),
+                langColor
+            )
+        )
+    }
+
+    val fadeOverlayBrush = remember(themeColors.background) {
+        Brush.verticalGradient(
+            colors = listOf(Color.Transparent, themeColors.background)
+        )
+    }
+
     val haptics = rememberAppHaptics()
 
     Surface(
@@ -171,24 +188,32 @@ fun SnippetCard(
         shadowElevation = 1.5.dp
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            // 🌟 1. 右上角语言专属径向弥散柔光场 (Language Ambient Radial Glow)
-            Canvas(
+            // 🌟 核心性能优化 3：右上角语言专属径向弥散柔光场接入 Modifier.drawWithCache
+            // 仅在卡片尺寸或强调色变化时更新 RadialGradient 着色器句柄，在 120Hz 滑动重绘阶段 0 堆内存分配！
+            Spacer(
                 modifier = Modifier
                     .matchParentSize()
-                    .align(Alignment.TopEnd)
-            ) {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            langColor.copy(alpha = 0.12f),
-                            langColor.copy(alpha = 0.03f),
-                            Color.Transparent
-                        ),
-                        center = Offset(size.width * 0.95f, size.height * 0.10f),
-                        radius = size.width * 0.85f
-                    )
-                )
-            }
+                    .drawWithCache {
+                        val glowCenter = Offset(size.width * 0.95f, size.height * 0.10f)
+                        val glowRadius = size.width * 0.85f
+                        val radialBrush = Brush.radialGradient(
+                            colors = listOf(
+                                langColor.copy(alpha = 0.12f),
+                                langColor.copy(alpha = 0.03f),
+                                Color.Transparent
+                            ),
+                            center = glowCenter,
+                            radius = glowRadius
+                        )
+                        onDrawBehind {
+                            drawCircle(
+                                brush = radialBrush,
+                                center = glowCenter,
+                                radius = glowRadius
+                            )
+                        }
+                    }
+            )
 
             Column(
                 modifier = Modifier.padding(15.dp)
@@ -215,14 +240,7 @@ fun SnippetCard(
                                     spotColor = langColor.copy(alpha = 0.50f)
                                 )
                                 .clip(RoundedCornerShape(13.dp))
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            langColor.copy(alpha = 0.85f),
-                                            langColor
-                                        )
-                                    )
-                                ),
+                                .background(badgeBgBrush),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -451,11 +469,7 @@ fun SnippetCard(
                         .fillMaxWidth()
                         .height(24.dp)
                         .align(Alignment.BottomCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(Color.Transparent, themeColors.background)
-                            )
-                        )
+                        .background(fadeOverlayBrush)
                 )
             }
 
