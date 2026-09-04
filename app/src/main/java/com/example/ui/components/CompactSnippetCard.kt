@@ -202,7 +202,7 @@ fun CompactSnippetCard(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     // Category Mini Pill
                     Surface(
@@ -218,7 +218,10 @@ fun CompactSnippetCard(
                             style = CodeTypography.tagMonospace.copy(fontSize = 10.sp),
                             color = langColor,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                         )
                     }
 
@@ -226,13 +229,16 @@ fun CompactSnippetCard(
                         text = "${snippet.lineCount}行·${snippet.byteCount}B",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                        fontSize = 10.sp
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        softWrap = false
                     )
 
                     if (snippet.storageSource == "LOCAL_DISK") {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
+                                .weight(1f, fill = false)
                                 .clip(RoundedCornerShape(5.dp))
                                 .background(BrandBlue.copy(alpha = 0.12f))
                                 .padding(horizontal = 5.dp, vertical = 1.5.dp)
@@ -250,11 +256,15 @@ fun CompactSnippetCard(
                                 fontWeight = FontWeight.SemiBold,
                                 color = BrandBlue,
                                 maxLines = 1,
+                                softWrap = false,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                     } else {
-                        GitSyncBadge(snippet.gitSyncStatus)
+                        GitSyncBadge(
+                            status = snippet.gitSyncStatus,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
                     }
                 }
             }

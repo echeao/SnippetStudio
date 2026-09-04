@@ -532,7 +532,7 @@ fun SnippetCard(
 
 
 @Composable
-fun GitSyncBadge(status: String) {
+fun GitSyncBadge(status: String, modifier: Modifier = Modifier) {
     val (label, icon, color) = when (status) {
         "SYNCED" -> Triple("Git 已同步", Icons.Default.CloudDone, BrandEmerald)
         "MODIFIED" -> Triple("待同步更改", Icons.Default.CloudSync, BrandAmber)
@@ -542,7 +542,7 @@ fun GitSyncBadge(status: String) {
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(6.dp))
             .background(color.copy(alpha = 0.12f))
             .padding(horizontal = 6.dp, vertical = 2.dp)
@@ -558,7 +558,10 @@ fun GitSyncBadge(status: String) {
             text = label,
             fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold,
-            color = color
+            color = color,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

@@ -19,7 +19,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -294,17 +293,6 @@ fun FullscreenViewerModal(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .pointerInput(Unit) {
-                            detectVerticalDragGestures { _, dragAmount ->
-                                if (dragAmount < -12f) {
-                                    // 向上滑动阅读下方代码：隐藏顶栏
-                                    if (isHeaderVisible) isHeaderVisible = false
-                                } else if (dragAmount > 12f) {
-                                    // 向下滑动回看代码：展示顶栏
-                                    if (!isHeaderVisible) isHeaderVisible = true
-                                }
-                            }
-                        }
                 ) {
                     if (isHtmlSnippet && isPreviewActive) {
                         HtmlPreviewView(
