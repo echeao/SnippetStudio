@@ -20,6 +20,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -73,6 +74,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -491,17 +493,45 @@ private fun DynamicIslandSystem(
         label = "island_corner"
     )
 
-    Surface(
-        shape = RoundedCornerShape(islandCorner),
-        color = Color(0xFF000000), // 贴合 OLED PureBlack 关断像素
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isExpanded) Color(0x38FFFFFF) else Color(0x28FFFFFF)
-        ),
-        shadowElevation = if (isExpanded) 14.dp else 8.dp,
+    val islandShape = RoundedCornerShape(islandCorner)
+
+    // 🌟 黑曜石流体暗晶双层渐变（86% ~ 95% 深邃暗晶，滚动时背后彩色代码透出霓虹流光，100% 锁死硬件微孔隐形）
+    val obsidianBackgroundBrush = remember {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color(0xDB131722), // 顶部黑曜石流体深空暗晶色 (86% 不透明度)
+                Color(0xF5080A0F)  // 底部近纯黑凝润沉淀 (96% 不透明度)
+            )
+        )
+    }
+
+    // 🌟 Apple Specular Rim 顶级天光物理双色反光描边（模拟精细切割打磨的悬浮弧面黑水晶镜片）
+    val specularRimBrush = remember(isExpanded) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = if (isExpanded) 0.38f else 0.30f), // 顶部 Apple 级清脆金属天光反光
+                Color.White.copy(alpha = if (isExpanded) 0.12f else 0.06f)  // 底部环境柔弱反射
+            )
+        )
+    }
+
+    Box(
         modifier = modifier
             .padding(top = topPadding)
             .size(islandWidth, islandHeight)
+            .shadow(
+                elevation = if (isExpanded) 14.dp else 8.dp,
+                shape = islandShape,
+                ambientColor = Color.Black.copy(alpha = 0.65f),
+                spotColor = Color.Black.copy(alpha = 0.75f)
+            )
+            .clip(islandShape)
+            .background(obsidianBackgroundBrush)
+            .border(
+                width = 0.85.dp,
+                brush = specularRimBrush,
+                shape = islandShape
+            )
             .testTag("dynamic_island_container")
     ) {
         if (!isExpanded) {
@@ -519,11 +549,13 @@ private fun DynamicIslandSystem(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // 左侧：鼠标图标 (轻触展开单行展翼)
+                // 左侧：鼠标图标 (轻触展开单行展翼，微透晶体圆形底座)
                 Box(
                     modifier = Modifier
                         .size(28.dp)
                         .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .border(0.6.dp, Color.White.copy(alpha = 0.16f), CircleShape)
                         .bouncyPress(scaleDown = 0.85f)
                         .clickable {
                             onToggleExpand()
@@ -536,14 +568,16 @@ private fun DynamicIslandSystem(
                     )
                 }
 
-                // 中间：前置摄像头避让纯黑区（让硬件微孔完全隐匿在胶囊内）
+                // 中间：前置摄像头绝对几何避让区（让硬件微孔完全隐匿在黑曜石底座内）
                 Spacer(modifier = Modifier.width(36.dp))
 
-                // 右侧：退出全屏图标
+                // 右侧：退出全屏图标 (微透晶体圆形底座)
                 Box(
                     modifier = Modifier
                         .size(28.dp)
                         .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .border(0.6.dp, Color.White.copy(alpha = 0.16f), CircleShape)
                         .bouncyPress(scaleDown = 0.85f)
                         .clickable {
                             onExitFullscreen()
@@ -571,30 +605,54 @@ private fun DynamicIslandSystem(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    IconButton(
-                        onClick = onToggleExpand,
+                    // 收起按钮：微透晶体圆形键
+                    Box(
                         modifier = Modifier
                             .size(26.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .border(0.6.dp, Color.White.copy(alpha = 0.16f), CircleShape)
                             .bouncyPress(scaleDown = 0.85f)
+                            .clickable { onToggleExpand() },
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "收起",
-                            tint = Color.White.copy(alpha = 0.8f),
-                            modifier = Modifier.size(14.5.dp)
+                            tint = Color.White.copy(alpha = 0.9f),
+                            modifier = Modifier.size(14.dp)
                         )
                     }
 
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = Color(0xFF3B82F6).copy(alpha = 0.28f)
+                    // 语言微晶 Chip
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color(0xFF3B82F6).copy(alpha = 0.35f),
+                                        Color(0xFF1D4ED8).copy(alpha = 0.20f)
+                                    )
+                                )
+                            )
+                            .border(
+                                width = 0.65.dp,
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color(0xFF93C5FD).copy(alpha = 0.50f),
+                                        Color(0xFF3B82F6).copy(alpha = 0.20f)
+                                    )
+                                ),
+                                shape = RoundedCornerShape(6.dp)
+                            )
                     ) {
                         Text(
                             text = snippet.category,
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF60A5FA),
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                            color = Color(0xFF93C5FD),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.5.dp)
                         )
                     }
 
@@ -650,17 +708,21 @@ private fun DynamicIslandSystem(
                         )
                     }
 
-                    // 5. 退出全屏独立按钮
-                    IconButton(
-                        onClick = onExitFullscreen,
+                    // 5. 退出全屏独立按钮（带微透晶体底衬）
+                    Box(
                         modifier = Modifier
                             .size(26.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFEF4444).copy(alpha = 0.15f))
+                            .border(0.6.dp, Color(0xFFEF4444).copy(alpha = 0.35f), CircleShape)
                             .bouncyPress(scaleDown = 0.85f)
+                            .clickable { onExitFullscreen() },
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.FullscreenExit,
                             contentDescription = "退出全屏",
-                            tint = Color(0xFFEF4444),
+                            tint = Color(0xFFF87171),
                             modifier = Modifier.size(15.5.dp)
                         )
                     }
@@ -671,7 +733,8 @@ private fun DynamicIslandSystem(
 }
 
 /**
- * 灵动展翼单行微操作胶囊按钮
+ * 灵动展翼微晶磨砂操作按键 (Frosted Acrylic Micro-Action Pill)
+ * 采用 Apple Specular Rim 拟态光照与亚克力微透高光，兼具轻薄晶莹与实体微动开关质感
  */
 @Composable
 private fun WingMiniAction(
@@ -682,20 +745,62 @@ private fun WingMiniAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = if (isPrimary) accentColor else Color(0xFF1E293B),
-        border = BorderStroke(
-            width = 0.8.dp,
-            color = if (isPrimary) Color.Transparent else accentColor.copy(alpha = 0.35f)
-        ),
+    val chipShape = RoundedCornerShape(12.dp)
+
+    // 晶体背景渐变：Primary 态呈现高饱和流体渐变，常规态呈现微透高光磨砂
+    val backgroundBrush = remember(isPrimary, accentColor) {
+        if (isPrimary) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    accentColor,
+                    accentColor.copy(alpha = 0.82f)
+                )
+            )
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.10f),
+                    Color.White.copy(alpha = 0.04f)
+                )
+            )
+        }
+    }
+
+    // 微光拟态描边：顶部受光反射、底部柔光渗透
+    val borderBrush = remember(isPrimary, accentColor) {
+        if (isPrimary) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.40f),
+                    Color.White.copy(alpha = 0.10f)
+                )
+            )
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    accentColor.copy(alpha = 0.45f),
+                    accentColor.copy(alpha = 0.15f)
+                )
+            )
+        }
+    }
+
+    Box(
         modifier = modifier
             .height(28.dp)
+            .clip(chipShape)
+            .background(backgroundBrush)
+            .border(
+                width = 0.75.dp,
+                brush = borderBrush,
+                shape = chipShape
+            )
             .bouncyPress(scaleDown = 0.90f)
-            .clickable { onClick() }
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 6.dp),
+            modifier = Modifier.padding(horizontal = 6.5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
@@ -705,12 +810,12 @@ private fun WingMiniAction(
                 tint = if (isPrimary) Color.White else accentColor,
                 modifier = Modifier.size(12.5.dp)
             )
-            Spacer(modifier = Modifier.width(3.dp))
+            Spacer(modifier = Modifier.width(3.5.dp))
             Text(
                 text = label,
                 fontSize = 10.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = if (isPrimary) Color.White else Color(0xFFE2E8F0),
+                fontWeight = FontWeight.SemiBold,
+                color = if (isPrimary) Color.White else Color(0xFFF1F5F9),
                 maxLines = 1
             )
         }
