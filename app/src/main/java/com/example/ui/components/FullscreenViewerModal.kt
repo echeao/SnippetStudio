@@ -7,6 +7,7 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -156,12 +157,17 @@ fun FullscreenViewerModal(
 ) {
     val context = LocalContext.current
     val haptics = rememberAppHaptics()
+    val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val themeColors = remember(initialThemeType) { CodeThemes.getTheme(initialThemeType) }
 
     // 编辑状态机
     var isEditingMode by remember { mutableStateOf(false) }
     var currentContent by remember(snippet.content) { mutableStateOf(snippet.content) }
     var editorInstance by remember { mutableStateOf<CodeEditor?>(null) }
+
+    val isMarkdownSnippet = remember(snippet.category) {
+        snippet.category.equals("Markdown", ignoreCase = true)
+    }
 
     val isHtmlSnippet = remember(snippet.category, currentContent) {
         snippet.category.equals("HTML", ignoreCase = true) ||
@@ -170,8 +176,10 @@ fun FullscreenViewerModal(
             currentContent.contains("<div", ignoreCase = true)
     }
 
+    val isPreviewSupported = isHtmlSnippet || isMarkdownSnippet
+
     var isPreviewActive by remember(snippet.id) {
-        mutableStateOf(if (isHtmlSnippet) initialIsPreview else false)
+        mutableStateOf(if (isPreviewSupported) initialIsPreview else false)
     }
 
     var isWordWrap by remember { mutableStateOf(false) }
@@ -217,7 +225,7 @@ fun FullscreenViewerModal(
             decorFitsSystemWindows = false
         )
     ) {
-        val isDarkCanvas = initialThemeType != CodeThemeType.CLEAN_LIGHT && !(isHtmlSnippet && isPreviewActive && previewBg == PreviewBackground.LIGHT)
+        val isDarkCanvas = initialThemeType != CodeThemeType.CLEAN_LIGHT && !(isPreviewSupported && isPreviewActive && previewBg == PreviewBackground.LIGHT)
 
         // 配置 Dialog Window 真全屏穿透并彻底隐藏状态栏
         val view = LocalView.current
@@ -263,19 +271,20 @@ fun FullscreenViewerModal(
             }
         }
 
-        val canvasBg = if (isHtmlSnippet && isPreviewActive) {
+        val canvasBg = if (isPreviewSupported && isPreviewActive) {
             when (previewBg) {
                 PreviewBackground.LIGHT -> Color(0xFFFFFFFF)
                 PreviewBackground.DARK -> Color(0xFF0F172A)
+                PreviewBackground.OLED_BLACK -> Color(0xFF000000)
                 PreviewBackground.TRANSPARENT -> Color.Transparent
             }
         } else {
             themeColors.background
         }
 
-        // 🌟 方案C首行代码避让缓冲区（严格遵循 120Hz 渲染铁律）：
-        // 处于页面最顶部时保留 44dp 弹性留白，首行代码自然避开 Xiaomi 17 四曲大 R 角与居中小胶囊；
-        // 向上滑动浏览时走 graphicsLayer.translationY，完全杜绝连续 padding 触发每帧 View 重新 Measure/Layout 的开销！
+        // 🌟 首行代码安全避让区：
+        // 1. 查看模式：回顶保留 44dp 留白避让小胶囊，上滑时走 120Hz graphicsLayer 满屏穿透画卷；
+        // 2. 编辑模式：固定物理 padding(top = 44.dp)，确保光标聚焦与输入时首行代码永远清晰坐落于小胶囊正下方！
         val density = androidx.compose.ui.platform.LocalDensity.current
         val targetCanvasOffsetPx = if (isAtTop && !isEditingMode) with(density) { 44.dp.toPx() } else 0f
         val canvasTranslationY by animateFloatAsState(
@@ -299,19 +308,21 @@ fun FullscreenViewerModal(
                     .fillMaxSize()
                     .imePadding()
             ) {
-                // 1. 核心代码/HTML画卷区：硬件加速图层隔离，满帧 120Hz 零 Layout 抖动
+                // 1. 核心代码/HTML画卷区：硬件加速图层隔离，编辑模式物理避让 44dp
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
+                        .padding(top = if (isEditingMode) 44.dp else 0.dp)
                         .graphicsLayer {
-                            translationY = canvasTranslationY
+                            translationY = if (isEditingMode) 0f else canvasTranslationY
                         }
                 ) {
-                    if (isHtmlSnippet && isPreviewActive) {
+                    if (isPreviewSupported && isPreviewActive) {
                         HtmlPreviewView(
                             htmlContent = currentContent,
                             previewBg = previewBg,
+                            contentType = if (isMarkdownSnippet) PreviewContentType.MARKDOWN else PreviewContentType.HTML,
                             reloadTrigger = reloadPreviewTrigger,
                             hasRoundedCorners = false,
                             hasBorder = false,
@@ -372,29 +383,56 @@ fun FullscreenViewerModal(
                     }
                 }
 
-                // 2. 原地全屏编辑时的底部辅助符号条（跟随软键盘弹起）
+                // 2. 原地全屏编辑时的底部辅助符号条（适配全面屏手势底栏与软键盘联动）
                 if (isEditingMode) {
-                    CodeSymbolAccessoryBar(
-                        onInsertSymbol = { sym ->
-                            haptics.tick()
-                            editorInstance?.let { editor ->
-                                editor.insertText(sym, sym.length)
-                            }
-                        },
-                        onUndo = {
-                            haptics.tick()
-                            editorInstance?.undo()
-                        },
-                        onRedo = {
-                            haptics.tick()
-                        },
-                        onHideKeyboard = {
-                            haptics.tick()
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(if (isDarkCanvas) Color(0xFF0F172A) else Color(0xFFF1F5F9))
-                    )
+                    val barBg = if (isDarkCanvas) Color(0xFF0F172A) else Color(0xFFF1F5F9)
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = barBg
+                    ) {
+                        CodeSymbolAccessoryBar(
+                            onInsertSymbol = { sym ->
+                                haptics.tick()
+                                editorInstance?.let { editor ->
+                                    try {
+                                        editor.insertText(sym, sym.length)
+                                    } catch (_: Exception) {
+                                        currentContent += sym
+                                    }
+                                } ?: run {
+                                    currentContent += sym
+                                }
+                            },
+                            onUndo = {
+                                haptics.tick()
+                                try {
+                                    if (editorInstance?.canUndo() == true) {
+                                        editorInstance?.undo()
+                                    } else {
+                                        Toast.makeText(context, "已无更早撤销历史", Toast.LENGTH_SHORT).show()
+                                    }
+                                } catch (_: Exception) {}
+                            },
+                            onRedo = {
+                                haptics.tick()
+                                try {
+                                    if (editorInstance?.canRedo() == true) {
+                                        editorInstance?.redo()
+                                    } else {
+                                        Toast.makeText(context, "已无重做历史", Toast.LENGTH_SHORT).show()
+                                    }
+                                } catch (_: Exception) {}
+                            },
+                            onHideKeyboard = {
+                                haptics.tick()
+                                keyboardController?.hide()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .padding(vertical = 4.dp)
+                        )
+                    }
                 }
             }
 
@@ -405,7 +443,7 @@ fun FullscreenViewerModal(
                 isExpanded = isIslandExpanded,
                 isEditingMode = isEditingMode,
                 snippet = snippet,
-                isHtmlSnippet = isHtmlSnippet,
+                isPreviewSupported = isPreviewSupported,
                 isPreviewActive = isPreviewActive,
                 isWordWrap = isWordWrap,
                 topPadding = islandTopOffset,
@@ -472,7 +510,7 @@ private fun DynamicIslandSystem(
     isExpanded: Boolean,
     isEditingMode: Boolean,
     snippet: SnippetEntity,
-    isHtmlSnippet: Boolean,
+    isPreviewSupported: Boolean,
     isPreviewActive: Boolean,
     isWordWrap: Boolean,
     topPadding: androidx.compose.ui.unit.Dp,
@@ -601,13 +639,13 @@ private fun DynamicIslandSystem(
                 }
             }
         } else {
-            // 🌟 方案B展翼形态：以中央物理摄像头为几何绝对中心的左右黄金对称排布
+            // 🌟 方案 B 展翼形态：以中央物理摄像头为绝对盲区，左右黄金对称排布
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 6.dp)
             ) {
-                // 【左翼】：收起按钮 + 语言微 Chip + 原地编辑/保存
+                // 【左翼】：收起按钮 + 原地编辑 + 代码折行
                 Row(
                     modifier = Modifier.align(Alignment.CenterStart),
                     verticalAlignment = Alignment.CenterVertically,
@@ -632,39 +670,7 @@ private fun DynamicIslandSystem(
                         )
                     }
 
-                    // 语言微晶 Chip
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color(0xFF3B82F6).copy(alpha = 0.35f),
-                                        Color(0xFF1D4ED8).copy(alpha = 0.20f)
-                                    )
-                                )
-                            )
-                            .border(
-                                width = 0.65.dp,
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color(0xFF93C5FD).copy(alpha = 0.50f),
-                                        Color(0xFF3B82F6).copy(alpha = 0.20f)
-                                    )
-                                ),
-                                shape = RoundedCornerShape(6.dp)
-                            )
-                    ) {
-                        Text(
-                            text = snippet.category,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF93C5FD),
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.5.dp)
-                        )
-                    }
-
-                    // 1. 原地编辑 / 完成保存（放置于左翼，彻底避开中央物理摄像头）
+                    // 1. 原地编辑 / 完成保存
                     WingMiniAction(
                         label = if (isEditingMode) "完成" else "编辑",
                         icon = if (isEditingMode) Icons.Default.Check else Icons.Default.Edit,
@@ -672,31 +678,8 @@ private fun DynamicIslandSystem(
                         isPrimary = isEditingMode,
                         onClick = onToggleEditMode
                     )
-                }
 
-                // 【中央】：前置摄像头绝对几何避让纯黑区（严格居中对齐，硬件微孔完美隐匿于纯黑）
-                Spacer(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .width(36.dp)
-                )
-
-                // 【右翼】：复制 + 折行 + 退出全屏（HTML时附带预览）
-                Row(
-                    modifier = Modifier.align(Alignment.CenterEnd),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    // 2. 复制代码
-                    WingMiniAction(
-                        label = "复制",
-                        icon = Icons.Default.ContentCopy,
-                        accentColor = Color(0xFF38BDF8),
-                        isPrimary = false,
-                        onClick = onCopyCode
-                    )
-
-                    // 3. 代码折行
+                    // 2. 代码折行（左翼平衡位，彻底消除右翼拥挤）
                     WingMiniAction(
                         label = if (isWordWrap) "单行" else "折行",
                         icon = Icons.AutoMirrored.Filled.WrapText,
@@ -704,9 +687,23 @@ private fun DynamicIslandSystem(
                         isPrimary = false,
                         onClick = onToggleWordWrap
                     )
+                }
 
-                    // 4. HTML 源码/预览切换
-                    if (isHtmlSnippet) {
+                // 【中央】：前置摄像头绝对几何避让纯黑区（严格居中，硬件微孔完美隐匿于 44dp 绝对盲区中）
+                Spacer(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .width(44.dp)
+                )
+
+                // 【右翼】：源码/预览 + 复制 + 退出全屏（与左翼完全对齐平衡）
+                Row(
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    // 3. HTML / Markdown 源码与渲染预览切换（若支持预览）
+                    if (isPreviewSupported) {
                         WingMiniAction(
                             label = if (isPreviewActive) "源码" else "预览",
                             icon = if (isPreviewActive) Icons.Default.Code else Icons.Default.Preview,
@@ -715,6 +712,15 @@ private fun DynamicIslandSystem(
                             onClick = onTogglePreview
                         )
                     }
+
+                    // 4. 复制代码
+                    WingMiniAction(
+                        label = "复制",
+                        icon = Icons.Default.ContentCopy,
+                        accentColor = Color(0xFF38BDF8),
+                        isPrimary = false,
+                        onClick = onCopyCode
+                    )
 
                     // 5. 退出全屏独立按钮（带微透晶体底衬）
                     Box(
@@ -808,7 +814,7 @@ private fun WingMiniAction(
         contentAlignment = Alignment.Center
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 6.5.dp),
+            modifier = Modifier.padding(horizontal = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {

@@ -200,7 +200,16 @@ class NestedScrollWebView @JvmOverloads constructor(
 enum class PreviewBackground(val label: String, val bgHex: String, val textHex: String) {
     LIGHT("浅色", "#FFFFFF", "#1E293B"),
     DARK("深色", "#0F172A", "#F8FAFC"),
+    OLED_BLACK("纯黑", "#000000", "#F8FAFC"),
     TRANSPARENT("透明", "transparent", "#0F172A")
+}
+
+/**
+ * 实时富文本预览内容类型：支持标准 HTML5 网页与 GitHub Flavored Markdown
+ */
+enum class PreviewContentType {
+    HTML,
+    MARKDOWN
 }
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -209,6 +218,7 @@ fun HtmlPreviewView(
     htmlContent: String,
     modifier: Modifier = Modifier,
     previewBg: PreviewBackground = PreviewBackground.LIGHT,
+    contentType: PreviewContentType = PreviewContentType.HTML,
     reloadTrigger: Int = 0,
     hasRoundedCorners: Boolean = true,
     hasBorder: Boolean = true,
@@ -220,8 +230,12 @@ fun HtmlPreviewView(
     var lastError by remember { mutableStateOf<String?>(null) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
-    val processedHtml = remember(htmlContent, previewBg) {
-        prepareHtml(htmlContent, previewBg)
+    val processedHtml = remember(htmlContent, previewBg, contentType) {
+        if (contentType == PreviewContentType.MARKDOWN) {
+            com.example.ui.markdown.MarkdownTemplate.renderHtml(htmlContent, previewBg)
+        } else {
+            prepareHtml(htmlContent, previewBg)
+        }
     }
 
     DisposableEffect(Unit) {
@@ -272,6 +286,7 @@ fun HtmlPreviewView(
                 when (previewBg) {
                     PreviewBackground.LIGHT -> Color(0xFFFFFFFF)
                     PreviewBackground.DARK -> Color(0xFF0F172A)
+                    PreviewBackground.OLED_BLACK -> Color(0xFF000000)
                     PreviewBackground.TRANSPARENT -> Color(0xFFF1F5F9)
                 }
             )

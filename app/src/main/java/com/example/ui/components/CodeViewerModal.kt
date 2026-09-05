@@ -111,6 +111,10 @@ fun CodeViewerModal(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val themeColors = remember(themeType) { CodeThemes.getTheme(themeType) }
 
+    val isMarkdownSnippet = remember(snippet.category) {
+        snippet.category.equals("Markdown", ignoreCase = true)
+    }
+
     val isHtmlSnippet = remember(snippet.category, snippet.content) {
         snippet.category.equals("HTML", ignoreCase = true) ||
             snippet.content.contains("<html", ignoreCase = true) ||
@@ -118,8 +122,10 @@ fun CodeViewerModal(
             snippet.content.contains("<div", ignoreCase = true)
     }
 
+    val isPreviewSupported = isHtmlSnippet || isMarkdownSnippet
+
     var isPreviewActive by remember(snippet.id) {
-        mutableStateOf(isHtmlSnippet)
+        mutableStateOf(isPreviewSupported)
     }
 
     var previewBg by remember { mutableStateOf(PreviewBackground.LIGHT) }
@@ -315,9 +321,9 @@ fun CodeViewerModal(
                             expanded = isMenuExpanded,
                             onDismissRequest = { isMenuExpanded = false }
                         ) {
-                            if (isHtmlSnippet && isPreviewActive) {
+                            if (isPreviewSupported && isPreviewActive) {
                                 DropdownMenuItem(
-                                    text = { Text("刷新网页预览") },
+                                    text = { Text(if (isMarkdownSnippet) "刷新 Markdown 预览" else "刷新网页预览") },
                                     leadingIcon = {
                                         Icon(Icons.Default.Refresh, contentDescription = null, tint = BrandBlue)
                                     },
@@ -338,8 +344,13 @@ fun CodeViewerModal(
                                         isMenuExpanded = false
                                         try {
                                             val cacheFile = File(context.cacheDir, "preview.html")
+                                            val htmlToOpen = if (isMarkdownSnippet) {
+                                                com.example.ui.markdown.MarkdownTemplate.renderHtml(snippet.content, previewBg)
+                                            } else {
+                                                snippet.content
+                                            }
                                             FileOutputStream(cacheFile).use { out ->
-                                                out.write(snippet.content.toByteArray(Charsets.UTF_8))
+                                                out.write(htmlToOpen.toByteArray(Charsets.UTF_8))
                                             }
                                             val uri = androidx.core.content.FileProvider.getUriForFile(
                                                 context,
@@ -366,7 +377,8 @@ fun CodeViewerModal(
                                     onClick = {
                                         previewBg = when (previewBg) {
                                             PreviewBackground.LIGHT -> PreviewBackground.DARK
-                                            PreviewBackground.DARK -> PreviewBackground.TRANSPARENT
+                                            PreviewBackground.DARK -> PreviewBackground.OLED_BLACK
+                                            PreviewBackground.OLED_BLACK -> PreviewBackground.TRANSPARENT
                                             PreviewBackground.TRANSPARENT -> PreviewBackground.LIGHT
                                         }
                                     },
@@ -482,8 +494,8 @@ fun CodeViewerModal(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // View Mode Tab (Code vs HTML Preview) - Slim, High-end segmented pill
-            if (isHtmlSnippet) {
+            // View Mode Tab (Code vs HTML/Markdown Preview) - Slim, High-end segmented pill
+            if (isPreviewSupported) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -546,7 +558,7 @@ fun CodeViewerModal(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "实时网页预览",
+                                text = if (isMarkdownSnippet) "Markdown 渲染" else "实时网页预览",
                                 fontSize = 12.sp,
                                 fontWeight = if (isPreviewActive) FontWeight.Bold else FontWeight.Normal,
                                 color = if (isPreviewActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
@@ -558,11 +570,12 @@ fun CodeViewerModal(
                 Spacer(modifier = Modifier.height(10.dp))
             }
 
-            // Content Area: HTML Preview or Syntax Highlighted Code
-            if (isHtmlSnippet && isPreviewActive) {
+            // Content Area: HTML/Markdown Preview or Syntax Highlighted Code
+            if (isPreviewSupported && isPreviewActive) {
                 HtmlPreviewView(
                     htmlContent = snippet.content,
                     previewBg = previewBg,
+                    contentType = if (isMarkdownSnippet) PreviewContentType.MARKDOWN else PreviewContentType.HTML,
                     reloadTrigger = reloadPreviewTrigger,
                     modifier = Modifier
                         .fillMaxWidth()

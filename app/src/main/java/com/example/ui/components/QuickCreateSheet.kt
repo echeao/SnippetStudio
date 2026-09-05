@@ -44,8 +44,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Preview
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
@@ -142,6 +144,18 @@ fun QuickCreateSheet(
     val lineCount = lines.size
     val charCount = draft.content.length
     val byteSizeKb = String.format("%.1f", draft.content.toByteArray(Charsets.UTF_8).size / 1024f)
+
+    val isMarkdown = remember(currentCategory) {
+        currentCategory.equals("Markdown", ignoreCase = true)
+    }
+    val isHtml = remember(currentCategory, draft.content) {
+        currentCategory.equals("HTML", ignoreCase = true) ||
+            draft.content.contains("<html", ignoreCase = true) ||
+            draft.content.contains("<!DOCTYPE", ignoreCase = true) ||
+            draft.content.contains("<div", ignoreCase = true)
+    }
+    val isPreviewable = isMarkdown || isHtml
+    var isPreviewMode by remember(currentCategory) { mutableStateOf(false) }
 
     // 45° 迎光微晶高光切边描边
     val specularBorderBrush = remember(isDark) {
@@ -464,46 +478,118 @@ fun QuickCreateSheet(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // 🌟 5. 微缩代码预览与指标面板 (Micro Preview Box)
+                    // 🌟 5. 微缩代码预览与指标面板 (Micro Preview Box，支持源码与 Markdown/HTML 双模切换)
                     Card(
                         shape = RoundedCornerShape(14.dp),
                         colors = CardDefaults.cardColors(containerColor = cardBg),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            // 微缩代码内容（限制高度且支持垂直滑动）
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 60.dp, max = 150.dp)
-                                    .verticalScroll(rememberScrollState())
-                                    .padding(horizontal = 12.dp, vertical = 10.dp)
-                            ) {
-                                Row {
-                                    // 行号列
-                                    Column(
-                                        horizontalAlignment = Alignment.End,
-                                        modifier = Modifier.padding(end = 10.dp)
+                            // 当属于 Markdown 或 HTML 时，展示顶部模式切换胶囊
+                            if (isPreviewable) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = if (isMarkdown) "Markdown 排版" else "HTML 网页排版",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (isPreviewMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                        modifier = Modifier
+                                            .bouncyPress(scaleDown = 0.90f)
+                                            .clickable {
+                                                haptics.tick()
+                                                isPreviewMode = !isPreviewMode
+                                            }
                                     ) {
-                                        for (i in 1..minOf(lineCount, 60)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isPreviewMode) Icons.Default.Code else Icons.Default.Preview,
+                                                contentDescription = null,
+                                                tint = if (isPreviewMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
                                             Text(
-                                                text = "$i",
+                                                text = if (isPreviewMode) "查看源码" else "渲染预览",
                                                 fontSize = 11.sp,
-                                                fontFamily = FontFamily.Monospace,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-                                                lineHeight = 16.sp
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isPreviewMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
                                     }
+                                }
 
-                                    // 代码文本
-                                    Text(
-                                        text = draft.content,
-                                        fontSize = 11.5.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
-                                        lineHeight = 16.sp
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f),
+                                    thickness = 0.5.dp
+                                )
+                            }
+
+                            // 内容展示区：若处于预览模式则呈现轻量 HtmlPreviewView，否则呈现经典带行号代码文本
+                            if (isPreviewable && isPreviewMode) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(150.dp)
+                                        .clip(RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 10.dp))
+                                ) {
+                                    HtmlPreviewView(
+                                        htmlContent = draft.content,
+                                        previewBg = if (isDark) PreviewBackground.OLED_BLACK else PreviewBackground.LIGHT,
+                                        contentType = if (isMarkdown) PreviewContentType.MARKDOWN else PreviewContentType.HTML,
+                                        hasRoundedCorners = false,
+                                        hasBorder = false,
+                                        modifier = Modifier.fillMaxSize()
                                     )
+                                }
+                            } else {
+                                // 微缩代码内容（限制高度且支持垂直滑动）
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 60.dp, max = 150.dp)
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
+                                    Row {
+                                        // 行号列
+                                        Column(
+                                            horizontalAlignment = Alignment.End,
+                                            modifier = Modifier.padding(end = 10.dp)
+                                        ) {
+                                            for (i in 1..minOf(lineCount, 60)) {
+                                                Text(
+                                                    text = "$i",
+                                                    fontSize = 11.sp,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                                                    lineHeight = 16.sp
+                                                )
+                                            }
+                                        }
+
+                                        // 代码文本
+                                        Text(
+                                            text = draft.content,
+                                            fontSize = 11.5.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+                                            lineHeight = 16.sp
+                                        )
+                                    }
                                 }
                             }
 

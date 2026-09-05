@@ -135,12 +135,18 @@ fun FullscreenCodeEditorDialog(
     var isFullscreenPreviewOpen by remember { mutableStateOf(false) }
     var editorRef by remember { mutableStateOf<CodeEditor?>(null) }
 
+    val isMarkdownSnippet = remember(selectedCategory) {
+        selectedCategory.equals("Markdown", ignoreCase = true)
+    }
+
     val isHtmlSnippet = remember(selectedCategory, content) {
         selectedCategory.equals("HTML", ignoreCase = true) ||
             content.contains("<html", ignoreCase = true) ||
             content.contains("<!DOCTYPE", ignoreCase = true) ||
             content.contains("<div", ignoreCase = true)
     }
+
+    val isPreviewSupported = isHtmlSnippet || isMarkdownSnippet
 
     val lineCount = remember(content) { content.split("\n").size }
     val charCount = remember(content) { content.length }
@@ -482,8 +488,8 @@ fun FullscreenCodeEditorDialog(
                     }
                 }
 
-                // 4. HTML 实时预览 Tab 分段选择器（仅针对 HTML）
-                if (isHtmlSnippet) {
+                // 4. HTML / Markdown 实时预览 Tab 分段选择器
+                if (isPreviewSupported) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -547,7 +553,7 @@ fun FullscreenCodeEditorDialog(
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = "实时网页预览",
+                                    text = if (isMarkdownSnippet) "Markdown 渲染" else "实时网页预览",
                                     fontSize = 11.5.sp,
                                     fontWeight = if (isEditorPreviewMode) FontWeight.Bold else FontWeight.Normal,
                                     color = if (isEditorPreviewMode) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
@@ -563,9 +569,11 @@ fun FullscreenCodeEditorDialog(
                         .fillMaxWidth()
                         .weight(1f)
                 ) {
-                    if (isHtmlSnippet && isEditorPreviewMode) {
+                    if (isPreviewSupported && isEditorPreviewMode) {
                         HtmlPreviewView(
                             htmlContent = content,
+                            contentType = if (isMarkdownSnippet) PreviewContentType.MARKDOWN else PreviewContentType.HTML,
+                            previewBg = if (themeType == CodeThemeType.CLEAN_LIGHT) PreviewBackground.LIGHT else PreviewBackground.OLED_BLACK,
                             modifier = Modifier.fillMaxSize()
                         )
                     } else {
@@ -683,7 +691,7 @@ fun FullscreenCodeEditorDialog(
         FullscreenViewerModal(
             snippet = previewSnippet,
             initialThemeType = themeType,
-            initialIsPreview = isHtmlSnippet,
+            initialIsPreview = isPreviewSupported,
             onDismiss = { isFullscreenPreviewOpen = false },
             onEdit = { isFullscreenPreviewOpen = false },
             onToggleStar = { isStarred = !isStarred },
