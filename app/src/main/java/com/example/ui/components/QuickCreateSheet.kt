@@ -1,13 +1,11 @@
 package com.example.ui.components
 
-import android.graphics.drawable.ColorDrawable
+import android.app.Activity
 import android.os.Build
-import android.view.ViewGroup
-import android.view.WindowManager
+import androidx.activity.compose.BackHandler
 import androidx.core.view.WindowCompat
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -164,65 +162,40 @@ fun QuickCreateSheet(
     val surfaceBg = if (isDark) Color(0xFF0C111C) else Color(0xFFFFFFFF)
     val cardBg = if (isDark) Color(0xFF131A26) else Color(0xFFF1F5F9)
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
-    ) {
-        val view = LocalView.current
-        DisposableEffect(view) {
-            var parent = view.parent
-            while (parent != null) {
-                if (parent is DialogWindowProvider) {
-                    val window = parent.window
-                    window.setLayout(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                    window.setDimAmount(0f) // 遮罩由内部 Compose Box 绘制
-                    window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
-                    // 🌟 彻底清除系统状态栏/导航栏默认背景色，强制全景穿透
-                    window.clearFlags(
-                        WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS or
-                                WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION
-                    )
-                    window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
-                    window.statusBarColor = android.graphics.Color.TRANSPARENT
-                    window.navigationBarColor = android.graphics.Color.TRANSPARENT
-                    WindowCompat.setDecorFitsSystemWindows(window, false)
-                    // 暗色微晶遮罩下确保状态栏图标清晰明亮
-                    WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = false
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                        window.attributes = window.attributes.apply {
-                            layoutInDisplayCutoutMode =
-                                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                        }
-                    }
-                    break
-                }
-                parent = parent.parent
+    // 🌟 拦截物理返回键与全面屏边缘手势返回
+    BackHandler(onBack = onDismiss)
+
+    // 🌟 协调暗色微晶遮罩下的状态栏明暗质感
+    val view = LocalView.current
+    DisposableEffect(view, isDark) {
+        val window = (view.context as? Activity)?.window
+        val insetsController = window?.let { WindowCompat.getInsetsController(it, view) }
+        val originalLightStatus = insetsController?.isAppearanceLightStatusBars
+        // 暗色微晶遮罩下状态栏图标呈清晰纯白色
+        insetsController?.isAppearanceLightStatusBars = false
+        onDispose {
+            if (originalLightStatus != null) {
+                insetsController.isAppearanceLightStatusBars = originalLightStatus
             }
-            onDispose {}
         }
+    }
 
-        // 动态计算手势横条与系统导航栏高度
-        // 遵循 Xiaomi 17 & HyperOS 全面屏与大 R 角规范：
-        // 1. 提升浮岛底部安全悬浮高度至保底 48dp（手势条高度通常 15~20dp，卡片底沿与手势条留出整整 18~22dp 纯净呼吸留白）；
-        // 2. 在三键导航模式下自动提升至 navBarBottom + 20dp（约 68dp），彻底杜绝误触；
-        // 3. 移除顶部贴底抽屉专属把手，使独立悬浮微晶浮岛形态更加紧凑洗练；
-        // 4. 显式注入 Surface(shape = RoundedCornerShape(32.dp))，确保阴影与微晶背景完全同心闭合。
-        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        val floatingBottomPadding = maxOf(navBarBottom + 20.dp, 48.dp)
+    // 动态计算手势横条与系统导航栏高度
+    // 遵循 Xiaomi 17 & HyperOS 全面屏与大 R 角规范：
+    // 1. 采用同窗原生全景浮层架构 (In-Window Overlay)，与宿主 Activity 共享同一个 Edge-to-Edge Window；
+    // 2. 55% 暗色微晶遮罩从屏幕物理底边 100% 贯穿至微孔屏最顶端，彻底从根源上消灭原生 DialogWindow 带来的状态栏白色块！
+    // 3. 提升浮岛底部安全悬浮高度至保底 48dp，与手势横条留出 20dp 纯净呼吸留白；
+    // 4. 显式注入 Surface(shape = RoundedCornerShape(32.dp))，确保阴影与微晶背景完全同心闭合。
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val floatingBottomPadding = maxOf(navBarBottom + 20.dp, 48.dp)
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.55f))
-                .clickable(onClick = onDismiss),
-            contentAlignment = Alignment.BottomCenter
-        ) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.55f))
+            .clickable(onClick = onDismiss),
+        contentAlignment = Alignment.BottomCenter
+    ) {
             Surface(
                 shape = RoundedCornerShape(32.dp),
                 modifier = Modifier
@@ -623,7 +596,6 @@ fun QuickCreateSheet(
                         }
                     }
                 }
-            }
         }
     }
 }
