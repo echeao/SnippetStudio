@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SnippetStudio 视觉风格对齐与高保真原型 Demo</title>
+  <!-- Tailwind CSS via Google CDN -->
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+
+    :root {
+      --font-code: 'JetBrains Mono', monospace;
+      --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    /* 45° 迎光微晶高光切边 */
+    .specular-border-light {
+      border: 1px solid transparent;
+      background-image: linear-gradient(#ffffff, #ffffff), linear-gradient(135deg, #ffffff 0%, #cbd5e1 50%, #e2e8f0 100%);
+      background-origin: border-box;
+      background-clip: padding-box, border-box;
+    }
+
+    .specular-border-dark {
+      border: 1px solid transparent;
+      background-image: linear-gradient(#0e1422, #0e1422), linear-gradient(135deg, rgba(255,255,255,0.3) 0%, rgba(255,255,255,0.08) 50%, rgba(255,255,255,0.02) 100%);
+      background-origin: border-box;
+      background-clip: padding-box, border-box;
+    }
+
+    /* 晶体雾面柔光基底 (Light) */
+    .crystal-surface-light {
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(243, 247, 254, 0.90) 100%);
+      box-shadow: 0 4px 20px -2px rgba(99, 102, 241, 0.04);
+    }
+
+    /* 晶体雾面柔光基底 (Dark) */
+    .crystal-surface-dark {
+      background: linear-gradient(180deg, rgba(21, 29, 42, 0.85) 0%, rgba(14, 20, 34, 0.75) 100%);
+      box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.5);
+    }
+
+    /* 果冻徽章高光微浮雕 */
+    .jelly-badge {
+      position: relative;
+      overflow: hidden;
+    }
+    .jelly-badge::after {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0; height: 42%;
+      background: linear-gradient(180deg, rgba(255,255,255,0.35) 0%, rgba(255,255,255,0.05) 100%);
+      border-radius: inherit;
+    }
+
+    /* 阻尼按压动效 */
+    .press-bounce {
+      transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.18s ease;
+    }
+    .press-bounce:active {
+      transform: scale(0.95);
+      opacity: 0.88;
+    }
+
+    /* 隐藏滚动条 */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* 动态极光脉冲 */
+    @keyframes pulse-soft {
+      0%, 100% { opacity: 0.12; transform: scale(1); }
+      50% { opacity: 0.22; transform: scale(1.06); }
+    }
+    .aurora-orb {
+      animation: pulse-soft 7s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen p-4 md:p-8 flex flex-col items-center justify-center">
+
+  <!-- 顶部控制台：切换模式 & 风格解密 -->
+  <header class="w-full max-w-5xl mb-6 flex flex-wrap items-center justify-between gap-4 px-2">
+    <div>
+      <div class="flex items-center gap-2">
+        <span class="inline-block w-2.5 h-2.5 rounded-full bg-cyan-400 animate-ping"></span>
+        <h1 class="text-xl md:text-2xl font-bold tracking-tight text-white flex items-center gap-2">
+          SnippetStudio
+          <span class="text-xs px-2.5 py-0.5 rounded-full bg-blue-500/20 text-cyan-300 font-mono border border-cyan-500/30">Hyper-Crystal UI</span>
+        </h1>
+      </div>
+      <p class="text-xs text-slate-400 mt-1">全局统一「微晶雾面 · 45°迎光切边 · 果冻徽章」高保真全屏互动原型</p>
+    </div>
+
+    <!-- 控制面板 -->
+    <div class="flex items-center gap-3 bg-slate-800/80 backdrop-blur-md p-1.5 rounded-2xl border border-slate-700/60 shadow-lg">
+      <!-- 白昼 / 暗夜切换 -->
+      <button id="themeToggleBtn" onclick="toggleTheme()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-700/80 hover:bg-slate-600 text-slate-200 transition-all">
+        <span id="themeIcon">☀️</span>
+        <span id="themeLabel">白昼微晶</span>
+      </button>
+
+      <!-- 页面直跳快捷标签 -->
+      <div class="hidden sm:flex items-center bg-slate-900/60 p-1 rounded-xl gap-1 text-xs">
+        <button onclick="switchTab(0)" class="tab-pill px-2.5 py-1 rounded-lg text-slate-300 hover:text-white transition-all active-pill">图1 空间</button>
+        <button onclick="switchTab(1)" class="tab-pill px-2.5 py-1 rounded-lg text-slate-300 hover:text-white transition-all">图2 仓库(优化)</button>
+        <button onclick="switchTab(2)" class="tab-pill px-2.5 py-1 rounded-lg text-slate-300 hover:text-white transition-all">图3 同步(优化)</button>
+        <button onclick="switchTab(3)" class="tab-pill px-2.5 py-1 rounded-lg text-slate-300 hover:text-white transition-all">图4 设置(优化)</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主舞台：Xiaomi 17 旗舰视口模拟器 (392px 紧凑单手宽) -->
+  <main class="relative">
+    <!-- 手机外框 -->
+    <div id="phoneFrame" class="w-[392px] h-[830px] rounded-[48px] p-3.5 shadow-2xl relative transition-all duration-300 border-[3px] border-slate-700 bg-slate-950 shadow-cyan-500/10">
+      
+      <!-- 手机听筒/微孔摄像头 -->
+      <div class="absolute top-7 left-1/2 -translate-x-1/2 w-4 h-4 bg-black rounded-full z-50 border border-slate-800/80 flex items-center justify-center">
+        <div class="w-1.5 h-1.5 rounded-full bg-slate-900"></div>
+      </div>
+
+      <!-- 手机屏幕内胆 (纯通透渲染画布) -->
+      <div id="screenCanvas" class="w-full h-full rounded-[38px] overflow-hidden relative flex flex-col transition-colors duration-300 bg-gradient-to-b from-[#f0f6ff] via-[#f7faff] to-[#edf4fc] text-slate-800">
+        
+        <!-- 背景 P3 广色域环境柔光弥散晕 (Atmospheric Ambient Glow Orbs) -->
+        <div class="absolute inset-0 pointer-events-none overflow-hidden z-0">
+          <div id="orbTop" class="aurora-orb absolute -top-16 -right-16 w-72 h-72 rounded-full bg-cyan-300/35 blur-3xl"></div>
+          <div id="orbBottom" class="aurora-orb absolute -bottom-20 -left-20 w-80 h-80 rounded-full bg-blue-400/25 blur-3xl"></div>
+        </div>
+
+        <!-- 顶部系统状态栏 (状态栏与时间) -->
+        <div class="relative z-20 pt-3 px-6 flex justify-between items-center text-xs font-semibold select-none opacity-85">
+          <span class="font-mono tracking-tight" id="statusClock">11:51</span>
+          <div class="flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M12 3c-4.97 0-9 4.03-9 9 0 2.12.74 4.07 1.97 5.61L4.35 18.25C3.52 16.5 3 14.33 3 12c0-4.97 4.03-9 9-9s9 4.03 9 9c0 2.33-.52 4.5-1.35 6.25l-.62-.64C20.26 16.07 21 14.12 21 12c0-4.97-4.03-9-9-9z"/></svg>
+            <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M12 4C7.31 4 3.07 5.9 0 8.98L12 21 24 8.98C20.93 5.9 16.69 4 12 4zm0 3.3c3.48 0 6.64 1.35 9 3.55L12 19.3 3 10.85c2.36-2.2 5.52-3.55 9-3.55z"/></svg>
+            <div class="w-4 h-2.5 border border-current rounded-sm p-0.5 flex items-center">
+              <div class="w-full h-full bg-current rounded-xs"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 滚动屏幕主体区域 (4 个 Tab 容器) -->
+        <div id="scrollContainer" class="relative z-10 flex-1 overflow-y-auto no-scrollbar px-4 pt-4 pb-28">
+
+          <!-- ========================================================================= -->
+          <!-- 🌟 TAB 0：图 1【代码空间 / 首页标杆】 -->
+          <!-- ========================================================================= -->
+          <div id="tab0" class="tab-screen space-y-4">
+            <!-- 顶栏 -->
+            <div class="flex items-center justify-between">
+              <div>
+                <h2 class="text-2xl font-bold tracking-tight text-slate-900 screen-title">代码空间</h2>
+                <p class="text-xs text-slate-500 screen-sub">欢迎回来，进行今日的代码灵感归档</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button onclick="toggleTheme()" class="press-bounce w-9 h-9 rounded-full bg-white/70 shadow-sm border border-slate-200/80 flex items-center justify-center text-slate-700">
+                  <span class="text-sm">🌙</span>
+                </button>
+                <button class="press-bounce w-9 h-9 rounded-full bg-white/70 shadow-sm border border-slate-200/80 flex items-center justify-center text-slate-700">
+                  <span class="text-sm">☁️</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 数据洞察概览 Hero 卡片 -->
+            <div class="crystal-card p-4 rounded-3xl border border-white/80 backdrop-blur-md relative overflow-hidden">
+              <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center gap-2">
+                  <div class="w-6 h-6 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-600 text-xs">📊</div>
+                  <span class="text-xs font-bold text-slate-900 card-title">数据洞察概览</span>
+                </div>
+                <div class="px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 text-[10px] font-semibold flex items-center gap-1">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                  本地 SQLite 毫秒级
+                </div>
+              </div>
+
+              <!-- 三联极光指标卡片 -->
+              <div class="grid grid-cols-3 gap-2">
+                <div class="p-2.5 rounded-2xl bg-gradient-to-b from-blue-500/5 to-white/70 border border-blue-400/30 text-center">
+                  <div class="text-[10px] text-slate-500">全部片段</div>
+                  <div class="text-xl font-bold text-blue-600 font-mono my-0.5">9</div>
+                  <div class="text-[9px] text-blue-400/80">Snippets</div>
+                </div>
+                <div class="p-2.5 rounded-2xl bg-gradient-to-b from-amber-500/5 to-white/70 border border-amber-400/30 text-center">
+                  <div class="text-[10px] text-slate-500">星标收藏</div>
+                  <div class="text-xl font-bold text-amber-500 font-mono my-0.5">0</div>
+                  <div class="text-[9px] text-amber-500/80">Starred</div>
+                </div>
+                <div class="p-2.5 rounded-2xl bg-gradient-to-b from-emerald-500/5 to-white/70 border border-emerald-400/30 text-center">
+                  <div class="text-[10px] text-slate-500">语言种类</div>
+                  <div class="text-xl font-bold text-emerald-600 font-mono my-0.5">13</div>
+                  <div class="text-[9px] text-emerald-500/80">Languages</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 快捷模板创建网格 -->
+            <div>
+              <div class="flex items-center justify-between mb-2.5 px-1">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-sm font-bold text-slate-900 card-title">快捷模板创建</span>
+                  <span class="text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-blue-100 text-blue-700 font-bold">6</span>
+                </div>
+                <span class="text-xs text-blue-600 font-medium cursor-pointer">⚙️ 管理模板</span>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2.5">
+                <!-- Kotlin 卡片 -->
+                <div class="crystal-card p-3 rounded-2xl border border-white/80 relative overflow-hidden press-bounce cursor-pointer group">
+                  <div class="flex justify-between items-start mb-2">
+                    <div class="jelly-badge w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 shadow-sm flex items-center justify-center text-white text-xs font-bold font-mono">
+                      &lt;/&gt;
+                    </div>
+                    <span class="text-slate-400 text-xs group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform">↗</span>
+                  </div>
+                  <div class="text-sm font-bold text-slate-900 card-title">Kotlin</div>
+                  <div class="text-[10px] text-slate-500 mt-0.5">Android &amp; 协程代码</div>
+                </div>
+
+                <!-- Python 卡片 -->
+                <div class="crystal-card p-3 rounded-2xl border border-white/80 relative overflow-hidden press-bounce cursor-pointer group">
+                  <div class="flex justify-between items-start mb-2">
+                    <div class="jelly-badge w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 shadow-sm flex items-center justify-center text-white text-xs font-bold font-mono">
+                      py
+                    </div>
+                    <span class="text-slate-400 text-xs">↗</span>
+                  </div>
+                  <div class="text-sm font-bold text-slate-900 card-title">Python</div>
+                  <div class="text-[10px] text-slate-500 mt-0.5">脚本与数据分析</div>
+                </div>
+
+                <!-- JavaScript 卡片 -->
+                <div class="crystal-card p-3 rounded-2xl border border-white/80 relative overflow-hidden press-bounce cursor-pointer group">
+                  <div class="flex justify-between items-start mb-2">
+                    <div class="jelly-badge w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-yellow-500 shadow-sm flex items-center justify-center text-white text-xs font-bold font-mono">
+                      JS
+                    </div>
+                    <span class="text-slate-400 text-xs">↗</span>
+                  </div>
+                  <div class="text-sm font-bold text-slate-900 card-title">JavaScript</div>
+                  <div class="text-[10px] text-slate-500 mt-0.5">全栈与业务函数</div>
+                </div>
+
+                <!-- Prompt 卡片 -->
+                <div class="crystal-card p-3 rounded-2xl border border-white/80 relative overflow-hidden press-bounce cursor-pointer group">
+                  <div class="flex justify-between items-start mb-2">
+                    <div class="jelly-badge w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-500 shadow-sm flex items-center justify-center text-white text-xs font-bold">
+                      ✨
+                    </div>
+                    <span class="text-slate-400 text-xs">↗</span>
+                  </div>
+                  <div class="text-sm font-bold text-slate-900 card-title">Prompt</div>
+                  <div class="text-[10px] text-slate-500 mt-0.5">AI 专家通用提示词</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ========================================================================= -->
+          <!-- 🌟 TAB 1：图 2【文件仓库 · 优化后代码工坊收藏馆】 -->
+          <!-- ========================================================================= -->
+          <div id="tab1" class="tab-screen space-y-3.5 hidden">
+            <!-- 优化后顶栏：去除突兀深蓝大实心钮，换为清透微晶悬浮按钮 -->
+            <div class="flex items-center justify-between">
+              <div>
+                <h2 class="text-2xl font-bold tracking-tight text-slate-900 screen-title">文件仓库</h2>
+                <p class="text-xs text-slate-500 screen-sub">共 9 个代码片段 · <span class="text-blue-600 font-medium">微晶代码收藏馆</span></p>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <!-- 优化：微晶透光极简视图切换 -->
+                <button class="press-bounce w-9 h-9 rounded-full bg-white/70 shadow-sm border border-slate-200/80 flex items-center justify-center text-slate-700">
+                  <span class="text-xs">☷</span>
+                </button>
+                <button class="press-bounce w-9 h-9 rounded-full bg-white/70 shadow-sm border border-slate-200/80 flex items-center justify-center text-slate-700">
+                  <span class="text-xs">⇅</span>
+                </button>
+                <button onclick="toggleTheme()" class="press-bounce w-9 h-9 rounded-full bg-white/70 shadow-sm border border-slate-200/80 flex items-center justify-center text-slate-700">
+                  <span class="text-xs">🌙</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 优化后搜索岛：45°迎光切边 + 柔光高透基底 -->
+            <div class="crystal-card px-3.5 py-2.5 rounded-2xl border border-white/90 flex items-center gap-2.5 shadow-sm">
+              <span class="text-slate-400 text-sm">🔍</span>
+              <input type="text" placeholder="按标题、关键字或语法快速检索..." class="bg-transparent text-xs w-full outline-none text-slate-800 placeholder-slate-400">
+              <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-200/60 text-slate-500 font-mono">⌘K</span>
+            </div>
+
+            <!-- 优化后横向分类胶囊：告别原版扎眼深蓝块，采用 15% 柔蓝透光雾面 -->
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
+              <button class="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-blue-500/15 border border-blue-500/30 text-blue-600 flex-shrink-0 shadow-sm">
+                全部
+              </button>
+              <button class="px-3 py-1.5 rounded-full text-xs font-medium bg-white/60 border border-slate-200/80 text-slate-600 flex-shrink-0 hover:bg-white">
+                ★ 仅收藏
+              </button>
+              <button class="px-3 py-1.5 rounded-full text-xs font-medium bg-white/60 border border-slate-200/80 text-slate-600 flex-shrink-0 hover:bg-white">
+                Git 已同步
+              </button>
+              <button class="px-3 py-1.5 rounded-full text-xs font-medium bg-white/60 border border-slate-200/80 text-slate-600 flex-shrink-0 hover:bg-white">
+                Markdown
+              </button>
+              <button class="px-3 py-1.5 rounded-full text-xs font-medium bg-white/60 border border-slate-200/80 text-slate-600 flex-shrink-0 hover:bg-white">
+                Kotlin
+              </button>
+            </div>
+
+            <!-- 优化后列表项：18dp 微晶卡片 + 3D果冻徽章 + 等宽单行代码柔槽 -->
+            <div class="space-y-2.5">
+              <!-- Item 1: HTML -->
+              <div class="crystal-card p-3 rounded-2xl border border-white/80 shadow-sm press-bounce cursor-pointer">
+                <div class="flex items-center gap-3">
+                  <div class="jelly-badge w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex-shrink-0 flex items-center justify-center text-white text-[11px] font-bold font-mono">
+                    HTML
+                  </div>
+                  <div class="flex-1 min-w-0">
+                    <div class="flex items-center justify-between">
+                      <h4 class="text-xs font-bold text-slate-900 truncate card-title">HTML/Web_0677</h4>
+                      <span class="text-[10px] text-slate-400 font-mono">01:09</span>
+                    </div>
+                    <!-- 精致代码柔槽 -->
+                    <div class="mt-1 px-2 py-0.5 rounded-lg bg-slate-100/80 border border-slate-200/50 text-[11px] font-mono text-slate-600 truncate">
+                      &lt;!DOCTYPE html&gt; &lt;html lang="en"&gt;
+                    </div>
+                    <div class="flex items-center justify-between mt-1.5">
+                      <div class="flex items-center gap-1.5 text-[9px] text-slate-400">
+                        <span class="px-1.5 py-0.2 rounded bg-blue-50 text-blue-600 font-semibold">HTML</span>
+                        <span>24行 · 628B</span>
+                      </div>
+                      <div class="flex items-center gap-2 text-slate-400 text-xs">
+                        <span>☆</span>
+                        <span>⋮</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Item 2: Python -->
+              <div class="crystal-card p-3 rounded-2xl border border-white/80 shadow-sm press-bounce cursor-pointer">
+                <div class="flex items-center gap-3">
+                  <div class="jelly-badge w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex-shrink-0 flex items-center justify-center text-white text-[11px] font-bold font-mono">
+                    py
+                  </div>
+                  <div class="flex-1 min-w-0">
+                    <div class="flex items-center justify-between">
+                      <h4 class="text-xs font-bold text-slate-900 truncate card-title">Python_3828</h4>
+                      <span class="text-[10px] text-slate-400 font-mono">01:09</span>
+                    </div>
+                    <div class="mt-1 px-2 py-0.5 rounded-lg bg-slate-100/80 border border-slate-200/50 text-[11px] font-mono text-slate-600 truncate">
+                      import os, sys; from pathlib import Path
+                    </div>
+                    <div class="flex items-center justify-between mt-1.5">
+                      <div class="flex items-center gap-1.5 text-[9px] text-slate-400">
+                        <span class="px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-600 font-semibold">Python</span>
+                        <span>21行 · 761B</span>
+                      </div>
+                      <div class="flex items-center gap-2 text-slate-400 text-xs">
+                        <span>☆</span>
+                        <span>⋮</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Item 3: Markdown -->
+              <div class="crystal-card p-3 rounded-2xl border border-white/80 shadow-sm press-bounce cursor-pointer">
+                <div class="flex items-center gap-3">
+                  <div class="jelly-badge w-10 h-10 rounded-xl bg-gradient-to-br from-fuchsia-500 to-pink-600 flex-shrink-0 flex items-center justify-center text-white text-[11px] font-bold font-mono">
+                    md
+                  </div>
+                  <div class="flex-1 min-w-0">
+                    <div class="flex items-center justify-between">
+                      <h4 class="text-xs font-bold text-slate-900 truncate card-title">Markdown_6466</h4>
+                      <span class="text-[10px] text-slate-400 font-mono">01:08</span>
+                    </div>
+                    <div class="mt-1 px-2 py-0.5 rounded-lg bg-slate-100/80 border border-slate-200/50 text-[11px] font-mono text-slate-600 truncate">
+                      # 架构设计与 120Hz LTPO 铁律备忘
+                    </div>
+                    <div class="flex items-center justify-between mt-1.5">
+                      <div class="flex items-center gap-1.5 text-[9px] text-slate-400">
+                        <span class="px-1.5 py-0.2 rounded bg-pink-50 text-pink-600 font-semibold">Markdown</span>
+                        <span>13行 · 206B</span>
+                      </div>
+                      <div class="flex items-center gap-2 text-slate-400 text-xs">
+                        <span>★</span>
+                        <span>⋮</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ========================================================================= -->
+          <!-- 🌟 TAB 2：图 3【Git 同步中心 · 优化后云端神经中枢】 -->
+          <!-- ========================================================================= -->
+          <div id="tab2" class="tab-screen space-y-3.5 hidden">
+            <!-- 顶栏 -->
+            <div class="flex items-center justify-between">
+              <div>
+                <h2 class="text-2xl font-bold tracking-tight text-slate-900 screen-title">Git 同步中心</h2>
+                <p class="text-xs text-slate-500 screen-sub">双向代码漫游 · Gists &amp; 专属仓库</p>
+              </div>
+              <span class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-200/60 text-slate-600 font-medium">未连接</span>
+            </div>
+
+            <!-- 优化后 Hero：对标图 1 数据洞察的「GitHub 云端神经中枢」卡片 -->
+            <div class="crystal-card p-4 rounded-3xl border border-white/80 relative overflow-hidden shadow-sm">
+              <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center gap-2">
+                  <div class="jelly-badge w-7 h-7 rounded-lg bg-gradient-to-br from-blue-600 to-cyan-500 flex items-center justify-center text-white text-xs">
+                    ☁️
+                  </div>
+                  <span class="text-xs font-bold text-slate-900 card-title">云端代码漫游中枢</span>
+                </div>
+                <div class="px-2 py-0.5 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-600 text-[10px] font-semibold flex items-center gap-1">
+                  <span class="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse"></span>
+                  AES-256 本地加密
+                </div>
+              </div>
+
+              <!-- 方案一与方案三融合：真实数据流 3 联极光指标卡 (对标图 1 首页数据洞察) -->
+              <div class="grid grid-cols-3 gap-2 mb-2">
+                <div class="p-2 rounded-2xl bg-gradient-to-b from-blue-500/5 to-white/70 border border-blue-400/30 text-center">
+                  <div class="text-[10px] text-slate-500">本地片段</div>
+                  <div class="text-xl font-bold text-blue-600 font-mono my-0.5">9</div>
+                  <div class="text-[8px] text-blue-400/80">待漫游上云</div>
+                </div>
+                <div class="p-2 rounded-2xl bg-gradient-to-b from-cyan-500/5 to-white/70 border border-cyan-400/30 text-center">
+                  <div class="text-[10px] text-slate-500">存储分布</div>
+                  <div class="text-sm font-bold text-cyan-600 font-mono my-0.5 mt-1.5">9 · 0</div>
+                  <div class="text-[8px] text-cyan-500/80">内部 · 磁盘</div>
+                </div>
+                <div class="p-2 rounded-2xl bg-gradient-to-b from-amber-500/5 to-white/70 border border-amber-400/30 text-center">
+                  <div class="text-[10px] text-slate-500">云端备份</div>
+                  <div class="text-sm font-bold text-amber-500 font-mono my-0.5 mt-1.5">未接入</div>
+                  <div class="text-[8px] text-amber-500/80">需鉴权授权</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Token 录入微晶卡片 -->
+            <div class="crystal-card p-4 rounded-3xl border border-white/80 space-y-3 shadow-sm">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-slate-900 card-title">Personal Access Token</span>
+                <span class="text-xs text-blue-600 font-medium cursor-pointer">❓ 如何获取？</span>
+              </div>
+
+              <!-- 微晶插槽输入框 -->
+              <div class="px-3 py-2.5 rounded-xl bg-slate-100/80 border border-slate-200/80 flex items-center gap-2">
+                <span class="text-blue-600 text-xs">🔑</span>
+                <input type="password" value="ghp_920183719827391823719" class="bg-transparent text-xs w-full outline-none text-slate-800 font-mono">
+                <span class="text-slate-400 text-xs cursor-pointer">👁</span>
+              </div>
+
+              <!-- 优化后按钮：旗舰渐变流光长胶囊 (电光蓝到霓虹青，带阻尼弹性) -->
+              <button class="press-bounce w-full py-3 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-500 text-white font-bold text-xs shadow-lg shadow-blue-500/25 flex items-center justify-center gap-1.5">
+                <span>⚡</span>
+                <span>连接并验证 GitHub 身份</span>
+              </button>
+
+              <div class="text-[10px] text-slate-400 text-center flex items-center justify-center gap-1">
+                <span>🔒</span> 仅需 gist / repo 读写权限 · Token 存储于系统 KeyStore
+              </div>
+            </div>
+
+            <!-- 同步策略微晶卡片 -->
+            <div class="crystal-card p-3.5 rounded-3xl border border-white/80 space-y-2.5">
+              <span class="text-[11px] font-bold text-slate-500">同步策略 (连接后可编辑)</span>
+              
+              <!-- 浮动微晶 Segmented Control -->
+              <div class="p-1 rounded-xl bg-slate-200/60 flex items-center text-xs font-semibold">
+                <div class="flex-1 py-1 text-center rounded-lg bg-white shadow-sm text-blue-600">Gist (推荐)</div>
+                <div class="flex-1 py-1 text-center text-slate-500">GitHub 仓库</div>
+              </div>
+
+              <div class="flex items-center justify-between pt-1">
+                <div>
+                  <div class="text-xs font-semibold text-slate-800 card-title">默认私有 (Secret Gist)</div>
+                  <div class="text-[10px] text-slate-400">创建私密 Gist，仅持有链接者可访问</div>
+                </div>
+                <!-- 柔光微开关 -->
+                <div class="w-10 h-6 rounded-full bg-slate-200 p-0.5 cursor-pointer">
+                  <div class="w-5 h-5 rounded-full bg-white shadow-sm"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ========================================================================= -->
+          <!-- 🌟 TAB 3：图 4【设置与偏好 · 优化后现代工坊控制台】 -->
+          <!-- ========================================================================= -->
+          <div id="tab3" class="tab-screen space-y-3.5 hidden">
+            <!-- 顶栏 -->
+            <div class="flex items-center justify-between">
+              <div>
+                <h2 class="text-2xl font-bold tracking-tight text-slate-900 screen-title">设置与偏好</h2>
+                <p class="text-xs text-slate-500 screen-sub">外观工坊 · 本地总线与资产管理</p>
+              </div>
+              <button onclick="toggleTheme()" class="press-bounce w-9 h-9 rounded-full bg-white/70 shadow-sm border border-slate-200/80 flex items-center justify-center text-slate-700">
+                <span class="text-xs">🌙</span>
+              </button>
+            </div>
+
+            <!-- 模块 1：外观视觉工坊 -->
+            <div class="space-y-1.5">
+              <div class="text-[11px] font-bold text-slate-500 px-1">外观</div>
+              <div class="crystal-card p-3.5 rounded-3xl border border-white/80 space-y-3 shadow-sm">
+                <!-- 浮动微晶外观切换滑块 -->
+                <div class="p-1 rounded-2xl bg-slate-200/60 flex items-center text-xs font-semibold">
+                  <div class="flex-1 py-1.5 text-center rounded-xl bg-white shadow-sm text-blue-600 flex items-center justify-center gap-1">
+                    <span>⚙️</span> 跟随系统
+                  </div>
+                  <div class="flex-1 py-1.5 text-center text-slate-500 flex items-center justify-center gap-1">
+                    <span>☀️</span> 明亮
+                  </div>
+                  <div class="flex-1 py-1.5 text-center text-slate-500 flex items-center justify-center gap-1">
+                    <span>🌙</span> 暗夜
+                  </div>
+                </div>
+
+                <!-- 代码高亮主题：大卡片直观色谱预览 -->
+                <div class="flex items-center justify-between pt-1 cursor-pointer">
+                  <div class="flex items-center gap-2.5">
+                    <div class="jelly-badge w-8 h-8 rounded-xl bg-purple-500/15 flex items-center justify-center text-purple-600 text-xs">
+                      🎨
+                    </div>
+                    <div>
+                      <div class="text-xs font-bold text-slate-900 card-title">代码高亮主题</div>
+                      <div class="text-[10px] text-slate-400">编辑器语法着色风格</div>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-xs font-semibold text-blue-600 font-mono">Tokyo Night</span>
+                    <div class="flex -space-x-1">
+                      <span class="w-2.5 h-2.5 rounded-full bg-[#1a1b26] border border-white"></span>
+                      <span class="w-2.5 h-2.5 rounded-full bg-[#7aa2f7] border border-white"></span>
+                      <span class="w-2.5 h-2.5 rounded-full bg-[#bb9af7] border border-white"></span>
+                      <span class="w-2.5 h-2.5 rounded-full bg-[#7dcfff] border border-white"></span>
+                    </div>
+                    <span class="text-slate-400 text-xs">›</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 模块 2：本地代码仓库总线 (Local Vault) -->
+            <div class="space-y-1.5">
+              <div class="text-[11px] font-bold text-slate-500 px-1">数据与存储</div>
+              <div class="crystal-card p-3.5 rounded-3xl border border-white/80 space-y-3 shadow-sm">
+                <!-- 开关行 -->
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center gap-2.5">
+                    <div class="jelly-badge w-8 h-8 rounded-xl bg-cyan-500/15 flex items-center justify-center text-cyan-600 text-xs">
+                      📁
+                    </div>
+                    <div>
+                      <div class="text-xs font-bold text-slate-900 card-title">手机本地磁盘仓库</div>
+                      <div class="text-[10px] text-slate-400">当前已接入手机本地存储目录</div>
+                    </div>
+                  </div>
+                  <div class="w-10 h-6 rounded-full bg-blue-600 p-0.5 cursor-pointer flex justify-end">
+                    <div class="w-5 h-5 rounded-full bg-white shadow-sm"></div>
+                  </div>
+                </div>
+
+                <div class="h-px bg-slate-200/60"></div>
+
+                <!-- 路径行 -->
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-slate-600">存储目录</span>
+                  <div class="flex items-center gap-1 text-blue-600 font-medium">
+                    <span class="px-2 py-0.5 rounded-md bg-blue-50 font-mono text-[11px]">Documents</span>
+                    <span>更换 ›</span>
+                  </div>
+                </div>
+
+                <!-- 重新扫描行 -->
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-slate-600">重新扫描磁盘</span>
+                  <div class="flex items-center gap-1 text-slate-400">
+                    <span class="text-[11px] font-mono">9 个片段</span>
+                    <span>›</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 模块 3：独立危险操作舱 (Pure Crystal Danger Zone) -->
+            <div class="space-y-1.5">
+              <div class="text-[11px] font-bold text-rose-500 px-1">危险专区 (安全隔离)</div>
+              <div class="p-3.5 rounded-3xl border border-rose-200/80 bg-gradient-to-b from-rose-50/70 to-white/70 space-y-2.5 shadow-sm">
+                <div class="flex items-center justify-between text-xs cursor-pointer">
+                  <div class="flex items-center gap-2 text-rose-600 font-semibold">
+                    <span>⛓️‍💥</span> 解除本地目录绑定
+                  </div>
+                  <span class="text-rose-400">›</span>
+                </div>
+                <div class="h-px bg-rose-200/50"></div>
+                <div class="flex items-center justify-between text-xs cursor-pointer">
+                  <div class="flex items-center gap-2 text-rose-600 font-semibold">
+                    <span>🗑️</span> 清空所有本地代码片段
+                  </div>
+                  <span class="text-rose-400">›</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- 底部浮动微晶导航岛 (Floating Dock Bar) -->
+        <div class="absolute bottom-5 left-4 right-4 z-40">
+          <div class="crystal-card px-4 py-2 rounded-full border border-white/80 shadow-xl backdrop-blur-xl flex items-center justify-between">
+            <!-- Tab 0: 空间 -->
+            <button onclick="switchTab(0)" id="dockBtn0" class="dock-btn flex flex-col items-center gap-0.5 text-blue-600">
+              <div class="w-8 h-8 rounded-full bg-blue-500/15 flex items-center justify-center text-sm">⊞</div>
+            </button>
+
+            <!-- Tab 1: 仓库 -->
+            <button onclick="switchTab(1)" id="dockBtn1" class="dock-btn flex flex-col items-center gap-0.5 text-slate-400 hover:text-slate-600">
+              <div class="w-8 h-8 rounded-full flex items-center justify-center text-sm">📁</div>
+            </button>
+
+            <!-- 中心浮动发光 FAB (+) -->
+            <button class="press-bounce w-11 h-11 -mt-4 rounded-full bg-gradient-to-tr from-blue-600 via-indigo-500 to-cyan-400 shadow-lg shadow-blue-500/40 text-white font-bold text-xl flex items-center justify-center border-2 border-white">
+              +
+            </button>
+
+            <!-- Tab 2: 同步 -->
+            <button onclick="switchTab(2)" id="dockBtn2" class="dock-btn flex flex-col items-center gap-0.5 text-slate-400 hover:text-slate-600">
+              <div class="w-8 h-8 rounded-full flex items-center justify-center text-sm">☁️</div>
+            </button>
+
+            <!-- Tab 3: 设置 -->
+            <button onclick="switchTab(3)" id="dockBtn3" class="dock-btn flex flex-col items-center gap-0.5 text-slate-400 hover:text-slate-600">
+              <div class="w-8 h-8 rounded-full flex items-center justify-center text-sm">⚙️</div>
+            </button>
+          </div>
+
+          <!-- Xiaomi 17 底部手势操作条 -->
+          <div class="w-28 h-1 bg-slate-400/60 rounded-full mx-auto mt-2"></div>
+        </div>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- 底部设计语言注记 -->
+  <footer class="mt-6 text-center text-xs text-slate-400 max-w-xl">
+    <span class="text-cyan-400 font-semibold">● 统一美学原则：</span>
+    所有卡片均搭载 45° 迎光切边与 98% 冰透微晶基底，0 系统发灰阴影，果冻 Squircle 徽章统一对齐图 1。
+  </footer>
+
+  <script>
+    let currentTab = 0;
+    let isDark = false;
+
+    function switchTab(index) {
+      currentTab = index;
+      for (let i = 0; i < 4; i++) {
+        const tabEl = document.getElementById(`tab${i}`);
+        const dockBtn = document.getElementById(`dockBtn${i}`);
+        if (i === index) {
+          tabEl.classList.remove('hidden');
+          dockBtn.className = "dock-btn flex flex-col items-center gap-0.5 text-blue-600";
+          dockBtn.firstElementChild.className = "w-8 h-8 rounded-full bg-blue-500/15 flex items-center justify-center text-sm";
+        } else {
+          tabEl.classList.add('hidden');
+          dockBtn.className = "dock-btn flex flex-col items-center gap-0.5 text-slate-400 hover:text-slate-600";
+          dockBtn.firstElementChild.className = "w-8 h-8 rounded-full flex items-center justify-center text-sm";
+        }
+      }
+
+      // 顶部 Pills 状态
+      document.querySelectorAll('.tab-pill').forEach((pill, idx) => {
+        if (idx === index) {
+          pill.className = "tab-pill px-2.5 py-1 rounded-lg text-white bg-blue-600/80 font-semibold transition-all";
+        } else {
+          pill.className = "tab-pill px-2.5 py-1 rounded-lg text-slate-300 hover:text-white transition-all";
+        }
+      });
+
+      // 平滑滚动回顶
+      document.getElementById('scrollContainer').scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function toggleTheme() {
+      isDark = !isDark;
+      const canvas = document.getElementById('screenCanvas');
+      const themeIcon = document.getElementById('themeIcon');
+      const themeLabel = document.getElementById('themeLabel');
+
+      if (isDark) {
+        canvas.className = "w-full h-full rounded-[38px] overflow-hidden relative flex flex-col transition-colors duration-300 bg-black text-slate-100";
+        themeIcon.textContent = "🌙";
+        themeLabel.textContent = "暗夜 OLED 纯黑";
+        document.querySelectorAll('.crystal-card').forEach(card => {
+          card.classList.remove('crystal-surface-light');
+          card.classList.add('crystal-surface-dark');
+          card.style.borderColor = 'rgba(255, 255, 255, 0.12)';
+        });
+        document.querySelectorAll('.card-title').forEach(el => el.classList.replace('text-slate-900', 'text-white'));
+        document.querySelectorAll('.screen-title').forEach(el => el.classList.replace('text-slate-900', 'text-white'));
+      } else {
+        canvas.className = "w-full h-full rounded-[38px] overflow-hidden relative flex flex-col transition-colors duration-300 bg-gradient-to-b from-[#f0f6ff] via-[#f7faff] to-[#edf4fc] text-slate-800";
+        themeIcon.textContent = "☀️";
+        themeLabel.textContent = "白昼微晶";
+        document.querySelectorAll('.crystal-card').forEach(card => {
+          card.classList.remove('crystal-surface-dark');
+          card.classList.add('crystal-surface-light');
+          card.style.borderColor = 'rgba(255, 255, 255, 0.85)';
+        });
+        document.querySelectorAll('.card-title').forEach(el => el.classList.replace('text-white', 'text-slate-900'));
+        document.querySelectorAll('.screen-title').forEach(el => el.classList.replace('text-white', 'text-slate-900'));
+      }
+    }
+
+    // 初始化应用样式
+    document.querySelectorAll('.crystal-card').forEach(card => card.classList.add('crystal-surface-light'));
+    switchTab(0);
+
+    // 时钟走字
+    setInterval(() => {
+      const now = new Date();
+      document.getElementById('statusClock').textContent = 
+        `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    }, 1000);
+  </script>
+</body>
+</html>

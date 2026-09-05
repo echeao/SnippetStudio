@@ -175,13 +175,63 @@ fun SnippetCard(
     val haptics = rememberAppHaptics()
     val cardInteractionSource = remember { MutableInteractionSource() }
 
+    val isDark = MaterialTheme.colorScheme.surface.let {
+        it.red * 0.299f + it.green * 0.587f + it.blue * 0.114f < 0.5f
+    }
+
+    // 🌟 1. 45° 迎光微晶高光切边（复用着色器，120Hz 零重绘 GC 开销）
+    val specularBorderBrush = remember(isDark) {
+        if (isDark) {
+            Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.26f),
+                    Color.White.copy(alpha = 0.08f),
+                    Color(0x18FFFFFF),
+                    Color(0x06000000)
+                ),
+                start = Offset.Zero,
+                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+            )
+        } else {
+            Brush.linearGradient(
+                colors = listOf(
+                    Color.White,
+                    Color(0xFFE2E8F0),
+                    Color(0xFFE2E8F0)
+                ),
+                start = Offset.Zero,
+                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+            )
+        }
+    }
+
+    // 🌟 2. 极光纯净微晶雾面基底
+    val frostedSurfaceBrush = remember(isDark) {
+        if (isDark) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xB8151D2A),
+                    Color(0x9E0E1422)
+                )
+            )
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xFAFFFFFF),
+                    Color(0xEEF8FAFF)
+                )
+            )
+        }
+    }
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
+            .background(frostedSurfaceBrush)
             .border(
                 width = 1.dp,
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f),
+                brush = specularBorderBrush,
                 shape = RoundedCornerShape(20.dp)
             )
             // 遵循 Compose 120Hz 高刷列表铁律：
@@ -196,8 +246,8 @@ fun SnippetCard(
                 }
             )
             .testTag("snippet_card_${snippet.id}"),
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 1.dp
+        color = Color.Transparent,
+        shadowElevation = 0.dp
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             // 🌟 核心性能优化 3：右上角语言专属径向弥散柔光场接入 Modifier.drawWithCache

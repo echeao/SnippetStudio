@@ -160,8 +160,8 @@ fun FilesTab(
                         onClick = onToggleViewMode,
                         shape = CircleShape,
                         colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = if (uiState.isCompactView) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = if (uiState.isCompactView) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = if (uiState.isCompactView) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         ),
                         modifier = Modifier
                             .size(40.dp)
@@ -241,17 +241,64 @@ fun FilesTab(
             }
         }
 
-        // Search Bar
+        // 🌟 2. 微晶悬浮搜索岛 (45° 迎光切边 + 98%->93% 冰透微晶雾面，消灭脏灰阴影)
         item {
+            val searchBorderBrush = remember(isDarkTheme) {
+                if (isDarkTheme) {
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        colors = listOf(
+                            androidx.compose.ui.graphics.Color.White.copy(alpha = 0.26f),
+                            androidx.compose.ui.graphics.Color.White.copy(alpha = 0.08f),
+                            androidx.compose.ui.graphics.Color(0x18FFFFFF),
+                            androidx.compose.ui.graphics.Color(0x06000000)
+                        ),
+                        start = androidx.compose.ui.geometry.Offset.Zero,
+                        end = androidx.compose.ui.geometry.Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+                    )
+                } else {
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        colors = listOf(
+                            androidx.compose.ui.graphics.Color.White,
+                            androidx.compose.ui.graphics.Color(0xFFE2E8F0),
+                            androidx.compose.ui.graphics.Color(0xFFE2E8F0)
+                        ),
+                        start = androidx.compose.ui.geometry.Offset.Zero,
+                        end = androidx.compose.ui.geometry.Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+                    )
+                }
+            }
+
+            val searchSurfaceBrush = remember(isDarkTheme) {
+                if (isDarkTheme) {
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        colors = listOf(
+                            androidx.compose.ui.graphics.Color(0xB8151D2A),
+                            androidx.compose.ui.graphics.Color(0x9E0E1422)
+                        )
+                    )
+                } else {
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        colors = listOf(
+                            androidx.compose.ui.graphics.Color(0xFAFFFFFF),
+                            androidx.compose.ui.graphics.Color(0xEEF8FAFF)
+                        )
+                    )
+                }
+            }
+
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = androidx.compose.foundation.BorderStroke(
-                    1.dp,
-                    MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-                ),
-                shadowElevation = 1.dp,
-                modifier = Modifier.fillMaxWidth()
+                shape = RoundedCornerShape(18.dp),
+                color = androidx.compose.ui.graphics.Color.Transparent,
+                shadowElevation = 0.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(searchSurfaceBrush)
+                    .border(
+                        width = 1.dp,
+                        brush = searchBorderBrush,
+                        shape = RoundedCornerShape(18.dp)
+                    )
             ) {
                 Row(
                     modifier = Modifier
@@ -262,7 +309,7 @@ fun FilesTab(
                     Icon(
                         imageVector = Icons.Default.Search,
                         contentDescription = "搜索",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (uiState.searchQuery.isNotEmpty()) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                         modifier = Modifier.size(20.dp)
                     )
 
@@ -272,18 +319,18 @@ fun FilesTab(
                         value = uiState.searchQuery,
                         onValueChange = onSearchChange,
                         textStyle = TextStyle(
-                            fontSize = 14.sp,
+                            fontSize = 13.5.sp,
                             color = MaterialTheme.colorScheme.onSurface
                         ),
                         singleLine = true,
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        cursorBrush = SolidColor(BrandBlue),
                         decorationBox = { innerTextField ->
                             Box(modifier = Modifier.fillMaxWidth()) {
                                 if (uiState.searchQuery.isEmpty()) {
                                     Text(
                                         text = "按标题、关键字或语法快速检索...",
-                                        fontSize = 14.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
                                     )
                                 }
                                 innerTextField()
@@ -311,7 +358,7 @@ fun FilesTab(
             }
         }
 
-        // Horizontal Filter Pills (All, Favorite, Markdown, JS, HTML, Prompt, etc.)
+        // 🌟 3. 通透流光分类胶囊标签 (15% 柔蓝透光雾面，告别原版生硬深蓝块)
         item {
             Row(
                 modifier = Modifier
@@ -321,14 +368,30 @@ fun FilesTab(
             ) {
                 filterOptions.forEach { (tagKey, tagLabel) ->
                     val isSelected = uiState.selectedFilterTag.equals(tagKey, ignoreCase = true)
+                    val tagBgColor = if (isSelected) {
+                        BrandBlue.copy(alpha = if (isDarkTheme) 0.25f else 0.14f)
+                    } else {
+                        if (isDarkTheme) androidx.compose.ui.graphics.Color(0x28FFFFFF) else androidx.compose.ui.graphics.Color(0x99FFFFFF)
+                    }
+                    val tagBorderColor = if (isSelected) {
+                        BrandBlue.copy(alpha = 0.40f)
+                    } else {
+                        if (isDarkTheme) androidx.compose.ui.graphics.Color(0x1AFFFFFF) else androidx.compose.ui.graphics.Color(0xFFE2E8F0)
+                    }
+                    val tagTextColor = if (isSelected) {
+                        BrandBlue
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                    }
+
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                        color = tagBgColor,
                         border = androidx.compose.foundation.BorderStroke(
                             1.dp,
-                            if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                            tagBorderColor
                         ),
-                        shadowElevation = if (isSelected) 2.dp else 0.dp,
+                        shadowElevation = 0.dp,
                         modifier = Modifier
                             .clip(RoundedCornerShape(14.dp))
                             .bouncyClickable(
@@ -340,9 +403,9 @@ fun FilesTab(
                     ) {
                         Text(
                             text = tagLabel,
-                            fontSize = 13.sp,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = tagTextColor,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                         )
                     }

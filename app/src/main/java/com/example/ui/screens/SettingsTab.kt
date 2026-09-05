@@ -314,12 +314,15 @@ fun SettingsTab(
         }
 
         // ==========================================
-        // 分组二：数据与存储 (Data & Storage Group)
+        // 分组二：本地代码仓库总线 (Local Vault)
         // ==========================================
         item {
-            SettingSectionHeader(title = "数据与存储")
+            SettingSectionHeader(title = "本地代码总线")
 
-            SettingGroupCard(modifier = Modifier.testTag("card_local_folder_settings")) {
+            SettingGroupCard(
+                isDarkTheme = isDarkTheme,
+                modifier = Modifier.testTag("card_local_folder_settings")
+            ) {
                 // 1. 手机本地磁盘仓库开关
                 SettingSwitchRow(
                     title = "手机本地磁盘仓库",
@@ -359,7 +362,7 @@ fun SettingsTab(
                                     text = "更换",
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             },
                             onClick = { folderPickerLauncher.launch(null) },
@@ -378,25 +381,12 @@ fun SettingsTab(
                                 Text(
                                     text = "${uiState.snippets.size} 个片段",
                                     fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontFamily = FontFamily.Monospace
                                 )
                             },
                             onClick = onScanLocalFolder,
                             modifier = Modifier.testTag("btn_scan_local_folder")
-                        )
-
-                        SettingDivider(insetStart = 56.dp)
-
-                        // 解除本地绑定
-                        SettingRowItem(
-                            title = "解除本地目录绑定",
-                            subtitle = "停止监听并断开与此文件夹的关联",
-                            icon = Icons.Default.LinkOff,
-                            iconTint = MaterialTheme.colorScheme.error,
-                            titleColor = MaterialTheme.colorScheme.error,
-                            showChevron = false,
-                            onClick = { showUnlinkDialog = true },
-                            modifier = Modifier.testTag("btn_unlink_local_folder")
                         )
                     }
                 }
@@ -413,10 +403,16 @@ fun SettingsTab(
                         modifier = Modifier.testTag("btn_select_local_folder")
                     )
                 }
+            }
+        }
 
-                SettingDivider(insetStart = 16.dp)
+        // ==========================================
+        // 分组三：数据资产与导出 (Data Assets)
+        // ==========================================
+        item {
+            SettingSectionHeader(title = "数据资产")
 
-                // 2. 导出所有代码片段为 Markdown
+            SettingGroupCard(isDarkTheme = isDarkTheme) {
                 SettingRowItem(
                     title = "导出全部片段 (Markdown)",
                     subtitle = "生成离线 .md 文档包，可自由分享或备份",
@@ -441,16 +437,39 @@ fun SettingsTab(
                         context.startActivity(Intent.createChooser(sendIntent, "导出代码片段合集"))
                     }
                 )
+            }
+        }
 
-                SettingDivider(insetStart = 16.dp)
+        // ==========================================
+        // 分组四：危险操作专属舱 (Danger Zone Glass)
+        // ==========================================
+        item {
+            SettingSectionHeader(title = "危险专区 (安全隔离)")
 
-                // 3. 危险区域：清空所有本地数据（融入列表末尾，维持整体克制感）
+            com.example.ui.components.DangerGroupCard(isDarkTheme = isDarkTheme) {
+                if (hasLocalFolder) {
+                    // 解除本地绑定
+                    SettingRowItem(
+                        title = "解除本地目录绑定",
+                        subtitle = "停止监听并断开与此文件夹的关联",
+                        icon = Icons.Default.LinkOff,
+                        iconTint = BrandRose,
+                        titleColor = BrandRose,
+                        showChevron = false,
+                        onClick = { showUnlinkDialog = true },
+                        modifier = Modifier.testTag("btn_unlink_local_folder")
+                    )
+                    SettingDivider(insetStart = 56.dp)
+                }
+
+                // 清空所有本地数据
                 SettingRowItem(
                     title = "清空所有本地代码片段",
                     subtitle = "删除本地数据库中的所有代码，不可撤销",
                     icon = Icons.Default.Delete,
                     iconTint = BrandRose,
                     titleColor = BrandRose,
+                    showChevron = false,
                     onClick = { showClearDialog = true },
                     modifier = Modifier.testTag("btn_clear_all_data")
                 )

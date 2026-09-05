@@ -49,6 +49,11 @@ import com.example.ui.util.HapticStyle
 import com.example.ui.util.bouncyClickable
 import com.example.ui.util.rememberAppHaptics
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.luminance
+import com.example.ui.theme.BrandRose
+
 /**
  * 设置页面分组小标题
  * 遵循 12~13sp 优雅灰阶加粗规范，提供明确的视觉分组
@@ -69,29 +74,202 @@ fun SettingSectionHeader(
 }
 
 /**
- * 通用设置分组卡片容器
- * 统一 18dp 圆角与微晶细边框，将多个设置项聚合，消除孤立卡片碎片感
+ * 通用设置分组微晶卡片容器 (Specular Frosted Glass Card)
+ * 深度对齐图 1 首页数据洞察与模板卡片规范：
+ * 1. 45° 迎光双 Pass 物理高光切边（左上 Pure White 到右下浅冷石板线）
+ * 2. 98% -> 93% 纯净冰透微晶雾面基底，透出底层全景柔光
+ * 3. 彻底重置 shadowElevation = 0.dp，消灭 Android 系统级发灰黑圈
+ * 4. 20dp 旗舰级大圆角，提供温润握持呼吸感
  */
 @Composable
 fun SettingGroupCard(
     modifier: Modifier = Modifier,
+    isDarkTheme: Boolean? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val isDark = isDarkTheme ?: (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
+
+    // 🌟 1. 45° 迎光微晶高光切边（硬件加速单 Pass 线性着色器，120Hz 零重绘开销）
+    val specularBorderBrush = remember(isDark) {
+        if (isDark) {
+            Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.26f),
+                    Color.White.copy(alpha = 0.08f),
+                    Color(0x18FFFFFF),
+                    Color(0x06000000)
+                ),
+                start = Offset.Zero,
+                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+            )
+        } else {
+            Brush.linearGradient(
+                colors = listOf(
+                    Color.White,
+                    Color(0xFFE2E8F0),
+                    Color(0xFFE2E8F0)
+                ),
+                start = Offset.Zero,
+                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+            )
+        }
+    }
+
+    // 🌟 2. 极光纯净微晶雾面基底（去灰提纯，与环境光柔和交融）
+    val frostedSurfaceBrush = remember(isDark) {
+        if (isDark) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xB8151D2A),
+                    Color(0x9E0E1422)
+                )
+            )
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xFAFFFFFF),
+                    Color(0xEEF8FAFF)
+                )
+            )
+        }
+    }
+
     Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)
-        ),
-        shadowElevation = 1.dp,
-        modifier = modifier.fillMaxWidth()
+        shape = RoundedCornerShape(20.dp),
+        color = Color.Transparent,
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(frostedSurfaceBrush)
+            .border(
+                width = 1.dp,
+                brush = specularBorderBrush,
+                shape = RoundedCornerShape(20.dp)
+            ),
+        shadowElevation = 0.dp
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 4.dp),
             content = content
+        )
+    }
+}
+
+/**
+ * 危险破坏性操作专属微晶卡片容器 (Danger Zone Glass)
+ * 浅粉红微晶雾面 + 警示红微晶渐变边框，提供强烈的视觉隔离与防误触警示
+ */
+@Composable
+fun DangerGroupCard(
+    modifier: Modifier = Modifier,
+    isDarkTheme: Boolean? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val isDark = isDarkTheme ?: (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
+
+    val dangerBorderBrush = remember(isDark) {
+        if (isDark) {
+            Brush.linearGradient(
+                colors = listOf(
+                    BrandRose.copy(alpha = 0.40f),
+                    BrandRose.copy(alpha = 0.15f),
+                    Color.Transparent
+                ),
+                start = Offset.Zero,
+                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+            )
+        } else {
+            Brush.linearGradient(
+                colors = listOf(
+                    Color.White,
+                    BrandRose.copy(alpha = 0.35f),
+                    Color(0xFFFFE4E6)
+                ),
+                start = Offset.Zero,
+                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+            )
+        }
+    }
+
+    val dangerSurfaceBrush = remember(isDark) {
+        if (isDark) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color(0x28EF4444),
+                    Color(0x18151D2A)
+                )
+            )
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xFAFDF2F2),
+                    Color(0xEEFFF5F5)
+                )
+            )
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = Color.Transparent,
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(dangerSurfaceBrush)
+            .border(
+                width = 1.dp,
+                brush = dangerBorderBrush,
+                shape = RoundedCornerShape(20.dp)
+            ),
+        shadowElevation = 0.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+            content = content
+        )
+    }
+}
+
+/**
+ * 设置项果冻微晶 Squircle 图标微徽章
+ * 具备 45° 迎光切边高光与专属强调色微晶背景，全面对齐图 1 首页质感
+ */
+@Composable
+fun SettingSquircleBadge(
+    icon: ImageVector,
+    tint: Color,
+    containerColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .size(36.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .background(containerColor)
+            .border(
+                width = 0.8.dp,
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.55f),
+                        tint.copy(alpha = 0.25f),
+                        Color.Transparent
+                    ),
+                    start = Offset.Zero,
+                    end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+                ),
+                shape = RoundedCornerShape(11.dp)
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(19.dp)
         )
     }
 }
@@ -136,20 +314,11 @@ fun SettingRowItem(
             modifier = Modifier.weight(1f, fill = false)
         ) {
             if (icon != null) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(iconContainerColor),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = iconTint,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                SettingSquircleBadge(
+                    icon = icon,
+                    tint = iconTint,
+                    containerColor = iconContainerColor
+                )
                 Spacer(modifier = Modifier.width(13.dp))
             }
 
@@ -227,20 +396,11 @@ fun SettingSwitchRow(
             modifier = Modifier.weight(1f)
         ) {
             if (icon != null) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(iconContainerColor),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = iconTint,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                SettingSquircleBadge(
+                    icon = icon,
+                    tint = iconTint,
+                    containerColor = iconContainerColor
+                )
                 Spacer(modifier = Modifier.width(13.dp))
             }
 

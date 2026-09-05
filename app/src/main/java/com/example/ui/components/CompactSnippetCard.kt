@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -106,14 +107,74 @@ fun CompactSnippetCard(
     val haptics = rememberAppHaptics()
     val interactionSource = remember { MutableInteractionSource() }
 
+    val isDark = MaterialTheme.colorScheme.surface.let {
+        (it.red * 0.299f + it.green * 0.587f + it.blue * 0.114f) < 0.5f
+    }
+
+    // 🌟 1. 45° 迎光微晶高光切边（复用着色器，120Hz 零重绘 GC 开销）
+    val specularBorderBrush = remember(isDark) {
+        if (isDark) {
+            androidx.compose.ui.graphics.Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.24f),
+                    Color.White.copy(alpha = 0.08f),
+                    Color(0x18FFFFFF),
+                    Color(0x06000000)
+                ),
+                start = androidx.compose.ui.geometry.Offset.Zero,
+                end = androidx.compose.ui.geometry.Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+            )
+        } else {
+            androidx.compose.ui.graphics.Brush.linearGradient(
+                colors = listOf(
+                    Color.White,
+                    Color(0xFFE2E8F0),
+                    Color(0xFFE2E8F0)
+                ),
+                start = androidx.compose.ui.geometry.Offset.Zero,
+                end = androidx.compose.ui.geometry.Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+            )
+        }
+    }
+
+    // 🌟 2. 极光纯净微晶雾面基底
+    val frostedSurfaceBrush = remember(isDark) {
+        if (isDark) {
+            androidx.compose.ui.graphics.Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xB8151D2A),
+                    Color(0x9E0E1422)
+                )
+            )
+        } else {
+            androidx.compose.ui.graphics.Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xFAFFFFFF),
+                    Color(0xEEF8FAFF)
+                )
+            )
+        }
+    }
+
+    // 🌟 3. 果冻微晶徽章渐变
+    val badgeGradient = remember(langColor) {
+        androidx.compose.ui.graphics.Brush.linearGradient(
+            colors = listOf(
+                langColor.copy(alpha = 0.90f),
+                langColor
+            )
+        )
+    }
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(18.dp))
+            .background(frostedSurfaceBrush)
             .border(
                 width = 1.dp,
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f),
-                shape = RoundedCornerShape(14.dp)
+                brush = specularBorderBrush,
+                shape = RoundedCornerShape(18.dp)
             )
             .clickable(
                 interactionSource = interactionSource,
@@ -124,32 +185,43 @@ fun CompactSnippetCard(
                 }
             )
             .testTag("compact_snippet_card_${snippet.id}"),
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 0.5.dp
+        color = Color.Transparent,
+        shadowElevation = 0.dp
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 1. 语言立体微徽章 (扁平化高性能背景，零 Draw 阶段 Gradient 分配与动态阴影)
+            // 1. 语言果冻微晶 Squircle 徽章 (带 45° 迎光微切边)
             Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(langColor),
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(badgeGradient)
+                    .border(
+                        width = 0.8.dp,
+                        brush = androidx.compose.ui.graphics.Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.60f),
+                                langColor.copy(alpha = 0.30f),
+                                Color.Transparent
+                            )
+                        ),
+                        shape = RoundedCornerShape(12.dp)
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = langIcon,
                     contentDescription = snippet.category,
                     tint = Color.White,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(19.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.width(11.dp))
+            Spacer(modifier = Modifier.width(12.dp))
 
             // 2. 核心信息区：标题、纯文本极速预览行与元数据标签
             Column(
@@ -164,7 +236,7 @@ fun CompactSnippetCard(
                     Text(
                         text = snippet.title,
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -177,32 +249,43 @@ fun CompactSnippetCard(
                         text = formattedDate,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                        fontSize = 10.5.sp
+                        fontSize = 10.5.sp,
+                        fontFamily = FontFamily.Monospace
                     )
                 }
 
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(3.dp))
 
-                // 纯文本单行预览 (无高亮、无 Span、测量极速)
+                // 纯文本单行仿 IDE 柔光浅槽预览 (JetBrains Mono 优雅等宽排版)
                 if (plainPreview.isNotEmpty()) {
-                    Text(
-                        text = plainPreview,
-                        style = CodeTypography.codePreview.copy(
-                            fontSize = 11.5.sp,
-                            lineHeight = 15.sp
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(3.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(
+                                if (isDark) Color(0x33000000) else Color(0x0C0F172A)
+                            )
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = plainPreview,
+                            style = CodeTypography.codePreview.copy(
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
                 }
 
                 // 底部元数据徽标 (语言 Pill、行数/字节、Git 状态)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     // Category Mini Pill
                     Surface(
@@ -226,15 +309,16 @@ fun CompactSnippetCard(
                     }
 
                     Text(
-                        text = "${snippet.lineCount}行·${snippet.byteCount}B",
+                        text = "${snippet.lineCount}行 · ${snippet.byteCount}B",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                         fontSize = 10.sp,
                         maxLines = 1,
-                        softWrap = false
+                        softWrap = false,
+                        fontFamily = FontFamily.Monospace
                     )
 
-                    // 存储来源与 Git 同步状态极简微图标徽标 (形态 B - 纯色彩矢量微图标)
+                    // 存储来源与 Git 同步状态极简微图标徽标
                     StorageStatusBadge(snippet = snippet)
                 }
             }
@@ -246,7 +330,7 @@ fun CompactSnippetCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(1.dp)
             ) {
-                // 收藏按钮 (直接即时渲染状态，杜绝滑动列表时为每个可见项初始化 animateColorAsState)
+                // 收藏按钮
                 IconButton(
                     onClick = {
                         haptics.confirm()
