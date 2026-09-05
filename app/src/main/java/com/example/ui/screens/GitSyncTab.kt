@@ -32,10 +32,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.AltRoute
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Key
@@ -114,8 +116,11 @@ fun GitSyncTab(
     onSyncAll: () -> Unit,
     modifier: Modifier = Modifier,
     isDarkTheme: Boolean? = null,
-    onDisconnect: () -> Unit = {}
+    onDisconnect: () -> Unit = {},
+    onVerifyRepo: ((repoName: String, branch: String, onSuccess: (GitConfig) -> Unit, onError: (Throwable) -> Unit) -> Unit)? = null,
+    onCreateRepo: ((repoName: String, branch: String, onDone: (Boolean, String) -> Unit) -> Unit)? = null
 ) {
+    val haptics = rememberAppHaptics()
     var tokenInput by remember(uiState.gitConfig.token) { mutableStateOf(uiState.gitConfig.token) }
     var isTokenVisible by remember { mutableStateOf(false) }
     var showTokenHelpDialog by remember { mutableStateOf(false) }
@@ -124,9 +129,17 @@ fun GitSyncTab(
     var repoNameInput by remember(uiState.gitConfig.repoName) { mutableStateOf(uiState.gitConfig.repoName) }
     var branchInput by remember(uiState.gitConfig.branch) { mutableStateOf(uiState.gitConfig.branch) }
 
+    // 仓库是否处于手动编辑态：若已校验通过则默认锁定，否则默认展开编辑
+    var isEditingRepo by remember(uiState.gitConfig.isRepoVerified) {
+        mutableStateOf(!uiState.gitConfig.isRepoVerified)
+    }
+    var isVerifyingRepo by remember { mutableStateOf(false) }
+    var showCreateRepoDialog by remember { mutableStateOf(false) }
+    var createRepoTargetName by remember { mutableStateOf("") }
+
     val formattedLastSync = remember(uiState.gitConfig.lastSyncTime) {
         if (uiState.gitConfig.lastSyncTime > 0) {
-            val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+            val sdf = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
             sdf.format(Date(uiState.gitConfig.lastSyncTime))
         } else {
             "尚未同步"
@@ -185,6 +198,62 @@ fun GitSyncTab(
         )
     }
 
+    // 远程仓库不存在时，一键新建并绑定弹窗向导
+    if (showCreateRepoDialog) {
+        AlertDialog(
+            onDismissRequest = { showCreateRepoDialog = false },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = null,
+                        tint = BrandBlue,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("远程仓库不存在", fontWeight = FontWeight.Bold)
+                }
+            },
+            text = {
+                Text(
+                    text = "在 GitHub 上未找到仓库 @${uiState.gitConfig.username}/$createRepoTargetName。\n\n是否立即在 GitHub 上为您一键创建该私有仓库，并自动初始化与绑定？",
+                    fontSize = 13.5.sp,
+                    lineHeight = 20.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showCreateRepoDialog = false
+                        isVerifyingRepo = true
+                        haptics.confirm()
+                        onCreateRepo?.invoke(
+                            createRepoTargetName,
+                            branchInput.ifBlank { "main" }
+                        ) { success, _ ->
+                            isVerifyingRepo = false
+                            if (success) {
+                                isEditingRepo = false
+                                haptics.confirm()
+                            } else {
+                                haptics.heavy()
+                            }
+                        }
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = BrandBlue)
+                ) {
+                    Text("一键新建并绑定", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreateRepoDialog = false }) {
+                    Text("返回修改")
+                }
+            }
+        )
+    }
+
     val isConnected = uiState.gitConfig.isAuthenticated
 
     LazyColumn(
@@ -208,7 +277,11 @@ fun GitSyncTab(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp)
+                ) {
                     Text(
                         text = "Git 同步中心",
                         fontSize = 24.sp,
@@ -224,13 +297,43 @@ fun GitSyncTab(
                     )
                 }
 
-                // 右上角上次同步轻提示
-                Text(
-                    text = if (isConnected) "上次: $formattedLastSync" else "未连接",
-                    fontSize = 11.5.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    fontFamily = FontFamily.Monospace
-                )
+                // 右上角上次同步微晶胶囊 (防挤压防折行)
+                if (isConnected && formattedLastSync.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.35f else 0.55f),
+                        modifier = Modifier.border(
+                            width = 0.8.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            horizontalAlignment = Alignment.End
+                        ) {
+                            Text(
+                                text = "上次同步",
+                                fontSize = 9.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                            )
+                            Text(
+                                text = formattedLastSync,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                    }
+                } else if (!isConnected) {
+                    Text(
+                        text = "未连接",
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
             }
         }
 
@@ -518,8 +621,6 @@ fun GitSyncTab(
                             Brush.horizontalGradient(listOf(BrandBlue, Color(0xFF2563EB), BrandCyan))
                         }
 
-                        val haptics = rememberAppHaptics()
-
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -706,7 +807,7 @@ fun GitSyncTab(
                         )
                 ) {
                     Box(modifier = Modifier.fillMaxWidth()) {
-                        // 弥散微光
+                        // 弥散微光背景
                         Canvas(
                             modifier = Modifier
                                 .matchParentSize()
@@ -724,138 +825,144 @@ fun GitSyncTab(
                             )
                         }
 
-                        Row(
+                        // 垂直线性内容层：确保用户信息与三联卡片上下分离，绝不重叠
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(16.dp)
                         ) {
+                            // 1. 用户信息与断开连接按钮行
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                // 用户微晶头像徽章
-                                Box(
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .shadow(3.dp, RoundedCornerShape(13.dp))
-                                        .clip(RoundedCornerShape(13.dp))
-                                        .background(BrandBlue),
-                                    contentAlignment = Alignment.Center
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
                                 ) {
-                                    Text(
-                                        text = uiState.gitConfig.username.take(2).uppercase().ifBlank { "GH" },
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.width(13.dp))
-
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                    // 用户微晶头像徽章
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .shadow(3.dp, RoundedCornerShape(13.dp))
+                                            .clip(RoundedCornerShape(13.dp))
+                                            .background(BrandBlue),
+                                        contentAlignment = Alignment.Center
+                                    ) {
                                         Text(
-                                            text = "@${uiState.gitConfig.username}",
-                                            fontSize = 15.sp,
+                                            text = uiState.gitConfig.username.take(2).uppercase().ifBlank { "GH" },
+                                            fontSize = 16.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            color = Color.White
                                         )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        // 绿色在线徽章
-                                        Surface(
-                                            shape = RoundedCornerShape(6.dp),
-                                            color = BrandEmerald.copy(alpha = 0.14f)
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(5.dp)
-                                                        .clip(CircleShape)
-                                                        .background(BrandEmerald)
-                                                )
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text(
-                                                    text = "已连接",
-                                                    fontSize = 10.5.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = BrandEmerald
-                                                )
-                                            }
-                                        }
                                     }
 
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = "${uiState.gitConfig.publicGistsCount} 个远程 Gists · 凭证有效",
-                                        fontSize = 11.5.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    Spacer(modifier = Modifier.width(13.dp))
+
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                text = "@${uiState.gitConfig.username}",
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            // 绿色在线徽章
+                                            Surface(
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = BrandEmerald.copy(alpha = 0.14f)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(5.dp)
+                                                            .clip(CircleShape)
+                                                            .background(BrandEmerald)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text(
+                                                        text = "已连接",
+                                                        fontSize = 10.5.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = BrandEmerald
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = "${uiState.gitConfig.publicGistsCount} 个远程 Gists · 凭证有效",
+                                            fontSize = 11.5.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.width(8.dp))
+
+                                // 断开连接轻量按钮
+                                OutlinedButton(
+                                    onClick = { showDisconnectDialog = true },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                    modifier = Modifier
+                                        .height(34.dp)
+                                        .bouncyPress(scaleDown = 0.92f)
+                                ) {
+                                    Text("断开", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
 
-                            Spacer(modifier = Modifier.width(8.dp))
+                            // 2. 🌟 已连接态 Git 实时状态监控三联卡片 (方案一与三融合)
+                            val syncedCount = uiState.snippets.count { it.gitSyncStatus == "SYNCED" }
+                            val pendingCount = uiState.snippets.count { it.gitSyncStatus == "MODIFIED" || it.gitSyncStatus == "LOCAL_ONLY" }
+                            val gistCount = uiState.snippets.count { !it.gitGistId.isNullOrBlank() }
+                            val remoteGistDisplay = if (gistCount > 0) gistCount.toString() else uiState.gitConfig.publicGistsCount.toString()
 
-                            // 断开连接轻量按钮
-                            OutlinedButton(
-                                onClick = { showDisconnectDialog = true },
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                modifier = Modifier
-                                    .height(34.dp)
-                                    .bouncyPress(scaleDown = 0.92f)
+                            Spacer(modifier = Modifier.height(14.dp))
+                            SettingDivider(insetStart = 0.dp)
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text("断开", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                // 卡片 1: 已同步远端
+                                CloudHeroMetricPill(
+                                    title = "已同步远端",
+                                    value = syncedCount.toString(),
+                                    subText = "版本已对齐",
+                                    accentColor = BrandEmerald,
+                                    isDark = isDark,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                // 卡片 2: 待推送变更
+                                CloudHeroMetricPill(
+                                    title = "待推送变更",
+                                    value = pendingCount.toString(),
+                                    subText = if (pendingCount > 0) "需执行同步" else "全部最新",
+                                    accentColor = if (pendingCount > 0) BrandAmber else BrandEmerald,
+                                    isDark = isDark,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                // 卡片 3: 云端 Gists
+                                CloudHeroMetricPill(
+                                    title = "云端 Gists",
+                                    value = remoteGistDisplay,
+                                    subText = "双向漫游",
+                                    accentColor = BrandBlue,
+                                    isDark = isDark,
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
-                        }
-
-                        // 🌟 已连接态 Git 实时状态监控三联卡片 (方案一与三融合)
-                        val syncedCount = uiState.snippets.count { it.gitSyncStatus == "SYNCED" }
-                        val pendingCount = uiState.snippets.count { it.gitSyncStatus == "MODIFIED" || it.gitSyncStatus == "LOCAL_ONLY" }
-                        val gistCount = uiState.snippets.count { !it.gitGistId.isNullOrBlank() }
-                        val remoteGistDisplay = if (gistCount > 0) gistCount.toString() else uiState.gitConfig.publicGistsCount.toString()
-
-                        Spacer(modifier = Modifier.height(14.dp))
-                        SettingDivider(insetStart = 0.dp)
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            // 卡片 1: 已同步远端
-                            CloudHeroMetricPill(
-                                title = "已同步远端",
-                                value = syncedCount.toString(),
-                                subText = "版本已对齐",
-                                accentColor = BrandEmerald,
-                                isDark = isDark,
-                                modifier = Modifier.weight(1f)
-                            )
-                            // 卡片 2: 待推送变更
-                            CloudHeroMetricPill(
-                                title = "待推送变更",
-                                value = pendingCount.toString(),
-                                subText = if (pendingCount > 0) "需执行同步" else "全部最新",
-                                accentColor = if (pendingCount > 0) BrandAmber else BrandEmerald,
-                                isDark = isDark,
-                                modifier = Modifier.weight(1f)
-                            )
-                            // 卡片 3: 云端 Gists
-                            CloudHeroMetricPill(
-                                title = "云端 Gists",
-                                value = remoteGistDisplay,
-                                subText = "双向漫游",
-                                accentColor = BrandBlue,
-                                isDark = isDark,
-                                modifier = Modifier.weight(1f)
-                            )
                         }
                     }
                 }
@@ -941,102 +1048,313 @@ fun GitSyncTab(
                             itemLabel = { it.second }
                         )
 
-                        // 仓库模式下联动展开表单项
+                        // 仓库模式下联动展开表单项（双态保险箱架构）
                         AnimatedVisibility(
                             visible = uiState.gitConfig.targetType == GitTargetType.GITHUB_REPO,
                             enter = expandVertically() + fadeIn(),
                             exit = shrinkVertically() + fadeOut()
                         ) {
+                            val isLocked = uiState.gitConfig.isRepoVerified && !isEditingRepo
+                            val vaultBorderBrush = remember(isDark) {
+                                Brush.linearGradient(
+                                    colors = if (isDark) {
+                                        listOf(BrandEmerald.copy(alpha = 0.55f), BrandCyan.copy(alpha = 0.25f))
+                                    } else {
+                                        listOf(BrandEmerald.copy(alpha = 0.45f), BrandCyan.copy(alpha = 0.20f))
+                                    }
+                                )
+                            }
+
                             Column(
                                 modifier = Modifier.padding(top = 12.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                // 仓库名输入槽
-                                Column {
-                                    Text(
-                                        text = "仓库名 (Repository Name)",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Spacer(modifier = Modifier.height(5.dp))
-                                    OutlinedTextField(
-                                        value = repoNameInput,
-                                        onValueChange = {
-                                            repoNameInput = it
-                                            onUpdateConfig(uiState.gitConfig.copy(repoName = it))
-                                        },
-                                        placeholder = { Text("snippet-studio-vault", fontSize = 12.5.sp) },
-                                        singleLine = true,
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = Icons.Default.Folder,
-                                                contentDescription = null,
-                                                tint = BrandCyan,
-                                                modifier = Modifier.size(17.dp)
+                                if (isLocked) {
+                                    // 🌟 状态 A：已绑定锁定态（微晶仓库保险箱凭证卡片，防误触误删）
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = if (isDark) Color(0x1810B981) else Color(0x0C10B981),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .border(
+                                                width = 1.dp,
+                                                brush = vaultBorderBrush,
+                                                shape = RoundedCornerShape(14.dp)
                                             )
-                                        },
-                                        shape = RoundedCornerShape(10.dp),
-                                        colors = OutlinedTextFieldDefaults.colors(
-                                            focusedContainerColor = fieldBgColor,
-                                            unfocusedContainerColor = fieldBgColor,
-                                            focusedBorderColor = BrandCyan,
-                                            unfocusedBorderColor = Color.Transparent
-                                        ),
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                // 仓库名
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Folder,
+                                                        contentDescription = null,
+                                                        tint = BrandCyan,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(7.dp))
+                                                    Text(
+                                                        text = uiState.gitConfig.repoName,
+                                                        fontSize = 15.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        fontFamily = FontFamily.Monospace,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
 
-                                // 分支名输入槽
-                                Column {
-                                    Text(
-                                        text = "同步分支 (Branch)",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Spacer(modifier = Modifier.height(5.dp))
-                                    OutlinedTextField(
-                                        value = branchInput,
-                                        onValueChange = {
-                                            branchInput = it
-                                            onUpdateConfig(uiState.gitConfig.copy(branch = it))
-                                        },
-                                        placeholder = { Text("main", fontSize = 12.5.sp) },
-                                        singleLine = true,
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = Icons.AutoMirrored.Filled.AltRoute,
-                                                contentDescription = null,
-                                                tint = BrandEmerald,
-                                                modifier = Modifier.size(17.dp)
-                                            )
-                                        },
-                                        shape = RoundedCornerShape(10.dp),
-                                        colors = OutlinedTextFieldDefaults.colors(
-                                            focusedContainerColor = fieldBgColor,
-                                            unfocusedContainerColor = fieldBgColor,
-                                            focusedBorderColor = BrandEmerald,
-                                            unfocusedBorderColor = Color.Transparent
-                                        ),
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
+                                                Spacer(modifier = Modifier.height(4.dp))
+
+                                                // 分支与连通状态
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(
+                                                        imageVector = Icons.AutoMirrored.Filled.AltRoute,
+                                                        contentDescription = null,
+                                                        tint = BrandEmerald,
+                                                        modifier = Modifier.size(13.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text(
+                                                        text = uiState.gitConfig.branch,
+                                                        fontSize = 12.sp,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        fontFamily = FontFamily.Monospace
+                                                    )
+                                                    Spacer(modifier = Modifier.width(8.dp))
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(3.dp)
+                                                            .clip(CircleShape)
+                                                            .background(MaterialTheme.colorScheme.outlineVariant)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(8.dp))
+                                                    // 翡翠绿已连接微标
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(6.dp)
+                                                            .clip(CircleShape)
+                                                            .background(BrandEmerald)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text(
+                                                        text = "已锁定绑定",
+                                                        fontSize = 11.5.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = BrandEmerald
+                                                    )
+                                                }
+                                            }
+
+                                            Spacer(modifier = Modifier.width(8.dp))
+
+                                            // 更改按钮
+                                            OutlinedButton(
+                                                onClick = {
+                                                    haptics.tick()
+                                                    isEditingRepo = true
+                                                },
+                                                shape = RoundedCornerShape(9.dp),
+                                                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 5.dp),
+                                                modifier = Modifier
+                                                    .height(32.dp)
+                                                    .bouncyPress(scaleDown = 0.92f)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Edit,
+                                                    contentDescription = "更改仓库",
+                                                    modifier = Modifier.size(12.dp),
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(
+                                                    text = "更改",
+                                                    fontSize = 11.5.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    // 🌟 状态 B：编辑与探针校验态
+                                    // 仓库名输入槽
+                                    Column {
+                                        Text(
+                                            text = "仓库名 (Repository Name)",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(modifier = Modifier.height(5.dp))
+                                        OutlinedTextField(
+                                            value = repoNameInput,
+                                            onValueChange = { repoNameInput = it },
+                                            placeholder = { Text("例如: myDocument", fontSize = 12.5.sp) },
+                                            singleLine = true,
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Default.Folder,
+                                                    contentDescription = null,
+                                                    tint = BrandCyan,
+                                                    modifier = Modifier.size(17.dp)
+                                                )
+                                            },
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                focusedContainerColor = fieldBgColor,
+                                                unfocusedContainerColor = fieldBgColor,
+                                                focusedBorderColor = BrandCyan,
+                                                unfocusedBorderColor = Color.Transparent
+                                            ),
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+
+                                    // 分支名输入槽
+                                    Column {
+                                        Text(
+                                            text = "同步分支 (Branch)",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(modifier = Modifier.height(5.dp))
+                                        OutlinedTextField(
+                                            value = branchInput,
+                                            onValueChange = { branchInput = it },
+                                            placeholder = { Text("main", fontSize = 12.5.sp) },
+                                            singleLine = true,
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Filled.AltRoute,
+                                                    contentDescription = null,
+                                                    tint = BrandEmerald,
+                                                    modifier = Modifier.size(17.dp)
+                                                )
+                                            },
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                focusedContainerColor = fieldBgColor,
+                                                unfocusedContainerColor = fieldBgColor,
+                                                focusedBorderColor = BrandEmerald,
+                                                unfocusedBorderColor = Color.Transparent
+                                            ),
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+
+                                    // 操作按钮行：取消与检测并绑定
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (uiState.gitConfig.isRepoVerified) {
+                                            TextButton(
+                                                onClick = {
+                                                    haptics.tick()
+                                                    repoNameInput = uiState.gitConfig.repoName
+                                                    branchInput = uiState.gitConfig.branch
+                                                    isEditingRepo = false
+                                                },
+                                                modifier = Modifier.bouncyPress()
+                                            ) {
+                                                Text("取消", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                        }
+
+                                        Button(
+                                            onClick = {
+                                                if (repoNameInput.isBlank()) {
+                                                    haptics.heavy()
+                                                    return@Button
+                                                }
+                                                haptics.tick()
+                                                isVerifyingRepo = true
+                                                onVerifyRepo?.invoke(
+                                                    repoNameInput.trim(),
+                                                    branchInput.trim(),
+                                                    { verifiedConfig ->
+                                                        isVerifyingRepo = false
+                                                        isEditingRepo = false
+                                                        haptics.confirm()
+                                                    },
+                                                    { err ->
+                                                        isVerifyingRepo = false
+                                                        haptics.heavy()
+                                                        if (err is NoSuchElementException || err.message?.contains("404") == true || err.message?.contains("不存在") == true) {
+                                                            createRepoTargetName = repoNameInput.trim()
+                                                            showCreateRepoDialog = true
+                                                        }
+                                                    }
+                                                ) ?: run {
+                                                    onUpdateConfig(
+                                                        uiState.gitConfig.copy(
+                                                            repoName = repoNameInput.trim(),
+                                                            branch = branchInput.trim(),
+                                                            isRepoVerified = true
+                                                        )
+                                                    )
+                                                    isEditingRepo = false
+                                                    isVerifyingRepo = false
+                                                    haptics.confirm()
+                                                }
+                                            },
+                                            enabled = !isVerifyingRepo && repoNameInput.isNotBlank(),
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = BrandBlue,
+                                                contentColor = Color.White
+                                            ),
+                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
+                                            modifier = Modifier
+                                                .height(36.dp)
+                                                .bouncyPress(scaleDown = 0.94f)
+                                        ) {
+                                            if (isVerifyingRepo) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(15.dp),
+                                                    strokeWidth = 2.dp,
+                                                    color = Color.White
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text("正在校验...", fontSize = 12.5.sp)
+                                            } else {
+                                                Icon(
+                                                    imageVector = Icons.Default.CheckCircle,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(5.dp))
+                                                Text("检测并绑定", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
 
-                    SettingDivider(insetStart = 16.dp)
+                    // 仅在 Gist 模式下展示私密 Gist 开关，净化仓库模式下的布局逻辑
+                    if (uiState.gitConfig.targetType == GitTargetType.GITHUB_GIST) {
+                        SettingDivider(insetStart = 16.dp)
 
-                    // 默认私有 (Secret Gist) 开关
-                    SettingSwitchRow(
-                        title = "默认私有 (Secret Gist)",
-                        subtitle = "新建 Gist 时设为私密，仅有链接者可访问",
-                        checked = uiState.gitConfig.isPrivateGist,
-                        onCheckedChange = {
-                            onUpdateConfig(uiState.gitConfig.copy(isPrivateGist = it))
-                        }
-                    )
+                        SettingSwitchRow(
+                            title = "默认私有 (Secret Gist)",
+                            subtitle = "新建 Gist 时设为私密，仅有链接者可访问",
+                            checked = uiState.gitConfig.isPrivateGist,
+                            onCheckedChange = {
+                                onUpdateConfig(uiState.gitConfig.copy(isPrivateGist = it))
+                            }
+                        )
+                    }
 
                     SettingDivider(insetStart = 16.dp)
 

@@ -66,6 +66,7 @@ fun FloatingDockBar(
     activeTab: Int,
     onTabSelected: (Int) -> Unit,
     onAddClick: () -> Unit,
+    onAddLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     isDarkTheme: Boolean? = null
 ) {
@@ -274,6 +275,7 @@ fun FloatingDockBar(
                                     .bouncyClickable(
                                         scaleDown = 0.90f,
                                         hapticStyle = HapticStyle.QUICK_RISE, // 触发小米澎湃OS上升阻尼触感
+                                        onLongClick = onAddLongClick,
                                         onClick = onAddClick
                                     )
                                     .testTag("fab_create_snippet"),

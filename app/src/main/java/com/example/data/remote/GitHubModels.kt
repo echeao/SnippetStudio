@@ -98,3 +98,17 @@ data class DeleteRepoContentRequest(
     val sha: String,
     val branch: String = "main"
 )
+
+/**
+ * GitHub 仓库详细元数据响应体
+ */
+@JsonClass(generateAdapter = true)
+data class RepoDetailResponse(
+    val name: String,
+    val description: String? = null,
+    val private: Boolean = true,
+    @param:Json(name = "default_branch")
+    val defaultBranch: String = "main",
+    @param:Json(name = "html_url")
+    val htmlUrl: String? = null
+)

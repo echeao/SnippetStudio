@@ -1,0 +1,331 @@
+package com.example.ui.syntax
+
+import com.example.data.model.CodeLanguage
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * 智能代码分析与嗅探结果载体
+ *
+ * @property title 提取或生成的建议标题
+ * @property language 探测确定的代码语言
+ * @property sanitizedContent 格式清理后的代码内容
+ * @property tags 推荐标签集合（以逗号分隔）
+ */
+data class SniffedSnippet(
+    val title: String,
+    val language: CodeLanguage,
+    val sanitizedContent: String,
+    val tags: String
+)
+
+/**
+ * 智能代码语法特征嗅探器 (CodeSnippetSniffer)
+ *
+ * 核心特性：
+ * 1. 纯本地高性能启发式匹配（0 依赖、0 额外开销，微秒级执行）；
+ * 2. 具备 13+ 种主流语言的语法特征指纹库；
+ * 3. 智能多级标题抽取：文件提示 > 首行有效注释 > 函数/类名声明 > 紧凑首行 > 时间戳降级；
+ * 4. 自动去除多余空白行与规范换行符。
+ */
+object CodeSnippetSniffer {
+
+    /**
+     * 对传入的代码文本或文件进行全流程智能嗅探与规整
+     *
+     * @param rawText 原始代码文本
+     * @param titleHint 外部提供的标题线索（如文件名、邮件主题、分享标题等）
+     * @param fileExtensionHint 外部提供的文件后缀线索（如 "kt"、"py"、"sql" 等）
+     */
+    fun sniff(
+        rawText: String,
+        titleHint: String? = null,
+        fileExtensionHint: String? = null
+    ): SniffedSnippet {
+        val sanitized = sanitizeContent(rawText)
+        val language = detectLanguage(sanitized, fileExtensionHint)
+        val title = extractSmartTitle(sanitized, language, titleHint)
+        val tags = generateDefaultTags(language)
+
+        return SniffedSnippet(
+            title = title,
+            language = language,
+            sanitizedContent = sanitized,
+            tags = tags
+        )
+    }
+
+    /**
+     * 智能推断代码所属的编程语言
+     *
+     * @param content 清理后的正文代码
+     * @param fileExtensionHint 外部传入的文件扩展名线索（若存在且有效则优先采纳）
+     */
+    fun detectLanguage(content: String, fileExtensionHint: String? = null): CodeLanguage {
+        // 1. 优先使用确凿的文件扩展名提示
+        if (!fileExtensionHint.isNullOrBlank()) {
+            val fromExt = CodeLanguage.fromExtension(fileExtensionHint)
+            if (fromExt != null) return fromExt
+        }
+
+        val trimmed = content.trim()
+        if (trimmed.isEmpty()) return CodeLanguage.MARKDOWN
+
+        // 2. JSON 格式特征探测 (结构两端闭合且含有键值对或合法数组)
+        if ((trimmed.startsWith("{") && trimmed.endsWith("}")) ||
+            (trimmed.startsWith("[") && trimmed.endsWith("]"))
+        ) {
+            val jsonKeyPattern = Regex("""\"[a-zA-Z0-9_\-\$]+\"\s*:""")
+            if (jsonKeyPattern.containsMatchIn(trimmed)) {
+                return CodeLanguage.JSON
+            }
+        }
+
+        // 3. HTML / Web 标签特征探测
+        val htmlLower = trimmed.lowercase(Locale.ROOT)
+        if (htmlLower.contains("<!doctype html") ||
+            htmlLower.contains("<html") ||
+            htmlLower.contains("<head>") ||
+            htmlLower.contains("<body>") ||
+            (htmlLower.contains("<div") && htmlLower.contains("</div>")) ||
+            (htmlLower.contains("<script") && htmlLower.contains("</script>")) ||
+            (htmlLower.contains("<style") && htmlLower.contains("</style>"))
+        ) {
+            return CodeLanguage.HTML
+        }
+
+        // 4. SQL 结构化查询特征探测
+        val sqlPattern = Regex(
+            """\b(SELECT\s+[\s\S]+?\s+FROM|CREATE\s+TABLE|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM|ALTER\s+TABLE|CREATE\s+INDEX|DROP\s+TABLE)\b""",
+            RegexOption.IGNORE_CASE
+        )
+        if (sqlPattern.containsMatchIn(trimmed)) {
+            return CodeLanguage.SQL
+        }
+
+        // 5. Rust 特征探测 (优先于 C/Java，避免 fn 冲突)
+        if (Regex("""\b(fn\s+main\s*\(|let\s+mut\s+|impl\s+\w+|pub\s+struct\s+|use\s+std::|println!\s*\()\b""").containsMatchIn(trimmed)) {
+            return CodeLanguage.RUST
+        }
+
+        // 6. Go 特征探测
+        if (Regex("""\b(package\s+main|func\s+\w+\s*\(|func\s*\([^)]+\)\s*\w+|import\s*\(\s*\"|type\s+\w+\s+struct\s*\{)\b""").containsMatchIn(trimmed)) {
+            return CodeLanguage.GO
+        }
+
+        // 7. Kotlin 特征探测
+        val kotlinScore = countMatches(
+            trimmed,
+            listOf(
+                """\bfun\s+\w+\s*\(""",
+                """\bval\s+\w+\s*[:=]""",
+                """\bvar\s+\w+\s*[:=]""",
+                """\bpackage\s+[a-z0-9_.]+""",
+                """\bdata\s+class\s+""",
+                """\bsealed\s+class\s+""",
+                """\bcompanion\s+object\b""",
+                """\bModifier\.""",
+                """\bremember\s*\{""",
+                """\bimport\s+kotlinx\.""",
+                """\bimport\s+androidx\."""
+            )
+        )
+        if (kotlinScore >= 2 || trimmed.contains("package com.") || trimmed.contains("fun main(")) {
+            return CodeLanguage.KOTLIN
+        }
+
+        // 8. Python 特征探测
+        val pythonScore = countMatches(
+            trimmed,
+            listOf(
+                """\bdef\s+\w+\s*\(.*?\)\s*:""",
+                """\bclass\s+\w+(\(.*?\))?\s*:""",
+                """\bimport\s+[a-zA-Z0-9_]+""",
+                """\bfrom\s+[a-zA-Z0-9_.]+\s+import\b""",
+                """\bprint\s*\(.*?\)\s*""",
+                """\bif\s+__name__\s*==\s*['"]__main__['"]\s*:""",
+                """\belif\s+""",
+                """\bself\."""
+            )
+        )
+        if (pythonScore >= 2 || trimmed.startsWith("import ") || trimmed.startsWith("def ")) {
+            return CodeLanguage.PYTHON
+        }
+
+        // 9. Java 特征探测
+        val javaScore = countMatches(
+            trimmed,
+            listOf(
+                """\bpublic\s+class\s+""",
+                """\bpublic\s+static\s+void\s+main\b""",
+                """\bSystem\.out\.print(ln)?\s*\(""",
+                """@Override\b""",
+                """\bprivate\s+\w+\s+\w+;""",
+                """\bprotected\s+\w+\s+\w+"""
+            )
+        )
+        if (javaScore >= 2 || trimmed.contains("public class ")) {
+            return CodeLanguage.JAVA
+        }
+
+        // 10. JavaScript 特征探测
+        val jsScore = countMatches(
+            trimmed,
+            listOf(
+                """\bconst\s+\w+\s*=""",
+                """\blet\s+\w+\s*=""",
+                """\bfunction\s+\w+\s*\(""",
+                """=>\s*\{?""",
+                """console\.(log|error|warn)\s*\(""",
+                """\bexport\s+default\b""",
+                """\bimport\s+.*?from\s+['"].*?['"]"""
+            )
+        )
+        if (jsScore >= 2) {
+            return CodeLanguage.JAVASCRIPT
+        }
+
+        // 11. CSS 特征探测
+        if (Regex("""([.#][a-zA-Z0-9_\-]+\s*\{|@media\s*\(|--[a-zA-Z0-9_\-]+:\s*|display:\s*(flex|grid|block);)""").containsMatchIn(trimmed)) {
+            return CodeLanguage.CSS
+        }
+
+        // 12. Shell 脚本特征探测
+        if (trimmed.startsWith("#!/") ||
+            Regex("""\b(sudo|chmod|chown|mkdir\s+-p|grep\s+|export\s+\w+=|docker\s+run|git\s+(commit|push|pull|clone)|npm\s+run)\b""").containsMatchIn(trimmed)
+        ) {
+            return CodeLanguage.SHELL
+        }
+
+        // 13. Prompt 提示词特征探测
+        if (Regex("""\b(Role:|Objective:|System Prompt:|You are a(n)?|你是一个|请作为|任务目标[：:])""", RegexOption.IGNORE_CASE).containsMatchIn(trimmed)) {
+            return CodeLanguage.PROMPT
+        }
+
+        // 14. Markdown 特征探测
+        if (Regex("""(^#+\s+.+|^\s*[-*]\s+\[[ x]\]|```\w*)""", RegexOption.MULTILINE).containsMatchIn(trimmed)) {
+            return CodeLanguage.MARKDOWN
+        }
+
+        // 默认降级为 Markdown (最友好的富文本展示容器)
+        return CodeLanguage.MARKDOWN
+    }
+
+    /**
+     * 智能提取精炼标题
+     *
+     * 抽取顺序：
+     * 1. 外部线索 (titleHint)
+     * 2. 首部有效单行注释 (// 或 # 或 -- 等)
+     * 3. 关键函数或类定义名 (fun / def / class / func / fn)
+     * 4. 首行短文本 (<= 35 字符)
+     * 5. 格式化当前日期时间降级保底
+     */
+    fun extractSmartTitle(
+        content: String,
+        language: CodeLanguage,
+        titleHint: String? = null
+    ): String {
+        // 1. 若外部已有明确标题线索，直接清洗使用
+        if (!titleHint.isNullOrBlank()) {
+            val cleanHint = titleHint.trim()
+                .removeSuffix(".kt")
+                .removeSuffix(".java")
+                .removeSuffix(".py")
+                .removeSuffix(".json")
+                .removeSuffix(".sql")
+                .removeSuffix(".html")
+                .removeSuffix(".js")
+                .removeSuffix(".md")
+                .removeSuffix(".sh")
+                .removeSuffix(".rs")
+                .removeSuffix(".go")
+                .removeSuffix(".css")
+            if (cleanHint.isNotEmpty()) return cleanHint
+        }
+
+        val lines = content.lines()
+
+        // 2. 检查前 5 行中的单行注释
+        for (i in 0 until minOf(5, lines.size)) {
+            val line = lines[i].trim()
+            if (line.isEmpty()) continue
+
+            // 过滤常见的注释符号
+            val commentCandidate = when {
+                line.startsWith("//") -> line.removePrefix("//").trim()
+                line.startsWith("#") && !line.startsWith("#!") && !line.startsWith("# ") -> line.removePrefix("#").trim()
+                line.startsWith("--") -> line.removePrefix("--").trim()
+                line.startsWith("/*") -> line.removePrefix("/*").removeSuffix("*/").trim()
+                line.startsWith("*") -> line.removePrefix("*").trim()
+                line.startsWith("# ") -> line.removePrefix("# ").trim() // Markdown 一级标题
+                line.startsWith("## ") -> line.removePrefix("## ").trim()
+                else -> null
+            }
+
+            if (!commentCandidate.isNullOrBlank() && commentCandidate.length in 3..40) {
+                return commentCandidate
+            }
+        }
+
+        // 3. 从函数或类定义中提取结构化名称
+        val funcRegex = Regex("""\b(fun|def|func|fn)\s+([a-zA-Z0-9_]+)\s*\(""")
+        val funcMatch = funcRegex.find(content)
+        if (funcMatch != null) {
+            val name = funcMatch.groupValues[2]
+            return "$name()"
+        }
+
+        val classRegex = Regex("""\b(class|struct|interface|type)\s+([a-zA-Z0-9_]+)\b""")
+        val classMatch = classRegex.find(content)
+        if (classMatch != null) {
+            val name = classMatch.groupValues[2]
+            return name
+        }
+
+        val sqlTableRegex = Regex("""\b(CREATE\s+TABLE|INSERT\s+INTO|UPDATE)\s+([a-zA-Z0-9_`]+)""", RegexOption.IGNORE_CASE)
+        val sqlMatch = sqlTableRegex.find(content)
+        if (sqlMatch != null) {
+            val table = sqlMatch.groupValues[2].replace("`", "")
+            return "Table $table"
+        }
+
+        // 4. 首行文本候选（长度适中且不以标点符号堆砌）
+        val firstLine = lines.firstOrNull { it.trim().isNotEmpty() }?.trim()
+        if (firstLine != null && firstLine.length in 4..35 && !firstLine.contains("{") && !firstLine.contains(";") && !firstLine.contains("}")) {
+            return firstLine
+        }
+
+        // 5. 时间戳保底降级
+        val timeStr = SimpleDateFormat("MMdd_HHmm", Locale.getDefault()).format(Date())
+        return "${language.displayName}_$timeStr"
+    }
+
+    /**
+     * 规范化代码文本，消除首尾多余换行与空行，同时保留原版代码内部缩进
+     */
+    fun sanitizeContent(rawText: String): String {
+        val trimmed = rawText.trim()
+        if (trimmed.isEmpty()) return ""
+        // 将 Windows \r\n 统一规范化为 \n
+        return trimmed.replace("\r\n", "\n").replace("\r", "\n")
+    }
+
+    /**
+     * 生成默认建议标签
+     */
+    fun generateDefaultTags(language: CodeLanguage): String {
+        return language.displayName
+    }
+
+    private fun countMatches(text: String, regexPatterns: List<String>): Int {
+        var count = 0
+        for (pattern in regexPatterns) {
+            if (Regex(pattern).containsMatchIn(text)) {
+                count++
+            }
+        }
+        return count
+    }
+}

@@ -10,12 +10,18 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.activity.viewModels
 import com.example.data.model.AppThemeMode
 import com.example.ui.screens.MainAppScreen
 import com.example.ui.theme.MyApplicationTheme
+import com.example.ui.util.QuickSnippetSource
+import com.example.ui.util.ShareIntentParser
 import com.example.ui.viewmodel.SnippetViewModel
 
 class MainActivity : ComponentActivity() {
+
+  private val viewModel: SnippetViewModel by viewModels()
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
@@ -23,8 +29,10 @@ class MainActivity : ComponentActivity() {
     // 针对小米17旗舰机型微孔屏与高刷屏进行专门针对性优化
     configureXiaomiFlagshipDisplay()
 
+    // 拦截与解析来自外部应用的系统分享 (ACTION_SEND)
+    handleIncomingShareIntent(intent)
+
     setContent {
-      val viewModel: SnippetViewModel = viewModel()
       val uiState by viewModel.uiState.collectAsState()
       val systemDark = isSystemInDarkTheme()
       val isDark = when (uiState.appThemeMode) {
@@ -40,6 +48,25 @@ class MainActivity : ComponentActivity() {
         )
       }
     }
+  }
+
+  override fun onNewIntent(intent: android.content.Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    handleIncomingShareIntent(intent)
+  }
+
+  /**
+   * 统一解析来自外部应用的分享数据并调起极速归档抽屉
+   */
+  private fun handleIncomingShareIntent(incomingIntent: android.content.Intent?) {
+    val parsed = ShareIntentParser.parseIntent(this, incomingIntent) ?: return
+    viewModel.openQuickCreate(
+      rawText = parsed.content,
+      source = QuickSnippetSource.EXTERNAL_SHARE,
+      titleHint = parsed.titleHint,
+      fileExtensionHint = parsed.fileExtensionHint
+    )
   }
 
   /**

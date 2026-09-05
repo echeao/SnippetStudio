@@ -67,7 +67,8 @@ class GitPreferences(context: Context) {
             lastSyncTime = prefs.getLong("git_last_sync_time", 0L),
             avatarUrl = prefs.getString("git_avatar_url", null),
             publicGistsCount = prefs.getInt("git_public_gists", 0),
-            isAuthenticated = prefs.getBoolean("git_is_authenticated", false)
+            isAuthenticated = prefs.getBoolean("git_is_authenticated", false),
+            isRepoVerified = prefs.getBoolean("git_is_repo_verified", false)
         )
     }
 
@@ -94,6 +95,7 @@ class GitPreferences(context: Context) {
             .putString("git_avatar_url", config.avatarUrl)
             .putInt("git_public_gists", config.publicGistsCount)
             .putBoolean("git_is_authenticated", config.isAuthenticated)
+            .putBoolean("git_is_repo_verified", config.isRepoVerified)
             .apply()
         _gitConfigFlow.value = config
     }
@@ -146,6 +148,7 @@ class GitPreferences(context: Context) {
             .remove("git_username")
             .remove("git_avatar_url")
             .remove("git_is_authenticated")
+            .remove("git_is_repo_verified")
             .apply()
         _gitConfigFlow.value = loadConfig()
     }

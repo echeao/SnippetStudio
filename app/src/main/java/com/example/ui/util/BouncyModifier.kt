@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
@@ -102,10 +103,12 @@ fun Modifier.bouncyPress(
  * 3. 【无缝防误触】：若用户按下后手指滑移出控件安全范围，弹簧优雅复位且不触发点击回调；
  * 4. 【零重组渲染】：避免使用属性委托拆包，缩放矩阵完全交由 GPU 消费。
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun Modifier.bouncyClickable(
     enabled: Boolean = true,
     scaleDown: Float = 0.95f,
     hapticStyle: HapticStyle = HapticStyle.TICK,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ): Modifier = composed {
     val haptics = rememberAppHaptics()
@@ -134,15 +137,30 @@ fun Modifier.bouncyClickable(
         label = "bouncy_clickable_scale"
     )
 
-    this
-        .graphicsLayer {
-            scaleX = scaleState.value
-            scaleY = scaleState.value
-        }
-        .clickable(
-            interactionSource = interactionSource,
-            indication = null, // 使用物理缩放作为主触控形变反馈，避免与原生水波纹冲突
-            enabled = enabled,
-            onClick = onClick
-        )
+    if (onLongClick != null) {
+        this
+            .graphicsLayer {
+                scaleX = scaleState.value
+                scaleY = scaleState.value
+            }
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                onLongClick = onLongClick,
+                onClick = onClick
+            )
+    } else {
+        this
+            .graphicsLayer {
+                scaleX = scaleState.value
+                scaleY = scaleState.value
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null, // 使用物理缩放作为主触控形变反馈，避免与原生水波纹冲突
+                enabled = enabled,
+                onClick = onClick
+            )
+    }
 }

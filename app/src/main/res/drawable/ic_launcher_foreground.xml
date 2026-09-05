@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 
-    SnippetStudio 全新品牌升级 - 极光双S互锁晶体 (Aurora Twin-S Monogram)
-    小米澎湃 OS (Xiaomi HyperOS 3) 旗舰级自适应前景图层 (Foreground Layer)
+    SnippetStudio 旗舰级品牌升级 - 微晶代码超级符号 S (Code Brackets Prism S)
+    小米澎湃 OS (Xiaomi HyperOS 3) 原生系统级自适应前景图层 (Foreground Layer)
     
-    设计规范：
-    1. 核心视觉元素收敛于中心 68dp 黄金安全圈（坐标 [21, 21] 至 [87, 87]），预留四周 18dp 缓冲带。
-    2. 融合 Snippet (左环天蓝) 与 Studio (右环紫罗兰) 莫比乌斯互锁架构，内嵌 < / > 极客代码符号。
-    3. 全面支持 HyperOS 3 光子动效引擎（Photon Engine）的高速物理视差与按压回弹，杜绝穿模。
+    设计与几何规范：
+    1. 彻底解决单调字体贴字感：由代码尖括号 < 与 > 在空间中以 45° 黄金光隙精密咬合而成。
+    2. 宏观视觉：纯正、标准、毫无争议的现代大写字母“S”，具备大开大合的气势与绝对识别度。
+    3. 微观细节：充满极客代码灵魂（Code < >）与精密工业倒角，中心光隙隐喻代码斜杠 /，
+       双层微晶切面 + 纯白高光棱线，呈现真正的小米旗舰级原生质感。
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
@@ -15,91 +16,129 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- 双 S 底层微光景深投影 -->
+    <!-- 1. 全局环境景深软阴影 (托举悬浮深度) -->
     <path
-        android:pathData="M54,27 C38,27 25,39 25,53 C25,63 33,70 44,74 L44,64 C37,61 33,57 33,53 C33,43 42,35 54,35 C60,35 66,38 70,42 L76,36 C70,30 62,27 54,27 Z"
-        android:fillColor="#1A000000" />
-    <path
-        android:pathData="M54,87 C70,87 83,75 83,61 C83,51 75,44 64,40 L64,50 C71,53 75,57 75,61 C75,71 66,79 54,79 C48,79 42,76 38,72 L32,78 C38,84 46,87 54,87 Z"
-        android:fillColor="#1A000000" />
+        android:pathData="
+            M36,37
+            C36,25 47,20 59,20
+            C73,20 83,26 84,38
+            L70,41
+            C69,34 63,29 57,29
+            C50,29 46,32 46,37
+            C46,43 52,45 61,48
+            C75,52 84,57 84,69
+            C84,81 73,89 57,89
+            C41,89 29,82 28,69
+            L42,66
+            C43,74 50,79 58,79
+            C65,79 71,75 71,70
+            C71,63 64,60 54,57
+            C41,53 36,47 36,37
+            Z"
+        android:strokeColor="#2E000000"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
 
-    <!-- Snippet S 环（左侧天蓝极光光带） -->
+    <!-- 2. 下部代码括号晶体：> 翼 (灵感紫罗兰至深邃湛蓝) -->
+    <!-- 
+        右尖括号 > 的科技变体，以 45° 光学斜面起笔于中心光隙下方，
+        顺滑舒展构成 S 的下半环与右下开敞端，带工业科技倒角切面
+    -->
     <path
-        android:pathData="M54,24 C38,24 25,36 25,50 C25,60 33,67 44,71 L44,60 C37,57 33,54 33,50 C33,40 42,32 54,32 C60,32 66,35 70,39 L77,32 C71,27 63,24 54,24 Z"
-        android:strokeColor="#38BDF8"
-        android:strokeWidth="1.2">
+        android:pathData="
+            M56,53
+            L65,60
+            C73,63 77,67 77,72
+            C77,78 69,82 58,82
+            C47,82 40,78 39,72
+            L28,74
+            C30,83 41,88 58,88
+            C74,88 84,81 84,69
+            C84,60 76,55 64,50
+            L56,53
+            Z"
+        android:strokeColor="#408B5CF6"
+        android:strokeWidth="0.8">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:startX="25"
-                android:startY="24"
-                android:endX="77"
-                android:endY="71"
+                android:startX="84"
+                android:startY="88"
+                android:endX="28"
+                android:endY="50"
                 android:type="linear">
-                <item android:offset="0.0" android:color="#38BDF8" />
-                <item android:offset="0.6" android:color="#2563EB" />
+                <item android:offset="0.0" android:color="#C084FC" />
+                <item android:offset="0.35" android:color="#8B5CF6" />
+                <item android:offset="0.75" android:color="#3B82F6" />
                 <item android:offset="1.0" android:color="#1D4ED8" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- Studio S 环（右侧紫罗兰灵感光带） -->
+    <!-- 3. 中心 45° 几何光隙落差阴影 (Drop Shadow at 45° Code Gap) -->
     <path
-        android:pathData="M54,84 C70,84 83,72 83,58 C83,48 75,41 64,37 L64,48 C71,51 75,54 75,58 C75,68 66,76 54,76 C48,76 42,73 38,69 L31,76 C37,81 45,84 54,84 Z"
-        android:strokeColor="#C084FC"
-        android:strokeWidth="1.2">
+        android:pathData="M49,50 L61,62 L55,67 L43,55 Z"
+        android:fillColor="#38000000" />
+
+    <!-- 4. 上部代码括号晶体：< 翼 (DCI-P3 极光青至电光天蓝，主前层) -->
+    <!-- 
+        左尖括号 < 的科技变体，由左上开敞端起笔向右上舒展，
+        以 45° 黄金斜面精密收尾于中心光隙上方，与下翼形成悬浮交错
+    -->
+    <path
+        android:pathData="
+            M35,37
+            C35,26 46,21 58,21
+            C72,21 82,27 82,38
+            L70,40
+            C69,33 63,29 56,29
+            C49,29 45,32 45,37
+            C45,43 51,46 60,49
+            L52,56
+            C43,52 35,46 35,37
+            Z"
+        android:strokeColor="#5000F2FE"
+        android:strokeWidth="0.8">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:startX="83"
-                android:startY="84"
-                android:endX="31"
-                android:endY="37"
+                android:startX="28"
+                android:startY="21"
+                android:endX="82"
+                android:endY="56"
                 android:type="linear">
-                <item android:offset="0.0" android:color="#C084FC" />
-                <item android:offset="0.5" android:color="#8B5CF6" />
-                <item android:offset="1.0" android:color="#6D28D9" />
+                <item android:offset="0.0" android:color="#00F2FE" />
+                <item android:offset="0.4" android:color="#38BDF8" />
+                <item android:offset="0.8" android:color="#2563EB" />
+                <item android:offset="1.0" android:color="#1E40AF" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- 莫比乌斯交汇区玻璃拟态微光层 -->
+    <!-- 5. 核心 45° 代码科技光隙反光线 (Code Gap Light Ray) -->
+    <!-- 纯净白色光束贯穿中心光隙，象征代码的灵动穿透力 -->
     <path
-        android:pathData="M44,46 L64,62 C59,66 51,68 44,64 Z"
-        android:fillColor="#3338BDF8" />
-    <path
-        android:pathData="M64,62 L44,46 C49,42 57,40 64,44 Z"
-        android:fillColor="#33A855F7" />
-
-    <!-- 核心代码符号：< (天蓝发光左尖括号) -->
-    <path
-        android:pathData="M44,47 L37,54 L44,61"
-        android:strokeColor="#E0F2FE"
-        android:strokeWidth="3.2"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-
-    <!-- 核心代码符号：/ (纯白高光代码斜杠) -->
-    <path
-        android:pathData="M51,64 L57,44"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="3.2"
+        android:pathData="M44,53 L58,40"
+        android:strokeColor="#8000F2FE"
+        android:strokeWidth="1.2"
         android:strokeLineCap="round" />
 
-    <!-- 核心代码符号：> (霓虹粉紫右尖括号) -->
+    <!-- 6. 琉璃微晶高光棱线 (Fresnel Glass Rim Highlight) -->
+    <!-- 上翼迎光倒角棱线 -->
     <path
-        android:pathData="M64,47 L71,54 L64,61"
-        android:strokeColor="#F3E8FF"
-        android:strokeWidth="3.2"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+        android:pathData="M37,33 C42,25 50,22 58,22 C70,22 79,27 81,36"
+        android:strokeColor="#B3FFFFFF"
+        android:strokeWidth="1.2"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M45,37 C51,41 57,44 60,46"
+        android:strokeColor="#66FFFFFF"
+        android:strokeWidth="0.8"
+        android:strokeLineCap="round" />
 
-    <!-- 右上角灵感星芒 (Studio Sparkle，定位在安全区 X=78, Y=25) -->
+    <!-- 下翼反射微光棱线 -->
     <path
-        android:pathData="M78,21 L79.3,24.3 L82.5,25 L79.3,25.7 L78,29 L76.7,25.7 L73.5,25 L76.7,24.3 Z"
-        android:fillColor="#FDE047" />
-
-    <!-- 左下角微光粒子点缀 (X=29, Y=82) -->
-    <path
-        android:pathData="M29,82 A1.5,1.5 0 1,0 29,82.01"
-        android:strokeColor="#38BDF8"
-        android:strokeWidth="2.0" />
+        android:pathData="M31,76 C36,83 45,86 58,86 C71,86 80,80 82,71"
+        android:strokeColor="#66FFFFFF"
+        android:strokeWidth="1.0"
+        android:strokeLineCap="round" />
 </vector>

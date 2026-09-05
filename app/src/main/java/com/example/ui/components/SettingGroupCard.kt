@@ -311,7 +311,7 @@ fun SettingRowItem(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f, fill = false)
+            modifier = Modifier.weight(1f)
         ) {
             if (icon != null) {
                 SettingSquircleBadge(
@@ -322,7 +322,7 @@ fun SettingRowItem(
                 Spacer(modifier = Modifier.width(13.dp))
             }
 
-            Column(modifier = Modifier.weight(1f, fill = false)) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
                     fontSize = 14.sp,

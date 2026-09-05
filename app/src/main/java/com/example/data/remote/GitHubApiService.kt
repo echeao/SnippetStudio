@@ -102,4 +102,14 @@ interface GitHubApiService {
         @Header("Authorization") authHeader: String,
         @Body request: CreateRepoRequest
     ): Response<ResponseBody>
+
+    /**
+     * 获取仓库详细信息（用于连通性探针，判断仓库是否存在、是否私有以及默认分支）
+     */
+    @GET("repos/{owner}/{repo}")
+    suspend fun getRepository(
+        @Header("Authorization") authHeader: String,
+        @Path("owner") owner: String,
+        @Path("repo") repo: String
+    ): Response<RepoDetailResponse>
 }

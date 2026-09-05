@@ -27,6 +27,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 import androidx.compose.runtime.Immutable
+import com.example.ui.components.QuickCreateDraft
+import com.example.ui.syntax.CodeSnippetSniffer
+import com.example.ui.util.QuickSnippetSource
 
 enum class SortOption(val displayName: String) {
     RECENT("最近修改"),
@@ -65,7 +68,9 @@ data class SnippetUiState(
     val isCompactView: Boolean = false,
     val localFolderUri: String? = null,
     val localFolderName: String? = null,
-    val isLocalFolderEnabled: Boolean = false
+    val isLocalFolderEnabled: Boolean = false,
+    val isQuickCreateOpen: Boolean = false,
+    val quickCreateDraft: QuickCreateDraft? = null
 )
 
 /**
@@ -104,6 +109,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
     private val _toastMessage = MutableStateFlow<String?>(null)
     private val _isTemplateManagerOpen = MutableStateFlow(false)
     private val _editingTemplate = MutableStateFlow<SnippetTemplateEntity?>(null)
+    private val _isQuickCreateOpen = MutableStateFlow(false)
+    private val _quickCreateDraft = MutableStateFlow<QuickCreateDraft?>(null)
 
     // 搜索查询防抖流：隔离高频按键输入，打字即时响应而后台计算不掉帧
     @OptIn(kotlinx.coroutines.FlowPreview::class)
@@ -182,7 +189,9 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         repository.isCompactViewFlow,
         repository.localFolderUriFlow,
         repository.localFolderNameFlow,
-        repository.isLocalFolderEnabledFlow
+        repository.isLocalFolderEnabledFlow,
+        _isQuickCreateOpen,
+        _quickCreateDraft
     ) { args: Array<Any?> ->
         val filteredData = args[0] as FilteredData
         val gitConfig = args[1] as GitConfig
@@ -208,6 +217,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         val localFolderUri = args[19] as? String
         val localFolderName = args[20] as? String
         val isLocalFolderEnabled = args[21] as Boolean
+        val isQuickCreateOpen = args[22] as Boolean
+        val quickCreateDraft = args[23] as? QuickCreateDraft
 
         SnippetUiState(
             snippets = filteredData.allSnippets,
@@ -236,7 +247,9 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             isCompactView = isCompactView,
             localFolderUri = localFolderUri,
             localFolderName = localFolderName,
-            isLocalFolderEnabled = isLocalFolderEnabled
+            isLocalFolderEnabled = isLocalFolderEnabled,
+            isQuickCreateOpen = isQuickCreateOpen,
+            quickCreateDraft = quickCreateDraft
         )
     }.stateIn(
         scope = viewModelScope,
@@ -363,6 +376,89 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
      */
     fun setEditingTemplate(template: SnippetTemplateEntity?) {
         _editingTemplate.value = template
+    }
+
+    /**
+     * 打开极速代码归档草稿弹窗（剪贴板或外部分享统一接入点）
+     *
+     * @param rawText 待分析归档的代码正文
+     * @param source 数据来源类型（剪贴板 / 外部分享）
+     * @param titleHint 外部提供的标题线索（如文件名或主题）
+     * @param fileExtensionHint 外部提供的文件后缀线索（如 "kt", "py", "sql"）
+     */
+    fun openQuickCreate(
+        rawText: String,
+        source: QuickSnippetSource,
+        titleHint: String? = null,
+        fileExtensionHint: String? = null
+    ) {
+        val sniffed = CodeSnippetSniffer.sniff(
+            rawText = rawText,
+            titleHint = titleHint,
+            fileExtensionHint = fileExtensionHint
+        )
+        _quickCreateDraft.value = QuickCreateDraft(
+            source = source,
+            title = sniffed.title,
+            category = sniffed.language.displayName,
+            content = sniffed.sanitizedContent,
+            isStarred = false,
+            tags = sniffed.tags
+        )
+        _isQuickCreateOpen.value = true
+    }
+
+    /**
+     * 从系统剪贴板主动探测并打开极速归档弹窗
+     *
+     * @param context Android 上下文环境
+     * @return 若成功读取并唤起返回 true，剪切板为空则返回 false
+     */
+    fun openQuickCreateFromClipboard(context: android.content.Context): Boolean {
+        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+        val clip = clipboard?.primaryClip
+        if (clip != null && clip.itemCount > 0) {
+            val text = clip.getItemAt(0)?.coerceToText(context)?.toString()
+            if (!text.isNullOrBlank()) {
+                openQuickCreate(
+                    rawText = text,
+                    source = QuickSnippetSource.CLIPBOARD
+                )
+                return true
+            }
+        }
+        showToast("剪贴板中未检测到有效文本内容")
+        return false
+    }
+
+    /**
+     * 关闭极速代码归档弹窗
+     */
+    fun closeQuickCreate() {
+        _isQuickCreateOpen.value = false
+        _quickCreateDraft.value = null
+    }
+
+    /**
+     * 极速保存草稿到数据库或本地磁盘
+     */
+    fun quickSaveDraft(
+        title: String,
+        category: String,
+        content: String,
+        isStarred: Boolean,
+        tags: String
+    ) {
+        saveSnippet(
+            id = 0,
+            title = title,
+            category = category,
+            content = content,
+            isStarred = isStarred,
+            tags = tags
+        )
+        closeQuickCreate()
+        showToast("已成功保存代码片段: $title")
     }
 
     /**
@@ -560,6 +656,55 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.updateGitConfig(config)
             showToast("Git 配置已更新")
+        }
+    }
+
+    /**
+     * 触发远程代码仓库连通性探针校验
+     */
+    fun verifyRepository(
+        repoName: String,
+        branch: String,
+        onSuccess: (GitConfig) -> Unit = {},
+        onError: (Throwable) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            showToast("正在探测远程仓库连通性...")
+            val result = repository.verifyRepository(repoName, branch)
+            result.fold(
+                onSuccess = { config ->
+                    showToast("仓库连通成功! 已锁定绑定状态")
+                    onSuccess(config)
+                },
+                onFailure = { err ->
+                    showToast("校验失败: ${err.message}")
+                    onError(err)
+                }
+            )
+        }
+    }
+
+    /**
+     * 在 GitHub 上一键创建私有仓库并直接绑定
+     */
+    fun createAndBindRepository(
+        repoName: String,
+        branch: String,
+        onDone: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        viewModelScope.launch {
+            showToast("正在 GitHub 上创建私有仓库...")
+            val result = repository.createAndBindRepository(repoName, branch)
+            result.fold(
+                onSuccess = { config ->
+                    showToast("私有仓库创建并绑定成功!")
+                    onDone(true, "创建成功")
+                },
+                onFailure = { err ->
+                    showToast("创建失败: ${err.message}")
+                    onDone(false, err.message ?: "创建失败")
+                }
+            )
         }
     }
 

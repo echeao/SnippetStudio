@@ -322,6 +322,80 @@ class SnippetRepository(
         )
     }
 
+    /**
+     * 校验远程代码仓库（连通性探针），成功则自动落盘绑定配置并记录日志
+     */
+    suspend fun verifyRepository(repoName: String, branch: String): Result<GitConfig> = withContext(Dispatchers.IO) {
+        val currentConfig = gitPreferences.gitConfigFlow.value
+        val result = gitSyncService.verifyRepository(currentConfig, repoName)
+        result.fold(
+            onSuccess = { detail ->
+                val actualBranch = branch.ifBlank { detail.defaultBranch }
+                val updatedConfig = currentConfig.copy(
+                    repoName = detail.name,
+                    branch = actualBranch,
+                    isRepoVerified = true
+                )
+                gitPreferences.saveConfig(updatedConfig)
+                syncHistoryDao.insert(
+                    SyncHistoryEntity(
+                        action = "VERIFY_REPO",
+                        status = "SUCCESS",
+                        message = "成功关联并校验仓库 @${currentConfig.username}/${detail.name} (分支: $actualBranch)"
+                    )
+                )
+                Result.success(updatedConfig)
+            },
+            onFailure = { err ->
+                syncHistoryDao.insert(
+                    SyncHistoryEntity(
+                        action = "VERIFY_REPO",
+                        status = "FAILED",
+                        message = "校验仓库 $repoName 失败: ${err.message}"
+                    )
+                )
+                Result.failure(err)
+            }
+        )
+    }
+
+    /**
+     * 在 GitHub 上一键创建私有仓库并直接绑定
+     */
+    suspend fun createAndBindRepository(repoName: String, branch: String): Result<GitConfig> = withContext(Dispatchers.IO) {
+        val currentConfig = gitPreferences.gitConfigFlow.value
+        val createResult = gitSyncService.createRepository(currentConfig, repoName, isPrivate = true)
+        createResult.fold(
+            onSuccess = {
+                val actualBranch = branch.ifBlank { "main" }
+                val updatedConfig = currentConfig.copy(
+                    repoName = repoName.trim(),
+                    branch = actualBranch,
+                    isRepoVerified = true
+                )
+                gitPreferences.saveConfig(updatedConfig)
+                syncHistoryDao.insert(
+                    SyncHistoryEntity(
+                        action = "CREATE_REPO",
+                        status = "SUCCESS",
+                        message = "已成功新建私有仓库 @${currentConfig.username}/${repoName.trim()} 并完成绑定"
+                    )
+                )
+                Result.success(updatedConfig)
+            },
+            onFailure = { err ->
+                syncHistoryDao.insert(
+                    SyncHistoryEntity(
+                        action = "CREATE_REPO",
+                        status = "FAILED",
+                        message = "创建仓库 $repoName 失败: ${err.message}"
+                    )
+                )
+                Result.failure(err)
+            }
+        )
+    }
+
     suspend fun syncSingleSnippet(snippet: SnippetEntity): Result<SnippetEntity> = withContext(Dispatchers.IO) {
         val config = gitPreferences.gitConfigFlow.value
         val res = if (config.targetType == GitTargetType.GITHUB_GIST) {

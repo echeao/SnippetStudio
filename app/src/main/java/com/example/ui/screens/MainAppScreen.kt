@@ -32,12 +32,14 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.components.AppToast
 import com.example.ui.components.CodeEditorSheet
 import com.example.ui.components.CodeViewerModal
 import com.example.ui.components.FloatingDockBar
+import com.example.ui.components.QuickCreateSheet
 import com.example.ui.components.TemplateManageDialog
 import com.example.ui.theme.LightBackgroundGradient
 import com.example.ui.theme.P3ElectricBlue
@@ -56,6 +58,7 @@ fun MainAppScreen(
     viewModel: SnippetViewModel = viewModel(),
     isDarkTheme: Boolean = isSystemInDarkTheme()
 ) {
+    val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
     val haptics = rememberAppHaptics()
 
@@ -170,6 +173,10 @@ fun MainAppScreen(
                         onSyncAll = {
                             haptics.confirm()
                             viewModel.syncAll()
+                        },
+                        onClipboardQuickCreate = {
+                            haptics.quickRise()
+                            viewModel.openQuickCreateFromClipboard(context)
                         }
                     )
                     1 -> FilesTab(
@@ -233,6 +240,12 @@ fun MainAppScreen(
                         onDisconnect = {
                             haptics.heavy()
                             viewModel.disconnectGit()
+                        },
+                        onVerifyRepo = { repo, branch, onSuccess, onError ->
+                            viewModel.verifyRepository(repo, branch, onSuccess, onError)
+                        },
+                        onCreateRepo = { repo, branch, onDone ->
+                            viewModel.createAndBindRepository(repo, branch, onDone)
                         }
                     )
                     3 -> SettingsTab(
@@ -314,6 +327,10 @@ fun MainAppScreen(
             },
             onAddClick = {
                 viewModel.openNewEditor()
+            },
+            onAddLongClick = {
+                haptics.quickRise()
+                viewModel.openQuickCreateFromClipboard(context)
             },
             isDarkTheme = isDarkTheme,
             modifier = Modifier.align(Alignment.BottomCenter)
@@ -403,6 +420,36 @@ fun MainAppScreen(
                 onUseTemplate = { template ->
                     viewModel.createSnippetFromTemplate(template)
                 }
+            )
+        }
+
+        // 极速代码归档微晶底抽屉（剪贴板与外部应用系统分享统一接入）
+        if (uiState.isQuickCreateOpen && uiState.quickCreateDraft != null) {
+            QuickCreateSheet(
+                draft = uiState.quickCreateDraft!!,
+                onDismiss = { viewModel.closeQuickCreate() },
+                onSave = { title, category, content, isStarred, tags, returnToCaller ->
+                    viewModel.quickSaveDraft(
+                        title = title,
+                        category = category,
+                        content = content,
+                        isStarred = isStarred,
+                        tags = tags
+                    )
+                    if (returnToCaller && context is android.app.Activity) {
+                        context.finish()
+                    }
+                },
+                onOpenInFullEditor = { draft ->
+                    viewModel.closeQuickCreate()
+                    val lang = com.example.data.model.CodeLanguage.fromDisplayName(draft.category)
+                    viewModel.openNewEditor(
+                        templateLang = lang,
+                        initialTitle = draft.title,
+                        initialContent = draft.content
+                    )
+                },
+                isDarkTheme = isDarkTheme
             )
         }
     }

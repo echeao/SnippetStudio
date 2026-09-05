@@ -285,27 +285,16 @@ fun SettingsTab(
                 val currentColors = CodeThemes.getTheme(uiState.currentTheme)
                 SettingRowItem(
                     title = "代码高亮主题",
-                    subtitle = "编辑器语法着色风格",
+                    subtitle = "当前：${uiState.currentTheme.displayName}",
                     icon = Icons.Default.Palette,
                     iconTint = BrandPurple,
                     trailingContent = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = uiState.currentTheme.displayName,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            // 语法高亮色盘预览点
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                SwatchCircle(currentColors.background)
-                                SwatchCircle(currentColors.keyword)
-                                SwatchCircle(currentColors.string)
-                                SwatchCircle(currentColors.function)
-                            }
+                        // 语法高亮微色盘指示小圆点
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            SwatchCircle(currentColors.background)
+                            SwatchCircle(currentColors.keyword)
+                            SwatchCircle(currentColors.string)
+                            SwatchCircle(currentColors.function)
                         }
                     },
                     onClick = { showThemeSheet = true }
@@ -477,15 +466,26 @@ fun SettingsTab(
         }
 
         // ==========================================
-        // 底部元信息与生态调优标记
+        // ==========================================
+        // 底部元信息与品牌徽标展示
         // ==========================================
         item {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 16.dp, bottom = 8.dp),
+                    .padding(top = 18.dp, bottom = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                // 🌟 全新品牌升级：HyperOS 3 级无限光轨晶体徽标
+                com.example.ui.components.AppBrandLogo(
+                    size = 56.dp,
+                    onClick = {
+                        onToast("SnippetStudio Pro · 灵感代码工坊")
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -498,9 +498,10 @@ fun SettingsTab(
                     )
                     Text(
                         text = "Snippet Studio Pro",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        letterSpacing = (-0.2).sp
                     )
                     Box(
                         modifier = Modifier
@@ -511,10 +512,10 @@ fun SettingsTab(
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "v${com.example.BuildConfig.APP_VERSION_NAME} · Optimized for Xiaomi 17 & HyperOS",
-                    fontSize = 10.5.sp,
+                    text = "v${com.example.BuildConfig.APP_VERSION_NAME} · Optimized for Xiaomi 17 & HyperOS 3",
+                    fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
                 )
             }
         }

@@ -15,7 +15,8 @@ data class GitConfig(
     val lastSyncTime: Long = 0L,
     val avatarUrl: String? = null,
     val publicGistsCount: Int = 0,
-    val isAuthenticated: Boolean = false
+    val isAuthenticated: Boolean = false,
+    val isRepoVerified: Boolean = false
 )
 
 enum class GitTargetType(val label: String, val description: String) {

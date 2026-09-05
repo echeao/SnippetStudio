@@ -433,4 +433,82 @@ class GitSyncService {
             Result.failure(e)
         }
     }
+
+    /**
+     * 校验远程仓库是否存在且 Token 具备访问权限 (连通性探针)
+     */
+    suspend fun verifyRepository(
+        config: GitConfig,
+        repoName: String
+    ): Result<RepoDetailResponse> {
+        val token = config.token.trim()
+        if (token.isBlank()) {
+            return Result.failure(Exception("请先输入有效的 GitHub Token"))
+        }
+        val owner = if (config.repoOwner.isNotBlank()) config.repoOwner else config.username
+        if (owner.isBlank()) {
+            return Result.failure(Exception("未获取到当前 GitHub 用户名，请先验证 Token"))
+        }
+        val authHeader = if (token.startsWith("token ", ignoreCase = true) || token.startsWith("Bearer ", ignoreCase = true)) {
+            token
+        } else {
+            "token $token"
+        }
+
+        return try {
+            val response = api.getRepository(authHeader, owner, repoName.trim())
+            if (response.isSuccessful && response.body() != null) {
+                Result.success(response.body()!!)
+            } else if (response.code() == 404) {
+                Result.failure(NoSuchElementException("仓库 $owner/${repoName.trim()} 在 GitHub 上不存在"))
+            } else if (response.code() == 401 || response.code() == 403) {
+                Result.failure(IllegalAccessException("Token 权限不足或无效 (HTTP ${response.code()})，请确保 Token 勾选了 repo 权限"))
+            } else {
+                Result.failure(Exception("检查仓库失败: HTTP ${response.code()} ${response.message()}"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * 在 GitHub 上新建代码仓库并自动初始化
+     */
+    suspend fun createRepository(
+        config: GitConfig,
+        repoName: String,
+        isPrivate: Boolean = true
+    ): Result<Boolean> {
+        val token = config.token.trim()
+        if (token.isBlank()) {
+            return Result.failure(Exception("请先输入有效的 GitHub Token"))
+        }
+        val authHeader = if (token.startsWith("token ", ignoreCase = true) || token.startsWith("Bearer ", ignoreCase = true)) {
+            token
+        } else {
+            "token $token"
+        }
+
+        return try {
+            val request = CreateRepoRequest(
+                name = repoName.trim(),
+                description = "Code snippets synchronized with Snippet Studio Pro",
+                private = isPrivate,
+                autoInit = true
+            )
+            val response = api.createRepository(authHeader, request)
+            if (response.isSuccessful) {
+                Result.success(true)
+            } else if (response.code() == 422) {
+                Result.failure(Exception("仓库名已存在或命名不合规 (HTTP 422)"))
+            } else if (response.code() == 401 || response.code() == 403) {
+                Result.failure(IllegalAccessException("Token 权限不足 (HTTP ${response.code()})，请确保 Token 勾选了 repo 权限"))
+            } else {
+                Result.failure(Exception("创建仓库失败: HTTP ${response.code()} ${response.message()}"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 }
+
