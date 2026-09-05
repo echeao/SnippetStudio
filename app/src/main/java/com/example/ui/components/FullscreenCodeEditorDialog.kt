@@ -1,10 +1,8 @@
 package com.example.ui.components
 
+import android.app.Activity
 import android.content.Context
-import android.graphics.drawable.ColorDrawable
 import android.os.Build
-import android.view.ViewGroup
-import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -18,6 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,13 +24,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -85,9 +87,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import android.graphics.Rect
-import android.view.View
-import android.view.ViewTreeObserver
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
@@ -98,12 +97,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.example.data.model.CodeLanguage
 import com.example.data.model.CodeThemeType
@@ -170,131 +164,67 @@ fun FullscreenCodeEditorDialog(
     val charCount = remember(content) { content.length }
     val byteCount = remember(content) { content.toByteArray(Charsets.UTF_8).size }
 
-    // 针对小米全面屏手势与软键盘动态测量的真实 Insets 状态
+    val view = LocalView.current
     val density = LocalDensity.current
-    var imeBottomInsetDp by remember { mutableStateOf(0.dp) }
-    var navBottomInsetDp by remember { mutableStateOf(0.dp) }
+    val isDark = (themeType != CodeThemeType.CLEAN_LIGHT)
 
+    // 拦截物理返回键与全面屏边缘手势返回
     BackHandler {
         onDismiss()
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
-    ) {
-        val view = LocalView.current
-        DisposableEffect(view, themeType) {
-            var parent = view.parent
-            var insetsControllerRef: WindowInsetsControllerCompat? = null
-            var layoutListenerRef: ViewTreeObserver.OnGlobalLayoutListener? = null
-            var targetDecorView: View? = null
+    // 🌟 沉浸式状态栏与导航栏图标风格协同：
+    // 根据当前编辑器的代码主题类型（亮/暗）动态调度状态栏图标亮暗模式；
+    // 退出全屏编辑器时在 onDispose 中自动将宿主 Activity 恢复为原始状态
+    DisposableEffect(view, isDark) {
+        val activity = context as? Activity ?: (view.context as? Activity)
+        val window = activity?.window
+        val insetsController = window?.let { WindowCompat.getInsetsController(it, view) }
+        val originalLightStatus = insetsController?.isAppearanceLightStatusBars
+        val originalLightNav = insetsController?.isAppearanceLightNavigationBars
 
-            while (parent != null) {
-                if (parent is DialogWindowProvider) {
-                    val window = parent.window
-                    val decorView = window.decorView
-                    targetDecorView = decorView
+        insetsController?.isAppearanceLightStatusBars = !isDark
+        insetsController?.isAppearanceLightNavigationBars = !isDark
 
-                    window.setLayout(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                    window.setDimAmount(0f)
-                    window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
-                    WindowCompat.setDecorFitsSystemWindows(window, false)
-                    @Suppress("DEPRECATION")
-                    window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
-                    @Suppress("DEPRECATION")
-                    window.statusBarColor = android.graphics.Color.TRANSPARENT
-                    @Suppress("DEPRECATION")
-                    window.navigationBarColor = android.graphics.Color.TRANSPARENT
-
-                    // 针对小米17（HyperOS 3）系统状态栏正常常驻显示，适配亮暗主题与打孔屏
-                    val insetsController = WindowCompat.getInsetsController(window, decorView)
-                    insetsControllerRef = insetsController
-                    val isDark = (themeType != CodeThemeType.CLEAN_LIGHT)
-                    insetsController.isAppearanceLightStatusBars = !isDark
-                    insetsController.isAppearanceLightNavigationBars = !isDark
-
-                    // 正常显示系统状态栏（时间、电量、网络），消除顶部留白空悬
-                    insetsController.show(WindowInsetsCompat.Type.statusBars())
-
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                        window.attributes = window.attributes.apply {
-                            layoutInDisplayCutoutMode =
-                                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                        }
-                    }
-
-                    // 实时双轨精准监听软键盘与系统手势导航条高度
-                    fun updateInsets() {
-                        val rootInsets = ViewCompat.getRootWindowInsets(decorView)
-                        val imePx = rootInsets?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: 0
-                        val navPx = rootInsets?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
-                        if (imePx > 0) {
-                            imeBottomInsetDp = with(density) { imePx.toDp() }
-                        } else {
-                            val rect = Rect()
-                            decorView.getWindowVisibleDisplayFrame(rect)
-                            val heightDiff = decorView.rootView.height - rect.bottom
-                            val heightDiffDp = with(density) { heightDiff.toDp() }
-                            imeBottomInsetDp = if (heightDiffDp > 100.dp) heightDiffDp else 0.dp
-                        }
-                        if (navPx > 0) {
-                            navBottomInsetDp = with(density) { navPx.toDp() }
-                        }
-                    }
-
-                    ViewCompat.setOnApplyWindowInsetsListener(decorView) { _, insets ->
-                        val imePx = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
-                        val navPx = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
-                        imeBottomInsetDp = with(density) { imePx.toDp() }
-                        if (navPx > 0) {
-                            navBottomInsetDp = with(density) { navPx.toDp() }
-                        }
-                        insets
-                    }
-
-                    val layoutListener = ViewTreeObserver.OnGlobalLayoutListener {
-                        updateInsets()
-                    }
-                    layoutListenerRef = layoutListener
-                    decorView.viewTreeObserver.addOnGlobalLayoutListener(layoutListener)
-                    updateInsets()
-                    break
-                }
-                parent = parent.parent
+        onDispose {
+            if (originalLightStatus != null) {
+                insetsController?.isAppearanceLightStatusBars = originalLightStatus
             }
-            onDispose {
-                insetsControllerRef?.show(WindowInsetsCompat.Type.statusBars())
-                layoutListenerRef?.let { listener ->
-                    targetDecorView?.viewTreeObserver?.removeOnGlobalLayoutListener(listener)
-                }
+            if (originalLightNav != null) {
+                insetsController?.isAppearanceLightNavigationBars = originalLightNav
             }
         }
+    }
 
-        // 键盘收起时：保底留出 20.dp 全面屏手势小白条专属沉浸底座，彻底托起按键与状态行；
-        // 键盘弹起时：手势小白条已被软键盘覆盖，底座高度归 0，符号栏严丝合缝紧贴键盘顶沿。
-        val isKeyboardVisible = imeBottomInsetDp > 0.dp
-        val gestureBottomPadding = if (isKeyboardVisible) 0.dp else maxOf(navBottomInsetDp, 20.dp)
+    // 动态计算手势横条与系统导航栏高度（遵循 Xiaomi 17 & HyperOS 全面屏与大 R 角规范）
+    // 键盘未弹出时：保底留出 20.dp 全面屏手势小白条专属沉浸底座，彻底托起按键与状态行；
+    // 键盘弹起时：由 Modifier.imePadding() 优雅顶起，底座高度归 0，符号栏严丝合缝紧贴键盘顶沿。
+    val navBottomInsetDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val imeBottomInsetPx = WindowInsets.ime.getBottom(density)
+    val isKeyboardVisible = imeBottomInsetPx > 0
+    val gestureBottomPadding = if (isKeyboardVisible) 0.dp else maxOf(navBottomInsetDp, 20.dp)
 
-        // 沉浸式根容器：100% 充满全屏窗口，完全涂覆 surface 背景色，彻底杜绝顶部状态栏区域透出底层主界面
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.surface
+    // 🌟 沉浸式同窗全景浮层根容器 (In-Window Overlay)：
+    // 100% 充满宿主 Activity Window，与宿主共享同一个 Edge-to-Edge Window，
+    // 完全涂覆 surface 纯净背景色，从物理根源彻底消灭原生 DialogWindow 带来的状态栏色差与镂空透视！
+    Surface(
+        modifier = Modifier
+            .fillMaxSize()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {} // 彻底阻断任何空白区域手势穿透到底层界面
+            ),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(
+                    WindowInsets.statusBars.union(WindowInsets.displayCutout)
+                )
+                .imePadding()
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(
-                        WindowInsets.statusBars.union(WindowInsets.displayCutout)
-                    )
-                    .padding(bottom = imeBottomInsetDp)
-            ) {
                 // 1. 顶部操作栏（精简且功能完备：返回/保存/格式化/折行/预览）
                 Row(
                     modifier = Modifier
@@ -861,7 +791,6 @@ fun FullscreenCodeEditorDialog(
                 }
             }
         }
-    }
 
     if (isFullscreenPreviewOpen) {
         val previewSnippet = remember(title, selectedCategory, content, isStarred, tags) {
