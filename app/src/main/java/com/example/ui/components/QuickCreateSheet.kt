@@ -199,11 +199,12 @@ fun QuickCreateSheet(
 
         // 动态计算手势横条与系统导航栏高度
         // 遵循 Xiaomi 17 & HyperOS 全面屏与大 R 角规范：
-        // 1. 采用悬浮微晶浮岛架构，整卡完全浮空于手势横条与屏幕物理大 R 角 (36~42dp) 之上；
-        // 2. 底部浮空安全留白：系统导航栏/手势条高度 + 12dp，手势模式下强行保底至少 28dp，杜绝误触与遮挡；
-        // 3. 左右外侧各留 16dp 安全间隙，搭配 32dp 四周高阶封闭圆角，使得按钮边缘与屏幕死角留有 34dp+ 物理缓冲区，从几何上彻底免疫 R 角裁切。
+        // 1. 提升浮岛底部安全悬浮高度至保底 48dp（手势条高度通常 15~20dp，卡片底沿与手势条留出整整 18~22dp 纯净呼吸留白）；
+        // 2. 在三键导航模式下自动提升至 navBarBottom + 20dp（约 68dp），彻底杜绝误触；
+        // 3. 移除顶部贴底抽屉专属把手，使独立悬浮微晶浮岛形态更加紧凑洗练；
+        // 4. 显式注入 Surface(shape = RoundedCornerShape(32.dp))，确保阴影与微晶背景完全同心闭合。
         val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        val floatingBottomPadding = maxOf(navBarBottom, 16.dp) + 12.dp
+        val floatingBottomPadding = maxOf(navBarBottom + 20.dp, 48.dp)
 
         Box(
             modifier = Modifier
@@ -213,8 +214,9 @@ fun QuickCreateSheet(
             contentAlignment = Alignment.BottomCenter
         ) {
             Surface(
+                shape = RoundedCornerShape(32.dp),
                 modifier = Modifier
-                    .widthIn(max = 420.dp)
+                    .widthIn(max = 412.dp)
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
                     .imePadding()
@@ -224,30 +226,15 @@ fun QuickCreateSheet(
                         width = 1.dp,
                         brush = specularBorderBrush,
                         shape = RoundedCornerShape(32.dp)
-                    )
-                    .clip(RoundedCornerShape(32.dp)),
+                    ),
                 color = surfaceBg,
                 shadowElevation = 20.dp
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 16.dp)
+                        .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 22.dp)
                 ) {
-                    // 🌟 1. 顶部手势阻尼抓手与状态栏
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(width = 38.dp, height = 4.5.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f))
-                        )
-                    }
 
                     // 🌟 2. 标题行与来源指示徽标
                     Row(
@@ -545,10 +532,10 @@ fun QuickCreateSheet(
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    // 🌟 7. 双主干操作按钮组
+                    // 🌟 7. 双主干操作按钮组（同心圆角 18dp 与卡片 32dp 圆弧呼吸嵌套）
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         // 次操作：进入全屏详细编辑
@@ -563,7 +550,7 @@ fun QuickCreateSheet(
                                     )
                                 )
                             },
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(18.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 46.dp)
@@ -600,13 +587,13 @@ fun QuickCreateSheet(
                                     returnToCaller
                                 )
                             },
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(18.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
                             modifier = Modifier
                                 .weight(1.35f)
                                 .heightIn(min = 46.dp)
-                                .shadow(8.dp, RoundedCornerShape(16.dp), spotColor = BrandBlue.copy(alpha = 0.45f))
-                                .background(saveGradient, RoundedCornerShape(16.dp))
+                                .shadow(6.dp, RoundedCornerShape(18.dp), spotColor = BrandBlue.copy(alpha = 0.4f))
+                                .background(saveGradient, RoundedCornerShape(18.dp))
                                 .bouncyPress(scaleDown = 0.94f)
                                 .testTag("btn_quick_save_direct")
                         ) {
