@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -47,7 +48,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.filled.WrapText
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Folder
@@ -57,6 +60,8 @@ import androidx.compose.material.icons.filled.Preview
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -139,6 +144,7 @@ fun FullscreenCodeEditorDialog(
     var isEditorPreviewMode by remember(selectedCategory) { mutableStateOf(false) }
     var isFullscreenPreviewOpen by remember { mutableStateOf(false) }
     var editorRef by remember { mutableStateOf<CodeEditor?>(null) }
+    var isLanguageMenuExpanded by remember { mutableStateOf(false) }
 
     val isMarkdownSnippet = remember(selectedCategory) {
         selectedCategory.equals("Markdown", ignoreCase = true)
@@ -370,7 +376,7 @@ fun FullscreenCodeEditorDialog(
                     }
                 }
 
-                // 2. 标题输入与星标收藏栏（遵循 16dp 超窄边框防误触规范）
+                // 2. 标题输入与元数据栏（标题 + 紧凑微晶语言下拉胶囊 + 星标收藏）
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -404,6 +410,91 @@ fun FullscreenCodeEditorDialog(
                             .testTag("editor_title_input")
                     )
 
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    // 紧凑型微晶语言下拉胶囊（收纳低频语言切换，彻底腾出纵向宝贵代码编辑空间）
+                    Box {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .bouncyClickable(
+                                    scaleDown = 0.94f,
+                                    hapticStyle = HapticStyle.TICK,
+                                    onClick = {
+                                        haptics.tick()
+                                        isLanguageMenuExpanded = true
+                                    }
+                                )
+                                .testTag("btn_language_dropdown")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = selectedCategory,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.width(2.dp))
+                                Icon(
+                                    imageVector = Icons.Default.ArrowDropDown,
+                                    contentDescription = "选择语言",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+
+                        // 下拉语言选择菜单
+                        DropdownMenu(
+                            expanded = isLanguageMenuExpanded,
+                            onDismissRequest = { isLanguageMenuExpanded = false },
+                            modifier = Modifier
+                                .background(MaterialTheme.colorScheme.surface)
+                                .heightIn(max = 320.dp)
+                        ) {
+                            CodeLanguage.entries.forEach { lang ->
+                                val isSelected = selectedCategory.equals(lang.displayName, ignoreCase = true)
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = lang.displayName,
+                                            fontSize = 13.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (isSelected) BrandBlue else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    },
+                                    trailingIcon = if (isSelected) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = null,
+                                                tint = BrandBlue,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    } else null,
+                                    onClick = {
+                                        haptics.confirm()
+                                        selectedCategory = lang.displayName
+                                        if (content.isBlank() || content == CodeLanguage.fromDisplayName(selectedCategory).defaultTemplate) {
+                                            content = lang.defaultTemplate
+                                        }
+                                        isLanguageMenuExpanded = false
+                                    },
+                                    modifier = Modifier.testTag("menu_lang_${lang.displayName.lowercase()}")
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(4.dp))
+
                     IconButton(
                         onClick = {
                             haptics.confirm()
@@ -419,45 +510,6 @@ fun FullscreenCodeEditorDialog(
                             tint = if (isStarred) BrandAmber else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
                         )
-                    }
-                }
-
-                // 3. 语言切换药丸条（水平平滑滚动，全链路闭环触感与 16dp 规范内边距）
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    CodeLanguage.entries.forEach { lang ->
-                        val isSelected = selectedCategory.equals(lang.displayName, ignoreCase = true)
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .bouncyClickable(
-                                    scaleDown = 0.92f,
-                                    hapticStyle = HapticStyle.TICK,
-                                    onClick = {
-                                        haptics.tick()
-                                        selectedCategory = lang.displayName
-                                        if (content.isBlank() || content == CodeLanguage.fromDisplayName(selectedCategory).defaultTemplate) {
-                                            content = lang.defaultTemplate
-                                        }
-                                    }
-                                )
-                                .testTag("lang_pill_${lang.displayName.lowercase()}")
-                        ) {
-                            Text(
-                                text = lang.displayName,
-                                fontSize = 11.5.sp,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (isSelected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
                     }
                 }
 
