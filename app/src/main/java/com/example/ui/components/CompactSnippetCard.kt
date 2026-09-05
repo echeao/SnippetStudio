@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.unit.sp
 import com.example.data.model.SnippetEntity
 import com.example.ui.theme.BrandAmber
@@ -59,6 +60,7 @@ import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.BrandEmerald
 import com.example.ui.theme.BrandRose
 import com.example.ui.theme.CodeTypography
+import com.example.ui.util.bouncyPress
 import com.example.ui.util.rememberAppHaptics
 import kotlinx.coroutines.delay
 
@@ -330,24 +332,12 @@ fun CompactSnippetCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(1.dp)
             ) {
-                // 收藏按钮
-                IconButton(
-                    onClick = {
-                        haptics.confirm()
-                        onToggleStar()
-                    },
-                    modifier = Modifier
-                        .size(32.dp)
-                        .testTag("compact_card_star_${snippet.id}")
-                ) {
-                    val starColor = if (snippet.isStarred) BrandAmber else MaterialTheme.colorScheme.onSurfaceVariant
-                    Icon(
-                        imageVector = if (snippet.isStarred) Icons.Default.Star else Icons.Default.StarBorder,
-                        contentDescription = "收藏",
-                        tint = starColor,
-                        modifier = Modifier.size(17.dp)
-                    )
-                }
+                // 收藏按钮 (独立微组件隔离重组与触感)
+                CompactStarButton(
+                    isStarred = snippet.isStarred,
+                    snippetId = snippet.id,
+                    onToggleStar = onToggleStar
+                )
 
                 // 更多管理菜单
                 Box {
@@ -469,3 +459,39 @@ fun CompactSnippetCard(
         }
     }
 }
+
+/**
+ * 紧凑卡片专属的局部隔离收藏切换按钮组件
+ * 包含 120Hz 物理回弹触感与平滑颜色插值，且完全隔离重组
+ */
+@Composable
+private fun CompactStarButton(
+    isStarred: Boolean,
+    snippetId: Long,
+    onToggleStar: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptics = rememberAppHaptics()
+    IconButton(
+        onClick = {
+            haptics.confirm()
+            onToggleStar()
+        },
+        modifier = modifier
+            .size(32.dp)
+            .bouncyPress(scaleDown = 0.85f)
+            .testTag("compact_card_star_$snippetId")
+    ) {
+        val starColor by animateColorAsState(
+            targetValue = if (isStarred) BrandAmber else MaterialTheme.colorScheme.onSurfaceVariant,
+            label = "compact_star_color"
+        )
+        Icon(
+            imageVector = if (isStarred) Icons.Default.Star else Icons.Default.StarBorder,
+            contentDescription = "收藏",
+            tint = starColor,
+            modifier = Modifier.size(17.dp)
+        )
+    }
+}
+

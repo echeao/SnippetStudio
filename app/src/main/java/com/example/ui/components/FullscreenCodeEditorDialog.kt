@@ -160,9 +160,31 @@ fun FullscreenCodeEditorDialog(
 
     val isPreviewSupported = isHtmlSnippet || isMarkdownSnippet
 
-    val lineCount = remember(content) { content.split("\n").size }
+    // 🌟 性能调优：采用零堆分配单趟计数，杜绝打字时高频调用 split("\n") 与 toByteArray 导致海量 String/byte 数组垃圾与 GC 停顿
+    val lineCount = remember(content) {
+        if (content.isEmpty()) 1
+        else {
+            var count = 1
+            for (i in 0 until content.length) {
+                if (content[i] == '\n') count++
+            }
+            count
+        }
+    }
     val charCount = remember(content) { content.length }
-    val byteCount = remember(content) { content.toByteArray(Charsets.UTF_8).size }
+    val byteCount = remember(content) {
+        var bytes = 0
+        for (i in 0 until content.length) {
+            val code = content[i].code
+            bytes += when {
+                code <= 0x7F -> 1
+                code <= 0x7FF -> 2
+                Character.isHighSurrogate(content[i]) -> 2 // 代理对结合
+                else -> 3
+            }
+        }
+        bytes
+    }
 
     val view = LocalView.current
     val density = LocalDensity.current
