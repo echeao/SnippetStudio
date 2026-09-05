@@ -7,6 +7,8 @@ import androidx.core.view.WindowCompat
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -61,9 +63,11 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +76,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
@@ -93,6 +98,7 @@ import com.example.ui.util.QuickSnippetSource
 import com.example.ui.util.bouncyClickable
 import com.example.ui.util.bouncyPress
 import com.example.ui.util.rememberAppHaptics
+import kotlinx.coroutines.launch
 
 /**
  * 极速创建代码草稿模型
@@ -162,8 +168,45 @@ fun QuickCreateSheet(
     val surfaceBg = if (isDark) Color(0xFF0C111C) else Color(0xFFFFFFFF)
     val cardBg = if (isDark) Color(0xFF131A26) else Color(0xFFF1F5F9)
 
-    // 🌟 拦截物理返回键与全面屏边缘手势返回
-    BackHandler(onBack = onDismiss)
+    // 🌟 物理动量引擎核心控制器：0f = 屏幕底部隐退状态，1f = 悬浮就位展开
+    val animProgress = remember { Animatable(0f) }
+    val coroutineScope = rememberCoroutineScope()
+    var isDismissing by remember { mutableStateOf(false) }
+
+    // 🚀 挂载后立即激发流体入场动画（Xiaomi 17 120Hz LTPO 满帧渲染，动画结束后LTPO降频至1Hz）
+    LaunchedEffect(Unit) {
+        animProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(
+                dampingRatio = 0.80f, // 黄金阻尼，微过冲回弹，赋予实体微晶质量感
+                stiffness = 380f      // 高响应度刚度，约 220ms 满帧就位
+            )
+        )
+    }
+
+    // 统一退场动效接管函数：先播放向下滑入消失与遮罩渐隐，动画完成后执行对应业务回调
+    val dismissWithAnimation: (onEndAction: () -> Unit) -> Unit = remember(isDismissing) {
+        { onEndAction ->
+            if (!isDismissing) {
+                isDismissing = true
+                coroutineScope.launch {
+                    animProgress.animateTo(
+                        targetValue = 0f,
+                        animationSpec = spring(
+                            dampingRatio = 0.92f, // 紧致阻尼，无多余晃动快速收敛
+                            stiffness = 520f      // 极速下潜退出，干脆利落
+                        )
+                    )
+                    onEndAction()
+                }
+            }
+        }
+    }
+
+    // 🌟 拦截物理返回键与全面屏边缘手势返回：优先播放物理回落动效退场
+    BackHandler(enabled = !isDismissing) {
+        dismissWithAnimation(onDismiss)
+    }
 
     // 🌟 协调暗色微晶遮罩下的状态栏明暗质感
     val view = LocalView.current
@@ -184,16 +227,18 @@ fun QuickCreateSheet(
     // 遵循 Xiaomi 17 & HyperOS 全面屏与大 R 角规范：
     // 1. 采用同窗原生全景浮层架构 (In-Window Overlay)，与宿主 Activity 共享同一个 Edge-to-Edge Window；
     // 2. 55% 暗色微晶遮罩从屏幕物理底边 100% 贯穿至微孔屏最顶端，彻底从根源上消灭原生 DialogWindow 带来的状态栏白色块！
-    // 3. 提升浮岛底部安全悬浮高度至保底 48dp，与手势横条留出 20dp 纯净呼吸留白；
+    // 3. 优化微晶浮岛底部悬浮高度：保持手势横条上方 12dp 黄金呼吸留白，兼顾完全隐藏手势条时的 16dp 安全边距；
     // 4. 显式注入 Surface(shape = RoundedCornerShape(32.dp))，确保阴影与微晶背景完全同心闭合。
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val floatingBottomPadding = maxOf(navBarBottom + 20.dp, 48.dp)
+    val floatingBottomPadding = maxOf(navBarBottom + 12.dp, 16.dp)
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.55f))
-            .clickable(onClick = onDismiss),
+            .background(Color.Black.copy(alpha = 0.55f * animProgress.value))
+            .clickable(enabled = !isDismissing) {
+                dismissWithAnimation(onDismiss)
+            },
         contentAlignment = Alignment.BottomCenter
     ) {
             Surface(
@@ -204,6 +249,14 @@ fun QuickCreateSheet(
                     .padding(horizontal = 16.dp)
                     .imePadding()
                     .padding(bottom = floatingBottomPadding)
+                    .graphicsLayer {
+                        // 🚀 120Hz 满帧零 GC：纯 GPU 阶段位移、缩放与透明度变换，不触发 Compose Measure/Layout
+                        val progress = animProgress.value
+                        translationY = (1f - progress) * 180.dp.toPx()
+                        scaleX = 0.93f + 0.07f * progress
+                        scaleY = 0.93f + 0.07f * progress
+                        alpha = progress.coerceIn(0f, 1f)
+                    }
                     .clickable(enabled = false) {} // 拦截内部点击冒泡
                     .border(
                         width = 1.dp,
@@ -275,7 +328,8 @@ fun QuickCreateSheet(
                         }
 
                         IconButton(
-                            onClick = onDismiss,
+                            onClick = { dismissWithAnimation(onDismiss) },
+                            enabled = !isDismissing,
                             modifier = Modifier.size(32.dp)
                         ) {
                             Icon(
@@ -525,14 +579,17 @@ fun QuickCreateSheet(
                         OutlinedButton(
                             onClick = {
                                 haptics.quickRise()
-                                onOpenInFullEditor(
-                                    draft.copy(
-                                        title = currentTitle,
-                                        category = currentCategory,
-                                        isStarred = isStarred
+                                dismissWithAnimation {
+                                    onOpenInFullEditor(
+                                        draft.copy(
+                                            title = currentTitle,
+                                            category = currentCategory,
+                                            isStarred = isStarred
+                                        )
                                     )
-                                )
+                                }
                             },
+                            enabled = !isDismissing,
                             shape = RoundedCornerShape(18.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -561,15 +618,18 @@ fun QuickCreateSheet(
                         Button(
                             onClick = {
                                 haptics.success()
-                                onSave(
-                                    currentTitle.ifBlank { "${currentCategory}_${System.currentTimeMillis().toString().takeLast(4)}" },
-                                    currentCategory,
-                                    draft.content,
-                                    isStarred,
-                                    currentCategory,
-                                    returnToCaller
-                                )
+                                dismissWithAnimation {
+                                    onSave(
+                                        currentTitle.ifBlank { "${currentCategory}_${System.currentTimeMillis().toString().takeLast(4)}" },
+                                        currentCategory,
+                                        draft.content,
+                                        isStarred,
+                                        currentCategory,
+                                        returnToCaller
+                                    )
+                                }
                             },
+                            enabled = !isDismissing,
                             shape = RoundedCornerShape(18.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
                             modifier = Modifier
