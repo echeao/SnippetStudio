@@ -8,6 +8,8 @@ import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -16,11 +18,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -72,6 +76,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
@@ -365,11 +370,11 @@ fun FullscreenCodeEditorDialog(
                     }
                 }
 
-                // 2. 标题输入与星标收藏栏
+                // 2. 标题输入与星标收藏栏（遵循 16dp 超窄边框防误触规范）
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     BasicTextField(
@@ -417,12 +422,12 @@ fun FullscreenCodeEditorDialog(
                     }
                 }
 
-                // 3. 语言切换药丸条（水平平滑滚动）
+                // 3. 语言切换药丸条（水平平滑滚动，全链路闭环触感与 16dp 规范内边距）
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     CodeLanguage.entries.forEach { lang ->
@@ -436,6 +441,7 @@ fun FullscreenCodeEditorDialog(
                                     scaleDown = 0.92f,
                                     hapticStyle = HapticStyle.TICK,
                                     onClick = {
+                                        haptics.tick()
                                         selectedCategory = lang.displayName
                                         if (content.isBlank() || content == CodeLanguage.fromDisplayName(selectedCategory).defaultTemplate) {
                                             content = lang.defaultTemplate
@@ -461,7 +467,7 @@ fun FullscreenCodeEditorDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 2.dp),
+                            .padding(horizontal = 16.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -488,76 +494,124 @@ fun FullscreenCodeEditorDialog(
                     }
                 }
 
-                // 4. HTML / Markdown 实时预览 Tab 分段选择器
+                // 4. HTML / Markdown 实时预览 Tab 分段选择器（遵循 Xiaomi 17 物理动量规范，纯 graphicsLayer 驱动弹簧滑块）
                 if (isPreviewSupported) {
-                    Row(
+                    BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 4.dp)
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
-                            .padding(2.5.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            .padding(2.5.dp)
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (!isEditorPreviewMode) MaterialTheme.colorScheme.surface else Color.Transparent,
-                            shadowElevation = if (!isEditorPreviewMode) 1.5.dp else 0.dp,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { isEditorPreviewMode = false }
-                                .testTag("tab_editor_code")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(vertical = 5.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Code,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp),
-                                    tint = if (!isEditorPreviewMode) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "编写源码",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = if (!isEditorPreviewMode) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (!isEditorPreviewMode) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
+                        val tabWidth = maxWidth / 2
+                        val targetIndex = if (isEditorPreviewMode) 1f else 0f
+                        // 物理弹簧阻尼：dampingRatio = 0.8f, stiffness = 400f
+                        val indicatorProgress by animateFloatAsState(
+                            targetValue = targetIndex,
+                            animationSpec = spring(
+                                dampingRatio = 0.8f,
+                                stiffness = 400f
+                            ),
+                            label = "SegmentedIndicatorProgress"
+                        )
 
+                        // 物理滑动指示器滑块：使用 graphicsLayer 纯 GPU 位移，杜绝 Measure/Layout 额外重组开销
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = if (isEditorPreviewMode) MaterialTheme.colorScheme.surface else Color.Transparent,
-                            shadowElevation = if (isEditorPreviewMode) 1.5.dp else 0.dp,
+                            color = MaterialTheme.colorScheme.surface,
+                            shadowElevation = 1.5.dp,
                             modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { isEditorPreviewMode = true }
-                                .testTag("tab_editor_preview")
+                                .width(tabWidth)
+                                .height(32.dp)
+                                .graphicsLayer {
+                                    translationX = indicatorProgress * size.width
+                                }
+                        ) {}
+
+                        // 上层交互与文字内容（结合触感反馈与微动弹簧）
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(32.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier.padding(vertical = 5.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
+                            // Tab 1: 编写源码
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .bouncyClickable(
+                                        scaleDown = 0.96f,
+                                        hapticStyle = HapticStyle.TICK,
+                                        onClick = {
+                                            if (isEditorPreviewMode) {
+                                                haptics.tick()
+                                                isEditorPreviewMode = false
+                                            }
+                                        }
+                                    )
+                                    .testTag("tab_editor_code"),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Preview,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp),
-                                    tint = if (isEditorPreviewMode) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = if (isMarkdownSnippet) "Markdown 渲染" else "实时网页预览",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = if (isEditorPreviewMode) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (isEditorPreviewMode) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Code,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp),
+                                        tint = if (!isEditorPreviewMode) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "编写源码",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (!isEditorPreviewMode) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (!isEditorPreviewMode) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            // Tab 2: 渲染预览
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .bouncyClickable(
+                                        scaleDown = 0.96f,
+                                        hapticStyle = HapticStyle.TICK,
+                                        onClick = {
+                                            if (!isEditorPreviewMode) {
+                                                haptics.tick()
+                                                isEditorPreviewMode = true
+                                            }
+                                        }
+                                    )
+                                    .testTag("tab_editor_preview"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Preview,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp),
+                                        tint = if (isEditorPreviewMode) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = if (isMarkdownSnippet) "Markdown 渲染" else "实时网页预览",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (isEditorPreviewMode) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (isEditorPreviewMode) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
@@ -651,11 +705,12 @@ fun FullscreenCodeEditorDialog(
                     )
 
                     // 7. 状态信息行（字符统计 / 编码）
+                    // 针对 Xiaomi 17 物理大 R 角（36dp~42dp）重构安全内边距：提升左右边距至 18dp，底部增加 5dp 呼吸留白，彻底远离强裁切危险区
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(MaterialTheme.colorScheme.surface)
-                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                            .padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 11.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
