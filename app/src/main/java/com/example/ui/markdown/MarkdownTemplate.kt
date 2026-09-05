@@ -181,6 +181,36 @@ object MarkdownTemplate {
             white-space: pre;
         }
         
+        /* 语法高亮配色系统 (GFM Syntax Token Palette) */
+        .token-comm { color: ${if (bg == PreviewBackground.LIGHT) "#6A737D" else "#7F848E"}; font-style: italic; }
+        .token-str  { color: ${if (bg == PreviewBackground.LIGHT) "#22863A" else "#98C379"}; }
+        .token-kw   { color: ${if (bg == PreviewBackground.LIGHT) "#D73A49" else "#C678DD"}; font-weight: 600; }
+        .token-fn   { color: ${if (bg == PreviewBackground.LIGHT) "#005CC5" else "#61AFEF"}; }
+        .token-num  { color: ${if (bg == PreviewBackground.LIGHT) "#E36209" else "#D19A66"}; }
+        .token-type { color: ${if (bg == PreviewBackground.LIGHT) "#6F42C1" else "#E5C07B"}; font-weight: 500; }
+        .token-bool { color: ${if (bg == PreviewBackground.LIGHT) "#005CC5" else "#56B6C2"}; font-weight: 600; }
+        
+        .code-block-wrapper {
+            position: relative;
+            margin-bottom: 14px;
+        }
+        .code-lang-tag {
+            position: absolute;
+            top: 8px;
+            right: 12px;
+            font-size: 10.5px;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            font-weight: 600;
+            color: ${if (bg == PreviewBackground.LIGHT) "#8C959F" else "#6E7681"};
+            background: ${if (bg == PreviewBackground.LIGHT) "rgba(0,0,0,0.05)" else "rgba(255,255,255,0.07)"};
+            padding: 2px 7px;
+            border-radius: 4px;
+            pointer-events: none;
+            user-select: none;
+        }
+        
         /* 表格排版 */
         table {
             border-collapse: collapse;
@@ -306,13 +336,80 @@ object MarkdownTemplate {
                     return text;
                 }
 
+                // 纯离线高性能词法语法高亮引擎 (Syntax Highlighter)
+                function highlightCode(rawCode, lang) {
+                    if (!rawCode) return '';
+                    let tokens = [];
+                    function saveToken(content, cls) {
+                        let id = '___TOK_' + tokens.length + '___';
+                        tokens.push({ id: id, html: '<span class="' + cls + '">' + escapeHtml(content) + '</span>' });
+                        return id;
+                    }
+
+                    let text = rawCode;
+                    let l = (lang || '').toLowerCase();
+
+                    // 1. 匹配多行注释 /* ... */
+                    text = text.replace(/\/\*[\s\S]*?\*\//g, function(m) {
+                        return saveToken(m, 'token-comm');
+                    });
+
+                    // 2. 匹配单行注释 //... 或 #... (若 python/bash/yaml/sh)
+                    if (l === 'python' || l === 'py' || l === 'bash' || l === 'sh' || l === 'yaml' || l === 'yml') {
+                        text = text.replace(/(^|[^\\])#.*${'$'}/gm, function(m) {
+                            return saveToken(m, 'token-comm');
+                        });
+                    }
+                    text = text.replace(/(^|[^:])\/\/.*${'$'}/gm, function(m) {
+                        return saveToken(m, 'token-comm');
+                    });
+
+                    // 3. 匹配字符串 "...", '...', `...` (支持转义字符)
+                    text = text.replace(/(["'`])(?:\\.|(?!\1)[^\\\r\n])*\1/g, function(m) {
+                        return saveToken(m, 'token-str');
+                    });
+
+                    // 4. 对剩余普通文本执行安全 HTML 转义
+                    text = escapeHtml(text);
+
+                    // 5. 布尔与空常量
+                    text = text.replace(/\b(true|false|null|nil|undefined)\b/g, '<span class="token-bool">$1</span>');
+
+                    // 6. 常见编程语言核心关键字
+                    const kwRegex = /\b(fun|val|var|class|object|interface|package|import|return|if|else|when|for|while|do|try|catch|finally|throw|this|super|override|private|public|protected|internal|const|final|static|async|await|new|def|in|is|as|typeof|function|let|yield|struct|enum|fn|mut|pub|type|void|suspend|data|sealed|inline|lambda|match|case|switch|break|continue|default)\b/g;
+                    text = text.replace(kwRegex, '<span class="token-kw">$1</span>');
+
+                    // 7. 数字常数 (十进制与十六进制)
+                    text = text.replace(/\b(0x[0-9a-fA-F]+|\d+(?:\.\d+)?(?:[fFlL]|px|rem|em)?)\b/g, '<span class="token-num">$1</span>');
+
+                    // 8. 函数调用与声明标识符
+                    text = text.replace(/\b([a-zA-Z_]\w*)\s*(?=\()/g, '<span class="token-fn">$1</span>');
+
+                    // 9. 大写开头的类型与类名
+                    text = text.replace(/\b([A-Z][a-zA-Z0-9_]*)\b/g, '<span class="token-type">$1</span>');
+
+                    // 10. 还原占位符（保持注释与字符串内容原子独立）
+                    for (let i = 0; i < tokens.length; i++) {
+                        text = text.split(tokens[i].id).join(tokens[i].html);
+                    }
+
+                    return text;
+                }
+
+                function renderCodeBlock(codeLines, lang) {
+                    let codeText = codeLines.join('\n');
+                    let highlighted = highlightCode(codeText, lang);
+                    let langTag = lang ? '<span class="code-lang-tag">' + escapeHtml(lang) + '</span>' : '';
+                    return '<div class="code-block-wrapper">' + langTag + '<pre><code class="lang-' + escapeHtml(lang) + '">' + highlighted + '</code></pre></div>';
+                }
+
                 for (let i = 0; i < lines.length; i++) {
                     let line = lines[i];
 
                     // 1. 代码块处理 ```lang
                     if (line.trim().startsWith('```')) {
                         if (inCodeBlock) {
-                            html.push('<pre><code class="lang-' + escapeHtml(codeBlockLang) + '">' + escapeHtml(codeBlockContent.join('\n')) + '</code></pre>');
+                            html.push(renderCodeBlock(codeBlockContent, codeBlockLang));
                             codeBlockContent = [];
                             codeBlockLang = '';
                             inCodeBlock = false;
@@ -431,7 +528,7 @@ object MarkdownTemplate {
                 }
 
                 if (inCodeBlock) {
-                    html.push('<pre><code class="lang-' + escapeHtml(codeBlockLang) + '">' + escapeHtml(codeBlockContent.join('\n')) + '</code></pre>');
+                    html.push(renderCodeBlock(codeBlockContent, codeBlockLang));
                 }
                 if (inList) {
                     html.push('</' + listType + '>');

@@ -10,8 +10,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -83,6 +85,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import android.graphics.Rect
+import android.view.View
+import android.view.ViewTreeObserver
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -95,6 +101,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -163,6 +170,11 @@ fun FullscreenCodeEditorDialog(
     val charCount = remember(content) { content.length }
     val byteCount = remember(content) { content.toByteArray(Charsets.UTF_8).size }
 
+    // 针对小米全面屏手势与软键盘动态测量的真实 Insets 状态
+    val density = LocalDensity.current
+    var imeBottomInsetDp by remember { mutableStateOf(0.dp) }
+    var navBottomInsetDp by remember { mutableStateOf(0.dp) }
+
     BackHandler {
         onDismiss()
     }
@@ -178,9 +190,15 @@ fun FullscreenCodeEditorDialog(
         DisposableEffect(view, themeType) {
             var parent = view.parent
             var insetsControllerRef: WindowInsetsControllerCompat? = null
+            var layoutListenerRef: ViewTreeObserver.OnGlobalLayoutListener? = null
+            var targetDecorView: View? = null
+
             while (parent != null) {
                 if (parent is DialogWindowProvider) {
                     val window = parent.window
+                    val decorView = window.decorView
+                    targetDecorView = decorView
+
                     window.setLayout(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
@@ -189,21 +207,21 @@ fun FullscreenCodeEditorDialog(
                     window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
                     WindowCompat.setDecorFitsSystemWindows(window, false)
                     @Suppress("DEPRECATION")
+                    window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+                    @Suppress("DEPRECATION")
                     window.statusBarColor = android.graphics.Color.TRANSPARENT
                     @Suppress("DEPRECATION")
                     window.navigationBarColor = android.graphics.Color.TRANSPARENT
 
-                    // 针对小米17（HyperOS 3）真隐藏状态栏与系统栏行为适配
-                    val insetsController = WindowCompat.getInsetsController(window, window.decorView)
+                    // 针对小米17（HyperOS 3）系统状态栏正常常驻显示，适配亮暗主题与打孔屏
+                    val insetsController = WindowCompat.getInsetsController(window, decorView)
                     insetsControllerRef = insetsController
                     val isDark = (themeType != CodeThemeType.CLEAN_LIGHT)
                     insetsController.isAppearanceLightStatusBars = !isDark
                     insetsController.isAppearanceLightNavigationBars = !isDark
 
-                    // 轻扫边缘临时呼出状态栏，随后自动沉浸式隐退
-                    insetsController.systemBarsBehavior =
-                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                    insetsController.hide(WindowInsetsCompat.Type.statusBars())
+                    // 正常显示系统状态栏（时间、电量、网络），消除顶部留白空悬
+                    insetsController.show(WindowInsetsCompat.Type.statusBars())
 
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                         window.attributes = window.attributes.apply {
@@ -211,28 +229,71 @@ fun FullscreenCodeEditorDialog(
                                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
                         }
                     }
+
+                    // 实时双轨精准监听软键盘与系统手势导航条高度
+                    fun updateInsets() {
+                        val rootInsets = ViewCompat.getRootWindowInsets(decorView)
+                        val imePx = rootInsets?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: 0
+                        val navPx = rootInsets?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
+                        if (imePx > 0) {
+                            imeBottomInsetDp = with(density) { imePx.toDp() }
+                        } else {
+                            val rect = Rect()
+                            decorView.getWindowVisibleDisplayFrame(rect)
+                            val heightDiff = decorView.rootView.height - rect.bottom
+                            val heightDiffDp = with(density) { heightDiff.toDp() }
+                            imeBottomInsetDp = if (heightDiffDp > 100.dp) heightDiffDp else 0.dp
+                        }
+                        if (navPx > 0) {
+                            navBottomInsetDp = with(density) { navPx.toDp() }
+                        }
+                    }
+
+                    ViewCompat.setOnApplyWindowInsetsListener(decorView) { _, insets ->
+                        val imePx = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+                        val navPx = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+                        imeBottomInsetDp = with(density) { imePx.toDp() }
+                        if (navPx > 0) {
+                            navBottomInsetDp = with(density) { navPx.toDp() }
+                        }
+                        insets
+                    }
+
+                    val layoutListener = ViewTreeObserver.OnGlobalLayoutListener {
+                        updateInsets()
+                    }
+                    layoutListenerRef = layoutListener
+                    decorView.viewTreeObserver.addOnGlobalLayoutListener(layoutListener)
+                    updateInsets()
                     break
                 }
                 parent = parent.parent
             }
             onDispose {
                 insetsControllerRef?.show(WindowInsetsCompat.Type.statusBars())
+                layoutListenerRef?.let { listener ->
+                    targetDecorView?.viewTreeObserver?.removeOnGlobalLayoutListener(listener)
+                }
             }
         }
 
+        // 键盘收起时：保底留出 20.dp 全面屏手势小白条专属沉浸底座，彻底托起按键与状态行；
+        // 键盘弹起时：手势小白条已被软键盘覆盖，底座高度归 0，符号栏严丝合缝紧贴键盘顶沿。
+        val isKeyboardVisible = imeBottomInsetDp > 0.dp
+        val gestureBottomPadding = if (isKeyboardVisible) 0.dp else maxOf(navBottomInsetDp, 20.dp)
+
+        // 沉浸式根容器：100% 充满全屏窗口，完全涂覆 surface 背景色，彻底杜绝顶部状态栏区域透出底层主界面
         Surface(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surface)
-                .windowInsetsPadding(
-                    WindowInsets.statusBars.union(WindowInsets.displayCutout)
-                ),
+            modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.surface
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .imePadding()
+                    .windowInsetsPadding(
+                        WindowInsets.statusBars.union(WindowInsets.displayCutout)
+                    )
+                    .padding(bottom = imeBottomInsetDp)
             ) {
                 // 1. 顶部操作栏（精简且功能完备：返回/保存/格式化/折行/预览）
                 Row(
@@ -706,77 +767,96 @@ fun FullscreenCodeEditorDialog(
                     }
                 }
 
-                // 6 & 7. 移动端快捷输入与编程符号辅助栏 + 状态信息行（统一纳入底部容器并安全避让底部导航条与小白条）
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surface)
-                        .windowInsetsPadding(WindowInsets.navigationBars)
+                // 6 & 7. 移动端快捷输入辅助符号条 + 状态信息行 + 全面屏手势安全底座（统一 Dock 封装）
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.surface
                 ) {
-                    CodeSymbolAccessoryBar(
-                        onInsertSymbol = { sym ->
-                            haptics.tick()
-                            editorRef?.let { ed ->
-                                try {
-                                    ed.insertText(sym, sym.length)
-                                } catch (_: Exception) {
-                                    content += sym
-                                }
-                            } ?: run {
-                                content += sym
-                            }
-                        },
-                        onUndo = {
-                            haptics.tick()
-                            try {
-                                if (editorRef?.canUndo() == true) {
-                                    editorRef?.undo()
-                                } else {
-                                    Toast.makeText(context, "已无更早撤销历史", Toast.LENGTH_SHORT).show()
-                                }
-                            } catch (_: Exception) {}
-                        },
-                        onRedo = {
-                            haptics.tick()
-                            try {
-                                if (editorRef?.canRedo() == true) {
-                                    editorRef?.redo()
-                                } else {
-                                    Toast.makeText(context, "已无重做历史", Toast.LENGTH_SHORT).show()
-                                }
-                            } catch (_: Exception) {}
-                        },
-                        onHideKeyboard = {
-                            haptics.tick()
-                            keyboardController?.hide()
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                            .padding(vertical = 4.dp)
-                    )
-
-                    // 7. 状态信息行（字符统计 / 编码）
-                    // 针对 Xiaomi 17 物理大 R 角（36dp~42dp）重构安全内边距：提升左右边距至 18dp，底部增加 5dp 呼吸留白，彻底远离强裁切危险区
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surface)
-                            .padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 11.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = "$charCount 字符 · $lineCount 行 · $byteCount 字节",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "UTF-8 · $selectedCategory",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        // 仅在非渲染模式（编写源码模式）展示快捷输入辅助符号条；渲染只读模式下平滑折叠，杜绝误触与内容篡改
+                        AnimatedVisibility(
+                            visible = !isEditorPreviewMode,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut()
+                        ) {
+                            CodeSymbolAccessoryBar(
+                                onInsertSymbol = { sym ->
+                                    haptics.tick()
+                                    editorRef?.let { ed ->
+                                        try {
+                                            ed.insertText(sym, sym.length)
+                                        } catch (_: Exception) {
+                                            content += sym
+                                        }
+                                    } ?: run {
+                                        content += sym
+                                    }
+                                },
+                                onUndo = {
+                                    haptics.tick()
+                                    try {
+                                        if (editorRef?.canUndo() == true) {
+                                            editorRef?.undo()
+                                        } else {
+                                            Toast.makeText(context, "已无更早撤销历史", Toast.LENGTH_SHORT).show()
+                                        }
+                                    } catch (_: Exception) {}
+                                },
+                                onRedo = {
+                                    haptics.tick()
+                                    try {
+                                        if (editorRef?.canRedo() == true) {
+                                            editorRef?.redo()
+                                        } else {
+                                            Toast.makeText(context, "已无重做历史", Toast.LENGTH_SHORT).show()
+                                        }
+                                    } catch (_: Exception) {}
+                                },
+                                onHideKeyboard = {
+                                    haptics.tick()
+                                    keyboardController?.hide()
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                                    .padding(vertical = 4.dp)
+                            )
+                        }
+
+                        // 7. 状态信息行（字符统计 / 编码）
+                        // 左右边距 18dp 防窄边框误触，垂直匀称居中呈现于手势小白条上方
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(MaterialTheme.colorScheme.surface)
+                                .padding(horizontal = 18.dp, vertical = 5.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "$charCount 字符 · $lineCount 行 · $byteCount 字节",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "UTF-8 · $selectedCategory",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        // 8. 全面屏手势横条沉浸底座（仅在键盘收起时垫高 20dp，手势小白条安坐于此，绝不遮挡按键与状态）
+                        if (gestureBottomPadding > 0.dp) {
+                            Spacer(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(gestureBottomPadding)
+                                    .background(MaterialTheme.colorScheme.surface)
+                            )
+                        }
                     }
                 }
             }
