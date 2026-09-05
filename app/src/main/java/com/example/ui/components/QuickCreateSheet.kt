@@ -198,10 +198,12 @@ fun QuickCreateSheet(
         }
 
         // 动态计算手势横条与系统导航栏高度
-        // 遵循 Xiaomi 17 & HyperOS 全面屏规范：手势横条通常位于底部 12~28dp 区域
-        // 采用 maxOf(navBarBottom, 24.dp) + 16.dp 确保按键与手势热区完全脱钩，杜绝误触
+        // 遵循 Xiaomi 17 & HyperOS 全面屏与大 R 角规范：
+        // 1. 采用悬浮微晶浮岛架构，整卡完全浮空于手势横条与屏幕物理大 R 角 (36~42dp) 之上；
+        // 2. 底部浮空安全留白：系统导航栏/手势条高度 + 12dp，手势模式下强行保底至少 28dp，杜绝误触与遮挡；
+        // 3. 左右外侧各留 16dp 安全间隙，搭配 32dp 四周高阶封闭圆角，使得按钮边缘与屏幕死角留有 34dp+ 物理缓冲区，从几何上彻底免疫 R 角裁切。
         val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        val safeBottomPadding = maxOf(navBarBottom, 24.dp) + 16.dp
+        val floatingBottomPadding = maxOf(navBarBottom, 16.dp) + 12.dp
 
         Box(
             modifier = Modifier
@@ -212,23 +214,25 @@ fun QuickCreateSheet(
         ) {
             Surface(
                 modifier = Modifier
-                    .widthIn(max = 440.dp)
+                    .widthIn(max = 420.dp)
                     .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .imePadding()
+                    .padding(bottom = floatingBottomPadding)
                     .clickable(enabled = false) {} // 拦截内部点击冒泡
                     .border(
                         width = 1.dp,
                         brush = specularBorderBrush,
-                        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+                        shape = RoundedCornerShape(32.dp)
                     )
-                    .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                    .imePadding(),
+                    .clip(RoundedCornerShape(32.dp)),
                 color = surfaceBg,
-                shadowElevation = 16.dp
+                shadowElevation = 20.dp
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = safeBottomPadding)
+                        .padding(horizontal = 18.dp, vertical = 16.dp)
                 ) {
                     // 🌟 1. 顶部手势阻尼抓手与状态栏
                     Box(
@@ -562,7 +566,7 @@ fun QuickCreateSheet(
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(46.dp)
+                                .heightIn(min = 46.dp)
                                 .bouncyPress(scaleDown = 0.94f)
                                 .testTag("btn_quick_detailed_edit")
                         ) {
@@ -600,7 +604,7 @@ fun QuickCreateSheet(
                             colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
                             modifier = Modifier
                                 .weight(1.35f)
-                                .height(46.dp)
+                                .heightIn(min = 46.dp)
                                 .shadow(8.dp, RoundedCornerShape(16.dp), spotColor = BrandBlue.copy(alpha = 0.45f))
                                 .background(saveGradient, RoundedCornerShape(16.dp))
                                 .bouncyPress(scaleDown = 0.94f)
