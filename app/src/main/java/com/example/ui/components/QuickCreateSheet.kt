@@ -183,7 +183,17 @@ fun QuickCreateSheet(
                     )
                     window.setDimAmount(0f) // 遮罩由内部 Compose Box 绘制
                     window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+                    // 🌟 彻底清除系统状态栏/导航栏默认背景色，强制全景穿透
+                    window.clearFlags(
+                        WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS or
+                                WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION
+                    )
+                    window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+                    window.statusBarColor = android.graphics.Color.TRANSPARENT
+                    window.navigationBarColor = android.graphics.Color.TRANSPARENT
                     WindowCompat.setDecorFitsSystemWindows(window, false)
+                    // 暗色微晶遮罩下确保状态栏图标清晰明亮
+                    WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = false
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                         window.attributes = window.attributes.apply {
                             layoutInDisplayCutoutMode =
