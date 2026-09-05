@@ -229,6 +229,10 @@ fun MainAppScreen(
                         onSyncAll = {
                             haptics.confirm()
                             viewModel.syncAll()
+                        },
+                        onDisconnect = {
+                            haptics.heavy()
+                            viewModel.disconnectGit()
                         }
                     )
                     3 -> SettingsTab(

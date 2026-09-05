@@ -563,6 +563,16 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /**
+     * 断开与 GitHub 的连接，清除凭证并给出提示
+     */
+    fun disconnectGit() {
+        viewModelScope.launch {
+            repository.clearGitAuth()
+            showToast("已成功断开 GitHub 连接")
+        }
+    }
+
     fun updateTheme(theme: CodeThemeType) {
         viewModelScope.launch {
             repository.updateTheme(theme)

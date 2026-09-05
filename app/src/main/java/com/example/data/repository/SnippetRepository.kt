@@ -272,6 +272,13 @@ class SnippetRepository(
         gitPreferences.saveConfig(config)
     }
 
+    /**
+     * 清除本地 GitHub 认证凭证与连接状态
+     */
+    suspend fun clearGitAuth() = withContext(Dispatchers.IO) {
+        gitPreferences.clearAuth()
+    }
+
     suspend fun updateTheme(theme: CodeThemeType) = withContext(Dispatchers.IO) {
         gitPreferences.saveTheme(theme)
     }
