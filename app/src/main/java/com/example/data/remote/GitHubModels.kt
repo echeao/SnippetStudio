@@ -77,6 +77,34 @@ data class RepoContentResponse(
     val encoding: String?
 )
 
+/**
+ * GitHub 创建或更新仓库文件 (PUT /repos/{owner}/{repo}/contents/{path}) 官方复合响应体
+ */
+@JsonClass(generateAdapter = true)
+data class RepoCreateOrUpdateFileResponse(
+    val content: RepoFileDetailItem? = null,
+    val commit: RepoCommitSummary? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class RepoFileDetailItem(
+    val name: String? = null,
+    val path: String? = null,
+    val sha: String? = null,
+    val size: Int? = null,
+    @param:Json(name = "html_url")
+    val htmlUrl: String? = null,
+    @param:Json(name = "download_url")
+    val downloadUrl: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class RepoCommitSummary(
+    val sha: String? = null,
+    @param:Json(name = "html_url")
+    val htmlUrl: String? = null
+)
+
 @JsonClass(generateAdapter = true)
 data class CreateRepoRequest(
     val name: String,

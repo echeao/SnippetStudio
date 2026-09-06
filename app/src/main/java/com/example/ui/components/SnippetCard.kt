@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.SyncProblem
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Storage
 import android.widget.Toast
 import androidx.compose.material3.DropdownMenu
@@ -122,6 +123,7 @@ fun SnippetCard(
     onDelete: () -> Unit,
     onCopy: () -> Unit,
     onSyncGit: (() -> Unit)? = null,
+    onExportLocalFolder: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -411,6 +413,28 @@ fun SnippetCard(
                                     )
                                 }
 
+                                if (snippet.storageSource != "LOCAL_DISK" && onExportLocalFolder != null) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(
+                                                    imageVector = Icons.Default.SaveAlt,
+                                                    contentDescription = null,
+                                                    tint = BrandEmerald,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text("落盘至手机文件夹", fontSize = 13.5.sp)
+                                            }
+                                        },
+                                        onClick = {
+                                            isMenuOpen = false
+                                            haptics.confirm()
+                                            onExportLocalFolder()
+                                        }
+                                    )
+                                }
+
                                 DropdownMenuItem(
                                     text = {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -539,17 +563,15 @@ fun SnippetCard(
 
 
 /**
- * 存储来源与 Git 同步状态极简微图标徽标 (形态 B - 纯彩色矢量微图标)
+ * 存储来源与 Git 同步状态双态融合微晶徽标 (形态 C - 三端协同全景微图标)
  *
  * 遵循 Xiaomi 17 屏幕紧凑度与极简设计原则：
- * 1. 物理文件 (LOCAL_DISK)：采用高辨识度的蓝色手机存储微图标 (Icons.Default.PhoneAndroid)，标示物理设备存储
- * 2. 云端已同步 (SYNCED)：采用翡翠绿云勾微图标 (Icons.Default.CloudDone)，标示 Git 同步安全一致
- * 3. 待同步更改 (MODIFIED)：采用琥珀黄同步微图标 (Icons.Default.CloudSync)，标示本地有新改动待推送
- * 4. 同步失败 (ERROR)：采用玫瑰红异常微图标 (Icons.Default.SyncProblem)，标示同步故障需排查
- * 5. 本地内部存储 (LOCAL_ONLY / INTERNAL)：采用低调冷灰存储微图标 (Icons.Default.Storage)，消除原先 CloudQueue 产生的“云端误解”
- *
- * 交互与触感：
- * - 点击/轻触微图标时，触发 Xiaomi 17 细腻线性马达轻微触感 (haptics.subtle()) 并弹出友好 Toast，解释其含义与文件路径信息
+ * 1. 【三端全齐态】(LOCAL_DISK + SYNCED)：展示蓝色手机 + 翡翠绿云勾微图标，标示物理落盘与云端备份双向安全对齐；
+ * 2. 【本地磁盘 + 待推送】(LOCAL_DISK + MODIFIED/LOCAL_ONLY)：展示蓝色手机 + 琥珀黄同步微图标，标示本地已落盘待上推；
+ * 3. 【本地磁盘 + 推送异常】(LOCAL_DISK + ERROR)：展示蓝色手机 + 玫瑰红警示微图标，标示物理已落盘但云端需重试；
+ * 4. 【内部存储 + 已同步】(INTERNAL + SYNCED)：展示翡翠绿云勾微图标，标示云端一致暂存于 App 内部；
+ * 5. 【内部存储 + 待推送】(INTERNAL + MODIFIED/LOCAL_ONLY)：展示低调冷灰存储微图标；
+ * 6. 【内部存储 + 推送异常】(INTERNAL + ERROR)：展示玫瑰红异常微图标。
  */
 @Composable
 fun StorageStatusBadge(
@@ -560,35 +582,93 @@ fun StorageStatusBadge(
 ) {
     val context = LocalContext.current
     val haptics = rememberAppHaptics()
+    val nameInfo = if (!localFileName.isNullOrBlank()) " ($localFileName)" else ""
 
-    val (tooltipText, icon, color) = when {
-        storageSource == "LOCAL_DISK" -> {
-            val nameInfo = if (!localFileName.isNullOrBlank()) " ($localFileName)" else ""
-            Triple("手机存储文件$nameInfo", Icons.Default.PhoneAndroid, BrandBlue)
-        }
-        gitSyncStatus == "SYNCED" -> Triple("Git 已同步 (云端一致)", Icons.Default.CloudDone, BrandEmerald)
-        gitSyncStatus == "MODIFIED" -> Triple("待同步更改 (本地版本较新)", Icons.Default.CloudSync, BrandAmber)
-        gitSyncStatus == "ERROR" -> Triple("Git 同步失败", Icons.Default.SyncProblem, BrandRose)
-        else -> Triple("本地数据库存储 (未同步至云端)", Icons.Default.Storage, Color(0xFF64748B))
+    val isDisk = storageSource == "LOCAL_DISK"
+    val isSynced = gitSyncStatus == "SYNCED"
+    val isModified = gitSyncStatus == "MODIFIED" || gitSyncStatus == "LOCAL_ONLY"
+    val isError = gitSyncStatus == "ERROR"
+
+    val (tooltipText, badgeBgColor) = when {
+        isDisk && isSynced -> Pair("三端协同已对齐 (手机存储$nameInfo · Git云端已备份)", BrandEmerald)
+        isDisk && isModified -> Pair("手机存储已落盘$nameInfo (待推送至Git云端)", BrandBlue)
+        isDisk && isError -> Pair("手机存储已落盘$nameInfo (Git推送失败需重试)", BrandRose)
+        !isDisk && isSynced -> Pair("Git 已同步 (云端一致 · 暂存于App内部)", BrandEmerald)
+        !isDisk && isError -> Pair("Git 同步失败 (暂存于App内部)", BrandRose)
+        else -> Pair("本地数据库存储 (未同步至云端)", Color(0xFF64748B))
     }
 
-    Box(
-        contentAlignment = Alignment.Center,
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = badgeBgColor.copy(alpha = 0.12f),
+        border = androidx.compose.foundation.BorderStroke(0.5.dp, badgeBgColor.copy(alpha = 0.25f)),
         modifier = modifier
             .clip(RoundedCornerShape(6.dp))
-            .background(color.copy(alpha = 0.12f))
             .clickable {
                 haptics.subtle()
                 Toast.makeText(context, tooltipText, Toast.LENGTH_SHORT).show()
             }
-            .padding(horizontal = 5.dp, vertical = 3.dp)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = tooltipText,
-            tint = color,
-            modifier = Modifier.size(12.dp)
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.5.dp)
+        ) {
+            if (isDisk) {
+                Icon(
+                    imageVector = Icons.Default.PhoneAndroid,
+                    contentDescription = null,
+                    tint = BrandBlue,
+                    modifier = Modifier.size(11.5.dp)
+                )
+            }
+
+            when {
+                isSynced -> {
+                    Icon(
+                        imageVector = Icons.Default.CloudDone,
+                        contentDescription = null,
+                        tint = BrandEmerald,
+                        modifier = Modifier.size(11.5.dp)
+                    )
+                }
+                isModified -> {
+                    if (isDisk) {
+                        Icon(
+                            imageVector = Icons.Default.CloudSync,
+                            contentDescription = null,
+                            tint = BrandAmber,
+                            modifier = Modifier.size(11.5.dp)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Storage,
+                            contentDescription = null,
+                            tint = Color(0xFF64748B),
+                            modifier = Modifier.size(11.5.dp)
+                        )
+                    }
+                }
+                isError -> {
+                    Icon(
+                        imageVector = Icons.Default.SyncProblem,
+                        contentDescription = null,
+                        tint = BrandRose,
+                        modifier = Modifier.size(11.5.dp)
+                    )
+                }
+                else -> {
+                    if (!isDisk) {
+                        Icon(
+                            imageVector = Icons.Default.Storage,
+                            contentDescription = null,
+                            tint = Color(0xFF64748B),
+                            modifier = Modifier.size(11.5.dp)
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -44,6 +44,9 @@ interface SnippetDao {
     @Update
     suspend fun updateSnippet(snippet: SnippetEntity)
 
+    @Update
+    suspend fun updateSnippets(snippets: List<SnippetEntity>)
+
     @Delete
     suspend fun deleteSnippet(snippet: SnippetEntity)
 

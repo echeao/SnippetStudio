@@ -310,6 +310,54 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /**
+     * 批量将所有尚未落盘的代码片段导出至本地文件夹
+     */
+    fun exportAllToLocalFolder() {
+        viewModelScope.launch {
+            val result = repository.exportAllInternalSnippetsToLocalFolder()
+            result.fold(
+                onSuccess = { res ->
+                    if (res.totalEligible == 0) {
+                        showToast("所有代码片段均已在本地文件夹中落盘")
+                    } else {
+                        _viewingSnippet.value?.let { cur ->
+                            repository.getSnippetById(cur.id)?.let { updated ->
+                                _viewingSnippet.value = updated
+                            }
+                        }
+                        showToast("已成功将 ${res.successCount} 个代码片段导出至本地文件夹")
+                    }
+                },
+                onFailure = { err ->
+                    showToast("导出失败: ${err.message ?: "未知错误"}")
+                }
+            )
+        }
+    }
+
+    /**
+     * 单篇导出并绑定至本地文件夹
+     */
+    fun exportSnippetToLocalFolder(snippet: SnippetEntity) {
+        viewModelScope.launch {
+            val result = repository.exportSingleSnippetToLocalFolder(snippet)
+            result.fold(
+                onSuccess = {
+                    if (_viewingSnippet.value?.id == snippet.id) {
+                        repository.getSnippetById(snippet.id)?.let { updated ->
+                            _viewingSnippet.value = updated
+                        }
+                    }
+                    showToast("已成功落盘至手机本地文件夹")
+                },
+                onFailure = { err ->
+                    showToast("导出失败: ${err.message ?: "权限受限"}")
+                }
+            )
+        }
+    }
+
     fun setActiveTab(tab: Int) {
         _activeTab.value = tab
     }

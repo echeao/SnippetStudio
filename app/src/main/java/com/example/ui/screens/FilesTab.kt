@@ -107,6 +107,7 @@ fun FilesTab(
     onNewSnippetClick: () -> Unit,
     onNavigateToGit: () -> Unit = {},
     onLoadSampleSnippets: () -> Unit = {},
+    onExportSnippetToLocalFolder: (SnippetEntity) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -626,6 +627,7 @@ fun FilesTab(
                 val onCardClick = remember(snippet.id) { { onSnippetClick(snippet) } }
                 val onCardToggleStar = remember(snippet.id) { { onToggleStar(snippet.id) } }
                 val onCardDelete = remember(snippet.id) { { onDeleteSnippet(snippet) } }
+                val onCardExportLocal = remember(snippet.id) { { onExportSnippetToLocalFolder(snippet) } }
 
                 if (uiState.isCompactView) {
                     CompactSnippetCard(
@@ -633,7 +635,8 @@ fun FilesTab(
                         onClick = onCardClick,
                         onToggleStar = onCardToggleStar,
                         onDelete = onCardDelete,
-                        onCopy = onCopySnippet
+                        onCopy = onCopySnippet,
+                        onExportLocalFolder = onCardExportLocal
                     )
                 } else {
                     SnippetCard(
@@ -642,7 +645,8 @@ fun FilesTab(
                         onClick = onCardClick,
                         onToggleStar = onCardToggleStar,
                         onDelete = onCardDelete,
-                        onCopy = onCopySnippet
+                        onCopy = onCopySnippet,
+                        onExportLocalFolder = onCardExportLocal
                     )
                 }
             }

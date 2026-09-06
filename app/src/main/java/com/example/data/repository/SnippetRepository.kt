@@ -134,6 +134,97 @@ class SnippetRepository(
         newImportCount
     }
 
+    data class ExportFolderResult(
+        val successCount: Int,
+        val skippedCount: Int,
+        val totalEligible: Int
+    )
+
+    /**
+     * 批量将所有尚未落盘的内部代码片段导出并绑定至当前手机本地磁盘文件夹
+     */
+    suspend fun exportAllInternalSnippetsToLocalFolder(): Result<ExportFolderResult> = withContext(Dispatchers.IO) {
+        val isEnabled = gitPreferences.isLocalFolderEnabledFlow.value
+        val uriStr = gitPreferences.localFolderUriFlow.value
+        val service = localDiskStorageService
+
+        if (!isEnabled || uriStr.isNullOrBlank() || service == null) {
+            return@withContext Result.failure(IllegalStateException("请先在设置中绑定并启用手机本地磁盘文件夹"))
+        }
+
+        val allSnippets = snippetDao.getAllSnippetsList()
+        // 筛选仅内部未落盘的数据
+        val eligible = allSnippets.filter { it.storageSource != "LOCAL_DISK" || it.localFileUri.isNullOrBlank() }
+        if (eligible.isEmpty()) {
+            return@withContext Result.success(ExportFolderResult(successCount = 0, skippedCount = allSnippets.size, totalEligible = 0))
+        }
+
+        var successCount = 0
+        val updatedList = mutableListOf<SnippetEntity>()
+
+        for (item in eligible) {
+            val exported = service.exportOrBindSnippetFile(
+                treeUriString = uriStr,
+                title = item.title,
+                category = item.category,
+                content = item.content
+            )
+            if (exported != null) {
+                updatedList.add(
+                    item.copy(
+                        storageSource = "LOCAL_DISK",
+                        localFileUri = exported.first,
+                        localFileName = exported.second,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                )
+                successCount++
+            }
+        }
+
+        if (updatedList.isNotEmpty()) {
+            // 单次事务批量更新 Room 数据库，保障 120Hz 零频繁重组卡顿
+            snippetDao.updateSnippets(updatedList)
+        }
+
+        Result.success(
+            ExportFolderResult(
+                successCount = successCount,
+                skippedCount = allSnippets.size - eligible.size,
+                totalEligible = eligible.size
+            )
+        )
+    }
+
+    /**
+     * 将单篇内部代码片段导出并绑定至当前手机本地磁盘文件夹
+     */
+    suspend fun exportSingleSnippetToLocalFolder(snippet: SnippetEntity): Result<Boolean> = withContext(Dispatchers.IO) {
+        val isEnabled = gitPreferences.isLocalFolderEnabledFlow.value
+        val uriStr = gitPreferences.localFolderUriFlow.value
+        val service = localDiskStorageService
+
+        if (!isEnabled || uriStr.isNullOrBlank() || service == null) {
+            return@withContext Result.failure(IllegalStateException("请先在设置中绑定并启用手机本地磁盘文件夹"))
+        }
+
+        val exported = service.exportOrBindSnippetFile(
+            treeUriString = uriStr,
+            title = snippet.title,
+            category = snippet.category,
+            content = snippet.content
+        ) ?: return@withContext Result.failure(Exception("创建磁盘物理文件失败，请检查文件夹权限"))
+
+        val updated = snippet.copy(
+            storageSource = "LOCAL_DISK",
+            localFileUri = exported.first,
+            localFileName = exported.second,
+            updatedAt = System.currentTimeMillis()
+        )
+        snippetDao.updateSnippet(updated)
+        Result.success(true)
+    }
+
     /**
      * 保存或更新代码模板
      */
@@ -184,8 +275,8 @@ class SnippetRepository(
         // 若当前启用了本地磁盘文件夹仓库，且服务可用
         if (isLocalFolderEnabled && !localFolderUri.isNullOrBlank() && localDiskStorageService != null) {
             if (targetSnippet.localFileUri.isNullOrBlank()) {
-                // 新建磁盘文件
-                val created = localDiskStorageService.createSnippetFile(
+                // 新建磁盘物理文件（复用高健壮性幂等写盘服务，彻底杜绝重命名膨胀与双后缀）
+                val created = localDiskStorageService.exportOrBindSnippetFile(
                     treeUriString = localFolderUri,
                     title = targetSnippet.title,
                     category = targetSnippet.category,
@@ -416,11 +507,28 @@ class SnippetRepository(
         res.fold(
             onSuccess = { updated ->
                 snippetDao.updateSnippet(updated)
+                // 🌟 单篇自动保存推送成功后，向同步历史注入流水记录，驱动时间轴实时同频
+                syncHistoryDao.insert(
+                    SyncHistoryEntity(
+                        action = "AUTO_PUSH",
+                        status = "SUCCESS",
+                        message = "自动推送: [${snippet.title}] 已同步至云端",
+                        syncedCount = 1
+                    )
+                )
                 Result.success(updated)
             },
             onFailure = { err ->
-                val errorSnippet = snippet.copy(gitSyncStatus = "ERROR")
+                val errorSnippet = snippet.copy(gitSyncStatus = "ERROR", updatedAt = System.currentTimeMillis())
                 snippetDao.updateSnippet(errorSnippet)
+                syncHistoryDao.insert(
+                    SyncHistoryEntity(
+                        action = "AUTO_PUSH",
+                        status = "FAILED",
+                        message = "自动推送失败: [${snippet.title}] ${err.message ?: "网络异常"}",
+                        syncedCount = 0
+                    )
+                )
                 Result.failure(err)
             }
         )
@@ -475,10 +583,10 @@ class SnippetRepository(
                 }
             }
 
-            // 🌟 步骤 3：后推送本地增量 (Push Dirty Only)，只推 MODIFIED 或 LOCAL_ONLY，绝不重复覆写已同步片段！
+            // 🌟 步骤 3：后推送本地增量 (Push Dirty Only)，涵盖 MODIFIED、LOCAL_ONLY 以及异常重试 ERROR，绝不遗漏孤儿片段！
             val freshLocalList = snippetDao.getAllSnippetsList()
             val dirtySnippets = freshLocalList.filter {
-                it.gitSyncStatus == "MODIFIED" || it.gitSyncStatus == "LOCAL_ONLY"
+                it.gitSyncStatus == "MODIFIED" || it.gitSyncStatus == "LOCAL_ONLY" || it.gitSyncStatus == "ERROR"
             }
             var pushSuccessCount = 0
 

@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Preview
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
@@ -87,6 +88,7 @@ import com.example.data.model.SnippetEntity
 import com.example.ui.syntax.SyntaxHighlighter
 import com.example.ui.theme.BrandAmber
 import com.example.ui.theme.BrandBlue
+import com.example.ui.theme.BrandEmerald
 import com.example.ui.util.bouncyPress
 import com.example.ui.util.rememberAppHaptics
 import java.text.SimpleDateFormat
@@ -103,6 +105,7 @@ fun CodeViewerModal(
     onSave: ((id: Long, title: String, category: String, content: String, isStarred: Boolean, tags: String) -> Unit)? = null,
     onToggleStar: (Long) -> Unit,
     onSyncGit: (SnippetEntity) -> Unit,
+    onExportLocalFolder: ((SnippetEntity) -> Unit)? = null,
     onToast: (String) -> Unit
 ) {
     if (snippet == null) return
@@ -429,6 +432,21 @@ fun CodeViewerModal(
                                 },
                                 modifier = Modifier.testTag("viewer_sync_git")
                             )
+
+                            if (snippet.storageSource != "LOCAL_DISK" && onExportLocalFolder != null) {
+                                DropdownMenuItem(
+                                    text = { Text("落盘至手机文件夹") },
+                                    leadingIcon = {
+                                        Icon(Icons.Default.SaveAlt, contentDescription = null, tint = BrandEmerald)
+                                    },
+                                    onClick = {
+                                        isMenuExpanded = false
+                                        haptics.confirm()
+                                        onExportLocalFolder(snippet)
+                                    },
+                                    modifier = Modifier.testTag("viewer_export_local_folder")
+                                )
+                            }
 
                             DropdownMenuItem(
                                 text = { Text("系统分享") },

@@ -107,6 +107,74 @@ class LocalDiskStorageService(private val context: Context) {
     }
 
     /**
+     * 智能幂等导出或绑定代码文件至本地磁盘目录
+     *
+     * 核心安全机制：
+     * 1. 探测目标目录下是否已存在同名物理文件；
+     * 2. 若存在且内容完全一致，直接复用其持久化 Uri，实现 0 I/O 极速幂等绑定；
+     * 3. 若存在且内容不同，安全原位覆写更新，杜绝产生 xxx_1_2.kt 冗余膨胀文件；
+     * 4. 若不存在则以 application/octet-stream 安全创建，防止产生 .txt 双后缀。
+     *
+     * @return 成功返回 Pair(fileUriString, fileName)，失败返回 null
+     */
+    suspend fun exportOrBindSnippetFile(
+        treeUriString: String,
+        title: String,
+        category: String,
+        content: String
+    ): Pair<String, String>? = withContext(Dispatchers.IO) {
+        try {
+            val treeUri = Uri.parse(treeUriString)
+            val rootDoc = DocumentFile.fromTreeUri(context, treeUri) ?: return@withContext null
+            if (!rootDoc.canWrite()) return@withContext null
+
+            val lang = CodeLanguage.fromDisplayName(category)
+            val ext = lang.extension
+            val sanitizedBase = title.replace("[^a-zA-Z0-9._\\u4e00-\\u9fa5-]".toRegex(), "_").trim('_').ifBlank { "snippet" }
+            val targetFileName = if (sanitizedBase.endsWith(".$ext", ignoreCase = true)) sanitizedBase else "$sanitizedBase.$ext"
+
+            // 1. 幂等探测：检查是否已存在同名文件
+            val existingDoc = rootDoc.findFile(targetFileName)
+            if (existingDoc != null && existingDoc.isFile) {
+                // 读取已存在文件内容对比
+                val existingContent = readFileContent(existingDoc.uri, maxBytes = 512 * 1024)
+                if (existingContent == content) {
+                    // 内容完全一致，直接幂等复用已有物理文件
+                    return@withContext Pair(existingDoc.uri.toString(), existingDoc.name ?: targetFileName)
+                } else {
+                    // 内容不同，原位覆写更新该文件
+                    context.contentResolver.openOutputStream(existingDoc.uri, "wt")?.use { outputStream ->
+                        outputStream.write(content.toByteArray(Charsets.UTF_8))
+                        outputStream.flush()
+                    }
+                    return@withContext Pair(existingDoc.uri.toString(), existingDoc.name ?: targetFileName)
+                }
+            }
+
+            // 2. 文件不存在，创建新物理文件（带双重扩展名防追加防御）
+            val mimeType = if (ext.equals("txt", ignoreCase = true)) "text/plain" else "application/octet-stream"
+            val newFileDoc = rootDoc.createFile(mimeType, targetFileName) ?: return@withContext null
+
+            val createdName = newFileDoc.name ?: targetFileName
+            val finalFileName = if (createdName.endsWith(".$ext.txt", ignoreCase = true)) {
+                if (newFileDoc.renameTo(targetFileName)) targetFileName else createdName
+            } else {
+                createdName
+            }
+
+            context.contentResolver.openOutputStream(newFileDoc.uri, "wt")?.use { outputStream ->
+                outputStream.write(content.toByteArray(Charsets.UTF_8))
+                outputStream.flush()
+            }
+
+            Pair(newFileDoc.uri.toString(), finalFileName)
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        }
+    }
+
+    /**
      * 更新已存在于本地磁盘的代码文件内容
      */
     suspend fun updateSnippetFile(

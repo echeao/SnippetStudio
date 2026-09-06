@@ -164,11 +164,15 @@ class GitSyncService {
                 sha = sha
             )
             val putResp = api.createOrUpdateRepoFile(authHeader, owner, config.repoName, filePath, commitReq)
-            if (putResp.isSuccessful && putResp.body() != null) {
-                val body = putResp.body()!!
+            if (putResp.isSuccessful) {
+                val body = putResp.body()
+                val safeHtmlUrl = body?.content?.htmlUrl 
+                    ?: "https://github.com/$owner/${config.repoName}/blob/${config.branch}/$filePath"
                 val updated = snippet.copy(
                     gitSyncStatus = "SYNCED",
-                    gitHtmlUrl = body.htmlUrl,
+                    gitFileName = snippet.safeGitFileName,
+                    gitHtmlUrl = safeHtmlUrl,
+                    updatedAt = System.currentTimeMillis(),
                     lastSyncedAt = System.currentTimeMillis()
                 )
                 Result.success(updated)

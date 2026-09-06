@@ -228,6 +228,10 @@ fun MainAppScreen(
                         onLoadSampleSnippets = {
                             haptics.confirm()
                             viewModel.loadSampleSnippets()
+                        },
+                        onExportSnippetToLocalFolder = { snippet ->
+                            haptics.confirm()
+                            viewModel.exportSnippetToLocalFolder(snippet)
                         }
                     )
                     2 -> GitSyncTab(
@@ -286,6 +290,10 @@ fun MainAppScreen(
                         onUnlinkLocalFolder = {
                             haptics.heavy()
                             viewModel.unlinkLocalFolderRepo()
+                        },
+                        onExportAllToLocalFolder = {
+                            haptics.confirm()
+                            viewModel.exportAllToLocalFolder()
                         },
                         onClearAllData = {
                             haptics.heavy()
@@ -395,6 +403,9 @@ fun MainAppScreen(
                 },
                 onSyncGit = { snippet ->
                     viewModel.syncSingleSnippet(snippet)
+                },
+                onExportLocalFolder = { snippet ->
+                    viewModel.exportSnippetToLocalFolder(snippet)
                 },
                 onToast = { msg ->
                     viewModel.showToast(msg)

@@ -80,8 +80,10 @@ import com.example.ui.components.SettingSectionHeader
 import com.example.ui.components.SettingSwitchRow
 import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.BrandCyan
+import com.example.ui.theme.BrandEmerald
 import com.example.ui.theme.BrandPurple
 import com.example.ui.theme.BrandRose
+import androidx.compose.material.icons.filled.SaveAlt
 import com.example.ui.util.HapticStyle
 import com.example.ui.util.bouncyClickable
 import com.example.ui.util.bouncyPress
@@ -105,6 +107,7 @@ fun SettingsTab(
     onToggleLocalFolderEnabled: () -> Unit = {},
     onScanLocalFolder: () -> Unit = {},
     onUnlinkLocalFolder: () -> Unit = {},
+    onExportAllToLocalFolder: () -> Unit = {},
     onClearAllData: () -> Unit,
     onToast: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -376,6 +379,35 @@ fun SettingsTab(
                             },
                             onClick = onScanLocalFolder,
                             modifier = Modifier.testTag("btn_scan_local_folder")
+                        )
+
+                        SettingDivider(insetStart = 56.dp)
+
+                        // 导出全部代码至本地物理文件夹
+                        val internalCount = uiState.snippets.count { it.storageSource != "LOCAL_DISK" || it.localFileUri.isNullOrBlank() }
+                        SettingRowItem(
+                            title = "导出代码至此目录",
+                            subtitle = if (internalCount > 0) "一键将 ${internalCount} 个内部代码片段批量落盘为物理文件" else "所有代码片段均已在本地文件夹落盘",
+                            icon = Icons.Default.SaveAlt,
+                            iconTint = BrandEmerald,
+                            trailingContent = {
+                                if (internalCount > 0) {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = BrandEmerald.copy(alpha = 0.15f)
+                                    ) {
+                                        Text(
+                                            text = "$internalCount 待落盘",
+                                            fontSize = 11.sp,
+                                            color = BrandEmerald,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            },
+                            onClick = onExportAllToLocalFolder,
+                            modifier = Modifier.testTag("btn_export_all_to_local_folder")
                         )
                     }
                 }

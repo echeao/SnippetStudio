@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.DropdownMenu
@@ -80,6 +81,7 @@ fun CompactSnippetCard(
     onDelete: () -> Unit,
     onCopy: () -> Unit,
     onSyncGit: (() -> Unit)? = null,
+    onExportLocalFolder: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -423,6 +425,28 @@ fun CompactSnippetCard(
                                     onClick = {
                                         isMenuOpen = false
                                         onSyncGit()
+                                    }
+                                )
+                            }
+
+                            if (snippet.storageSource != "LOCAL_DISK" && onExportLocalFolder != null) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                imageVector = Icons.Default.SaveAlt,
+                                                contentDescription = null,
+                                                tint = BrandEmerald,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text("落盘至手机文件夹", fontSize = 13.5.sp)
+                                        }
+                                    },
+                                    onClick = {
+                                        isMenuOpen = false
+                                        haptics.confirm()
+                                        onExportLocalFolder()
                                     }
                                 )
                             }

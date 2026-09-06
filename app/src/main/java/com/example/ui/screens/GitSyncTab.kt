@@ -921,11 +921,35 @@ fun GitSyncTab(
                                 }
                             }
 
-                            // 2. 🌟 已连接态 Git 实时状态监控三联卡片 (方案一与三融合)
+                            // 2. 🌟 已连接态 Git 实时状态监控三联卡片 (闭环自适应状态机)
                             val syncedCount = uiState.snippets.count { it.gitSyncStatus == "SYNCED" }
-                            val pendingCount = uiState.snippets.count { it.gitSyncStatus == "MODIFIED" || it.gitSyncStatus == "LOCAL_ONLY" }
+                            val errorCount = uiState.snippets.count { it.gitSyncStatus == "ERROR" }
+                            val pendingCount = uiState.snippets.count {
+                                it.gitSyncStatus == "MODIFIED" || it.gitSyncStatus == "LOCAL_ONLY" || it.gitSyncStatus == "ERROR"
+                            }
                             val gistCount = uiState.snippets.count { !it.gitGistId.isNullOrBlank() }
                             val remoteGistDisplay = if (gistCount > 0) gistCount.toString() else uiState.gitConfig.publicGistsCount.toString()
+
+                            // 动态语义派生：彻底消灭“虚假版本已对齐”硬编码
+                            val isFullyAligned = pendingCount == 0 && errorCount == 0 && syncedCount > 0
+                            val syncedSubText = when {
+                                isFullyAligned -> "版本已对齐"
+                                errorCount > 0 -> "存在同步异常"
+                                pendingCount > 0 -> "本地有未推送"
+                                else -> "等待同步"
+                            }
+                            val syncedAccentColor = if (isFullyAligned) BrandEmerald else BrandBlue
+
+                            val pendingSubText = when {
+                                errorCount > 0 -> "${errorCount} 处失败待重试"
+                                pendingCount > 0 -> "需执行同步"
+                                else -> "全部最新"
+                            }
+                            val pendingAccentColor = when {
+                                errorCount > 0 -> BrandRose
+                                pendingCount > 0 -> BrandAmber
+                                else -> BrandEmerald
+                            }
 
                             Spacer(modifier = Modifier.height(14.dp))
                             SettingDivider(insetStart = 0.dp)
@@ -939,8 +963,8 @@ fun GitSyncTab(
                                 CloudHeroMetricPill(
                                     title = "已同步远端",
                                     value = syncedCount.toString(),
-                                    subText = "版本已对齐",
-                                    accentColor = BrandEmerald,
+                                    subText = syncedSubText,
+                                    accentColor = syncedAccentColor,
                                     isDark = isDark,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -948,8 +972,8 @@ fun GitSyncTab(
                                 CloudHeroMetricPill(
                                     title = "待推送变更",
                                     value = pendingCount.toString(),
-                                    subText = if (pendingCount > 0) "需执行同步" else "全部最新",
-                                    accentColor = if (pendingCount > 0) BrandAmber else BrandEmerald,
+                                    subText = pendingSubText,
+                                    accentColor = pendingAccentColor,
                                     isDark = isDark,
                                     modifier = Modifier.weight(1f)
                                 )

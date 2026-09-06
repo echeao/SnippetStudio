@@ -83,7 +83,7 @@ interface GitHubApiService {
         @Path("repo") repo: String,
         @Path("path") path: String,
         @Body request: RepoContentRequest
-    ): Response<RepoContentResponse>
+    ): Response<RepoCreateOrUpdateFileResponse>
 
     /**
      * 删除 GitHub 仓库指定路径的文件（使用 @HTTP 注解携带含 SHA 的请求体）
