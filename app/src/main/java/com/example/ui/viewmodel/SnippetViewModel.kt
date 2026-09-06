@@ -759,4 +759,14 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             showToast("本地代码片段与同步记录已全部清空")
         }
     }
+
+    /**
+     * 一键按需载入官方演示示例代码
+     */
+    fun loadSampleSnippets() {
+        viewModelScope.launch {
+            val count = repository.loadSampleSnippets()
+            showToast("已成功载入 $count 个演示示例")
+        }
+    }
 }

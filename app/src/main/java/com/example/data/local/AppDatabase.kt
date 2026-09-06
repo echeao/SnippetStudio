@@ -116,6 +116,13 @@ abstract class AppDatabase : RoomDatabase() {
             )
         }
 
+        /**
+         * 获取官方演示示例代码（仅供用户在空状态下按需手动导入体验，建库时默认不自动写入）
+         */
+        fun getSampleSnippets(): List<SnippetEntity> {
+            return AppDatabaseCallback.getSampleSnippets()
+        }
+
         private class AppDatabaseCallback(
             private val scope: CoroutineScope
         ) : RoomDatabase.Callback() {
@@ -123,7 +130,8 @@ abstract class AppDatabase : RoomDatabase() {
                 super.onCreate(db)
                 INSTANCE?.let { database ->
                     scope.launch(Dispatchers.IO) {
-                        populateInitialSnippets(database.snippetDao())
+                        // 🌟 方案 A 架构解耦：首次安装不再向生产库 snippets 硬塞示例数据，保持绝对纯净 0 污染！
+                        // 模板库 templates 正常初始化供用户随时一键选用
                         populateInitialTemplates(database.snippetTemplateDao())
                     }
                 }
@@ -156,9 +164,10 @@ abstract class AppDatabase : RoomDatabase() {
                 }
             }
 
-            suspend fun populateInitialSnippets(snippetDao: SnippetDao) {
+            companion object {
+                fun getSampleSnippets(): List<SnippetEntity> {
                 val now = System.currentTimeMillis()
-                val sampleSnippets = listOf(
+                return listOf(
                     SnippetEntity(
                         title = "Markdown_0902_0744",
                         category = "Markdown",
@@ -357,12 +366,16 @@ def sync_to_github_gist(token: str, filename: str, content: str):
                         updatedAt = now - 1000 * 60 * 60 * 72
                     )
                 )
-                snippetDao.insertAll(sampleSnippets)
+            }
+
+            suspend fun populateInitialSnippets(snippetDao: SnippetDao) {
+                snippetDao.insertAll(getSampleSnippets())
             }
 
             suspend fun populateInitialTemplates(templateDao: SnippetTemplateDao) {
                 templateDao.insertAll(getDefaultPresetTemplates())
             }
         }
+    }
     }
 }

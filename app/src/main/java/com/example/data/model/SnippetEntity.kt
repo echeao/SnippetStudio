@@ -116,7 +116,8 @@ data class SnippetEntity(
     companion object {
         /**
          * 预编译静态文件名过滤正则，避免每次访问动态编译
+         * 规范支持英文字母、数字、下划线、减号、点以及中文字符，避免纯中文标题被过滤清空导致退化为 snippet_${id}
          */
-        private val SAFE_FILENAME_REGEX = Regex("[^a-zA-Z0-9._-]")
+        private val SAFE_FILENAME_REGEX = Regex("[^a-zA-Z0-9._\\u4e00-\\u9fa5-]")
     }
 }

@@ -161,6 +161,15 @@ class SnippetRepository(
         templateDao.insertAll(AppDatabase.getDefaultPresetTemplates())
     }
 
+    /**
+     * 按需导入官方演示示例代码（仅在用户主动触发体验时调用）
+     */
+    suspend fun loadSampleSnippets(): Int = withContext(Dispatchers.IO) {
+        val samples = AppDatabase.getSampleSnippets()
+        snippetDao.insertAll(samples)
+        samples.size
+    }
+
     fun searchSnippets(query: String): Flow<List<SnippetEntity>> = snippetDao.searchSnippets(query)
 
     suspend fun getSnippetById(id: Long): SnippetEntity? = withContext(Dispatchers.IO) {

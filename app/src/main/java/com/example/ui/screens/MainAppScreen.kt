@@ -220,6 +220,14 @@ fun MainAppScreen(
                         onNewSnippetClick = {
                             haptics.confirm()
                             viewModel.openNewEditor()
+                        },
+                        onNavigateToGit = {
+                            haptics.tick()
+                            viewModel.setActiveTab(2)
+                        },
+                        onLoadSampleSnippets = {
+                            haptics.confirm()
+                            viewModel.loadSampleSnippets()
                         }
                     )
                     2 -> GitSyncTab(

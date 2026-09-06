@@ -82,14 +82,24 @@ class LocalDiskStorageService(private val context: Context) {
                 counter++
             }
 
-            // 创建文件 (MIME 类型使用 text/plain 或通用流)
-            val newFileDoc = rootDoc.createFile("text/plain", targetFileName) ?: return@withContext null
+            // 创建文件：针对非 txt 的代码文件统一采用 application/octet-stream，杜绝 Android SAF 强行追加 .txt 导致 xxx.md.txt
+            val mimeType = if (ext.equals("txt", ignoreCase = true)) "text/plain" else "application/octet-stream"
+            val newFileDoc = rootDoc.createFile(mimeType, targetFileName) ?: return@withContext null
+
+            // 工业级双重防御：若特定定制 ROM 仍强行在扩展名后追加了 .txt，自动调用 renameTo 剥离多余后缀
+            val createdName = newFileDoc.name ?: targetFileName
+            val finalFileName = if (createdName.endsWith(".$ext.txt", ignoreCase = true)) {
+                if (newFileDoc.renameTo(targetFileName)) targetFileName else createdName
+            } else {
+                createdName
+            }
+
             context.contentResolver.openOutputStream(newFileDoc.uri, "wt")?.use { outputStream ->
                 outputStream.write(content.toByteArray(Charsets.UTF_8))
                 outputStream.flush()
             }
 
-            Pair(newFileDoc.uri.toString(), targetFileName)
+            Pair(newFileDoc.uri.toString(), finalFileName)
         } catch (e: Exception) {
             e.printStackTrace()
             null
