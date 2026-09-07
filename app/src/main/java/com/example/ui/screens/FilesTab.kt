@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -54,6 +56,7 @@ import android.os.Build
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -139,6 +142,15 @@ fun FilesTab(
 
     val listState = rememberLazyListState()
     val isScrolling = listState.isScrollInProgress
+
+    // 🌟 紧凑卡片左滑操作抽屉状态管理（单开互斥机制与滚动防误触保护）
+    var revealedSnippetId by remember { mutableStateOf<Long?>(null) }
+
+    LaunchedEffect(isScrolling) {
+        if (isScrolling && revealedSnippetId != null) {
+            revealedSnippetId = null
+        }
+    }
 
     // 🌟 HyperOS & Xiaomi 17 动态甜点刷新率调度器 (Smart 90Hz Frame Rate Scheduler)
     // 借鉴系统笔记等系统级应用的流体渲染策略：
@@ -623,6 +635,16 @@ fun FilesTab(
                 key = { it.id },
                 contentType = { if (uiState.isCompactView) "compact_snippet_card" else "snippet_card" }
             ) { snippet ->
+                // 🌟 Xiaomi 17 120Hz 物理动画：采用自然弹簧阻尼模型，杜绝瞬移突兀感
+                val itemAnimationModifier = Modifier.animateItem(
+                    fadeInSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    fadeOutSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    placementSpec = spring(
+                        dampingRatio = Spring.DampingRatioLowBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                )
+
                 // 🌟 彻底根除陈旧闭包陷阱：
                 // 不再使用不完整 key 的 remember 缓存，改用即时派发 Lambda，确保点击、删除、导出永远传递当前最新的 snippet 实例！
                 if (uiState.isCompactView) {
@@ -633,7 +655,12 @@ fun FilesTab(
                         onDelete = { onDeleteSnippet(snippet) },
                         onCopy = onCopySnippet,
                         onExportLocalFolder = { onExportSnippetToLocalFolder(snippet) },
-                        onRename = { onRenameSnippet(snippet) }
+                        onRename = { onRenameSnippet(snippet) },
+                        isRevealed = revealedSnippetId == snippet.id,
+                        onExpandedChanged = { isExpanded ->
+                            revealedSnippetId = if (isExpanded) snippet.id else null
+                        },
+                        modifier = itemAnimationModifier
                     )
                 } else {
                     SnippetCard(
@@ -644,7 +671,8 @@ fun FilesTab(
                         onDelete = { onDeleteSnippet(snippet) },
                         onCopy = onCopySnippet,
                         onExportLocalFolder = { onExportSnippetToLocalFolder(snippet) },
-                        onRename = { onRenameSnippet(snippet) }
+                        onRename = { onRenameSnippet(snippet) },
+                        modifier = itemAnimationModifier
                     )
                 }
             }

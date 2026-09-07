@@ -53,8 +53,8 @@ interface SnippetDao {
     @Query("DELETE FROM snippets WHERE id = :id")
     suspend fun deleteSnippetById(id: Long)
 
-    @Query("UPDATE snippets SET is_starred = CASE WHEN is_starred = 1 THEN 0 ELSE 1 END, updated_at = :timestamp WHERE id = :id")
-    suspend fun toggleStar(id: Long, timestamp: Long = System.currentTimeMillis())
+    @Query("UPDATE snippets SET is_starred = CASE WHEN is_starred = 1 THEN 0 ELSE 1 END WHERE id = :id")
+    suspend fun toggleStar(id: Long)
 
     @Query("DELETE FROM snippets")
     suspend fun deleteAllSnippets()
