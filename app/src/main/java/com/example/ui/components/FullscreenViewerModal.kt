@@ -189,7 +189,17 @@ fun FullscreenViewerModal(
     }
 
     var isWordWrap by remember { mutableStateOf(false) }
-    var previewBg by remember { mutableStateOf(PreviewBackground.LIGHT) }
+    val isDarkTheme = MaterialTheme.colorScheme.surface.let {
+        (it.red * 0.299f + it.green * 0.587f + it.blue * 0.114f) < 0.5f
+    }
+    val defaultPreviewBg = remember(isDarkTheme, initialThemeType) {
+        if (isDarkTheme || initialThemeType != CodeThemeType.CLEAN_LIGHT) {
+            PreviewBackground.DARK
+        } else {
+            PreviewBackground.LIGHT
+        }
+    }
+    var previewBg by remember(defaultPreviewBg) { mutableStateOf(defaultPreviewBg) }
     var reloadPreviewTrigger by remember { mutableStateOf(0) }
 
     // 🌟 灵动岛展开状态（方案C：默认进入全屏呈现精致小胶囊，按需轻触呼出展翼）

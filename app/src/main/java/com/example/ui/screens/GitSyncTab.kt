@@ -37,6 +37,9 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Folder
@@ -1473,10 +1476,24 @@ private fun SyncTimelineRow(
         sdf.format(Date(log.timestamp))
     }
 
-    val (statusColor, statusIcon) = when (log.status) {
-        "SUCCESS" -> Pair(BrandEmerald, Icons.Default.CheckCircle)
-        "FAILED" -> Pair(BrandRose, Icons.Default.Error)
+    val (statusColor, statusIcon) = when {
+        log.status == "FAILED" -> Pair(BrandRose, Icons.Default.Error)
+        log.action == "AUTO_DELETE" -> Pair(BrandRose, Icons.Default.DeleteSweep)
+        log.action == "AUTO_PUSH" -> Pair(BrandEmerald, Icons.Default.CloudUpload)
+        log.message.contains("拉取") && !log.message.contains("上传") -> Pair(BrandBlue, Icons.Default.CloudDownload)
+        log.message.contains("上传") && !log.message.contains("拉取") -> Pair(BrandEmerald, Icons.Default.CloudUpload)
+        log.status == "SUCCESS" -> Pair(BrandEmerald, Icons.Default.CheckCircle)
         else -> Pair(BrandAmber, Icons.Default.Sync)
+    }
+
+    val actionLabel = when (log.action) {
+        "SYNC_ALL" -> "全量同步"
+        "AUTO_PUSH" -> "自动推送"
+        "AUTO_DELETE" -> "远端清理"
+        "TEST_AUTH" -> "连接认证"
+        "VERIFY_REPO" -> "仓库校验"
+        "CREATE_REPO" -> "新建仓库"
+        else -> log.action
     }
 
     Row(
@@ -1509,12 +1526,13 @@ private fun SyncTimelineRow(
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                lineHeight = 16.sp
             )
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(3.dp))
             Text(
-                text = "$formattedTime · ${log.action}",
+                text = "$formattedTime · $actionLabel",
                 fontSize = 10.5.sp,
                 fontFamily = FontFamily.Monospace,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)

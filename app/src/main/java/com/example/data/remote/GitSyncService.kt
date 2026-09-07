@@ -229,7 +229,7 @@ class GitSyncService {
                         gitFileName = fileName,
                         gitHtmlUrl = gist.htmlUrl,
                         createdAt = existing?.createdAt ?: System.currentTimeMillis(),
-                        updatedAt = System.currentTimeMillis(),
+                        updatedAt = existing?.updatedAt ?: System.currentTimeMillis(),
                         lastSyncedAt = System.currentTimeMillis(),
                         // 🌟 工业级闭环关键修复 1：严格继承保留本地物理磁盘属性，杜绝被覆盖降级
                         storageSource = existing?.storageSource ?: "INTERNAL",
@@ -314,7 +314,7 @@ class GitSyncService {
                     gitFileName = fileName,
                     gitHtmlUrl = htmlUrl,
                     createdAt = existing?.createdAt ?: System.currentTimeMillis(),
-                    updatedAt = System.currentTimeMillis(),
+                    updatedAt = existing?.updatedAt ?: System.currentTimeMillis(),
                     lastSyncedAt = System.currentTimeMillis(),
                     // 继承保留本地物理磁盘属性
                     storageSource = existing?.storageSource ?: "INTERNAL",

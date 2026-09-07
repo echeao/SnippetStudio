@@ -579,7 +579,9 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun openViewer(snippet: SnippetEntity) {
-        _viewingSnippet.value = snippet
+        // 双保险：优先匹配内存中最新的实体数据，彻底杜绝因 UI 闭包滞后导致的陈旧数据
+        val latest = uiState.value.snippets.firstOrNull { it.id == snippet.id } ?: snippet
+        _viewingSnippet.value = latest
         _isViewerOpen.value = true
     }
 
@@ -601,6 +603,14 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             val cleanContent = content.ifBlank { "// 空代码片段" }
 
             val existing = if (id > 0) repository.getSnippetById(id) else null
+            val isDirty = existing != null && (
+                existing.content != cleanContent ||
+                existing.title != cleanTitle ||
+                existing.category != category ||
+                existing.tags != tags
+            )
+            val newSyncStatus = if (isDirty) "MODIFIED" else (existing?.gitSyncStatus ?: "LOCAL_ONLY")
+
             val snippet = SnippetEntity(
                 id = id,
                 title = cleanTitle,
@@ -608,7 +618,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
                 content = cleanContent,
                 isStarred = isStarred,
                 tags = tags,
-                gitSyncStatus = if (existing != null && existing.content != cleanContent) "MODIFIED" else (existing?.gitSyncStatus ?: "LOCAL_ONLY"),
+                gitSyncStatus = newSyncStatus,
                 gitGistId = existing?.gitGistId,
                 gitFileName = existing?.gitFileName,
                 gitHtmlUrl = existing?.gitHtmlUrl,
@@ -621,7 +631,13 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
                 localFileName = existing?.localFileName
             )
 
-            repository.saveSnippet(snippet)
+            val savedId = repository.saveSnippet(snippet)
+            val freshSnippet = snippet.copy(id = savedId)
+            // 🌟 实时状态同频：若当前正在预览此片段，立即刷新查看器实体，杜绝退回再进显示旧数据
+            if (_viewingSnippet.value?.id == savedId) {
+                _viewingSnippet.value = freshSnippet
+            }
+
             closeEditor()
             showToast(if (id > 0) "修改已保存" else "已创建新代码片段")
         }

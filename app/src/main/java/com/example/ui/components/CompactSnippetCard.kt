@@ -231,36 +231,21 @@ fun CompactSnippetCard(
             Column(
                 modifier = Modifier.weight(1f)
             ) {
-                // 标题行与更新时间
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = snippet.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-
-                    Spacer(modifier = Modifier.width(6.dp))
-
-                    Text(
-                        text = formattedDate,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                        fontSize = 10.5.sp,
-                        fontFamily = FontFamily.Monospace
-                    )
-                }
+                // 1. 标题行：独占完整横向空间，支持最多 2 行优雅自适应换行，彻底根除 360dp 窄屏截断
+                Text(
+                    text = snippet.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    lineHeight = 17.sp,
+                    modifier = Modifier.fillMaxWidth()
+                )
 
                 Spacer(modifier = Modifier.height(3.dp))
 
-                // 纯文本单行仿 IDE 柔光浅槽预览 (JetBrains Mono 优雅等宽排版)
+                // 2. 纯文本单行仿 IDE 柔光浅槽预览 (JetBrains Mono 优雅等宽排版)
                 if (plainPreview.isNotEmpty()) {
                     Box(
                         modifier = Modifier
@@ -285,7 +270,7 @@ fun CompactSnippetCard(
                     Spacer(modifier = Modifier.height(4.dp))
                 }
 
-                // 底部元数据徽标 (语言 Pill、行数/字节、Git 状态)
+                // 3. 底部元数据徽标 (语言 Pill、行数/精简日期、Git 状态)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -313,9 +298,9 @@ fun CompactSnippetCard(
                     }
 
                     Text(
-                        text = "${snippet.lineCount}行 · ${snippet.byteCount}B",
+                        text = "${snippet.lineCount}行 · $formattedDate",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                         fontSize = 10.sp,
                         maxLines = 1,
                         softWrap = false,

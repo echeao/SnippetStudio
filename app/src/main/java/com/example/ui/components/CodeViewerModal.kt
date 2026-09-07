@@ -131,7 +131,17 @@ fun CodeViewerModal(
         mutableStateOf(isPreviewSupported)
     }
 
-    var previewBg by remember { mutableStateOf(PreviewBackground.LIGHT) }
+    val isDark = MaterialTheme.colorScheme.surface.let {
+        (it.red * 0.299f + it.green * 0.587f + it.blue * 0.114f) < 0.5f
+    }
+    val defaultPreviewBg = remember(isDark, themeType) {
+        if (isDark || themeType != CodeThemeType.CLEAN_LIGHT) {
+            PreviewBackground.DARK
+        } else {
+            PreviewBackground.LIGHT
+        }
+    }
+    var previewBg by remember(defaultPreviewBg) { mutableStateOf(defaultPreviewBg) }
     var reloadPreviewTrigger by remember { mutableStateOf(0) }
 
     var isFullscreenOpen by remember(snippet.id) {

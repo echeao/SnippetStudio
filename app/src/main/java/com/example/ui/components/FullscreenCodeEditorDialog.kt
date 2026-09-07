@@ -734,6 +734,7 @@ fun FullscreenCodeEditorDialog(
                             exit = shrinkVertically() + fadeOut()
                         ) {
                             CodeSymbolAccessoryBar(
+                                category = selectedCategory,
                                 onInsertSymbol = { sym ->
                                     haptics.tick()
                                     editorRef?.let { ed ->
@@ -848,10 +849,46 @@ fun CodeSymbolAccessoryBar(
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     onHideKeyboard: () -> Unit,
+    category: String = "",
     modifier: Modifier = Modifier
 ) {
-    val symbols = remember {
-        listOf("Tab", "{", "}", "(", ")", "[", "]", "<", ">", "=", "\"", "'", ":", ";", "/", "\\", "_", "!", "?", "#", "$", "%", "&", "|", "+", "-", "*", "`")
+    val symbols = remember(category) {
+        val cat = category.trim().lowercase()
+        when {
+            cat.contains("markdown") || cat == "md" -> {
+                listOf("#", "##", "**", "`", "```", "- [ ] ", "> ", "|", "-", "1. ", "[]()", "![]()", "*", "---")
+            }
+            cat.contains("python") || cat == "py" -> {
+                listOf(":", "def ", "self.", "in ", "==", "!=", "+=", "(", ")", "[", "]", "{", "}", "\"", "'", "->", "_", "Tab")
+            }
+            cat.contains("kotlin") || cat == "kt" || cat.contains("java") -> {
+                listOf("val ", "var ", "fun ", "?. ", "?:", "::", "->", "{", "}", "(", ")", "[", "]", ";", "=", "\"", "'", "$", "Tab")
+            }
+            cat.contains("html") || cat.contains("xml") -> {
+                listOf("</", "/>", ">", "<", "div", "span", "class=\"\"", "id=\"\"", "<!--", "-->", "=", "\"", "!", "Tab")
+            }
+            cat.contains("sql") -> {
+                listOf("SELECT ", "FROM ", "WHERE ", "AND ", "OR ", "INSERT ", "UPDATE ", "DELETE ", "*", ",", "'", ";", "=", "(", ")")
+            }
+            cat.contains("json") -> {
+                listOf("\"", ":", ",", "{", "}", "[", "]", "true", "false", "null")
+            }
+            cat.contains("css") -> {
+                listOf(":", ";", "{", "}", "#", ".", "px", "%", "rem", "!", "rgba", "/* */", "Tab")
+            }
+            cat.contains("javascript") || cat.contains("typescript") || cat == "js" || cat == "ts" -> {
+                listOf("const ", "let ", "=>", "===", "!==", "{", "}", "(", ")", "[", "]", ";", "`", "\"", "'", "$", "Tab")
+            }
+            cat.contains("rust") || cat == "rs" -> {
+                listOf("fn ", "let mut ", "->", "=>", "::", "{", "}", "(", ")", "&", "*", ";", "_", "Tab")
+            }
+            cat.contains("go") || cat.contains("golang") -> {
+                listOf("func ", ":=", "err != nil", "return ", "{", "}", "(", ")", "[", "]", "*", "&", ";", "Tab")
+            }
+            else -> {
+                listOf("Tab", "{", "}", "(", ")", "[", "]", "<", ">", "=", "\"", "'", ":", ";", "/", "\\", "_", "!", "?", "#", "$", "%", "&", "|", "+", "-", "*", "`")
+            }
+        }
     }
 
     Row(

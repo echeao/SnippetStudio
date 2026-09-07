@@ -622,31 +622,26 @@ fun FilesTab(
                 key = { it.id },
                 contentType = { if (uiState.isCompactView) "compact_snippet_card" else "snippet_card" }
             ) { snippet ->
-                // 遵循 Compose 120Hz 高刷性能铁律：
-                // 使用 remember 缓存局部回调闭包，彻底消除父级重组时频繁创建临时 Lambda 对象破坏子组件智能跳过 (Smart Skipping)
-                val onCardClick = remember(snippet.id) { { onSnippetClick(snippet) } }
-                val onCardToggleStar = remember(snippet.id) { { onToggleStar(snippet.id) } }
-                val onCardDelete = remember(snippet.id) { { onDeleteSnippet(snippet) } }
-                val onCardExportLocal = remember(snippet.id) { { onExportSnippetToLocalFolder(snippet) } }
-
+                // 🌟 彻底根除陈旧闭包陷阱：
+                // 不再使用不完整 key 的 remember 缓存，改用即时派发 Lambda，确保点击、删除、导出永远传递当前最新的 snippet 实例！
                 if (uiState.isCompactView) {
                     CompactSnippetCard(
                         snippet = snippet,
-                        onClick = onCardClick,
-                        onToggleStar = onCardToggleStar,
-                        onDelete = onCardDelete,
+                        onClick = { onSnippetClick(snippet) },
+                        onToggleStar = { onToggleStar(snippet.id) },
+                        onDelete = { onDeleteSnippet(snippet) },
                         onCopy = onCopySnippet,
-                        onExportLocalFolder = onCardExportLocal
+                        onExportLocalFolder = { onExportSnippetToLocalFolder(snippet) }
                     )
                 } else {
                     SnippetCard(
                         snippet = snippet,
                         themeType = uiState.currentTheme,
-                        onClick = onCardClick,
-                        onToggleStar = onCardToggleStar,
-                        onDelete = onCardDelete,
+                        onClick = { onSnippetClick(snippet) },
+                        onToggleStar = { onToggleStar(snippet.id) },
+                        onDelete = { onDeleteSnippet(snippet) },
                         onCopy = onCopySnippet,
-                        onExportLocalFolder = onCardExportLocal
+                        onExportLocalFolder = { onExportSnippetToLocalFolder(snippet) }
                     )
                 }
             }

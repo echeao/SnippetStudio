@@ -20,7 +20,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 
 class SnippetRepository(
     private val snippetDao: SnippetDao,
@@ -306,29 +308,50 @@ class SnippetRepository(
         }
 
         val config = gitPreferences.gitConfigFlow.value
+        // 🌟 本地优先与乐观响应：Room 本地落盘瞬时完成，网络推送移交 repositoryScope 异步执行，绝不阻塞 UI 编辑弹窗关闭
         if (config.autoSyncOnSave && config.isAuthenticated && config.token.isNotBlank()) {
-            val freshSnippet = snippetDao.getSnippetById(id)
-            if (freshSnippet != null) {
-                syncSingleSnippet(freshSnippet)
+            repositoryScope.launch {
+                enqueueSingleSnippetSync(id)
             }
         }
         id
     }
 
+    // 针对单个代码片段推送的互斥锁缓存，彻底杜绝快速连续保存引发 GitHub API 409 竞态冲突
+    private val syncingSnippetMutex = ConcurrentHashMap<Long, Mutex>()
+
+    private suspend fun enqueueSingleSnippetSync(id: Long) {
+        val mutex = syncingSnippetMutex.computeIfAbsent(id) { Mutex() }
+        mutex.lock()
+        try {
+            val freshSnippet = snippetDao.getSnippetById(id)
+            if (freshSnippet != null && (freshSnippet.gitSyncStatus == "MODIFIED" || freshSnippet.gitSyncStatus == "LOCAL_ONLY" || freshSnippet.gitSyncStatus == "ERROR")) {
+                syncSingleSnippet(freshSnippet)
+            }
+        } finally {
+            mutex.unlock()
+            syncingSnippetMutex.remove(id)
+        }
+    }
+
     /**
      * 清剿积压的远端待删除墓碑队列 (Pending Tombstones)
+     * @return 成功清理的墓碑数量
      */
-    private suspend fun flushPendingRemoteDeletions(config: GitConfig) {
-        if (!config.isAuthenticated || config.token.isBlank()) return
+    private suspend fun flushPendingRemoteDeletions(config: GitConfig): Int {
+        if (!config.isAuthenticated || config.token.isBlank()) return 0
         val tombstones = gitPreferences.getPendingRemoteDeletions()
-        if (tombstones.isEmpty()) return
+        if (tombstones.isEmpty()) return 0
 
+        var successCount = 0
         for (tombstoneKey in tombstones) {
             val res = gitSyncService.deleteRemoteByTombstone(tombstoneKey, config)
             if (res.isSuccess) {
                 gitPreferences.removePendingRemoteDeletion(tombstoneKey)
+                successCount++
             }
         }
+        return successCount
     }
 
     suspend fun deleteSnippet(snippet: SnippetEntity) = withContext(Dispatchers.IO) {
@@ -355,11 +378,20 @@ class SnippetRepository(
         // 3. 立即从本地 Room 数据库物理删除（确保 UI 乐观更新，0毫秒瞬时响应关闭弹窗）
         snippetDao.deleteSnippet(snippet)
 
-        // 4. 后台异步尝试立即清剿该墓碑（若在线则秒删，若离线留待下次全量同步时统一清缴）
+        // 4. 后台异步尝试立即清剿该墓碑并精准记录用户可读日志（若在线则秒删并记日志，若离线留待下次全量同步时统一清缴）
         val config = gitPreferences.gitConfigFlow.value
         if (config.isAuthenticated && config.token.isNotBlank()) {
             repositoryScope.launch {
-                flushPendingRemoteDeletions(config)
+                val cleanedCount = flushPendingRemoteDeletions(config)
+                if (cleanedCount > 0) {
+                    syncHistoryDao.insert(
+                        SyncHistoryEntity(
+                            action = "AUTO_DELETE",
+                            status = "SUCCESS",
+                            message = "远端删除: [${snippet.title}] 云端资源已成功清理"
+                        )
+                    )
+                }
             }
         }
     }
@@ -549,6 +581,7 @@ class SnippetRepository(
             // 🌟 步骤 2：先拉取远端变更 (Pull First)，吸收云端更新，彻底杜绝本地陈旧数据倒灌覆写云端！
             val initialLocalList = snippetDao.getAllSnippetsList()
             var pulledCount = 0
+            val pulledItemNames = mutableListOf<String>()
             val pullRes = if (config.targetType == GitTargetType.GITHUB_GIST) {
                 gitSyncService.pullRemoteGists(config, initialLocalList)
             } else {
@@ -565,8 +598,15 @@ class SnippetRepository(
                         }
                     }
 
-                    // 冲突保护：若本地有尚未推送的新改动 (MODIFIED) 且本地修改时间晚于远端，保留本地优先待上推
-                    if (localExisting != null && localExisting.gitSyncStatus == "MODIFIED" && localExisting.updatedAt > remote.updatedAt) {
+                    // 🌟 核心防覆盖机制（脏数据绝对不可逆）：
+                    // 若本地有尚未推送的新改动 (MODIFIED 或 LOCAL_ONLY)，坚决跳过远程覆盖，保留本地优先待上推
+                    if (localExisting != null && (localExisting.gitSyncStatus == "MODIFIED" || localExisting.gitSyncStatus == "LOCAL_ONLY")) {
+                        continue
+                    }
+
+                    // 若本地与远端内容、标题完全一致且已经是已同步状态，跳过无谓的 DB 重复写入
+                    if (localExisting != null && localExisting.gitSyncStatus == "SYNCED" &&
+                        localExisting.content == remote.content && localExisting.title == remote.title) {
                         continue
                     }
 
@@ -580,6 +620,7 @@ class SnippetRepository(
                         }
                     }
                     pulledCount++
+                    pulledItemNames.add(remote.title)
                 }
             }
 
@@ -589,6 +630,7 @@ class SnippetRepository(
                 it.gitSyncStatus == "MODIFIED" || it.gitSyncStatus == "LOCAL_ONLY" || it.gitSyncStatus == "ERROR"
             }
             var pushSuccessCount = 0
+            val pushedItemNames = mutableListOf<String>()
 
             for (snippet in dirtySnippets) {
                 val pushRes = if (config.targetType == GitTargetType.GITHUB_GIST) {
@@ -599,13 +641,30 @@ class SnippetRepository(
                 pushRes.onSuccess { updated ->
                     snippetDao.updateSnippet(updated)
                     pushSuccessCount++
+                    pushedItemNames.add(snippet.title)
                 }
             }
 
             val updatedConfig = config.copy(lastSyncTime = System.currentTimeMillis())
             gitPreferences.saveConfig(updatedConfig)
 
-            val summaryMsg = "同步成功: 拉取 $pulledCount 个片段, 上传 $pushSuccessCount 个改动"
+            // 🌟 生成细粒度透明日志：若有文件变动则详细罗列拉取与上传的具体清单
+            val detailParts = mutableListOf<String>()
+            if (pulledItemNames.isNotEmpty()) {
+                val pulledListStr = if (pulledItemNames.size <= 3) pulledItemNames.joinToString(", ") else "${pulledItemNames.take(3).joinToString(", ")}等${pulledItemNames.size}个"
+                detailParts.add("拉取更新: $pulledListStr")
+            }
+            if (pushedItemNames.isNotEmpty()) {
+                val pushedListStr = if (pushedItemNames.size <= 3) pushedItemNames.joinToString(", ") else "${pushedItemNames.take(3).joinToString(", ")}等${pushedItemNames.size}个"
+                detailParts.add("上传推送: $pushedListStr")
+            }
+
+            val summaryMsg = if (detailParts.isNotEmpty()) {
+                "同步成功 (${detailParts.joinToString(" | ")})"
+            } else {
+                "同步完成: 本地与云端已保持最新一致"
+            }
+
             syncHistoryDao.insert(
                 SyncHistoryEntity(
                     action = "SYNC_ALL",
