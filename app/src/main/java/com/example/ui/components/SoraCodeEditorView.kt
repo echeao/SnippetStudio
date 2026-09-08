@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.example.data.model.CodeFontType
 import com.example.data.model.CodeLanguage
 import com.example.data.model.CodeThemeType
 import com.example.ui.syntax.SoraLanguageHelper
@@ -25,11 +26,13 @@ import io.github.rosemoe.sora.widget.CodeEditor
 import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
 
 /**
- * Jetpack Compose 对接 Sora-Editor 的专业代码编辑/查看组件
+ * 基于 Sora Editor (rosemoe.sora-editor) 的高性能原生代码查看与编辑器封装组件
+ * 专为超长代码（成千上万行）与高刷新率设计，具备极佳的滑动流畅度与毫秒级即时语法高亮能力。
  *
  * @param content 代码文本正文
  * @param language 编程语言（用于语法分词与智能缩进）
  * @param themeType 代码主题配色方案
+ * @param codeFont 代码字体类型（支持等宽、无衬线、衬线等）
  * @param isDarkTheme 是否暗夜深色模式
  * @param isReadOnly 是否为只读模式（Viewer 查看器模式设为 true，Editor 模式设为 false）
  * @param onContentChange 代码文本实时变更回调（仅编辑模式生效）
@@ -44,6 +47,7 @@ fun SoraCodeEditorView(
     language: CodeLanguage,
     themeType: CodeThemeType,
     isDarkTheme: Boolean,
+    codeFont: CodeFontType = CodeFontType.SYSTEM_MONOSPACE,
     isReadOnly: Boolean = false,
     isWordWrap: Boolean = false,
     hasBorder: Boolean = true,
@@ -64,9 +68,10 @@ fun SoraCodeEditorView(
     AndroidView<CodeEditor>(
         factory = { ctx: Context ->
             CodeEditor(ctx).apply {
-                // 1. 核心字体与排版
-                typefaceText = Typeface.MONOSPACE
-                typefaceLineNumber = Typeface.MONOSPACE
+                // 1. 核心字体与排版（支持用户自选字体）
+                val targetTypeface = codeFont.toAndroidTypeface(ctx)
+                typefaceText = targetTypeface
+                typefaceLineNumber = targetTypeface
                 setTextSize(fontSizeSp)
                 setLineSpacing(0f, 1.25f)
                 setTabWidth(4)
@@ -137,6 +142,13 @@ fun SoraCodeEditorView(
             // 响应自动折行状态切换
             if (editor.isWordwrap != isWordWrap) {
                 editor.isWordwrap = isWordWrap
+            }
+
+            // 响应字体排版实时切换
+            val targetTypeface = codeFont.toAndroidTypeface(editor.context)
+            if (editor.typefaceText != targetTypeface) {
+                editor.typefaceText = targetTypeface
+                editor.typefaceLineNumber = targetTypeface
             }
 
             // 仅在外部内容发生显著非用户输入变更时同步文本（避免每次重组调用 toString() 产生长字符串对象）

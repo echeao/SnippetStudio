@@ -97,11 +97,14 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+import com.example.data.model.CodeFontType
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CodeViewerModal(
     snippet: SnippetEntity?,
     themeType: CodeThemeType,
+    codeFont: CodeFontType = CodeFontType.SYSTEM_MONOSPACE,
     onDismiss: () -> Unit,
     onEdit: (SnippetEntity) -> Unit,
     onSave: ((id: Long, title: String, category: String, content: String, isStarred: Boolean, tags: String) -> Unit)? = null,
@@ -676,6 +679,7 @@ fun CodeViewerModal(
                     content = snippet.content,
                     language = codeLang,
                     themeType = themeType,
+                    codeFont = codeFont,
                     isDarkTheme = themeType != CodeThemeType.CLEAN_LIGHT,
                     isReadOnly = true,
                     isWordWrap = isWordWrap,

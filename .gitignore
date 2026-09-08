@@ -17,5 +17,8 @@ debug.keystore
 /docs/
 docs/
 docs
+*.bin
+*.sqlite
+dump_*.py
 
 

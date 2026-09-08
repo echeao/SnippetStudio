@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.runtime.Composable
+import com.example.data.model.CodeFontType
 import com.example.data.model.CodeThemeType
 import com.example.data.model.SnippetEntity
 
@@ -11,6 +12,7 @@ import com.example.data.model.SnippetEntity
 fun CodeEditorSheet(
     snippet: SnippetEntity?,
     themeType: CodeThemeType,
+    codeFont: CodeFontType = CodeFontType.SYSTEM_MONOSPACE,
     localFolderName: String? = null,
     onDismiss: () -> Unit,
     onSave: (id: Long, title: String, category: String, content: String, isStarred: Boolean, tags: String) -> Unit
@@ -18,6 +20,7 @@ fun CodeEditorSheet(
     FullscreenCodeEditorDialog(
         snippet = snippet,
         themeType = themeType,
+        codeFont = codeFont,
         localFolderName = localFolderName,
         onDismiss = onDismiss,
         onSave = onSave

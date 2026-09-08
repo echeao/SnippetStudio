@@ -7,6 +7,7 @@ import com.example.data.local.SnippetDao
 import com.example.data.local.SnippetTemplateDao
 import com.example.data.local.SyncHistoryDao
 import com.example.data.model.AppThemeMode
+import com.example.data.model.CodeFontType
 import com.example.data.model.CodeLanguage
 import com.example.data.model.CodeThemeType
 import com.example.data.model.GitConfig
@@ -19,6 +20,7 @@ import com.example.data.remote.SyncResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -41,6 +43,7 @@ class SnippetRepository(
     val starredCount: Flow<Int> = snippetDao.getStarredCount()
     val gitConfigFlow: Flow<GitConfig> = gitPreferences.gitConfigFlow
     val themeFlow: Flow<CodeThemeType> = gitPreferences.themeFlow
+    val codeFontFlow: Flow<CodeFontType> = gitPreferences.codeFontFlow
     val appThemeModeFlow: Flow<AppThemeMode> = gitPreferences.appThemeModeFlow
     val syncHistory: Flow<List<SyncHistoryEntity>> = syncHistoryDao.getRecentHistory()
     val allTemplates: Flow<List<SnippetTemplateEntity>> = templateDao.getAllTemplates()
@@ -296,7 +299,7 @@ class SnippetRepository(
                 // 检查是否需要重命名磁盘物理文件名（例如从默认名 Markdown_1234 改为新名称）
                 val lang = CodeLanguage.fromDisplayName(targetSnippet.category)
                 val ext = lang.extension
-                val sanitizedBase = targetSnippet.title.replace("[^a-zA-Z0-9._\\u4e00-\\u9fa5-]".toRegex(), "_").trim('_').ifBlank { "snippet" }
+                val sanitizedBase = SnippetEntity.sanitizeFileName(targetSnippet.title)
                 val expectedFileName = if (sanitizedBase.endsWith(".$ext", ignoreCase = true)) sanitizedBase else "$sanitizedBase.$ext"
 
                 if (!targetSnippet.localFileName.isNullOrBlank() && !targetSnippet.localFileName.equals(expectedFileName, ignoreCase = true)) {
@@ -305,7 +308,8 @@ class SnippetRepository(
                         fileUriString = targetSnippet.localFileUri!!,
                         currentFileName = targetSnippet.localFileName,
                         newTitle = targetSnippet.title,
-                        category = targetSnippet.category
+                        category = targetSnippet.category,
+                        content = targetSnippet.content
                     )
                     if (renamed != null) {
                         targetSnippet = targetSnippet.copy(
@@ -362,22 +366,40 @@ class SnippetRepository(
             gitSyncStatus = if (snippet.gitSyncStatus == "SYNCED") "MODIFIED" else snippet.gitSyncStatus
         )
 
-        // 协同更新手机本地磁盘物理文件名
+        // 协同更新手机本地磁盘物理文件名（三阶无感弹性重命名 + 未落盘时自动补全落盘）
         val isLocalFolderEnabled = gitPreferences.isLocalFolderEnabledFlow.value
         val localFolderUri = gitPreferences.localFolderUriFlow.value
-        if (localDiskStorageService != null && !snippet.localFileUri.isNullOrBlank()) {
-            val renamed = localDiskStorageService.renameSnippetFile(
-                treeUriString = localFolderUri,
-                fileUriString = snippet.localFileUri,
-                currentFileName = snippet.localFileName,
-                newTitle = trimmedTitle,
-                category = snippet.category
-            )
-            if (renamed != null) {
-                updatedSnippet = updatedSnippet.copy(
-                    localFileUri = renamed.first,
-                    localFileName = renamed.second
+        if (isLocalFolderEnabled && !localFolderUri.isNullOrBlank() && localDiskStorageService != null) {
+            if (!snippet.localFileUri.isNullOrBlank()) {
+                val renamed = localDiskStorageService.renameSnippetFile(
+                    treeUriString = localFolderUri,
+                    fileUriString = snippet.localFileUri,
+                    currentFileName = snippet.localFileName,
+                    newTitle = trimmedTitle,
+                    category = snippet.category,
+                    content = snippet.content
                 )
+                if (renamed != null) {
+                    updatedSnippet = updatedSnippet.copy(
+                        localFileUri = renamed.first,
+                        localFileName = renamed.second
+                    )
+                }
+            } else {
+                // 弹性兜底：若该片段此前尚未生成物理文件，借由本次重命名契机直接落盘为新命名的物理文件
+                val created = localDiskStorageService.exportOrBindSnippetFile(
+                    treeUriString = localFolderUri,
+                    title = trimmedTitle,
+                    category = snippet.category,
+                    content = snippet.content
+                )
+                if (created != null) {
+                    updatedSnippet = updatedSnippet.copy(
+                        storageSource = "LOCAL_DISK",
+                        localFileUri = created.first,
+                        localFileName = created.second
+                    )
+                }
             }
         }
 
@@ -497,6 +519,10 @@ class SnippetRepository(
 
     suspend fun updateTheme(theme: CodeThemeType) = withContext(Dispatchers.IO) {
         gitPreferences.saveTheme(theme)
+    }
+
+    suspend fun updateCodeFont(font: CodeFontType) = withContext(Dispatchers.IO) {
+        gitPreferences.saveCodeFont(font)
     }
 
     suspend fun updateAppThemeMode(mode: AppThemeMode) = withContext(Dispatchers.IO) {
@@ -673,9 +699,26 @@ class SnippetRepository(
             }
 
             pullRes.onSuccess { remoteList ->
+                // 1. 建立远端资产标识哈希索引集 (Remote Asset Identification Set)
+                val isRepoTarget = config.targetType != GitTargetType.GITHUB_GIST
+                val remoteFileNames = HashSet<String>()
+                val remoteGistIds = HashSet<String>()
+                for (remote in remoteList) {
+                    remote.gitFileName?.let {
+                        remoteFileNames.add(it)
+                        remoteFileNames.add(it.lowercase())
+                    }
+                    remote.safeGitFileName.let {
+                        remoteFileNames.add(it)
+                        remoteFileNames.add(it.lowercase())
+                    }
+                    remote.gitGistId?.let { remoteGistIds.add(it) }
+                }
+
+                // 2. 正常拉取与合流远程更新
                 for (remote in remoteList) {
                     val localExisting = initialLocalList.firstOrNull {
-                        if (config.targetType == GitTargetType.GITHUB_GIST) {
+                        if (!isRepoTarget) {
                             it.gitGistId == remote.gitGistId
                         } else {
                             it.gitFileName == remote.gitFileName || it.safeGitFileName == remote.safeGitFileName
@@ -706,6 +749,39 @@ class SnippetRepository(
                     pulledCount++
                     pulledItemNames.add(remote.title)
                 }
+
+                // 🌟 3. 远端空仓/远端丢失自愈对齐器 (Remote Reset & Orphan Reconciliation)
+                // 彻底解决：三端同步后在远端清空仓库/删除文件/重建空仓库，导致本地误判为最新而假死不推流的断层
+                val toReconcile = mutableListOf<SnippetEntity>()
+                for (local in initialLocalList) {
+                    if (local.gitSyncStatus == "SYNCED") {
+                        val existsOnRemote = if (isRepoTarget) {
+                            val fname = local.gitFileName ?: local.safeGitFileName
+                            remoteFileNames.contains(fname) ||
+                            remoteFileNames.contains(fname.lowercase()) ||
+                            remoteFileNames.contains(local.safeGitFileName) ||
+                            remoteFileNames.contains(local.safeGitFileName.lowercase())
+                        } else {
+                            local.gitGistId != null && remoteGistIds.contains(local.gitGistId)
+                        }
+
+                        if (!existsOnRemote) {
+                            // 远端确已缺失该文件（仓库被清空重置或文件在云端被删），唤醒自愈机制：
+                            // 状态原子化转为 MODIFIED 并抹去过期的远端链接，注入步骤 3 的 Push 增量队列自动上推回填
+                            val reactivated = local.copy(
+                                gitSyncStatus = "MODIFIED",
+                                gitHtmlUrl = null,
+                                gitGistId = if (isRepoTarget) local.gitGistId else null,
+                                updatedAt = System.currentTimeMillis()
+                            )
+                            toReconcile.add(reactivated)
+                        }
+                    }
+                }
+
+                if (toReconcile.isNotEmpty()) {
+                    snippetDao.updateSnippets(toReconcile)
+                }
             }
 
             // 🌟 步骤 3：后推送本地增量 (Push Dirty Only)，涵盖 MODIFIED、LOCAL_ONLY 以及异常重试 ERROR，绝不遗漏孤儿片段！
@@ -717,6 +793,9 @@ class SnippetRepository(
             val pushedItemNames = mutableListOf<String>()
 
             for (snippet in dirtySnippets) {
+                // 🌟 微延迟流控保护：防止短时间内并发密集请求触发 GitHub API Secondary Rate Limit
+                kotlinx.coroutines.delay(60)
+
                 val pushRes = if (config.targetType == GitTargetType.GITHUB_GIST) {
                     gitSyncService.pushSnippetToGist(snippet, config)
                 } else {
@@ -726,6 +805,9 @@ class SnippetRepository(
                     snippetDao.updateSnippet(updated)
                     pushSuccessCount++
                     pushedItemNames.add(snippet.title)
+                }.onFailure { err ->
+                    val errorSnippet = snippet.copy(gitSyncStatus = "ERROR", updatedAt = System.currentTimeMillis())
+                    snippetDao.updateSnippet(errorSnippet)
                 }
             }
 

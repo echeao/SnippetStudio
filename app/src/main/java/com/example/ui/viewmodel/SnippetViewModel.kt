@@ -8,6 +8,7 @@ import com.example.data.local.AppDatabase
 import com.example.data.local.GitPreferences
 import com.example.data.local.LocalDiskStorageService
 import com.example.data.model.AppThemeMode
+import com.example.data.model.CodeFontType
 import com.example.data.model.CodeLanguage
 import com.example.data.model.CodeThemeType
 import com.example.data.model.GitConfig
@@ -49,6 +50,7 @@ data class SnippetUiState(
     val supportedLanguagesCount: Int = CodeLanguage.entries.size,
     val gitConfig: GitConfig = GitConfig(),
     val currentTheme: CodeThemeType = CodeThemeType.TOKYO_NIGHT,
+    val codeFont: CodeFontType = CodeFontType.SYSTEM_MONOSPACE,
     val appThemeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val syncHistory: List<SyncHistoryEntity> = emptyList(),
     val activeTab: Int = 0,
@@ -173,6 +175,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         filteredDataFlow,
         repository.gitConfigFlow,
         repository.themeFlow,
+        repository.codeFontFlow,
         repository.appThemeModeFlow,
         repository.syncHistory,
         _activeTab,
@@ -199,30 +202,31 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         val filteredData = args[0] as FilteredData
         val gitConfig = args[1] as GitConfig
         val currentTheme = args[2] as CodeThemeType
-        val appThemeMode = args[3] as AppThemeMode
+        val codeFont = args[3] as CodeFontType
+        val appThemeMode = args[4] as AppThemeMode
         @Suppress("UNCHECKED_CAST")
-        val syncHistory = args[4] as List<SyncHistoryEntity>
-        val activeTab = args[5] as Int
-        val filterTag = args[6] as String
-        val sort = args[7] as SortOption
-        val isSyncing = args[8] as Boolean
-        val isTestingAuth = args[9] as Boolean
-        val isEditorOpen = args[10] as Boolean
-        val editingSnippet = args[11] as? SnippetEntity
-        val isViewerOpen = args[12] as Boolean
-        val viewingSnippet = args[13] as? SnippetEntity
-        val toastMessage = args[14] as? String
+        val syncHistory = args[5] as List<SyncHistoryEntity>
+        val activeTab = args[6] as Int
+        val filterTag = args[7] as String
+        val sort = args[8] as SortOption
+        val isSyncing = args[9] as Boolean
+        val isTestingAuth = args[10] as Boolean
+        val isEditorOpen = args[11] as Boolean
+        val editingSnippet = args[12] as? SnippetEntity
+        val isViewerOpen = args[13] as Boolean
+        val viewingSnippet = args[14] as? SnippetEntity
+        val toastMessage = args[15] as? String
         @Suppress("UNCHECKED_CAST")
-        val allTemplates = args[15] as List<SnippetTemplateEntity>
-        val isTemplateManagerOpen = args[16] as Boolean
-        val editingTemplate = args[17] as? SnippetTemplateEntity
-        val isCompactView = args[18] as Boolean
-        val localFolderUri = args[19] as? String
-        val localFolderName = args[20] as? String
-        val isLocalFolderEnabled = args[21] as Boolean
-        val isQuickCreateOpen = args[22] as Boolean
-        val quickCreateDraft = args[23] as? QuickCreateDraft
-        val snippetToRename = args[24] as? SnippetEntity
+        val allTemplates = args[16] as List<SnippetTemplateEntity>
+        val isTemplateManagerOpen = args[17] as Boolean
+        val editingTemplate = args[18] as? SnippetTemplateEntity
+        val isCompactView = args[19] as Boolean
+        val localFolderUri = args[20] as? String
+        val localFolderName = args[21] as? String
+        val isLocalFolderEnabled = args[22] as Boolean
+        val isQuickCreateOpen = args[23] as Boolean
+        val quickCreateDraft = args[24] as? QuickCreateDraft
+        val snippetToRename = args[25] as? SnippetEntity
 
         SnippetUiState(
             snippets = filteredData.allSnippets,
@@ -233,6 +237,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             starredCount = filteredData.starredCount,
             gitConfig = gitConfig,
             currentTheme = currentTheme,
+            codeFont = codeFont,
             appThemeMode = appThemeMode,
             syncHistory = syncHistory,
             activeTab = activeTab,
@@ -828,6 +833,13 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.updateTheme(theme)
             showToast("代码着色主题切换为 ${theme.displayName}")
+        }
+    }
+
+    fun updateCodeFont(font: CodeFontType) {
+        viewModelScope.launch {
+            repository.updateCodeFont(font)
+            showToast("代码显示字体已切换为 ${font.displayName}")
         }
     }
 

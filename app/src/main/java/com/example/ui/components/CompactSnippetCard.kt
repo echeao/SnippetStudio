@@ -141,7 +141,6 @@ fun CompactSnippetCard(
         formatSnippetDate(snippet.updatedAt)
     }
 
-    val langIcon = remember(snippet.category) { getLanguageIcon(snippet.category) }
     val langColor = remember(snippet.category) { getLanguageColor(snippet.category) }
 
     val isDark = MaterialTheme.colorScheme.surface.let {
@@ -191,16 +190,6 @@ fun CompactSnippetCard(
                 )
             )
         }
-    }
-
-    // 🌟 3. 果冻微晶徽章渐变
-    val badgeGradient = remember(langColor) {
-        Brush.linearGradient(
-            colors = listOf(
-                langColor.copy(alpha = 0.90f),
-                langColor
-            )
-        )
     }
 
     // 🌟 4. 高阶悬浮微晶胶囊专属色彩体系（完全对齐 Dashboard 数据概览与浮岛微晶基调）
@@ -568,32 +557,11 @@ fun CompactSnippetCard(
                     .padding(horizontal = 13.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // 1. 语言果冻微晶 Squircle 徽章 (优化至 36dp 黄金体量，消除头重脚轻)
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(badgeGradient)
-                        .border(
-                            width = 0.8.dp,
-                            brush = Brush.linearGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.60f),
-                                    langColor.copy(alpha = 0.30f),
-                                    Color.Transparent
-                                )
-                            ),
-                            shape = RoundedCornerShape(11.dp)
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = langIcon,
-                        contentDescription = snippet.category,
-                        tint = Color.White,
-                        modifier = Modifier.size(17.dp)
-                    )
-                }
+                // 1. 语言果冻微晶 Squircle 徽章 (使用全量升级的 LanguageBadge)
+                LanguageBadge(
+                    category = snippet.category,
+                    size = 36.dp
+                )
 
                 Spacer(modifier = Modifier.width(11.dp))
 

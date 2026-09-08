@@ -99,6 +99,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.example.data.model.CodeFontType
 import com.example.data.model.CodeLanguage
 import com.example.data.model.CodeThemeType
 import com.example.data.model.CodeThemes
@@ -126,6 +127,7 @@ import io.github.rosemoe.sora.widget.CodeEditor
 fun FullscreenCodeEditorDialog(
     snippet: SnippetEntity?,
     themeType: CodeThemeType,
+    codeFont: CodeFontType = CodeFontType.SYSTEM_MONOSPACE,
     localFolderName: String? = null,
     onDismiss: () -> Unit,
     onSave: (id: Long, title: String, category: String, content: String, isStarred: Boolean, tags: String) -> Unit
@@ -700,6 +702,7 @@ fun FullscreenCodeEditorDialog(
                             content = content,
                             language = codeLang,
                             themeType = themeType,
+                            codeFont = codeFont,
                             isDarkTheme = themeType != CodeThemeType.CLEAN_LIGHT,
                             isReadOnly = false,
                             isWordWrap = isWordWrap,

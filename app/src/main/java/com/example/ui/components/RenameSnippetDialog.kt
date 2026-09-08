@@ -238,7 +238,7 @@ fun RenameSnippetDialog(
                 // 物理磁盘文件联动提示
                 val isDiskBound = snippet.storageSource == "LOCAL_DISK" || !snippet.localFileUri.isNullOrBlank() || isLocalFolderActive
                 if (isDiskBound) {
-                    val sanitized = trimmed.replace("[^a-zA-Z0-9._\\u4e00-\\u9fa5-]".toRegex(), "_").trim('_').ifBlank { "snippet" }
+                    val sanitized = SnippetEntity.sanitizeFileName(trimmed)
                     val previewFileName = if (sanitized.endsWith(".$ext", ignoreCase = true)) sanitized else "$sanitized.$ext"
 
                     Surface(

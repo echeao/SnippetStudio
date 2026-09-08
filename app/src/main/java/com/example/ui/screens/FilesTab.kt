@@ -666,6 +666,7 @@ fun FilesTab(
                     SnippetCard(
                         snippet = snippet,
                         themeType = uiState.currentTheme,
+                        codeFont = uiState.codeFont,
                         onClick = { onSnippetClick(snippet) },
                         onToggleStar = { onToggleStar(snippet.id) },
                         onDelete = { onDeleteSnippet(snippet) },

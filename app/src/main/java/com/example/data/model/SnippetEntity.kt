@@ -101,23 +101,41 @@ data class SnippetEntity(
 
     val safeGitFileName: String
         get() {
-            val base = (if (gitFileName.isNullOrBlank()) title else gitFileName)
-                .replace(SAFE_FILENAME_REGEX, "_")
-                .trim('_')
+            val raw = if (gitFileName.isNullOrBlank()) title else gitFileName
+            val base = sanitizeFileName(raw, "snippet_${id}")
             val lang = CodeLanguage.fromDisplayName(category)
             val ext = lang.extension
             return if (base.endsWith(".$ext", ignoreCase = true)) {
                 base
             } else {
-                "${if (base.isEmpty()) "snippet_${id}" else base}.$ext"
+                "$base.$ext"
             }
         }
 
     companion object {
         /**
-         * 预编译静态文件名过滤正则，避免每次访问动态编译
-         * 规范支持英文字母、数字、下划线、减号、点以及中文字符，避免纯中文标题被过滤清空导致退化为 snippet_${id}
+         * 操作系统与物理文件系统底层硬性非法字符正则（黑名单机制）
+         * 严格过滤路径分隔符、控制字符及跨平台文件系统保留符：\ / : * ? " < > | 以及 ASCII 0~31 控制字符。
+         * 完美保留全球多语言文字（中文、日文汉字、日文平假名/片假名/长音符、韩文、各类字母重音及正常标点符号）。
          */
-        private val SAFE_FILENAME_REGEX = Regex("[^a-zA-Z0-9._\\u4e00-\\u9fa5-]")
+        private val ILLEGAL_FILENAME_CHARS_REGEX = Regex("[\\\\/:*?\"<>|\\x00-\\x1F]")
+        private val CONSECUTIVE_UNDERSCORES_REGEX = Regex("_+")
+
+        /**
+         * 全球化安全物理文件名净化器
+         * 采用黑名单过滤操作系统底层冲突字符，彻底告别狭隘白名单对日语假名等字符的错误抹除，
+         * 确保在 Android SAF / 物理磁盘保存与重命名时 100% 安全且保留原意。
+         *
+         * @param raw 原始文件名或标题
+         * @param defaultFallback 当清洗后完全为空时的保底名，默认 "snippet"
+         * @return 清洗后的安全文件名主干
+         */
+        fun sanitizeFileName(raw: String, defaultFallback: String = "snippet"): String {
+            return raw
+                .replace(ILLEGAL_FILENAME_CHARS_REGEX, "_")
+                .replace(CONSECUTIVE_UNDERSCORES_REGEX, "_")
+                .trim { it <= ' ' || it == '.' || it == '_' }
+                .ifBlank { defaultFallback }
+        }
     }
 }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
+import android.util.Log
 import com.example.data.model.CodeLanguage
 import com.example.data.model.SnippetEntity
 import kotlinx.coroutines.Dispatchers
@@ -69,7 +70,7 @@ class LocalDiskStorageService(private val context: Context) {
 
             val lang = CodeLanguage.fromDisplayName(category)
             val ext = lang.extension
-            val sanitizedBase = title.replace("[^a-zA-Z0-9._\u4e00-\u9fa5-]".toRegex(), "_").trim('_').ifBlank { "snippet" }
+            val sanitizedBase = SnippetEntity.sanitizeFileName(title)
             
             // 避免同名覆盖，自动计算安全文件名
             var targetFileName = if (sanitizedBase.endsWith(".$ext", ignoreCase = true)) sanitizedBase else "$sanitizedBase.$ext"
@@ -130,7 +131,7 @@ class LocalDiskStorageService(private val context: Context) {
 
             val lang = CodeLanguage.fromDisplayName(category)
             val ext = lang.extension
-            val sanitizedBase = title.replace("[^a-zA-Z0-9._\\u4e00-\\u9fa5-]".toRegex(), "_").trim('_').ifBlank { "snippet" }
+            val sanitizedBase = SnippetEntity.sanitizeFileName(title)
             val targetFileName = if (sanitizedBase.endsWith(".$ext", ignoreCase = true)) sanitizedBase else "$sanitizedBase.$ext"
 
             // 1. 幂等探测：检查是否已存在同名文件
@@ -197,12 +198,18 @@ class LocalDiskStorageService(private val context: Context) {
     /**
      * 重命名已存在于手机本地磁盘的文件（全面保障标题修改与物理文件名双向一致性）
      *
-     * 针对 Android SAF（Storage Access Framework）深度适配：
-     * 1. 优先调用 DocumentsContract.renameDocument 原位重命名，零 I/O 成本秒级完成；
-     * 2. 若当前存储提供者不支持原位重命名，优雅降级为创建新文件 + 流式转移内容 + 删除旧文件；
-     * 3. 自动规避同名文件覆盖，进行智能索引递增（如 note_1.md）；
-     * 4. 自动防御并移除某些定制 ROM 强制追加的 .txt 双后缀。
+     * 针对 Android SAF（Storage Access Framework）深度适配三阶弹性重命名链路：
+     * 1. 优先尝试系统原生 DocumentsContract.renameDocument 原位重命名，零 I/O 成本秒级完成；
+     * 2. 次级尝试 DocumentFile.renameTo 原位改名；
+     * 3. 强力降级保障：若系统提供者限制原位改名，直接在根目录下创建用户指定的目标文件（含全量日韩多语言文字），
+     *    流式搬迁内容并安全清理旧物理文件，彻底打破 targetDoc.exists() 在 SAF 树下的单 Uri 判定死锁，保障 100% 重命名落盘成功。
      *
+     * @param treeUriString 授权根目录 Uri 字符串
+     * @param fileUriString 当前物理文件的 Uri 字符串
+     * @param currentFileName 当前物理文件名
+     * @param newTitle 新标题/新文件名
+     * @param category 编程语言分类
+     * @param content 片段当前文本内容（降级写入时的安全数据源）
      * @return 成功返回 Pair(newUriString, newFileName)，失败返回 null
      */
     suspend fun renameSnippetFile(
@@ -210,41 +217,48 @@ class LocalDiskStorageService(private val context: Context) {
         fileUriString: String,
         currentFileName: String?,
         newTitle: String,
-        category: String
+        category: String,
+        content: String? = null
     ): Pair<String, String>? = withContext(Dispatchers.IO) {
         try {
             val lang = CodeLanguage.fromDisplayName(category)
             val ext = lang.extension
-            val sanitizedBase = newTitle.replace("[^a-zA-Z0-9._\\u4e00-\\u9fa5-]".toRegex(), "_").trim('_').ifBlank { "snippet" }
+            val sanitizedBase = SnippetEntity.sanitizeFileName(newTitle)
             val targetFileName = if (sanitizedBase.endsWith(".$ext", ignoreCase = true)) sanitizedBase else "$sanitizedBase.$ext"
 
-            // 若文件名完全一致，直接幂等返回
+            // 1. 若新旧文件名完全一致，直接幂等返回当前物理文件信息
             if (!currentFileName.isNullOrBlank() && currentFileName.equals(targetFileName, ignoreCase = true)) {
                 return@withContext Pair(fileUriString, currentFileName)
             }
 
             val fileUri = Uri.parse(fileUriString)
-            var targetDoc: DocumentFile? = null
-            var rootDoc: DocumentFile? = null
+            val rootDoc = if (!treeUriString.isNullOrBlank()) {
+                DocumentFile.fromTreeUri(context, Uri.parse(treeUriString))
+            } else null
 
-            if (!treeUriString.isNullOrBlank()) {
-                rootDoc = DocumentFile.fromTreeUri(context, Uri.parse(treeUriString))
-                if (rootDoc != null && !currentFileName.isNullOrBlank()) {
-                    targetDoc = rootDoc.findFile(currentFileName)
+            // 2. 深入定位旧物理文件实体（优先精确比对显示名，找不到时深入比对 URI）
+            var oldDoc: DocumentFile? = null
+            if (rootDoc != null) {
+                if (!currentFileName.isNullOrBlank()) {
+                    oldDoc = rootDoc.findFile(currentFileName)
+                }
+                if (oldDoc == null) {
+                    val children = rootDoc.listFiles()
+                    oldDoc = children.firstOrNull { it.uri == fileUri || it.uri.toString() == fileUriString }
+                        ?: children.firstOrNull { !currentFileName.isNullOrBlank() && it.name.equals(currentFileName, ignoreCase = true) }
                 }
             }
-
-            if (targetDoc == null) {
-                targetDoc = DocumentFile.fromSingleUri(context, fileUri)
+            if (oldDoc == null) {
+                oldDoc = DocumentFile.fromSingleUri(context, fileUri)
             }
 
-            // 计算防重名安全文件名
+            // 3. 计算防重名安全文件名（若目标同名文件已存在且不是自己，自动递增后缀）
             var safeFileName = targetFileName
             if (rootDoc != null) {
                 var counter = 1
                 val nameWithoutExt = if (sanitizedBase.endsWith(".$ext", ignoreCase = true)) sanitizedBase.removeSuffix(".$ext") else sanitizedBase
                 var existingConflict = rootDoc.findFile(safeFileName)
-                while (existingConflict != null && existingConflict.uri != fileUri) {
+                while (existingConflict != null && existingConflict.uri != fileUri && existingConflict.uri != oldDoc?.uri) {
                     safeFileName = "${nameWithoutExt}_$counter.$ext"
                     counter++
                     existingConflict = rootDoc.findFile(safeFileName)
@@ -253,32 +267,44 @@ class LocalDiskStorageService(private val context: Context) {
 
             // 策略 1: 优先尝试系统原生 DocumentsContract.renameDocument
             try {
+                val targetUriForRename = oldDoc?.uri ?: fileUri
                 val renamedUri = android.provider.DocumentsContract.renameDocument(
                     context.contentResolver,
-                    fileUri,
+                    targetUriForRename,
                     safeFileName
                 )
                 if (renamedUri != null) {
                     val finalDoc = DocumentFile.fromSingleUri(context, renamedUri)
                     val finalName = finalDoc?.name ?: safeFileName
+                    Log.d("LocalDiskStorage", "策略 1 原位 renameDocument 成功: $finalName -> $renamedUri")
                     return@withContext Pair(renamedUri.toString(), finalName)
                 }
             } catch (e: Exception) {
-                // 部分 provider 不支持原位 rename 会抛出异常，继续降级
+                Log.w("LocalDiskStorage", "策略 1 原位改名受限: ${e.message}，尝试策略 2")
             }
 
             // 策略 2: DocumentFile.renameTo 尝试
-            if (targetDoc != null && targetDoc.exists()) {
-                val renamed = targetDoc.renameTo(safeFileName)
-                if (renamed) {
-                    val finalName = targetDoc.name ?: safeFileName
-                    return@withContext Pair(targetDoc.uri.toString(), finalName)
+            if (oldDoc != null) {
+                try {
+                    val renamed = oldDoc.renameTo(safeFileName)
+                    if (renamed) {
+                        val finalName = oldDoc.name ?: safeFileName
+                        Log.d("LocalDiskStorage", "策略 2 renameTo 成功: $finalName")
+                        return@withContext Pair(oldDoc.uri.toString(), finalName)
+                    }
+                } catch (e: Exception) {
+                    Log.w("LocalDiskStorage", "策略 2 renameTo 异常: ${e.message}，尝试策略 3")
                 }
             }
 
-            // 策略 3: 若原位重命名受限，在根目录下创建新文件迁移内容并删除旧文件，保障 100% 重命名成功
-            if (rootDoc != null && rootDoc.canWrite() && targetDoc != null && targetDoc.exists()) {
-                val existingContent = readFileContent(fileUri, maxBytes = 10 * 1024 * 1024)
+            // 策略 3: 强力安全迁移兜底（在根目录下新建物理文件 + 流式转移内容 + 安全删除旧文件）
+            // 彻底摆脱对 targetDoc.exists() 在 SAF 单 URI 下恒返回 false 的死锁陷阱
+            if (rootDoc != null && rootDoc.canWrite()) {
+                val existingContent = run {
+                    val fromDisk = readFileContent(fileUri, maxBytes = 10 * 1024 * 1024)
+                    if (fromDisk.isNotBlank()) fromDisk else (content ?: "")
+                }
+
                 val mimeType = if (ext.equals("txt", ignoreCase = true)) "text/plain" else "application/octet-stream"
                 val newDoc = rootDoc.createFile(mimeType, safeFileName)
                 if (newDoc != null) {
@@ -294,20 +320,25 @@ class LocalDiskStorageService(private val context: Context) {
                         out.flush()
                     }
 
-                    // 删除旧文件
+                    // 写入完毕后安全清理旧物理文件
                     try {
-                        targetDoc.delete()
+                        if (oldDoc != null) {
+                            oldDoc.delete()
+                        } else {
+                            android.provider.DocumentsContract.deleteDocument(context.contentResolver, fileUri)
+                        }
                     } catch (e: Exception) {
-                        e.printStackTrace()
+                        Log.w("LocalDiskStorage", "删除旧文件失败或旧文件已不存在: ${e.message}")
                     }
 
+                    Log.d("LocalDiskStorage", "策略 3 物理迁移改名成功: $finalFileName -> ${newDoc.uri}")
                     return@withContext Pair(newDoc.uri.toString(), finalFileName)
                 }
             }
 
             null
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.e("LocalDiskStorage", "renameSnippetFile 最终异常: ${e.message}", e)
             null
         }
     }

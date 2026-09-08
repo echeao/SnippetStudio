@@ -3,6 +3,7 @@ package com.example.data.local
 import android.content.Context
 import android.content.SharedPreferences
 import com.example.data.model.AppThemeMode
+import com.example.data.model.CodeFontType
 import com.example.data.model.CodeThemeType
 import com.example.data.model.GitConfig
 import com.example.data.model.GitTargetType
@@ -18,6 +19,9 @@ class GitPreferences(context: Context) {
 
     private val _themeFlow = MutableStateFlow(loadTheme())
     val themeFlow: StateFlow<CodeThemeType> = _themeFlow.asStateFlow()
+
+    private val _codeFontFlow = MutableStateFlow(loadCodeFont())
+    val codeFontFlow: StateFlow<CodeFontType> = _codeFontFlow.asStateFlow()
 
     private val _appThemeModeFlow = MutableStateFlow(loadAppThemeMode())
     val appThemeModeFlow: StateFlow<AppThemeMode> = _appThemeModeFlow.asStateFlow()
@@ -81,6 +85,15 @@ class GitPreferences(context: Context) {
         }
     }
 
+    private fun loadCodeFont(): CodeFontType {
+        val fontStr = prefs.getString("app_code_font", CodeFontType.SYSTEM_MONOSPACE.name)
+        return try {
+            CodeFontType.valueOf(fontStr ?: CodeFontType.SYSTEM_MONOSPACE.name)
+        } catch (e: Exception) {
+            CodeFontType.SYSTEM_MONOSPACE
+        }
+    }
+
     fun saveConfig(config: GitConfig) {
         prefs.edit()
             .putString("git_token", config.token)
@@ -103,6 +116,11 @@ class GitPreferences(context: Context) {
     fun saveTheme(theme: CodeThemeType) {
         prefs.edit().putString("app_code_theme", theme.name).apply()
         _themeFlow.value = theme
+    }
+
+    fun saveCodeFont(font: CodeFontType) {
+        prefs.edit().putString("app_code_font", font.name).apply()
+        _codeFontFlow.value = font
     }
 
     fun saveAppThemeMode(mode: AppThemeMode) {

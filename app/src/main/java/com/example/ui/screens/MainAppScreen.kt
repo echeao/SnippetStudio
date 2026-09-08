@@ -282,6 +282,10 @@ fun MainAppScreen(
                             haptics.tick()
                             viewModel.updateTheme(theme)
                         },
+                        onUpdateCodeFont = { font ->
+                            haptics.tick()
+                            viewModel.updateCodeFont(font)
+                        },
                         onLocalFolderSelected = { uri, name ->
                             haptics.confirm()
                             viewModel.onLocalFolderSelected(uri, name)
@@ -371,6 +375,7 @@ fun MainAppScreen(
             CodeEditorSheet(
                 snippet = uiState.editingSnippet,
                 themeType = uiState.currentTheme,
+                codeFont = uiState.codeFont,
                 localFolderName = if (uiState.isLocalFolderEnabled) uiState.localFolderName else null,
                 onDismiss = { viewModel.closeEditor() },
                 onSave = { id, title, category, content, isStarred, tags ->
@@ -391,6 +396,7 @@ fun MainAppScreen(
             CodeViewerModal(
                 snippet = uiState.viewingSnippet,
                 themeType = uiState.currentTheme,
+                codeFont = uiState.codeFont,
                 onDismiss = { viewModel.closeViewer() },
                 onEdit = { snippet ->
                     viewModel.openEditEditor(snippet)

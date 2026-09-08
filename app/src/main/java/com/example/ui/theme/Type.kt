@@ -5,6 +5,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.example.data.model.CodeFontType
 
 /**
  * 针对旗舰设备（如高分辨率、高刷新率屏幕）量身调优的微排版体系
@@ -108,6 +109,13 @@ object CodeTypography {
         lineHeight = 18.sp,
         letterSpacing = 0.sp
     )
+
+    fun getCodePreviewStyle(fontType: CodeFontType): TextStyle {
+        return codePreview.copy(
+            fontFamily = fontType.toFontFamily(),
+            fontWeight = fontType.toFontWeight()
+        )
+    }
 
     val lineNumber = TextStyle(
         fontFamily = FontFamily.Monospace,

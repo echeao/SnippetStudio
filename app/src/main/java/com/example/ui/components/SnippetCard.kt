@@ -78,6 +78,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.CodeFontType
 import com.example.data.model.CodeThemeType
 import com.example.data.model.CodeThemes
 import com.example.data.model.SnippetEntity
@@ -150,13 +151,15 @@ fun formatSnippetDate(timestamp: Long): String {
 }
 
 /**
- * 高性能代码片段卡片组件
- * 深度优化重组范围、高亮缓存与硬件加速图层隔离，保证在长列表中飞速滑动丝滑不掉帧
+ * 现代高阶玻璃态拟物风格代码卡片组件 (SnippetCard)
+ * 采用 120Hz LTPO 极致性能调优架构与双层防透光微晶切边玻璃板，
+ * 支持动态语法高亮、独立局部复制按钮与代码字体自由切换。
  */
 @Composable
 fun SnippetCard(
     snippet: SnippetEntity,
     themeType: CodeThemeType,
+    codeFont: CodeFontType = CodeFontType.SYSTEM_MONOSPACE,
     onClick: () -> Unit,
     onToggleStar: () -> Unit,
     onDelete: () -> Unit,
@@ -167,7 +170,20 @@ fun SnippetCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val themeColors = remember(themeType) { CodeThemes.getTheme(themeType) }
+    val isDark = MaterialTheme.colorScheme.surface.let {
+        it.red * 0.299f + it.green * 0.587f + it.blue * 0.114f < 0.5f
+    }
+
+    // 🌟 核心美学调优（方案1）：白昼模式下代码预览区自动采用极淡冷灰微晶浅色主题 (Clean Light)，
+    // 暗夜模式下保持原深色高对比度主题，彻底消灭浅色卡片上内嵌深黑代码框的“黑白夹心断层”感。
+    val effectiveThemeType = remember(themeType, isDark) {
+        if (!isDark && themeType != CodeThemeType.CLEAN_LIGHT) {
+            CodeThemeType.CLEAN_LIGHT
+        } else {
+            themeType
+        }
+    }
+    val themeColors = remember(effectiveThemeType) { CodeThemes.getTheme(effectiveThemeType) }
     var isMenuOpen by remember { mutableStateOf(false) }
 
     val previewLines = remember(snippet.content) {
@@ -182,7 +198,7 @@ fun SnippetCard(
     }
 
     // 语法高亮（内部已全面接入 LRU 内存缓存，快速滑动直接 O(1) 命中）
-    val highlightedPreview = remember(previewText, snippet.category, themeType) {
+    val highlightedPreview = remember(previewText, snippet.category, effectiveThemeType) {
         SyntaxHighlighter.highlight(previewText, snippet.category, themeColors)
     }
 
@@ -190,18 +206,7 @@ fun SnippetCard(
         formatSnippetDate(snippet.updatedAt)
     }
 
-    val langIcon = remember(snippet.category) { getLanguageIcon(snippet.category) }
     val langColor = remember(snippet.category) { getLanguageColor(snippet.category) }
-
-    // 🌟 核心性能优化 2：预先记忆并缓存徽章渐变画刷与底部遮罩渐变画刷，避免每次重组分配堆对象
-    val badgeBgBrush = remember(langColor) {
-        Brush.verticalGradient(
-            colors = listOf(
-                langColor.copy(alpha = 0.85f),
-                langColor
-            )
-        )
-    }
 
     val fadeOverlayBrush = remember(themeColors.background) {
         Brush.verticalGradient(
@@ -211,10 +216,6 @@ fun SnippetCard(
 
     val haptics = rememberAppHaptics()
     val cardInteractionSource = remember { MutableInteractionSource() }
-
-    val isDark = MaterialTheme.colorScheme.surface.let {
-        it.red * 0.299f + it.green * 0.587f + it.blue * 0.114f < 0.5f
-    }
 
     // 🌟 1. 45° 迎光微晶高光切边（复用着色器，120Hz 零重绘 GC 开销）
     val specularBorderBrush = remember(isDark) {
@@ -328,26 +329,11 @@ fun SnippetCard(
                         modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // 3D 果冻质感立体语言徽章 (以轻量微晶切边取代 GPU 硬件阴影，消除高速甩动时的离屏通道过载)
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(RoundedCornerShape(13.dp))
-                                .background(badgeBgBrush)
-                                .border(
-                                    width = 0.75.dp,
-                                    color = Color.White.copy(alpha = 0.28f),
-                                    shape = RoundedCornerShape(13.dp)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = langIcon,
-                                contentDescription = snippet.category,
-                                tint = Color.White,
-                                modifier = Modifier.size(21.dp)
-                            )
-                        }
+                        // 3D 果冻质感立体语言徽章 (采用全新的 LanguageBadge 体系)
+                        LanguageBadge(
+                            category = snippet.category,
+                            size = 42.dp
+                        )
 
                         Spacer(modifier = Modifier.width(11.dp))
 
@@ -369,155 +355,167 @@ fun SnippetCard(
                     }
                 }
 
-                // Action Toolbars (Copy, Star, More Menu) - 物理微弹簧动效 + 触觉震动与防误触
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                // 🌟 高阶微晶悬浮操作胶囊带 (Action Capsule Dock)
+                // 将复制、收藏、更多操作统一收纳于圆角胶囊托底内，消除裸露松散感，与图一微晶胶囊动作带及图三浮岛风格呼应
+                Surface(
+                    shape = RoundedCornerShape(11.dp),
+                    color = if (isDark) Color(0x28FFFFFF) else Color(0x70F1F5F9),
+                    border = androidx.compose.foundation.BorderStroke(
+                        0.75.dp,
+                        if (isDark) Color(0x18FFFFFF) else Color(0xFFE2E8F0)
+                    ),
+                    modifier = Modifier.padding(start = 6.dp)
                 ) {
-                    // 1. 复制按钮 (一键安全高频操作，局部隔离重组)
-                    SnippetCopyButton(
-                        content = snippet.content,
-                        snippetId = snippet.id,
-                        onCopy = onCopy
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(1.dp),
+                        modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
+                    ) {
+                        // 1. 复制按钮 (一键安全高频操作，局部隔离重组)
+                        SnippetCopyButton(
+                            content = snippet.content,
+                            snippetId = snippet.id,
+                            onCopy = onCopy
+                        )
 
-                    // 2. 收藏按钮 (局部隔离重组与颜色动画)
-                    SnippetStarButton(
-                        isStarred = snippet.isStarred,
-                        snippetId = snippet.id,
-                        onToggleStar = onToggleStar
-                    )
+                        // 2. 收藏按钮 (局部隔离重组与颜色动画)
+                        SnippetStarButton(
+                            isStarred = snippet.isStarred,
+                            snippetId = snippet.id,
+                            onToggleStar = onToggleStar
+                        )
 
-                    // 3. 更多管理菜单 (将删除等破坏性/次级操作收纳，彻底杜绝小米17高刷滑动时的手滑误删)
-                    Box {
-                        IconButton(
-                            onClick = {
-                                haptics.tick()
-                                isMenuOpen = true
-                            },
-                            modifier = Modifier
-                                .size(32.dp)
-                                .bouncyPress(scaleDown = 0.85f)
-                                .testTag("card_more_${snippet.id}")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.MoreVert,
-                                contentDescription = "更多操作",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-
-                        if (isMenuOpen) {
-                            DropdownMenu(
-                                expanded = isMenuOpen,
-                                onDismissRequest = { isMenuOpen = false }
+                        // 3. 更多管理菜单 (将删除等破坏性/次级操作收纳，彻底杜绝小米17高刷滑动时的手滑误删)
+                        Box {
+                            IconButton(
+                                onClick = {
+                                    haptics.tick()
+                                    isMenuOpen = true
+                                },
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .bouncyPress(scaleDown = 0.85f)
+                                    .testTag("card_more_${snippet.id}")
                             ) {
-                                DropdownMenuItem(
-                                    text = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                imageVector = Icons.Default.Edit,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text("查看 / 编辑代码", fontSize = 13.5.sp)
+                                Icon(
+                                    imageVector = Icons.Default.MoreVert,
+                                    contentDescription = "更多操作",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+
+                            if (isMenuOpen) {
+                                DropdownMenu(
+                                    expanded = isMenuOpen,
+                                    onDismissRequest = { isMenuOpen = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Edit,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text("查看 / 编辑代码", fontSize = 13.5.sp)
+                                            }
+                                        },
+                                        onClick = {
+                                            isMenuOpen = false
+                                            onClick()
                                         }
-                                    },
-                                    onClick = {
-                                        isMenuOpen = false
-                                        onClick()
+                                    )
+
+                                    if (onRename != null) {
+                                        DropdownMenuItem(
+                                            text = {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.DriveFileRenameOutline,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(8.dp))
+                                                    Text("重命名标题", fontSize = 13.5.sp)
+                                                }
+                                            },
+                                            onClick = {
+                                                isMenuOpen = false
+                                                haptics.tick()
+                                                onRename()
+                                            },
+                                            modifier = Modifier.testTag("menu_rename_${snippet.id}")
+                                        )
                                     }
-                                )
 
-                                if (onRename != null) {
+                                    if (onSyncGit != null) {
+                                        DropdownMenuItem(
+                                            text = {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.CloudSync,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(8.dp))
+                                                    Text("同步至 Git", fontSize = 13.5.sp)
+                                                }
+                                            },
+                                            onClick = {
+                                                isMenuOpen = false
+                                                onSyncGit()
+                                            }
+                                        )
+                                    }
+
+                                    if (snippet.storageSource != "LOCAL_DISK" && onExportLocalFolder != null) {
+                                        DropdownMenuItem(
+                                            text = {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.SaveAlt,
+                                                        contentDescription = null,
+                                                        tint = BrandEmerald,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(8.dp))
+                                                    Text("落盘至手机文件夹", fontSize = 13.5.sp)
+                                                }
+                                            },
+                                            onClick = {
+                                                isMenuOpen = false
+                                                haptics.confirm()
+                                                onExportLocalFolder()
+                                            }
+                                        )
+                                    }
+
                                     DropdownMenuItem(
                                         text = {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Icon(
-                                                    imageVector = Icons.Default.DriveFileRenameOutline,
+                                                    imageVector = Icons.Default.Delete,
                                                     contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    tint = BrandRose,
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                                 Spacer(modifier = Modifier.width(8.dp))
-                                                Text("重命名标题", fontSize = 13.5.sp)
+                                                Text("删除代码片段", fontSize = 13.5.sp, color = BrandRose, fontWeight = FontWeight.SemiBold)
                                             }
                                         },
                                         onClick = {
                                             isMenuOpen = false
-                                            haptics.tick()
-                                            onRename()
+                                            haptics.heavy()
+                                            onDelete()
                                         },
-                                        modifier = Modifier.testTag("menu_rename_${snippet.id}")
+                                        modifier = Modifier.testTag("card_delete_${snippet.id}")
                                     )
                                 }
-
-                                if (onSyncGit != null) {
-                                    DropdownMenuItem(
-                                        text = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(
-                                                    imageVector = Icons.Default.CloudSync,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text("同步至 Git", fontSize = 13.5.sp)
-                                            }
-                                        },
-                                        onClick = {
-                                            isMenuOpen = false
-                                            onSyncGit()
-                                        }
-                                    )
-                                }
-
-                                if (snippet.storageSource != "LOCAL_DISK" && onExportLocalFolder != null) {
-                                    DropdownMenuItem(
-                                        text = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(
-                                                    imageVector = Icons.Default.SaveAlt,
-                                                    contentDescription = null,
-                                                    tint = BrandEmerald,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text("落盘至手机文件夹", fontSize = 13.5.sp)
-                                            }
-                                        },
-                                        onClick = {
-                                            isMenuOpen = false
-                                            haptics.confirm()
-                                            onExportLocalFolder()
-                                        }
-                                    )
-                                }
-
-                                DropdownMenuItem(
-                                    text = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                imageVector = Icons.Default.Delete,
-                                                contentDescription = null,
-                                                tint = BrandRose,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text("删除代码片段", fontSize = 13.5.sp, color = BrandRose, fontWeight = FontWeight.SemiBold)
-                                        }
-                                    },
-                                    onClick = {
-                                        isMenuOpen = false
-                                        haptics.heavy()
-                                        onDelete()
-                                    },
-                                    modifier = Modifier.testTag("card_delete_${snippet.id}")
-                                )
                             }
                         }
                     }
@@ -526,6 +524,15 @@ fun SnippetCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
+            // 🌟 核心美学调优（方案1）：代码预览区在白昼模式下柔化为 Clean Light 极淡冷灰微晶基底与细腻边框
+            val previewBoxBorder = remember(isDark) {
+                if (isDark) {
+                    androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
+                } else {
+                    androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE2E8F0))
+                }
+            }
+
             // Professional Code Preview Box with IDE-style Line Numbers Gutter
             Box(
                 modifier = Modifier
@@ -533,8 +540,8 @@ fun SnippetCard(
                     .heightIn(max = 114.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(themeColors.background)
-                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
-                    .padding(horizontal = 8.dp, vertical = 8.dp)
+                    .border(previewBoxBorder, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 9.dp, vertical = 8.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -562,7 +569,7 @@ fun SnippetCard(
                     // Right: Code Content
                     Text(
                         text = highlightedPreview,
-                        style = CodeTypography.codePreview,
+                        style = CodeTypography.getCodePreviewStyle(codeFont),
                         maxLines = 5,
                         overflow = TextOverflow.Clip,
                         modifier = Modifier.weight(1f)
@@ -761,33 +768,7 @@ fun GitSyncBadge(status: String, modifier: Modifier = Modifier) {
     )
 }
 
-fun getLanguageIcon(category: String): ImageVector {
-    return when (category.lowercase()) {
-        "html", "xml" -> Icons.Default.Html
-        "javascript", "js", "typescript", "ts" -> Icons.Default.Javascript
-        "markdown", "md" -> Icons.AutoMirrored.Filled.Article
-        "prompt", "ai" -> Icons.Default.AutoAwesome
-        "kotlin", "kt" -> Icons.Default.Code
-        "java" -> Icons.Default.Code
-        "python", "py" -> Icons.Default.Terminal
-        else -> Icons.Default.Code
-    }
-}
 
-fun getLanguageColor(category: String): Color {
-    return when (category.lowercase()) {
-        "html" -> Color(0xFF2563EB)
-        "javascript", "js" -> Color(0xFFCA8A04)
-        "markdown", "md" -> Color(0xFF9333EA)
-        "prompt" -> Color(0xFF059669)
-        "kotlin" -> Color(0xFFE11D48)
-        "java" -> Color(0xFFEA580C)
-        "python" -> Color(0xFF16A34A)
-        "sql" -> Color(0xFF0284C7)
-        "rust" -> Color(0xFFEA580C)
-        else -> Color(0xFF38BDF8)
-    }
-}
 
 /**
  * 局部隔离的复制按钮组件
@@ -821,7 +802,7 @@ private fun SnippetCopyButton(
             onCopy()
         },
         modifier = modifier
-            .size(32.dp)
+            .size(30.dp)
             .bouncyPress(scaleDown = 0.85f)
             .testTag("card_copy_$snippetId")
     ) {
@@ -829,7 +810,7 @@ private fun SnippetCopyButton(
             imageVector = if (hasCopied) Icons.Default.Check else Icons.Default.ContentCopy,
             contentDescription = if (hasCopied) "已复制" else "复制",
             tint = if (hasCopied) BrandEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(16.dp)
+            modifier = Modifier.size(15.dp)
         )
     }
 }
@@ -852,7 +833,7 @@ private fun SnippetStarButton(
             onToggleStar()
         },
         modifier = modifier
-            .size(32.dp)
+            .size(30.dp)
             .bouncyPress(scaleDown = 0.85f)
             .testTag("card_star_$snippetId")
     ) {
@@ -864,7 +845,7 @@ private fun SnippetStarButton(
             imageVector = if (isStarred) Icons.Default.Star else Icons.Default.StarBorder,
             contentDescription = "收藏",
             tint = starColor,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(16.5.dp)
         )
     }
 }
