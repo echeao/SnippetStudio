@@ -204,7 +204,7 @@ fun FilesTab(
                         letterSpacing = (-0.5).sp
                     )
                     Spacer(modifier = Modifier.height(2.dp))
-                    val viewModeLabel = if (uiState.isCompactView) "紧凑极速视图 (纯文本无高亮)" else "卡片详细视图"
+                    val viewModeLabel = if (uiState.isCompactView) "紧凑极速视图" else "卡片详细视图"
                     Text(
                         text = "共 ${uiState.snippets.size} 个代码片段 · $viewModeLabel",
                         fontSize = 12.sp,
@@ -367,7 +367,9 @@ fun FilesTab(
                     Icon(
                         imageVector = Icons.Default.Search,
                         contentDescription = "搜索",
-                        tint = if (uiState.searchQuery.isNotEmpty()) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        tint = if (uiState.searchQuery.isNotEmpty()) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                            alpha = 0.7f
+                        ),
                         modifier = Modifier.size(20.dp)
                     )
 
@@ -429,12 +431,16 @@ fun FilesTab(
                     val tagBgColor = if (isSelected) {
                         BrandBlue.copy(alpha = if (isDarkTheme) 0.25f else 0.14f)
                     } else {
-                        if (isDarkTheme) androidx.compose.ui.graphics.Color(0x28FFFFFF) else androidx.compose.ui.graphics.Color(0x99FFFFFF)
+                        if (isDarkTheme) androidx.compose.ui.graphics.Color(0x28FFFFFF) else androidx.compose.ui.graphics.Color(
+                            0x99FFFFFF
+                        )
                     }
                     val tagBorderColor = if (isSelected) {
                         BrandBlue.copy(alpha = 0.40f)
                     } else {
-                        if (isDarkTheme) androidx.compose.ui.graphics.Color(0x1AFFFFFF) else androidx.compose.ui.graphics.Color(0xFFE2E8F0)
+                        if (isDarkTheme) androidx.compose.ui.graphics.Color(0x1AFFFFFF) else androidx.compose.ui.graphics.Color(
+                            0xFFE2E8F0
+                        )
                     }
                     val tagTextColor = if (isSelected) {
                         BrandBlue
@@ -563,7 +569,11 @@ fun FilesTab(
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1f).height(38.dp)
                             ) {
-                                Icon(Icons.Default.CloudSync, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Icon(
+                                    Icons.Default.CloudSync,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp)
+                                )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text("Git 同步", fontSize = 12.5.sp)
                             }
@@ -574,7 +584,11 @@ fun FilesTab(
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1f).height(38.dp)
                             ) {
-                                Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Icon(
+                                    Icons.Default.AutoAwesome,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp)
+                                )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text("体验演示示例", fontSize = 12.5.sp)
                             }
