@@ -40,6 +40,7 @@ import com.example.ui.components.CodeEditorSheet
 import com.example.ui.components.CodeViewerModal
 import com.example.ui.components.FloatingDockBar
 import com.example.ui.components.QuickCreateSheet
+import com.example.ui.components.RenameSnippetDialog
 import com.example.ui.components.TemplateManageDialog
 import com.example.ui.theme.LightBackgroundGradient
 import com.example.ui.theme.P3ElectricBlue
@@ -232,6 +233,9 @@ fun MainAppScreen(
                         onExportSnippetToLocalFolder = { snippet ->
                             haptics.confirm()
                             viewModel.exportSnippetToLocalFolder(snippet)
+                        },
+                        onRenameSnippet = { snippet ->
+                            viewModel.openRenameDialog(snippet)
                         }
                     )
                     2 -> GitSyncTab(
@@ -258,6 +262,9 @@ fun MainAppScreen(
                         },
                         onCreateRepo = { repo, branch, onDone ->
                             viewModel.createAndBindRepository(repo, branch, onDone)
+                        },
+                        onClearSyncHistory = {
+                            viewModel.clearSyncHistory()
                         }
                     )
                     3 -> SettingsTab(
@@ -407,8 +414,23 @@ fun MainAppScreen(
                 onExportLocalFolder = { snippet ->
                     viewModel.exportSnippetToLocalFolder(snippet)
                 },
+                onRename = { snippet ->
+                    viewModel.openRenameDialog(snippet)
+                },
                 onToast = { msg ->
                     viewModel.showToast(msg)
+                }
+            )
+        }
+
+        // 极速重命名弹窗（解决修改标题必须进入编辑界面的繁琐问题）
+        if (uiState.snippetToRename != null) {
+            RenameSnippetDialog(
+                snippet = uiState.snippetToRename!!,
+                isLocalFolderActive = uiState.isLocalFolderEnabled,
+                onDismiss = { viewModel.closeRenameDialog() },
+                onConfirmRename = { newTitle ->
+                    viewModel.renameSnippet(uiState.snippetToRename!!.id, newTitle)
                 }
             )
         }

@@ -70,7 +70,8 @@ data class SnippetUiState(
     val localFolderName: String? = null,
     val isLocalFolderEnabled: Boolean = false,
     val isQuickCreateOpen: Boolean = false,
-    val quickCreateDraft: QuickCreateDraft? = null
+    val quickCreateDraft: QuickCreateDraft? = null,
+    val snippetToRename: SnippetEntity? = null
 )
 
 /**
@@ -111,6 +112,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
     private val _editingTemplate = MutableStateFlow<SnippetTemplateEntity?>(null)
     private val _isQuickCreateOpen = MutableStateFlow(false)
     private val _quickCreateDraft = MutableStateFlow<QuickCreateDraft?>(null)
+    private val _snippetToRename = MutableStateFlow<SnippetEntity?>(null)
 
     // 搜索查询防抖流：隔离高频按键输入，打字即时响应而后台计算不掉帧
     @OptIn(kotlinx.coroutines.FlowPreview::class)
@@ -191,7 +193,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         repository.localFolderNameFlow,
         repository.isLocalFolderEnabledFlow,
         _isQuickCreateOpen,
-        _quickCreateDraft
+        _quickCreateDraft,
+        _snippetToRename
     ) { args: Array<Any?> ->
         val filteredData = args[0] as FilteredData
         val gitConfig = args[1] as GitConfig
@@ -219,6 +222,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         val isLocalFolderEnabled = args[21] as Boolean
         val isQuickCreateOpen = args[22] as Boolean
         val quickCreateDraft = args[23] as? QuickCreateDraft
+        val snippetToRename = args[24] as? SnippetEntity
 
         SnippetUiState(
             snippets = filteredData.allSnippets,
@@ -249,7 +253,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             localFolderName = localFolderName,
             isLocalFolderEnabled = isLocalFolderEnabled,
             isQuickCreateOpen = isQuickCreateOpen,
-            quickCreateDraft = quickCreateDraft
+            quickCreateDraft = quickCreateDraft,
+            snippetToRename = snippetToRename
         )
     }.stateIn(
         scope = viewModelScope,
@@ -384,7 +389,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             id = 0,
             title = initialTitle ?: "${lang.displayName}_${System.currentTimeMillis().toString().takeLast(4)}",
             category = lang.displayName,
-            content = initialContent ?: lang.defaultTemplate,
+            content = initialContent ?: "", // 🌟 空白开局，输入纯净无负担，绝不强行插入模板代码干扰创作
             isStarred = false,
             tags = lang.displayName
         )
@@ -400,6 +405,43 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
     fun closeEditor() {
         _isEditorOpen.value = false
         _editingSnippet.value = null
+    }
+
+    fun openRenameDialog(snippet: SnippetEntity) {
+        _snippetToRename.value = snippet
+    }
+
+    fun closeRenameDialog() {
+        _snippetToRename.value = null
+    }
+
+    /**
+     * 重命名代码片段（支持在卡片与详情页中无需进入编辑页直接修改标题，并协同手机物理文件改名）
+     */
+    fun renameSnippet(id: Long, newTitle: String) {
+        viewModelScope.launch {
+            val result = repository.renameSnippet(id, newTitle)
+            result.onSuccess { updated ->
+                closeRenameDialog()
+                // 若当前正处于代码详情查看界面，即时同步详情状态
+                if (_viewingSnippet.value?.id == id) {
+                    _viewingSnippet.value = updated
+                }
+                showToast("标题已修改为：$newTitle")
+            }.onFailure { err ->
+                showToast(err.message ?: "重命名失败")
+            }
+        }
+    }
+
+    /**
+     * 清空 Git 同步历史日志
+     */
+    fun clearSyncHistory() {
+        viewModelScope.launch {
+            repository.clearSyncHistory()
+            showToast("已清空同步日志")
+        }
     }
 
     /**

@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Fullscreen
@@ -106,6 +108,7 @@ fun CodeViewerModal(
     onToggleStar: (Long) -> Unit,
     onSyncGit: (SnippetEntity) -> Unit,
     onExportLocalFolder: ((SnippetEntity) -> Unit)? = null,
+    onRename: ((SnippetEntity) -> Unit)? = null,
     onToast: (String) -> Unit
 ) {
     if (snippet == null) return
@@ -415,6 +418,21 @@ fun CodeViewerModal(
                                 modifier = Modifier.testTag("viewer_copy_btn")
                             )
 
+                            if (onRename != null) {
+                                DropdownMenuItem(
+                                    text = { Text("重命名标题") },
+                                    leadingIcon = {
+                                        Icon(Icons.Default.DriveFileRenameOutline, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    },
+                                    onClick = {
+                                        isMenuExpanded = false
+                                        haptics.tick()
+                                        onRename(snippet)
+                                    },
+                                    modifier = Modifier.testTag("viewer_menu_rename")
+                                )
+                            }
+
                             if (!isPreviewActive) {
                                 DropdownMenuItem(
                                     text = { Text(if (isWordWrap) "单行展示 (横向滚动)" else "自动折行") },
@@ -496,15 +514,54 @@ fun CodeViewerModal(
             Spacer(modifier = Modifier.height(14.dp))
 
             // Title & Meta Info Header
-            Text(
-                text = snippet.title,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                letterSpacing = (-0.3).sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (onRename != null) {
+                            Modifier.clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                haptics.tick()
+                                onRename(snippet)
+                            }
+                        } else Modifier
+                    ),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = snippet.title,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    letterSpacing = (-0.3).sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+
+                if (onRename != null) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    IconButton(
+                        onClick = {
+                            haptics.tick()
+                            onRename(snippet)
+                        },
+                        modifier = Modifier
+                            .size(28.dp)
+                            .bouncyPress(scaleDown = 0.85f)
+                            .testTag("btn_rename_in_viewer")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DriveFileRenameOutline,
+                            contentDescription = "修改标题",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.height(4.dp))
 

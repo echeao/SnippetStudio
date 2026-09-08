@@ -495,9 +495,6 @@ fun FullscreenCodeEditorDialog(
                                     onClick = {
                                         haptics.confirm()
                                         selectedCategory = lang.displayName
-                                        if (content.isBlank() || content == CodeLanguage.fromDisplayName(selectedCategory).defaultTemplate) {
-                                            content = lang.defaultTemplate
-                                        }
                                         isLanguageMenuExpanded = false
                                     },
                                     modifier = Modifier.testTag("menu_lang_${lang.displayName.lowercase()}")

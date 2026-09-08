@@ -44,6 +44,8 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Sync
@@ -121,9 +123,11 @@ fun GitSyncTab(
     isDarkTheme: Boolean? = null,
     onDisconnect: () -> Unit = {},
     onVerifyRepo: ((repoName: String, branch: String, onSuccess: (GitConfig) -> Unit, onError: (Throwable) -> Unit) -> Unit)? = null,
-    onCreateRepo: ((repoName: String, branch: String, onDone: (Boolean, String) -> Unit) -> Unit)? = null
+    onCreateRepo: ((repoName: String, branch: String, onDone: (Boolean, String) -> Unit) -> Unit)? = null,
+    onClearSyncHistory: () -> Unit = {}
 ) {
     val haptics = rememberAppHaptics()
+    var isSyncHistoryExpanded by remember { mutableStateOf(false) }
     var tokenInput by remember(uiState.gitConfig.token) { mutableStateOf(uiState.gitConfig.token) }
     var isTokenVisible by remember { mutableStateOf(false) }
     var showTokenHelpDialog by remember { mutableStateOf(false) }
@@ -1400,7 +1404,35 @@ fun GitSyncTab(
 
             // 4. 同步日志与历史 (Timeline 时间轴事件流)
             item {
-                SettingSectionHeader(title = "同步日志与历史")
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    SettingSectionHeader(title = if (uiState.syncHistory.isEmpty()) "同步日志与历史" else "同步日志与历史 (${uiState.syncHistory.size})")
+
+                    if (uiState.syncHistory.isNotEmpty()) {
+                        TextButton(
+                            onClick = {
+                                haptics.heavy()
+                                onClearSyncHistory()
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.height(28.dp).testTag("btn_clear_sync_history")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DeleteSweep,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp),
+                                tint = BrandRose
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("清空日志", fontSize = 11.5.sp, color = BrandRose)
+                        }
+                    }
+                }
             }
 
             if (uiState.syncHistory.isEmpty()) {
@@ -1444,15 +1476,57 @@ fun GitSyncTab(
                 }
             } else {
                 item {
+                    val displayedLogs = if (isSyncHistoryExpanded || uiState.syncHistory.size <= 3) {
+                        uiState.syncHistory
+                    } else {
+                        uiState.syncHistory.take(3)
+                    }
+
                     SettingGroupCard {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            uiState.syncHistory.forEachIndexed { index, log ->
+                            displayedLogs.forEachIndexed { index, log ->
                                 SyncTimelineRow(
                                     log = log,
-                                    isLast = index == uiState.syncHistory.lastIndex
+                                    isLast = index == displayedLogs.lastIndex && (uiState.syncHistory.size <= 3 || isSyncHistoryExpanded)
                                 )
-                                if (index < uiState.syncHistory.lastIndex) {
+                                if (index < displayedLogs.lastIndex) {
                                     SettingDivider(insetStart = 48.dp)
+                                }
+                            }
+
+                            // 展开 / 收起切换控制器（解决大量日志全部铺开导致的冗长）
+                            if (uiState.syncHistory.size > 3) {
+                                SettingDivider()
+                                Surface(
+                                    color = Color.Transparent,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            haptics.tick()
+                                            isSyncHistoryExpanded = !isSyncHistoryExpanded
+                                        }
+                                        .padding(vertical = 11.dp)
+                                        .testTag("btn_toggle_sync_history_expand")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = if (isSyncHistoryExpanded) "收起较早的历史记录" else "展开其余 ${uiState.syncHistory.size - 3} 条同步记录",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Icon(
+                                            imageVector = if (isSyncHistoryExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1471,6 +1545,9 @@ private fun SyncTimelineRow(
     log: SyncHistoryEntity,
     isLast: Boolean
 ) {
+    val haptics = rememberAppHaptics()
+    var isExpanded by remember { mutableStateOf(false) }
+
     val formattedTime = remember(log.timestamp) {
         val sdf = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
         sdf.format(Date(log.timestamp))
@@ -1499,6 +1576,10 @@ private fun SyncTimelineRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable {
+                haptics.subtle()
+                isExpanded = !isExpanded
+            }
             .padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1526,7 +1607,7 @@ private fun SyncTimelineRow(
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 3,
+                maxLines = if (isExpanded) Int.MAX_VALUE else 2,
                 overflow = TextOverflow.Ellipsis,
                 lineHeight = 16.sp
             )

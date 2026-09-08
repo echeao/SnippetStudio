@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreVert
@@ -82,6 +83,7 @@ fun CompactSnippetCard(
     onCopy: () -> Unit,
     onSyncGit: (() -> Unit)? = null,
     onExportLocalFolder: (() -> Unit)? = null,
+    onRename: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -368,6 +370,29 @@ fun CompactSnippetCard(
                                     onClick()
                                 }
                             )
+
+                            if (onRename != null) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                imageVector = Icons.Default.DriveFileRenameOutline,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text("重命名标题", fontSize = 13.5.sp)
+                                        }
+                                    },
+                                    onClick = {
+                                        isMenuOpen = false
+                                        haptics.tick()
+                                        onRename()
+                                    },
+                                    modifier = Modifier.testTag("compact_menu_rename_${snippet.id}")
+                                )
+                            }
 
                             DropdownMenuItem(
                                 text = {

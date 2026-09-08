@@ -14,5 +14,8 @@ debug.keystore
 /release/
 /realease/
 *.apk
-/docs/*.apk
+/docs/
+docs/
+docs
+
 

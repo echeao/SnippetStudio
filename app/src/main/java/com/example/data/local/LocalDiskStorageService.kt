@@ -195,6 +195,124 @@ class LocalDiskStorageService(private val context: Context) {
     }
 
     /**
+     * 重命名已存在于手机本地磁盘的文件（全面保障标题修改与物理文件名双向一致性）
+     *
+     * 针对 Android SAF（Storage Access Framework）深度适配：
+     * 1. 优先调用 DocumentsContract.renameDocument 原位重命名，零 I/O 成本秒级完成；
+     * 2. 若当前存储提供者不支持原位重命名，优雅降级为创建新文件 + 流式转移内容 + 删除旧文件；
+     * 3. 自动规避同名文件覆盖，进行智能索引递增（如 note_1.md）；
+     * 4. 自动防御并移除某些定制 ROM 强制追加的 .txt 双后缀。
+     *
+     * @return 成功返回 Pair(newUriString, newFileName)，失败返回 null
+     */
+    suspend fun renameSnippetFile(
+        treeUriString: String?,
+        fileUriString: String,
+        currentFileName: String?,
+        newTitle: String,
+        category: String
+    ): Pair<String, String>? = withContext(Dispatchers.IO) {
+        try {
+            val lang = CodeLanguage.fromDisplayName(category)
+            val ext = lang.extension
+            val sanitizedBase = newTitle.replace("[^a-zA-Z0-9._\\u4e00-\\u9fa5-]".toRegex(), "_").trim('_').ifBlank { "snippet" }
+            val targetFileName = if (sanitizedBase.endsWith(".$ext", ignoreCase = true)) sanitizedBase else "$sanitizedBase.$ext"
+
+            // 若文件名完全一致，直接幂等返回
+            if (!currentFileName.isNullOrBlank() && currentFileName.equals(targetFileName, ignoreCase = true)) {
+                return@withContext Pair(fileUriString, currentFileName)
+            }
+
+            val fileUri = Uri.parse(fileUriString)
+            var targetDoc: DocumentFile? = null
+            var rootDoc: DocumentFile? = null
+
+            if (!treeUriString.isNullOrBlank()) {
+                rootDoc = DocumentFile.fromTreeUri(context, Uri.parse(treeUriString))
+                if (rootDoc != null && !currentFileName.isNullOrBlank()) {
+                    targetDoc = rootDoc.findFile(currentFileName)
+                }
+            }
+
+            if (targetDoc == null) {
+                targetDoc = DocumentFile.fromSingleUri(context, fileUri)
+            }
+
+            // 计算防重名安全文件名
+            var safeFileName = targetFileName
+            if (rootDoc != null) {
+                var counter = 1
+                val nameWithoutExt = if (sanitizedBase.endsWith(".$ext", ignoreCase = true)) sanitizedBase.removeSuffix(".$ext") else sanitizedBase
+                var existingConflict = rootDoc.findFile(safeFileName)
+                while (existingConflict != null && existingConflict.uri != fileUri) {
+                    safeFileName = "${nameWithoutExt}_$counter.$ext"
+                    counter++
+                    existingConflict = rootDoc.findFile(safeFileName)
+                }
+            }
+
+            // 策略 1: 优先尝试系统原生 DocumentsContract.renameDocument
+            try {
+                val renamedUri = android.provider.DocumentsContract.renameDocument(
+                    context.contentResolver,
+                    fileUri,
+                    safeFileName
+                )
+                if (renamedUri != null) {
+                    val finalDoc = DocumentFile.fromSingleUri(context, renamedUri)
+                    val finalName = finalDoc?.name ?: safeFileName
+                    return@withContext Pair(renamedUri.toString(), finalName)
+                }
+            } catch (e: Exception) {
+                // 部分 provider 不支持原位 rename 会抛出异常，继续降级
+            }
+
+            // 策略 2: DocumentFile.renameTo 尝试
+            if (targetDoc != null && targetDoc.exists()) {
+                val renamed = targetDoc.renameTo(safeFileName)
+                if (renamed) {
+                    val finalName = targetDoc.name ?: safeFileName
+                    return@withContext Pair(targetDoc.uri.toString(), finalName)
+                }
+            }
+
+            // 策略 3: 若原位重命名受限，在根目录下创建新文件迁移内容并删除旧文件，保障 100% 重命名成功
+            if (rootDoc != null && rootDoc.canWrite() && targetDoc != null && targetDoc.exists()) {
+                val existingContent = readFileContent(fileUri, maxBytes = 10 * 1024 * 1024)
+                val mimeType = if (ext.equals("txt", ignoreCase = true)) "text/plain" else "application/octet-stream"
+                val newDoc = rootDoc.createFile(mimeType, safeFileName)
+                if (newDoc != null) {
+                    val createdName = newDoc.name ?: safeFileName
+                    val finalFileName = if (createdName.endsWith(".$ext.txt", ignoreCase = true)) {
+                        if (newDoc.renameTo(safeFileName)) safeFileName else createdName
+                    } else {
+                        createdName
+                    }
+
+                    context.contentResolver.openOutputStream(newDoc.uri, "wt")?.use { out ->
+                        out.write(existingContent.toByteArray(Charsets.UTF_8))
+                        out.flush()
+                    }
+
+                    // 删除旧文件
+                    try {
+                        targetDoc.delete()
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                    }
+
+                    return@withContext Pair(newDoc.uri.toString(), finalFileName)
+                }
+            }
+
+            null
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        }
+    }
+
+    /**
      * 删除本地磁盘中的代码文件
      */
     suspend fun deleteSnippetFile(fileUriString: String): Boolean = withContext(Dispatchers.IO) {

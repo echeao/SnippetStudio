@@ -7,6 +7,7 @@ import com.example.data.local.SnippetDao
 import com.example.data.local.SnippetTemplateDao
 import com.example.data.local.SyncHistoryDao
 import com.example.data.model.AppThemeMode
+import com.example.data.model.CodeLanguage
 import com.example.data.model.CodeThemeType
 import com.example.data.model.GitConfig
 import com.example.data.model.GitTargetType
@@ -292,7 +293,29 @@ class SnippetRepository(
                     )
                 }
             } else {
-                // 更新现有磁盘文件
+                // 检查是否需要重命名磁盘物理文件名（例如从默认名 Markdown_1234 改为新名称）
+                val lang = CodeLanguage.fromDisplayName(targetSnippet.category)
+                val ext = lang.extension
+                val sanitizedBase = targetSnippet.title.replace("[^a-zA-Z0-9._\\u4e00-\\u9fa5-]".toRegex(), "_").trim('_').ifBlank { "snippet" }
+                val expectedFileName = if (sanitizedBase.endsWith(".$ext", ignoreCase = true)) sanitizedBase else "$sanitizedBase.$ext"
+
+                if (!targetSnippet.localFileName.isNullOrBlank() && !targetSnippet.localFileName.equals(expectedFileName, ignoreCase = true)) {
+                    val renamed = localDiskStorageService.renameSnippetFile(
+                        treeUriString = localFolderUri,
+                        fileUriString = targetSnippet.localFileUri!!,
+                        currentFileName = targetSnippet.localFileName,
+                        newTitle = targetSnippet.title,
+                        category = targetSnippet.category
+                    )
+                    if (renamed != null) {
+                        targetSnippet = targetSnippet.copy(
+                            localFileUri = renamed.first,
+                            localFileName = renamed.second
+                        )
+                    }
+                }
+
+                // 更新现有磁盘文件内容
                 localDiskStorageService.updateSnippetFile(
                     fileUriString = targetSnippet.localFileUri!!,
                     content = targetSnippet.content
@@ -315,6 +338,67 @@ class SnippetRepository(
             }
         }
         id
+    }
+
+    /**
+     * 快速重命名代码片段标题，并自动协同更新手机本地磁盘文件名称与 Git 状态
+     */
+    suspend fun renameSnippet(id: Long, newTitle: String): Result<SnippetEntity> = withContext(Dispatchers.IO) {
+        val trimmedTitle = newTitle.trim()
+        if (trimmedTitle.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("标题不能为空"))
+        }
+
+        val snippet = snippetDao.getSnippetById(id)
+            ?: return@withContext Result.failure(IllegalArgumentException("未找到该代码片段"))
+
+        if (snippet.title == trimmedTitle) {
+            return@withContext Result.success(snippet)
+        }
+
+        var updatedSnippet = snippet.copy(
+            title = trimmedTitle,
+            updatedAt = System.currentTimeMillis(),
+            gitSyncStatus = if (snippet.gitSyncStatus == "SYNCED") "MODIFIED" else snippet.gitSyncStatus
+        )
+
+        // 协同更新手机本地磁盘物理文件名
+        val isLocalFolderEnabled = gitPreferences.isLocalFolderEnabledFlow.value
+        val localFolderUri = gitPreferences.localFolderUriFlow.value
+        if (localDiskStorageService != null && !snippet.localFileUri.isNullOrBlank()) {
+            val renamed = localDiskStorageService.renameSnippetFile(
+                treeUriString = localFolderUri,
+                fileUriString = snippet.localFileUri,
+                currentFileName = snippet.localFileName,
+                newTitle = trimmedTitle,
+                category = snippet.category
+            )
+            if (renamed != null) {
+                updatedSnippet = updatedSnippet.copy(
+                    localFileUri = renamed.first,
+                    localFileName = renamed.second
+                )
+            }
+        }
+
+        snippetDao.updateSnippet(updatedSnippet)
+
+        // 若开启自动同步，异步触发同步
+        val config = gitPreferences.gitConfigFlow.value
+        if (config.autoSyncOnSave && config.isAuthenticated && config.token.isNotBlank()) {
+            repositoryScope.launch {
+                enqueueSingleSnippetSync(id)
+            }
+        }
+
+        Result.success(updatedSnippet)
+    }
+
+    /**
+     * 清空 Git 同步历史日志
+     */
+    suspend fun clearSyncHistory() = withContext(Dispatchers.IO) {
+        syncHistoryDao.clearHistory()
     }
 
     // 针对单个代码片段推送的互斥锁缓存，彻底杜绝快速连续保存引发 GitHub API 409 竞态冲突

@@ -108,6 +108,7 @@ fun FilesTab(
     onNavigateToGit: () -> Unit = {},
     onLoadSampleSnippets: () -> Unit = {},
     onExportSnippetToLocalFolder: (SnippetEntity) -> Unit = {},
+    onRenameSnippet: (SnippetEntity) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -631,7 +632,8 @@ fun FilesTab(
                         onToggleStar = { onToggleStar(snippet.id) },
                         onDelete = { onDeleteSnippet(snippet) },
                         onCopy = onCopySnippet,
-                        onExportLocalFolder = { onExportSnippetToLocalFolder(snippet) }
+                        onExportLocalFolder = { onExportSnippetToLocalFolder(snippet) },
+                        onRename = { onRenameSnippet(snippet) }
                     )
                 } else {
                     SnippetCard(
@@ -641,7 +643,8 @@ fun FilesTab(
                         onToggleStar = { onToggleStar(snippet.id) },
                         onDelete = { onDeleteSnippet(snippet) },
                         onCopy = onCopySnippet,
-                        onExportLocalFolder = { onExportSnippetToLocalFolder(snippet) }
+                        onExportLocalFolder = { onExportSnippetToLocalFolder(snippet) },
+                        onRename = { onRenameSnippet(snippet) }
                     )
                 }
             }
