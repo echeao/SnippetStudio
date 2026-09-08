@@ -63,27 +63,27 @@ sealed class LanguageVisualSpec {
          */
         fun resolve(category: String): LanguageVisualSpec {
             return when (category.trim().lowercase()) {
-                "html", "xml" -> GlyphText(
+                "html", "xml", "web", "html/web" -> GlyphText(
                     primaryColor = Color(0xFF2563EB),
                     secondaryColor = Color(0xFF1D4ED8),
                     glyph = "</>"
                 )
-                "markdown", "md" -> GlyphText(
+                "markdown", "md", "article" -> GlyphText(
                     primaryColor = Color(0xFF8B5CF6),
                     secondaryColor = Color(0xFF6D28D9),
                     glyph = "M↓"
                 )
-                "css" -> GlyphText(
+                "css", "style" -> GlyphText(
                     primaryColor = Color(0xFFEC4899),
                     secondaryColor = Color(0xFFBE185D),
                     glyph = "{ }"
                 )
-                "json" -> GlyphText(
+                "json", "data" -> GlyphText(
                     primaryColor = Color(0xFFEAB308),
                     secondaryColor = Color(0xFFCA8A04),
                     glyph = "{:}"
                 )
-                "shell", "sh", "bash", "zsh" -> GlyphText(
+                "shell", "sh", "bash", "zsh", "terminal" -> GlyphText(
                     primaryColor = Color(0xFF10B981),
                     secondaryColor = Color(0xFF059669),
                     glyph = "\$_"
@@ -123,7 +123,7 @@ sealed class LanguageVisualSpec {
                     secondaryColor = Color(0xFF0284C7),
                     glyph = "GO"
                 )
-                "sql" -> GlyphText(
+                "sql", "database", "db", "storage" -> GlyphText(
                     primaryColor = Color(0xFF0284C7),
                     secondaryColor = Color(0xFF0369A1),
                     glyph = "SQL"
@@ -170,9 +170,27 @@ fun LanguageBadge(
     category: String,
     modifier: Modifier = Modifier,
     size: Dp = 36.dp,
-    cornerRadius: Dp = (size.value * 0.305f).dp
+    cornerRadius: Dp = (size.value * 0.305f).dp,
+    customColor: Color? = null
 ) {
-    val spec = remember(category) { LanguageVisualSpec.resolve(category) }
+    val baseSpec = remember(category) { LanguageVisualSpec.resolve(category) }
+    val spec = remember(baseSpec, customColor) {
+        if (customColor != null) {
+            when (baseSpec) {
+                is LanguageVisualSpec.VectorIcon -> baseSpec.copy(
+                    primaryColor = customColor,
+                    secondaryColor = customColor
+                )
+                is LanguageVisualSpec.GlyphText -> baseSpec.copy(
+                    primaryColor = customColor,
+                    secondaryColor = customColor,
+                    textColor = customColor
+                )
+            }
+        } else {
+            baseSpec
+        }
+    }
     val isDark = MaterialTheme.colorScheme.surface.let {
         it.red * 0.299f + it.green * 0.587f + it.blue * 0.114f < 0.5f
     }

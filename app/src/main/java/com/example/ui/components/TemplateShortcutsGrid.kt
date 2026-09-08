@@ -131,7 +131,6 @@ private fun ShortcutCard(
     isDarkTheme: Boolean? = null
 ) {
     val themeColor = parseTemplateColor(template.colorHex)
-    val icon = getTemplateIcon(template.iconKey)
     val isDark = isDarkTheme ?: (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
 
     // 🌟 1. 45° 迎光微晶高光切边描边（硬件加速单 Pass 线性着色器）
@@ -256,34 +255,13 @@ private fun ShortcutCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.Top
                 ) {
-                    // 3D 果冻质感立体图标徽章 (带有同色系柔光染色投影)
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .shadow(
-                                elevation = 6.dp,
-                                shape = RoundedCornerShape(13.dp),
-                                ambientColor = themeColor.copy(alpha = 0.35f),
-                                spotColor = themeColor.copy(alpha = 0.55f)
-                            )
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        themeColor.copy(alpha = 0.88f),
-                                        themeColor
-                                    )
-                                )
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = template.title,
-                            modifier = Modifier.size(22.dp),
-                            tint = Color.White
-                        )
-                    }
+                    // 🌟 统一调用 Raycast / Linear 现代微晶轻质感语言徽标组件
+                    LanguageBadge(
+                        category = template.languageName.ifBlank { template.iconKey.ifBlank { template.title } },
+                        size = 42.dp,
+                        cornerRadius = 13.dp,
+                        customColor = if (!template.isPreset && template.colorHex.isNotBlank()) themeColor else null
+                    )
 
                     // 右上角斜向轻交互指示箭头 ↗
                     Icon(

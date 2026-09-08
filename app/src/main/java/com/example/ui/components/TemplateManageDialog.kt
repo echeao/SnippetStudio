@@ -508,7 +508,6 @@ private fun TemplateItemRow(
     onUse: () -> Unit
 ) {
     val themeColor = parseTemplateColor(template.colorHex)
-    val icon = getTemplateIcon(template.iconKey)
 
     Card(
         shape = RoundedCornerShape(16.dp),
@@ -529,21 +528,13 @@ private fun TemplateItemRow(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 🌟 1. 左侧图标徽章
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(themeColor.copy(alpha = 0.88f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = template.title,
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
+            // 🌟 1. 左侧图标徽章：统一调用现代微晶语言徽标
+            LanguageBadge(
+                category = template.languageName.ifBlank { template.iconKey.ifBlank { template.title } },
+                size = 40.dp,
+                cornerRadius = 12.dp,
+                customColor = if (!template.isPreset && template.colorHex.isNotBlank()) themeColor else null
+            )
 
             Spacer(modifier = Modifier.width(12.dp))
 
@@ -781,6 +772,57 @@ private fun TemplateFormView(
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // 🌟 实时微晶徽标与质感联动预览
+            val previewThemeColor = remember(selectedColor) { parseTemplateColor(selectedColor) }
+            val previewCategory = remember(selectedLanguage, selectedIcon) {
+                if (selectedIcon != "code") selectedIcon else selectedLanguage
+            }
+            Card(
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                ),
+                border = CardDefaults.outlinedCardBorder().copy(
+                    brush = Brush.horizontalGradient(
+                        listOf(
+                            previewThemeColor.copy(alpha = 0.45f),
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
+                        )
+                    )
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    LanguageBadge(
+                        category = previewCategory,
+                        size = 44.dp,
+                        cornerRadius = 13.dp,
+                        customColor = previewThemeColor
+                    )
+                    Column {
+                        Text(
+                            text = title.ifBlank { "模板徽标实时效果" },
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "语言: $selectedLanguage · 符号: $previewCategory",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
             // 模板名称输入
             Column {
                 Text(
@@ -917,7 +959,7 @@ private fun TemplateFormView(
             // 图标选择
             Column {
                 Text(
-                    text = "卡片图标",
+                    text = "卡片图标 / 符号徽标",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -929,28 +971,25 @@ private fun TemplateFormView(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    PRESET_ICONS.forEach { (key, iconVec) ->
+                    PRESET_ICONS.forEach { (key, _) ->
                         val isSelected = selectedIcon.equals(key, ignoreCase = true)
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
+                                .bouncyPress(scaleDown = 0.92f)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                                )
                                 .border(
-                                    width = if (isSelected) 1.5.dp else 0.5.dp,
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.15f),
+                                    width = if (isSelected) 2.dp else 0.5.dp,
+                                    color = if (isSelected) previewThemeColor else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
                                     shape = RoundedCornerShape(10.dp)
                                 )
-                                .clickable { selectedIcon = key },
-                            contentAlignment = Alignment.Center
+                                .clickable { selectedIcon = key }
+                                .padding(if (isSelected) 2.dp else 0.dp)
                         ) {
-                            Icon(
-                                imageVector = iconVec,
-                                contentDescription = key,
-                                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
+                            LanguageBadge(
+                                category = key,
+                                size = 36.dp,
+                                cornerRadius = 8.dp,
+                                customColor = if (isSelected) previewThemeColor else null
                             )
                         }
                     }
