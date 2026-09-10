@@ -71,12 +71,22 @@ class GitSyncService {
 
         return try {
             val authHeader = formatAuthHeader(config.token)
-            val fileName = snippet.safeGitFileName
-            val fileMap = mapOf(fileName to GistFileRequest(content = snippet.content.ifEmpty { "// Empty snippet" }))
-
+            val newFileName = snippet.safeGitFileName
             val existingGistId = snippet.gitGistId
+
             if (!existingGistId.isNullOrBlank()) {
                 // Update existing Gist
+                val oldFileName = snippet.gitFileName
+                // 🌟 Gist 官方重命名协议：key 为旧文件名，对象内传递 filename = newFileName
+                val fileMap = if (!oldFileName.isNullOrBlank() && oldFileName != newFileName) {
+                    mapOf(oldFileName to GistFileRequest(
+                        content = snippet.content.ifEmpty { "// Empty snippet" },
+                        filename = newFileName
+                    ))
+                } else {
+                    mapOf(newFileName to GistFileRequest(content = snippet.content.ifEmpty { "// Empty snippet" }))
+                }
+
                 val request = GistRequest(
                     description = "[Snippet Studio] ${snippet.title}",
                     public = !config.isPrivateGist,
@@ -88,16 +98,18 @@ class GitSyncService {
                     val updated = snippet.copy(
                         gitSyncStatus = "SYNCED",
                         gitGistId = gist.id,
+                        gitFileName = newFileName,
                         gitHtmlUrl = gist.htmlUrl,
+                        updatedAt = System.currentTimeMillis(),
                         lastSyncedAt = System.currentTimeMillis()
                     )
                     Result.success(updated)
                 } else {
-                    // If update failed (e.g. 404 deleted remotely), fallback to creating new
-                    createGistInternal(snippet, config, authHeader, fileMap)
+                    // 若更新失败 (如远端 Gist 已被删除)，降级重建新 Gist
+                    createGistInternal(snippet, config, authHeader, newFileName)
                 }
             } else {
-                createGistInternal(snippet, config, authHeader, fileMap)
+                createGistInternal(snippet, config, authHeader, newFileName)
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -108,8 +120,9 @@ class GitSyncService {
         snippet: SnippetEntity,
         config: GitConfig,
         authHeader: String,
-        fileMap: Map<String, GistFileRequest>
+        fileName: String
     ): Result<SnippetEntity> {
+        val fileMap = mapOf(fileName to GistFileRequest(content = snippet.content.ifEmpty { "// Empty snippet" }))
         val request = GistRequest(
             description = "[Snippet Studio] ${snippet.title}",
             public = !config.isPrivateGist,
@@ -121,7 +134,9 @@ class GitSyncService {
             val updated = snippet.copy(
                 gitSyncStatus = "SYNCED",
                 gitGistId = gist.id,
+                gitFileName = fileName,
                 gitHtmlUrl = gist.htmlUrl,
+                updatedAt = System.currentTimeMillis(),
                 lastSyncedAt = System.currentTimeMillis()
             )
             Result.success(updated)
@@ -144,13 +159,16 @@ class GitSyncService {
 
         return try {
             val authHeader = formatAuthHeader(config.token)
-            val filePath = "snippets/${snippet.safeGitFileName}"
-            
-            // Check existing file SHA
-            var sha: String? = null
-            val getFileResp = api.getRepoFile(authHeader, owner, config.repoName, filePath, config.branch)
+            val newFileName = snippet.safeGitFileName
+            val newFilePath = "snippets/$newFileName"
+            val oldFileName = snippet.gitFileName
+            val isRename = !oldFileName.isNullOrBlank() && oldFileName != newFileName
+
+            // 1. 检查目标新文件是否已有 SHA
+            var newFileSha: String? = null
+            val getFileResp = api.getRepoFile(authHeader, owner, config.repoName, newFilePath, config.branch)
             if (getFileResp.isSuccessful && getFileResp.body() != null) {
-                sha = getFileResp.body()!!.sha
+                newFileSha = getFileResp.body()!!.sha
             }
 
             val base64Content = Base64.encodeToString(
@@ -158,27 +176,53 @@ class GitSyncService {
                 Base64.NO_WRAP
             )
             val commitReq = RepoContentRequest(
-                message = "Update snippet: ${snippet.title} (Snippet Studio)",
+                message = if (isRename) {
+                    "Rename snippet: $oldFileName -> $newFileName (Snippet Studio)"
+                } else {
+                    "Update snippet: ${snippet.title} (Snippet Studio)"
+                },
                 content = base64Content,
                 branch = config.branch,
-                sha = sha
+                sha = newFileSha
             )
-            val putResp = api.createOrUpdateRepoFile(authHeader, owner, config.repoName, filePath, commitReq)
-            if (putResp.isSuccessful) {
-                val body = putResp.body()
-                val safeHtmlUrl = body?.content?.htmlUrl 
-                    ?: "https://github.com/$owner/${config.repoName}/blob/${config.branch}/$filePath"
-                val updated = snippet.copy(
-                    gitSyncStatus = "SYNCED",
-                    gitFileName = snippet.safeGitFileName,
-                    gitHtmlUrl = safeHtmlUrl,
-                    updatedAt = System.currentTimeMillis(),
-                    lastSyncedAt = System.currentTimeMillis()
-                )
-                Result.success(updated)
-            } else {
-                Result.failure(Exception("同步至仓库失败: HTTP ${putResp.code()} ${putResp.message()}"))
+
+            // 2. 先成功写入新路径内容
+            val putResp = api.createOrUpdateRepoFile(authHeader, owner, config.repoName, newFilePath, commitReq)
+            if (!putResp.isSuccessful) {
+                return Result.failure(Exception("同步至仓库失败: HTTP ${putResp.code()} ${putResp.message()}"))
             }
+
+            // 3. 🌟 原子化重命名：新文件写入成功后，若发生了重命名，立即清除远端旧路径文件
+            if (isRename && !oldFileName.isNullOrBlank()) {
+                val oldFilePath = "snippets/$oldFileName"
+                try {
+                    val getOldResp = api.getRepoFile(authHeader, owner, config.repoName, oldFilePath, config.branch)
+                    val oldSha = getOldResp.body()?.sha
+                    if (!oldSha.isNullOrBlank()) {
+                        val deleteReq = DeleteRepoContentRequest(
+                            message = "Remove old snippet after rename: $oldFileName (Snippet Studio)",
+                            sha = oldSha,
+                            branch = config.branch
+                        )
+                        api.deleteRepoFile(authHeader, owner, config.repoName, oldFilePath, deleteReq)
+                    }
+                } catch (e: Exception) {
+                    // 旧文件清理异常不阻断流程
+                    e.printStackTrace()
+                }
+            }
+
+            val body = putResp.body()
+            val safeHtmlUrl = body?.content?.htmlUrl 
+                ?: "https://github.com/$owner/${config.repoName}/blob/${config.branch}/$newFilePath"
+            val updated = snippet.copy(
+                gitSyncStatus = "SYNCED",
+                gitFileName = newFileName,
+                gitHtmlUrl = safeHtmlUrl,
+                updatedAt = System.currentTimeMillis(),
+                lastSyncedAt = System.currentTimeMillis()
+            )
+            Result.success(updated)
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -194,19 +238,33 @@ class GitSyncService {
 
         return try {
             val authHeader = formatAuthHeader(config.token)
-            val response = api.getGists(authHeader, page = 1, perPage = 50)
-            if (!response.isSuccessful || response.body() == null) {
-                return Result.failure(Exception("获取远程 Gist 失败: HTTP ${response.code()}"))
+            val remoteGists = mutableListOf<GistResponse>()
+            var currentPage = 1
+            val perPage = 50
+
+            // 🌟 彻底解决分页截断陷阱：循环拉取全部页码，防止第51条之后的 Gist 被误判已删除
+            while (true) {
+                val response = api.getGists(authHeader, page = currentPage, perPage = perPage)
+                if (!response.isSuccessful || response.body() == null) {
+                    if (currentPage == 1) {
+                        return Result.failure(Exception("获取远程 Gist 失败: HTTP ${response.code()}"))
+                    }
+                    break
+                }
+                val pageList = response.body()!!
+                if (pageList.isEmpty()) break
+                remoteGists.addAll(pageList)
+                if (pageList.size < perPage) break
+                currentPage++
+                if (currentPage > 20) break // 安全上限，防止死循环
             }
 
-            val remoteGists = response.body()!!
             val pulledSnippets = mutableListOf<SnippetEntity>()
 
             for (gist in remoteGists) {
                 for ((fileName, fileData) in gist.files) {
                     val rawUrl = fileData.rawUrl
                     val content = fileData.content ?: (if (!rawUrl.isNullOrBlank()) {
-                        // Fetch individual gist file content if not embedded
                         try {
                             val detailResp = api.getGist(authHeader, gist.id)
                             detailResp.body()?.files?.get(fileName)?.content ?: ""
@@ -214,7 +272,10 @@ class GitSyncService {
                     } else "")
 
                     val detectedLang = CodeLanguage.fromDisplayName(fileData.language ?: "Markdown")
-                    val existing = existingSnippets.firstOrNull { it.gitGistId == gist.id }
+                    // 结合 gitGistId 与文件名联合匹配，防止同 Gist 多文件主键碰撞
+                    val existing = existingSnippets.firstOrNull { 
+                        it.gitGistId == gist.id && (it.gitFileName == fileName || it.safeGitFileName == fileName)
+                    } ?: existingSnippets.firstOrNull { it.gitGistId == gist.id }
 
                     val snippet = SnippetEntity(
                         id = existing?.id ?: 0,
@@ -231,7 +292,6 @@ class GitSyncService {
                         createdAt = existing?.createdAt ?: System.currentTimeMillis(),
                         updatedAt = existing?.updatedAt ?: System.currentTimeMillis(),
                         lastSyncedAt = System.currentTimeMillis(),
-                        // 🌟 工业级闭环关键修复 1：严格继承保留本地物理磁盘属性，杜绝被覆盖降级
                         storageSource = existing?.storageSource ?: "INTERNAL",
                         localFileUri = existing?.localFileUri,
                         localFileName = existing?.localFileName
@@ -453,11 +513,7 @@ class GitSyncService {
         if (owner.isBlank()) {
             return Result.failure(Exception("未获取到当前 GitHub 用户名，请先验证 Token"))
         }
-        val authHeader = if (token.startsWith("token ", ignoreCase = true) || token.startsWith("Bearer ", ignoreCase = true)) {
-            token
-        } else {
-            "token $token"
-        }
+        val authHeader = formatAuthHeader(token)
 
         return try {
             val response = api.getRepository(authHeader, owner, repoName.trim())
@@ -487,11 +543,7 @@ class GitSyncService {
         if (token.isBlank()) {
             return Result.failure(Exception("请先输入有效的 GitHub Token"))
         }
-        val authHeader = if (token.startsWith("token ", ignoreCase = true) || token.startsWith("Bearer ", ignoreCase = true)) {
-            token
-        } else {
-            "token $token"
-        }
+        val authHeader = formatAuthHeader(token)
 
         return try {
             val request = CreateRepoRequest(

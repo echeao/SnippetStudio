@@ -24,6 +24,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
@@ -363,7 +364,9 @@ class SnippetRepository(
         var updatedSnippet = snippet.copy(
             title = trimmedTitle,
             updatedAt = System.currentTimeMillis(),
-            gitSyncStatus = if (snippet.gitSyncStatus == "SYNCED") "MODIFIED" else snippet.gitSyncStatus
+            // 确保标记为 MODIFIED，并将原有的已同步文件名保留在 gitFileName 中，以便推送时识别为重命名 (Old -> New)
+            gitSyncStatus = if (snippet.gitSyncStatus == "SYNCED" || snippet.gitSyncStatus == "ERROR") "MODIFIED" else snippet.gitSyncStatus,
+            gitFileName = snippet.gitFileName ?: snippet.safeGitFileName
         )
 
         // 协同更新手机本地磁盘物理文件名（三阶无感弹性重命名 + 未落盘时自动补全落盘）
@@ -423,16 +426,21 @@ class SnippetRepository(
         syncHistoryDao.clearHistory()
     }
 
-    // 针对单个代码片段推送的互斥锁缓存，彻底杜绝快速连续保存引发 GitHub API 409 竞态冲突
+    // 全局 Git 同步互斥锁：确保全量同步与后台单篇自动推送绝对串行执行，彻底根除 GitHub API 409 冲突
+    private val globalSyncMutex = Mutex()
+    // 针对单个代码片段推送的细粒度互斥锁缓存
     private val syncingSnippetMutex = ConcurrentHashMap<Long, Mutex>()
 
     private suspend fun enqueueSingleSnippetSync(id: Long) {
         val mutex = syncingSnippetMutex.computeIfAbsent(id) { Mutex() }
         mutex.lock()
         try {
-            val freshSnippet = snippetDao.getSnippetById(id)
-            if (freshSnippet != null && (freshSnippet.gitSyncStatus == "MODIFIED" || freshSnippet.gitSyncStatus == "LOCAL_ONLY" || freshSnippet.gitSyncStatus == "ERROR")) {
-                syncSingleSnippet(freshSnippet)
+            // 与全量同步互斥，防止同时间并发推送引发 409 Conflict
+            globalSyncMutex.withLock {
+                val freshSnippet = snippetDao.getSnippetById(id)
+                if (freshSnippet != null && (freshSnippet.gitSyncStatus == "MODIFIED" || freshSnippet.gitSyncStatus == "LOCAL_ONLY" || freshSnippet.gitSyncStatus == "ERROR")) {
+                    syncSingleSnippet(freshSnippet)
+                }
             }
         } finally {
             mutex.unlock()
@@ -471,14 +479,18 @@ class SnippetRepository(
         }
 
         // 2. 🌟 工业级闭环关键机制：登记远端待删除墓碑 (Tombstone)
-        // 无论当前是否联网，先将远端映射放入持久化墓碑队列，杜绝离线删除后再次全量同步时“死而复生”
+        // 根据当前目标平台精准分流登记，杜绝跨模式向空仓库路径发起畸变网络请求
+        val currentConfig = gitPreferences.gitConfigFlow.value
         val gistId = snippet.gitGistId
         val gitFileName = snippet.gitFileName ?: snippet.safeGitFileName
-        if (!gistId.isNullOrBlank()) {
-            gitPreferences.addPendingRemoteDeletion("gist:$gistId")
-        }
-        if (!snippet.gitHtmlUrl.isNullOrBlank() || snippet.gitSyncStatus == "SYNCED") {
-            gitPreferences.addPendingRemoteDeletion("repo:$gitFileName")
+        if (currentConfig.targetType == GitTargetType.GITHUB_GIST) {
+            if (!gistId.isNullOrBlank()) {
+                gitPreferences.addPendingRemoteDeletion("gist:$gistId")
+            }
+        } else {
+            if (!snippet.gitHtmlUrl.isNullOrBlank() || snippet.gitSyncStatus == "SYNCED") {
+                gitPreferences.addPendingRemoteDeletion("repo:$gitFileName")
+            }
         }
 
         // 3. 立即从本地 Room 数据库物理删除（确保 UI 乐观更新，0毫秒瞬时响应关闭弹窗）
@@ -677,179 +689,186 @@ class SnippetRepository(
     }
 
     suspend fun syncAllSnippets(): SyncResult = withContext(Dispatchers.IO) {
-        val config = gitPreferences.gitConfigFlow.value
-        if (config.token.isBlank()) {
-            val msg = "请先配置 GitHub Token 访问令牌"
-            syncHistoryDao.insert(SyncHistoryEntity(action = "SYNC_ALL", status = "FAILED", message = msg))
-            return@withContext SyncResult.Error(msg)
-        }
-
-        try {
-            // 🌟 步骤 1：首要任务 —— 清剿所有积压的离线待删除墓碑 (Tombstones)，彻底杜绝复活
-            flushPendingRemoteDeletions(config)
-
-            // 🌟 步骤 2：先拉取远端变更 (Pull First)，吸收云端更新，彻底杜绝本地陈旧数据倒灌覆写云端！
-            val initialLocalList = snippetDao.getAllSnippetsList()
-            var pulledCount = 0
-            val pulledItemNames = mutableListOf<String>()
-            val pullRes = if (config.targetType == GitTargetType.GITHUB_GIST) {
-                gitSyncService.pullRemoteGists(config, initialLocalList)
-            } else {
-                gitSyncService.pullRemoteRepoSnippets(config, initialLocalList)
+        globalSyncMutex.withLock {
+            val config = gitPreferences.gitConfigFlow.value
+            if (config.token.isBlank()) {
+                val msg = "请先配置 GitHub Token 访问令牌"
+                syncHistoryDao.insert(SyncHistoryEntity(action = "SYNC_ALL", status = "FAILED", message = msg))
+                return@withLock SyncResult.Error(msg)
             }
 
-            pullRes.onSuccess { remoteList ->
-                // 1. 建立远端资产标识哈希索引集 (Remote Asset Identification Set)
-                val isRepoTarget = config.targetType != GitTargetType.GITHUB_GIST
-                val remoteFileNames = HashSet<String>()
-                val remoteGistIds = HashSet<String>()
-                for (remote in remoteList) {
-                    remote.gitFileName?.let {
-                        remoteFileNames.add(it)
-                        remoteFileNames.add(it.lowercase())
-                    }
-                    remote.safeGitFileName.let {
-                        remoteFileNames.add(it)
-                        remoteFileNames.add(it.lowercase())
-                    }
-                    remote.gitGistId?.let { remoteGistIds.add(it) }
-                }
+            try {
+                // 🌟 步骤 1：首要任务 —— 清剿所有积压的离线待删除墓碑 (Tombstones)，彻底杜绝复活
+                flushPendingRemoteDeletions(config)
 
-                // 2. 正常拉取与合流远程更新
-                for (remote in remoteList) {
-                    val localExisting = initialLocalList.firstOrNull {
-                        if (!isRepoTarget) {
-                            it.gitGistId == remote.gitGistId
-                        } else {
-                            it.gitFileName == remote.gitFileName || it.safeGitFileName == remote.safeGitFileName
-                        }
-                    }
-
-                    // 🌟 核心防覆盖机制（脏数据绝对不可逆）：
-                    // 若本地有尚未推送的新改动 (MODIFIED 或 LOCAL_ONLY)，坚决跳过远程覆盖，保留本地优先待上推
-                    if (localExisting != null && (localExisting.gitSyncStatus == "MODIFIED" || localExisting.gitSyncStatus == "LOCAL_ONLY")) {
-                        continue
-                    }
-
-                    // 若本地与远端内容、标题完全一致且已经是已同步状态，跳过无谓的 DB 重复写入
-                    if (localExisting != null && localExisting.gitSyncStatus == "SYNCED" &&
-                        localExisting.content == remote.content && localExisting.title == remote.title) {
-                        continue
-                    }
-
-                    snippetDao.insertSnippet(remote)
-                    // 反向穿透刷写物理磁盘
-                    if (remote.storageSource == "LOCAL_DISK" && !remote.localFileUri.isNullOrBlank() && localDiskStorageService != null) {
-                        try {
-                            localDiskStorageService.updateSnippetFile(remote.localFileUri, remote.content)
-                        } catch (e: Exception) {
-                            e.printStackTrace()
-                        }
-                    }
-                    pulledCount++
-                    pulledItemNames.add(remote.title)
-                }
-
-                // 🌟 3. 远端空仓/远端丢失自愈对齐器 (Remote Reset & Orphan Reconciliation)
-                // 彻底解决：三端同步后在远端清空仓库/删除文件/重建空仓库，导致本地误判为最新而假死不推流的断层
-                val toReconcile = mutableListOf<SnippetEntity>()
-                for (local in initialLocalList) {
-                    if (local.gitSyncStatus == "SYNCED") {
-                        val existsOnRemote = if (isRepoTarget) {
-                            val fname = local.gitFileName ?: local.safeGitFileName
-                            remoteFileNames.contains(fname) ||
-                            remoteFileNames.contains(fname.lowercase()) ||
-                            remoteFileNames.contains(local.safeGitFileName) ||
-                            remoteFileNames.contains(local.safeGitFileName.lowercase())
-                        } else {
-                            local.gitGistId != null && remoteGistIds.contains(local.gitGistId)
-                        }
-
-                        if (!existsOnRemote) {
-                            // 远端确已缺失该文件（仓库被清空重置或文件在云端被删），唤醒自愈机制：
-                            // 状态原子化转为 MODIFIED 并抹去过期的远端链接，注入步骤 3 的 Push 增量队列自动上推回填
-                            val reactivated = local.copy(
-                                gitSyncStatus = "MODIFIED",
-                                gitHtmlUrl = null,
-                                gitGistId = if (isRepoTarget) local.gitGistId else null,
-                                updatedAt = System.currentTimeMillis()
-                            )
-                            toReconcile.add(reactivated)
-                        }
-                    }
-                }
-
-                if (toReconcile.isNotEmpty()) {
-                    snippetDao.updateSnippets(toReconcile)
-                }
-            }
-
-            // 🌟 步骤 3：后推送本地增量 (Push Dirty Only)，涵盖 MODIFIED、LOCAL_ONLY 以及异常重试 ERROR，绝不遗漏孤儿片段！
-            val freshLocalList = snippetDao.getAllSnippetsList()
-            val dirtySnippets = freshLocalList.filter {
-                it.gitSyncStatus == "MODIFIED" || it.gitSyncStatus == "LOCAL_ONLY" || it.gitSyncStatus == "ERROR"
-            }
-            var pushSuccessCount = 0
-            val pushedItemNames = mutableListOf<String>()
-
-            for (snippet in dirtySnippets) {
-                // 🌟 微延迟流控保护：防止短时间内并发密集请求触发 GitHub API Secondary Rate Limit
-                kotlinx.coroutines.delay(60)
-
-                val pushRes = if (config.targetType == GitTargetType.GITHUB_GIST) {
-                    gitSyncService.pushSnippetToGist(snippet, config)
+                // 🌟 步骤 2：先拉取远端变更 (Pull First)，吸收云端更新，彻底杜绝本地陈旧数据倒灌覆写云端！
+                val initialLocalList = snippetDao.getAllSnippetsList()
+                var pulledCount = 0
+                val pulledItemNames = mutableListOf<String>()
+                val pullRes = if (config.targetType == GitTargetType.GITHUB_GIST) {
+                    gitSyncService.pullRemoteGists(config, initialLocalList)
                 } else {
-                    gitSyncService.pushSnippetToRepo(snippet, config)
+                    gitSyncService.pullRemoteRepoSnippets(config, initialLocalList)
                 }
-                pushRes.onSuccess { updated ->
-                    snippetDao.updateSnippet(updated)
-                    pushSuccessCount++
-                    pushedItemNames.add(snippet.title)
-                }.onFailure { err ->
-                    val errorSnippet = snippet.copy(gitSyncStatus = "ERROR", updatedAt = System.currentTimeMillis())
-                    snippetDao.updateSnippet(errorSnippet)
+
+                pullRes.onSuccess { remoteList ->
+                    // 1. 建立远端资产标识哈希索引集 (Remote Asset Identification Set)
+                    val isRepoTarget = config.targetType != GitTargetType.GITHUB_GIST
+                    val remoteFileNames = HashSet<String>()
+                    val remoteGistIds = HashSet<String>()
+                    for (remote in remoteList) {
+                        remote.gitFileName?.let {
+                            remoteFileNames.add(it)
+                            remoteFileNames.add(it.lowercase())
+                        }
+                        remote.safeGitFileName.let {
+                            remoteFileNames.add(it)
+                            remoteFileNames.add(it.lowercase())
+                        }
+                        remote.gitGistId?.let { remoteGistIds.add(it) }
+                    }
+
+                    // 2. 正常拉取与合流远程更新
+                    for (remote in remoteList) {
+                        val localExisting = initialLocalList.firstOrNull {
+                            if (!isRepoTarget) {
+                                it.gitGistId == remote.gitGistId
+                            } else {
+                                it.gitFileName == remote.gitFileName || it.safeGitFileName == remote.safeGitFileName
+                            }
+                        }
+
+                        // 🌟 核心防覆盖机制（脏数据绝对不可逆）：
+                        // 若本地有尚未推送的新改动 (MODIFIED 或 LOCAL_ONLY 或 异常待重试 ERROR)，坚决跳过远程覆盖，保留本地优先待上推
+                        val isLocalDirty = localExisting != null && (
+                            localExisting.gitSyncStatus == "MODIFIED" ||
+                            localExisting.gitSyncStatus == "LOCAL_ONLY" ||
+                            localExisting.gitSyncStatus == "ERROR"
+                        )
+                        if (isLocalDirty) {
+                            continue
+                        }
+
+                        // 若本地与远端内容、标题完全一致且已经是已同步状态，跳过无谓的 DB 重复写入
+                        if (localExisting != null && localExisting.gitSyncStatus == "SYNCED" &&
+                            localExisting.content == remote.content && localExisting.title == remote.title) {
+                            continue
+                        }
+
+                        snippetDao.insertSnippet(remote)
+                        // 反向穿透刷写物理磁盘
+                        if (remote.storageSource == "LOCAL_DISK" && !remote.localFileUri.isNullOrBlank() && localDiskStorageService != null) {
+                            try {
+                                localDiskStorageService.updateSnippetFile(remote.localFileUri, remote.content)
+                            } catch (e: Exception) {
+                                e.printStackTrace()
+                            }
+                        }
+                        pulledCount++
+                        pulledItemNames.add(remote.title)
+                    }
+
+                    // 🌟 3. 远端删除协同自愈器 (Remote Reset & Orphan Reconciliation)
+                    // 彻底切断“僵尸文件复活陷阱”：远端文件被删除时，本地优雅解除绑定降级为 LOCAL_ONLY，绝不自动重新上推倒灌云端
+                    val toReconcile = mutableListOf<SnippetEntity>()
+                    for (local in initialLocalList) {
+                        if (local.gitSyncStatus == "SYNCED") {
+                            val existsOnRemote = if (isRepoTarget) {
+                                val fname = local.gitFileName ?: local.safeGitFileName
+                                remoteFileNames.contains(fname) ||
+                                remoteFileNames.contains(fname.lowercase()) ||
+                                remoteFileNames.contains(local.safeGitFileName) ||
+                                remoteFileNames.contains(local.safeGitFileName.lowercase())
+                            } else {
+                                local.gitGistId != null && remoteGistIds.contains(local.gitGistId)
+                            }
+
+                            if (!existsOnRemote) {
+                                // 远端文件已被删除，本地优雅降级为本地私有片段，切断死循环上推
+                                val reactivated = local.copy(
+                                    gitSyncStatus = "LOCAL_ONLY",
+                                    gitHtmlUrl = null,
+                                    gitGistId = null,
+                                    gitFileName = null,
+                                    updatedAt = System.currentTimeMillis()
+                                )
+                                toReconcile.add(reactivated)
+                            }
+                        }
+                    }
+
+                    if (toReconcile.isNotEmpty()) {
+                        snippetDao.updateSnippets(toReconcile)
+                    }
                 }
-            }
 
-            val updatedConfig = config.copy(lastSyncTime = System.currentTimeMillis())
-            gitPreferences.saveConfig(updatedConfig)
+                // 🌟 步骤 3：后推送本地增量 (Push Dirty Only)，涵盖 MODIFIED、LOCAL_ONLY 以及异常重试 ERROR，绝不遗漏孤儿片段！
+                val freshLocalList = snippetDao.getAllSnippetsList()
+                val dirtySnippets = freshLocalList.filter {
+                    it.gitSyncStatus == "MODIFIED" || it.gitSyncStatus == "LOCAL_ONLY" || it.gitSyncStatus == "ERROR"
+                }
+                var pushSuccessCount = 0
+                val pushedItemNames = mutableListOf<String>()
 
-            // 🌟 生成细粒度透明日志：若有文件变动则详细罗列拉取与上传的具体清单
-            val detailParts = mutableListOf<String>()
-            if (pulledItemNames.isNotEmpty()) {
-                val pulledListStr = if (pulledItemNames.size <= 3) pulledItemNames.joinToString(", ") else "${pulledItemNames.take(3).joinToString(", ")}等${pulledItemNames.size}个"
-                detailParts.add("拉取更新: $pulledListStr")
-            }
-            if (pushedItemNames.isNotEmpty()) {
-                val pushedListStr = if (pushedItemNames.size <= 3) pushedItemNames.joinToString(", ") else "${pushedItemNames.take(3).joinToString(", ")}等${pushedItemNames.size}个"
-                detailParts.add("上传推送: $pushedListStr")
-            }
+                for (snippet in dirtySnippets) {
+                    // 🌟 微延迟流控保护：防止短时间内并发密集请求触发 GitHub API Secondary Rate Limit
+                    kotlinx.coroutines.delay(60)
 
-            val summaryMsg = if (detailParts.isNotEmpty()) {
-                "同步成功 (${detailParts.joinToString(" | ")})"
-            } else {
-                "同步完成: 本地与云端已保持最新一致"
-            }
+                    val pushRes = if (config.targetType == GitTargetType.GITHUB_GIST) {
+                        gitSyncService.pushSnippetToGist(snippet, config)
+                    } else {
+                        gitSyncService.pushSnippetToRepo(snippet, config)
+                    }
+                    pushRes.onSuccess { updated ->
+                        snippetDao.updateSnippet(updated)
+                        pushSuccessCount++
+                        pushedItemNames.add(snippet.title)
+                    }.onFailure { err ->
+                        val errorSnippet = snippet.copy(gitSyncStatus = "ERROR", updatedAt = System.currentTimeMillis())
+                        snippetDao.updateSnippet(errorSnippet)
+                    }
+                }
 
-            syncHistoryDao.insert(
-                SyncHistoryEntity(
-                    action = "SYNC_ALL",
-                    status = "SUCCESS",
-                    message = summaryMsg,
-                    syncedCount = pushSuccessCount + pulledCount
+                val updatedConfig = config.copy(lastSyncTime = System.currentTimeMillis())
+                gitPreferences.saveConfig(updatedConfig)
+
+                // 🌟 生成细粒度透明日志：若有文件变动则详细罗列拉取与上传的具体清单
+                val detailParts = mutableListOf<String>()
+                if (pulledItemNames.isNotEmpty()) {
+                    val pulledListStr = if (pulledItemNames.size <= 3) pulledItemNames.joinToString(", ") else "${pulledItemNames.take(3).joinToString(", ")}等${pulledItemNames.size}个"
+                    detailParts.add("拉取更新: $pulledListStr")
+                }
+                if (pushedItemNames.isNotEmpty()) {
+                    val pushedListStr = if (pushedItemNames.size <= 3) pushedItemNames.joinToString(", ") else "${pushedItemNames.take(3).joinToString(", ")}等${pushedItemNames.size}个"
+                    detailParts.add("上传推送: $pushedListStr")
+                }
+
+                val summaryMsg = if (detailParts.isNotEmpty()) {
+                    "同步成功 (${detailParts.joinToString(" | ")})"
+                } else {
+                    "同步完成: 本地与云端已保持最新一致"
+                }
+
+                syncHistoryDao.insert(
+                    SyncHistoryEntity(
+                        action = "SYNC_ALL",
+                        status = "SUCCESS",
+                        message = summaryMsg,
+                        syncedCount = pushSuccessCount + pulledCount
+                    )
                 )
-            )
-            SyncResult.Success(summaryMsg, pushSuccessCount + pulledCount)
-        } catch (e: Exception) {
-            val errorMsg = "同步失败: ${e.localizedMessage ?: "未知错误"}"
-            syncHistoryDao.insert(
-                SyncHistoryEntity(
-                    action = "SYNC_ALL",
-                    status = "FAILED",
-                    message = errorMsg
+                SyncResult.Success(summaryMsg, pushSuccessCount + pulledCount)
+            } catch (e: Exception) {
+                val errorMsg = "同步失败: ${e.localizedMessage ?: "未知错误"}"
+                syncHistoryDao.insert(
+                    SyncHistoryEntity(
+                        action = "SYNC_ALL",
+                        status = "FAILED",
+                        message = errorMsg
+                    )
                 )
-            )
-            SyncResult.Error(errorMsg)
+                SyncResult.Error(errorMsg)
+            }
         }
     }
 

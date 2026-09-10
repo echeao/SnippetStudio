@@ -60,7 +60,7 @@ interface GitHubApiService {
         @Header("Authorization") authHeader: String,
         @Path("owner") owner: String,
         @Path("repo") repo: String,
-        @Path("path") path: String,
+        @Path(value = "path", encoded = true) path: String,
         @Query("ref") ref: String = "main"
     ): Response<RepoContentResponse>
 
@@ -72,7 +72,7 @@ interface GitHubApiService {
         @Header("Authorization") authHeader: String,
         @Path("owner") owner: String,
         @Path("repo") repo: String,
-        @Path("path") path: String,
+        @Path(value = "path", encoded = true) path: String,
         @Query("ref") ref: String = "main"
     ): Response<List<RepoContentResponse>>
 
@@ -81,7 +81,7 @@ interface GitHubApiService {
         @Header("Authorization") authHeader: String,
         @Path("owner") owner: String,
         @Path("repo") repo: String,
-        @Path("path") path: String,
+        @Path(value = "path", encoded = true) path: String,
         @Body request: RepoContentRequest
     ): Response<RepoCreateOrUpdateFileResponse>
 
@@ -93,7 +93,7 @@ interface GitHubApiService {
         @Header("Authorization") authHeader: String,
         @Path("owner") owner: String,
         @Path("repo") repo: String,
-        @Path("path") path: String,
+        @Path(value = "path", encoded = true) path: String,
         @Body request: DeleteRepoContentRequest
     ): Response<ResponseBody>
 

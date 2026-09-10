@@ -99,18 +99,41 @@ data class SnippetEntity(
     val characterCount: Int
         get() = content.length
 
-    val safeGitFileName: String
+    /**
+     * 基于当前最新标题与编程语言动态计算的标准安全物理文件名
+     */
+    val currentCalculatedFileName: String
         get() {
-            val raw = if (gitFileName.isNullOrBlank()) title else gitFileName
-            val base = sanitizeFileName(raw, "snippet_${id}")
+            val base = sanitizeFileName(title, "snippet_${id}")
             val lang = CodeLanguage.fromDisplayName(category)
             val ext = lang.extension
-            return if (base.endsWith(".$ext", ignoreCase = true)) {
-                base
+            // 智能感知：若当前标题携带了已识别的其他语言旧扩展名（如由 Kotlin 切换为 Python），剥离旧扩展名
+            var cleanBase = base
+            for (otherLang in CodeLanguage.values()) {
+                val otherExt = otherLang.extension
+                if (otherExt.isNotBlank() && otherExt != ext && cleanBase.endsWith(".$otherExt", ignoreCase = true)) {
+                    cleanBase = cleanBase.substring(0, cleanBase.length - otherExt.length - 1)
+                    break
+                }
+            }
+            return if (cleanBase.endsWith(".$ext", ignoreCase = true)) {
+                cleanBase
             } else {
-                "$base.$ext"
+                "$cleanBase.$ext"
             }
         }
+
+    /**
+     * 实时获取当前代码片段期望映射的 Git 远端物理文件名（永远以当前最新标题为基准）
+     */
+    val safeGitFileName: String
+        get() = currentCalculatedFileName
+
+    /**
+     * 判断远端物理文件名是否发生变更（此前已成功同步的旧文件名与当前计算出的新文件名不一致）
+     */
+    val hasGitFileNameChanged: Boolean
+        get() = !gitFileName.isNullOrBlank() && gitFileName != currentCalculatedFileName
 
     companion object {
         /**
