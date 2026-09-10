@@ -271,7 +271,29 @@ fun CodeViewerModal(
                         )
                     }
 
-                    // 2. 收藏切换
+                    // 2. 快速复制全文/代码
+                    IconButton(
+                        onClick = {
+                            haptics.confirm()
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            val clip = ClipData.newPlainText(if (isMarkdownSnippet) "Markdown Text" else "Code", snippet.content)
+                            clipboard.setPrimaryClip(clip)
+                            onToast(if (isMarkdownSnippet && isPreviewActive) "Markdown 全文已复制" else "代码已复制到剪贴板")
+                        },
+                        modifier = Modifier
+                            .size(34.dp)
+                            .bouncyPress(scaleDown = 0.86f)
+                            .testTag("viewer_quick_copy_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ContentCopy,
+                            contentDescription = if (isMarkdownSnippet && isPreviewActive) "复制 Markdown 全文" else "复制代码",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.5.dp)
+                        )
+                    }
+
+                    // 3. 收藏切换
                     IconButton(
                         onClick = {
                             haptics.confirm()
@@ -406,17 +428,17 @@ fun CodeViewerModal(
                             }
 
                             DropdownMenuItem(
-                                text = { Text("复制代码") },
+                                text = { Text(if (isMarkdownSnippet && isPreviewActive) "复制 Markdown 文本" else "复制代码") },
                                 leadingIcon = {
                                     Icon(Icons.Default.ContentCopy, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 },
                                 onClick = {
                                     isMenuExpanded = false
-                                    haptics.success()
+                                    haptics.confirm()
                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    val clip = ClipData.newPlainText("code", snippet.content)
+                                    val clip = ClipData.newPlainText(if (isMarkdownSnippet) "Markdown Text" else "code", snippet.content)
                                     clipboard.setPrimaryClip(clip)
-                                    onToast("代码已复制到剪贴板")
+                                    onToast(if (isMarkdownSnippet && isPreviewActive) "Markdown 全文已复制" else "代码已复制到剪贴板")
                                 },
                                 modifier = Modifier.testTag("viewer_copy_btn")
                             )

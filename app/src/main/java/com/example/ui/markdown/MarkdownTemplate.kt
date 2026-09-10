@@ -163,7 +163,7 @@ object MarkdownTemplate {
         pre {
             margin-top: 0;
             margin-bottom: 14px;
-            padding: 12px 14px;
+            padding: 36px 14px 12px 14px;
             overflow-x: auto;
             font-size: 0.88em;
             line-height: 1.45;
@@ -194,21 +194,77 @@ object MarkdownTemplate {
             position: relative;
             margin-bottom: 14px;
         }
-        .code-lang-tag {
+        .code-block-actions {
             position: absolute;
-            top: 8px;
-            right: 12px;
-            font-size: 10.5px;
+            top: 7px;
+            right: 8px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            z-index: 5;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .code-lang-tag {
+            font-size: 10px;
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
             text-transform: uppercase;
             letter-spacing: 0.5px;
             font-weight: 600;
-            color: ${if (bg == PreviewBackground.LIGHT) "#8C959F" else "#6E7681"};
+            color: ${if (bg == PreviewBackground.LIGHT) "#8C959F" else "#8B949E"};
             background: ${if (bg == PreviewBackground.LIGHT) "rgba(0,0,0,0.05)" else "rgba(255,255,255,0.07)"};
-            padding: 2px 7px;
-            border-radius: 4px;
-            pointer-events: none;
+            padding: 2px 6px;
+            border-radius: 5px;
             user-select: none;
+            -webkit-user-select: none;
+            line-height: 1.4;
+        }
+        .code-copy-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            min-height: 24px;
+            padding: 2px 8px;
+            font-size: 11px;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            font-weight: 500;
+            color: ${if (bg == PreviewBackground.LIGHT) "#57606A" else "#A1A7B1"};
+            background: ${if (bg == PreviewBackground.LIGHT) "rgba(0,0,0,0.04)" else "rgba(255,255,255,0.08)"};
+            border: 1px solid ${if (bg == PreviewBackground.LIGHT) "rgba(0,0,0,0.08)" else "rgba(255,255,255,0.12)"};
+            border-radius: 6px;
+            cursor: pointer;
+            outline: none;
+            transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .code-copy-btn:hover {
+            color: ${if (bg == PreviewBackground.LIGHT) "#24292F" else "#FFFFFF"};
+            background: ${if (bg == PreviewBackground.LIGHT) "rgba(0,0,0,0.08)" else "rgba(255,255,255,0.14)"};
+        }
+        .code-copy-btn:active {
+            transform: scale(0.92);
+        }
+        .code-copy-btn svg {
+            display: inline-block;
+            vertical-align: middle;
+            flex-shrink: 0;
+        }
+        .code-copy-btn .check-icon {
+            display: none;
+        }
+        .code-copy-btn.copied {
+            color: #10B981 !important;
+            background: rgba(16, 185, 129, 0.12) !important;
+            border-color: rgba(16, 185, 129, 0.35) !important;
+        }
+        .code-copy-btn.copied .copy-icon {
+            display: none;
+        }
+        .code-copy-btn.copied .check-icon {
+            display: inline-block;
         }
         
         /* 表格排版 */
@@ -294,6 +350,66 @@ object MarkdownTemplate {
         (function() {
             // 极速离线轻量 GFM Markdown 解析器
             const raw = `$safeMarkdown`;
+
+            // 全局代码片段索引表与快速复制安全调度器
+            window.__codeSnippets = [];
+            window.copyCodeBlock = function(btn, index) {
+                if (!btn || index < 0 || index >= window.__codeSnippets.length) return;
+                const code = window.__codeSnippets[index];
+                
+                let copyHandled = false;
+                if (window.AndroidBridge && typeof window.AndroidBridge.copyToClipboard === 'function') {
+                    try {
+                        window.AndroidBridge.copyToClipboard(code, "代码块已复制到剪贴板");
+                        copyHandled = true;
+                    } catch(e) {
+                        console.error("AndroidBridge copy error", e);
+                    }
+                }
+                
+                if (!copyHandled) {
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        navigator.clipboard.writeText(code).then(function() {
+                            if (window.AndroidBridge && window.AndroidBridge.triggerHaptic) {
+                                window.AndroidBridge.triggerHaptic("confirm");
+                            }
+                        }).catch(function() {
+                            fallbackCopy(code);
+                        });
+                    } else {
+                        fallbackCopy(code);
+                    }
+                }
+
+                btn.classList.add('copied');
+                const textSpan = btn.querySelector('.copy-text');
+                if (textSpan) textSpan.innerText = '已复制';
+                
+                clearTimeout(btn._resetTimer);
+                btn._resetTimer = setTimeout(function() {
+                    btn.classList.remove('copied');
+                    if (textSpan) textSpan.innerText = '复制';
+                }, 2000);
+            };
+
+            function fallbackCopy(text) {
+                try {
+                    const textarea = document.createElement('textarea');
+                    textarea.value = text;
+                    textarea.style.position = 'fixed';
+                    textarea.style.top = '0';
+                    textarea.style.left = '0';
+                    textarea.style.opacity = '0';
+                    document.body.appendChild(textarea);
+                    textarea.focus();
+                    textarea.select();
+                    document.execCommand('copy');
+                    document.body.removeChild(textarea);
+                    if (window.AndroidBridge && window.AndroidBridge.triggerHaptic) {
+                        window.AndroidBridge.triggerHaptic("confirm");
+                    }
+                } catch(e) {}
+            }
 
             function parseMarkdown(md) {
                 if (!md) return '';
@@ -398,9 +514,26 @@ object MarkdownTemplate {
 
                 function renderCodeBlock(codeLines, lang) {
                     let codeText = codeLines.join('\n');
+                    let idx = window.__codeSnippets.length;
+                    window.__codeSnippets.push(codeText);
+
                     let highlighted = highlightCode(codeText, lang);
                     let langTag = lang ? '<span class="code-lang-tag">' + escapeHtml(lang) + '</span>' : '';
-                    return '<div class="code-block-wrapper">' + langTag + '<pre><code class="lang-' + escapeHtml(lang) + '">' + highlighted + '</code></pre></div>';
+                    let copyBtn = '<button type="button" class="code-copy-btn" onclick="window.copyCodeBlock(this, ' + idx + ')" aria-label="复制代码块">' +
+                        '<svg class="copy-icon" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+                            '<rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>' +
+                            '<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>' +
+                        '</svg>' +
+                        '<svg class="check-icon" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="#10B981" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">' +
+                            '<polyline points="20 6 9 17 4 12"></polyline>' +
+                        '</svg>' +
+                        '<span class="copy-text">复制</span>' +
+                    '</button>';
+
+                    return '<div class="code-block-wrapper">' +
+                        '<div class="code-block-actions">' + langTag + copyBtn + '</div>' +
+                        '<pre><code class="lang-' + escapeHtml(lang) + '">' + highlighted + '</code></pre>' +
+                    '</div>';
                 }
 
                 for (let i = 0; i < lines.length; i++) {

@@ -1,15 +1,20 @@
 package com.example.ui.components
 
 import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
+import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -17,6 +22,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -70,8 +76,55 @@ import androidx.core.view.NestedScrollingChild3
 import androidx.core.view.NestedScrollingChildHelper
 import androidx.core.view.ViewCompat
 import com.example.ui.theme.BrandBlue
+import com.example.ui.util.AppHapticFeedback
+import com.example.ui.util.rememberAppHaptics
 import java.io.File
 import java.io.FileOutputStream
+
+/**
+ * 离线网页与 Markdown 预览的原生 JS 通讯桥 (PreviewJsBridge)
+ *
+ * 遵循 Xiaomi 17 软硬件协同与安全交互规范：
+ * 1. 【原生剪贴板接管与零延迟】：完全绕过 Android WebView 对 navigator.clipboard 严格的跨域限制；
+ * 2. 【CyberEngine 触感联动】：复制成功时即刻激发 AppHapticFeedback.confirm() 原生波形；
+ * 3. 【主线程安全回抛】：WebView 内部工作线程跨越回主线程安全展示 Toast / onToast；
+ * 4. 【零内存泄漏】：在页面与 Composable 销毁时可安全解绑。
+ */
+class PreviewJsBridge(
+    private val context: Context,
+    var haptics: AppHapticFeedback? = null,
+    var onToast: ((String) -> Unit)? = null
+) {
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    @JavascriptInterface
+    fun copyToClipboard(text: String, label: String? = null) {
+        try {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            if (clipboard != null) {
+                val clip = ClipData.newPlainText("Markdown Code", text)
+                clipboard.setPrimaryClip(clip)
+            }
+            haptics?.confirm()
+            val tip = label?.ifBlank { null } ?: "代码块已复制到剪贴板"
+            mainHandler.post {
+                onToast?.invoke(tip) ?: Toast.makeText(context, tip, Toast.LENGTH_SHORT).show()
+            }
+        } catch (_: Throwable) {}
+    }
+
+    @JavascriptInterface
+    fun triggerHaptic(type: String?) {
+        try {
+            when (type?.lowercase()) {
+                "confirm", "success" -> haptics?.confirm()
+                "tick" -> haptics?.tick()
+                "subtle" -> haptics?.subtle()
+                else -> haptics?.tick()
+            }
+        } catch (_: Throwable) {}
+    }
+}
 
 /**
  * 专为 Jetpack Compose 容器 (如 ModalBottomSheet、滚动容器) 深度优化的嵌套滚动原生 WebView。
@@ -230,6 +283,12 @@ fun HtmlPreviewView(
     var lastError by remember { mutableStateOf<String?>(null) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
+    val context = LocalContext.current
+    val haptics = rememberAppHaptics()
+    val jsBridge = remember { PreviewJsBridge(context.applicationContext, haptics, onToast) }
+    jsBridge.haptics = haptics
+    jsBridge.onToast = onToast
+
     val processedHtml = remember(htmlContent, previewBg, contentType) {
         if (contentType == PreviewContentType.MARKDOWN) {
             com.example.ui.markdown.MarkdownTemplate.renderHtml(htmlContent, previewBg)
@@ -241,6 +300,7 @@ fun HtmlPreviewView(
     DisposableEffect(Unit) {
         onDispose {
             webViewRef?.let {
+                it.removeJavascriptInterface("AndroidBridge")
                 it.stopLoading()
                 it.destroy()
             }
@@ -368,6 +428,7 @@ fun HtmlPreviewView(
 
                     this.onScrollListener = onScrollChange
                     webViewRef = this
+                    addJavascriptInterface(jsBridge, "AndroidBridge")
                     onWebViewReady?.invoke(this)
                     loadDataWithBaseURL(
                         "https://snippetstudio.local/",
@@ -380,6 +441,8 @@ fun HtmlPreviewView(
             },
             update = { webView ->
                 (webView as? NestedScrollWebView)?.onScrollListener = onScrollChange
+                jsBridge.onToast = onToast
+                jsBridge.haptics = haptics
             },
             modifier = Modifier.fillMaxSize()
         )

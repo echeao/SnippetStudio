@@ -572,10 +572,10 @@ fun FullscreenViewerModal(
                 onCopyCode = {
                     haptics.confirm()
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    val clip = ClipData.newPlainText("Code Snippet", currentContent)
+                    val clip = ClipData.newPlainText(if (isMarkdownSnippet) "Markdown Text" else "Code Snippet", currentContent)
                     clipboard.setPrimaryClip(clip)
                     isIslandExpanded = false
-                    showModalToast("已成功复制完整代码")
+                    showModalToast(if (isMarkdownSnippet && isPreviewActive) "已成功复制 Markdown 全文" else "已成功复制完整代码")
                 },
                 onToggleWordWrap = {
                     haptics.tick()
