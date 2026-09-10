@@ -15,14 +15,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.CloudSync
-import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import com.example.ui.components.icon.AppIcons
+import com.example.ui.components.icon.AppIconBadge
+import com.example.ui.components.icon.IconBadgeSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -124,20 +123,12 @@ fun StorageOverviewHero(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Storage,
-                            contentDescription = null,
-                            modifier = Modifier.size(15.dp),
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
+                    AppIconBadge(
+                        icon = AppIcons.Settings.Storage.outlined,
+                        tint = MaterialTheme.colorScheme.primary,
+                        size = IconBadgeSize.SMALL,
+                        isDarkTheme = isDark
+                    )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "数据洞察概览",
@@ -187,6 +178,7 @@ fun StorageOverviewHero(
                     subLabel = "Snippets",
                     value = totalCount.toString(),
                     accentColor = BrandBlue,
+                    icon = AppIcons.Editor.Code.outlined,
                     isDarkTheme = isDark,
                     modifier = Modifier.weight(1f)
                 )
@@ -195,6 +187,7 @@ fun StorageOverviewHero(
                     subLabel = "Starred",
                     value = starredCount.toString(),
                     accentColor = BrandAmber,
+                    icon = AppIcons.Action.Star.outlined,
                     isDarkTheme = isDark,
                     modifier = Modifier.weight(1f)
                 )
@@ -203,6 +196,7 @@ fun StorageOverviewHero(
                     subLabel = "Languages",
                     value = formatsCount.toString(),
                     accentColor = BrandEmerald,
+                    icon = AppIcons.Settings.Palette.outlined,
                     isDarkTheme = isDark,
                     modifier = Modifier.weight(1f)
                 )
@@ -220,6 +214,7 @@ private fun GlowMetricItem(
     subLabel: String,
     value: String,
     accentColor: Color,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
     modifier: Modifier = Modifier,
     isDarkTheme: Boolean? = null
 ) {
@@ -316,12 +311,23 @@ private fun GlowMetricItem(
                     .padding(vertical = 12.dp, horizontal = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(
-                    text = label,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accentColor.copy(alpha = 0.85f),
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = label,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = value,

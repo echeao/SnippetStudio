@@ -23,33 +23,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Article
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.CloudQueue
-import androidx.compose.material.icons.filled.CloudSync
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DriveFileRenameOutline
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Html
-import androidx.compose.material.icons.filled.Javascript
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
-import androidx.compose.material.icons.filled.SyncProblem
-import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material.icons.filled.PhoneAndroid
-import androidx.compose.material.icons.filled.SaveAlt
-import androidx.compose.material.icons.filled.Storage
+
 import android.widget.Toast
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import com.example.ui.components.icon.AppIcons
+import com.example.ui.components.icon.AnimatedStateIcon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -398,7 +378,7 @@ fun SnippetCard(
                                     .testTag("card_more_${snippet.id}")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.MoreVert,
+                                    imageVector = AppIcons.Action.More.outlined,
                                     contentDescription = "更多操作",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(17.dp)
@@ -414,7 +394,7 @@ fun SnippetCard(
                                         text = {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Icon(
-                                                    imageVector = Icons.Default.Edit,
+                                                    imageVector = AppIcons.Action.Edit.outlined,
                                                     contentDescription = null,
                                                     tint = MaterialTheme.colorScheme.primary,
                                                     modifier = Modifier.size(16.dp)
@@ -434,7 +414,7 @@ fun SnippetCard(
                                             text = {
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     Icon(
-                                                        imageVector = Icons.Default.DriveFileRenameOutline,
+                                                        imageVector = AppIcons.Action.Rename.outlined,
                                                         contentDescription = null,
                                                         tint = MaterialTheme.colorScheme.primary,
                                                         modifier = Modifier.size(16.dp)
@@ -457,7 +437,7 @@ fun SnippetCard(
                                             text = {
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     Icon(
-                                                        imageVector = Icons.Default.CloudSync,
+                                                        imageVector = AppIcons.Cloud.CloudSync.outlined,
                                                         contentDescription = null,
                                                         tint = MaterialTheme.colorScheme.primary,
                                                         modifier = Modifier.size(16.dp)
@@ -478,7 +458,7 @@ fun SnippetCard(
                                             text = {
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     Icon(
-                                                        imageVector = Icons.Default.SaveAlt,
+                                                        imageVector = AppIcons.Action.Export.outlined,
                                                         contentDescription = null,
                                                         tint = BrandEmerald,
                                                         modifier = Modifier.size(16.dp)
@@ -499,7 +479,7 @@ fun SnippetCard(
                                         text = {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Icon(
-                                                    imageVector = Icons.Default.Delete,
+                                                    imageVector = AppIcons.Action.Delete.outlined,
                                                     contentDescription = null,
                                                     tint = BrandRose,
                                                     modifier = Modifier.size(16.dp)
@@ -686,7 +666,7 @@ fun StorageStatusBadge(
         ) {
             if (isDisk) {
                 Icon(
-                    imageVector = Icons.Default.PhoneAndroid,
+                    imageVector = AppIcons.Settings.Folder.outlined,
                     contentDescription = null,
                     tint = BrandBlue,
                     modifier = Modifier.size(11.5.dp)
@@ -696,7 +676,7 @@ fun StorageStatusBadge(
             when {
                 isSynced -> {
                     Icon(
-                        imageVector = Icons.Default.CloudDone,
+                        imageVector = AppIcons.Cloud.Done.outlined,
                         contentDescription = null,
                         tint = BrandEmerald,
                         modifier = Modifier.size(11.5.dp)
@@ -705,14 +685,14 @@ fun StorageStatusBadge(
                 isModified -> {
                     if (isDisk) {
                         Icon(
-                            imageVector = Icons.Default.CloudSync,
+                            imageVector = AppIcons.Cloud.Sync.outlined,
                             contentDescription = null,
                             tint = BrandAmber,
                             modifier = Modifier.size(11.5.dp)
                         )
                     } else {
                         Icon(
-                            imageVector = Icons.Default.Storage,
+                            imageVector = AppIcons.Settings.Storage.outlined,
                             contentDescription = null,
                             tint = Color(0xFF64748B),
                             modifier = Modifier.size(11.5.dp)
@@ -721,7 +701,7 @@ fun StorageStatusBadge(
                 }
                 isError -> {
                     Icon(
-                        imageVector = Icons.Default.SyncProblem,
+                        imageVector = AppIcons.Cloud.Error.outlined,
                         contentDescription = null,
                         tint = BrandRose,
                         modifier = Modifier.size(11.5.dp)
@@ -730,7 +710,7 @@ fun StorageStatusBadge(
                 else -> {
                     if (!isDisk) {
                         Icon(
-                            imageVector = Icons.Default.Storage,
+                            imageVector = AppIcons.Settings.Storage.outlined,
                             contentDescription = null,
                             tint = Color(0xFF64748B),
                             modifier = Modifier.size(11.5.dp)
@@ -768,11 +748,9 @@ fun GitSyncBadge(status: String, modifier: Modifier = Modifier) {
     )
 }
 
-
-
 /**
  * 局部隔离的复制按钮组件
- * 将复制反馈状态 hasCopied 与定时器完全内聚在此组件内，彻底避免点击复制时触发外层卡片的重新绘制
+ * 采用 AnimatedStateIcon 驱动 120Hz 硬件图层平滑切换与 CyberEngine 触觉卡扣
  */
 @Composable
 private fun SnippetCopyButton(
@@ -806,18 +784,21 @@ private fun SnippetCopyButton(
             .bouncyPress(scaleDown = 0.85f)
             .testTag("card_copy_$snippetId")
     ) {
-        Icon(
-            imageVector = if (hasCopied) Icons.Default.Check else Icons.Default.ContentCopy,
-            contentDescription = if (hasCopied) "已复制" else "复制",
-            tint = if (hasCopied) BrandEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(15.dp)
+        AnimatedStateIcon(
+            targetState = hasCopied,
+            activeIcon = AppIcons.Action.Check,
+            idleIcon = AppIcons.Action.Copy.outlined,
+            activeTint = BrandEmerald,
+            idleTint = MaterialTheme.colorScheme.onSurfaceVariant,
+            iconSize = 15.dp,
+            contentDescription = if (hasCopied) "已复制" else "复制"
         )
     }
 }
 
 /**
  * 局部隔离的收藏切换按钮组件
- * 将星标状态的色彩动画 animateColorAsState 限制在局部作用域，避免在 120Hz 动画插值运行期间外层卡片逐帧重组
+ * 采用 AnimatedStateIcon 驱动 120Hz 弹簧微弹与金黄高光切换
  */
 @Composable
 private fun SnippetStarButton(
@@ -837,15 +818,14 @@ private fun SnippetStarButton(
             .bouncyPress(scaleDown = 0.85f)
             .testTag("card_star_$snippetId")
     ) {
-        val starColor by animateColorAsState(
-            targetValue = if (isStarred) BrandAmber else MaterialTheme.colorScheme.onSurfaceVariant,
-            label = "star_color"
-        )
-        Icon(
-            imageVector = if (isStarred) Icons.Default.Star else Icons.Default.StarBorder,
-            contentDescription = "收藏",
-            tint = starColor,
-            modifier = Modifier.size(16.5.dp)
+        AnimatedStateIcon(
+            targetState = isStarred,
+            activeIcon = AppIcons.Action.Star.filled,
+            idleIcon = AppIcons.Action.Star.outlined,
+            activeTint = BrandAmber,
+            idleTint = MaterialTheme.colorScheme.onSurfaceVariant,
+            iconSize = 16.5.dp,
+            contentDescription = "收藏"
         )
     }
 }

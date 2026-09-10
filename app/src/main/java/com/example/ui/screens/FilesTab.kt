@@ -29,23 +29,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CreateNewFolder
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SwitchLeft
-import androidx.compose.material.icons.filled.SwitchRight
-import androidx.compose.material.icons.filled.TableRows
-import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import com.example.ui.components.icon.AppIcons
+import com.example.ui.components.icon.AppIconBadge
+import com.example.ui.components.icon.IconBadgeSize
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -85,10 +76,7 @@ import com.example.ui.util.bouncyPress
 import com.example.ui.util.rememberAppHaptics
 import com.example.ui.viewmodel.SnippetUiState
 import com.example.ui.viewmodel.SortOption
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.CloudSync
-import androidx.compose.material.icons.filled.Code
+
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
@@ -227,7 +215,7 @@ fun FilesTab(
                             .testTag("btn_toggle_view_mode")
                     ) {
                         Icon(
-                            imageVector = if (uiState.isCompactView) Icons.Default.ViewAgenda else Icons.Default.TableRows,
+                            imageVector = if (uiState.isCompactView) AppIcons.Action.ViewAgenda.outlined else AppIcons.Action.TableRows.outlined,
                             contentDescription = if (uiState.isCompactView) "切换为卡片详细视图" else "切换为紧凑极速视图",
                             modifier = Modifier.size(19.dp)
                         )
@@ -248,7 +236,7 @@ fun FilesTab(
                                 .testTag("btn_toggle_sort")
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Sort,
+                                imageVector = AppIcons.Action.Sort,
                                 contentDescription = "排序",
                                 modifier = Modifier.size(19.dp)
                             )
@@ -290,7 +278,7 @@ fun FilesTab(
                             .testTag("btn_theme_toggle_files")
                     ) {
                         Icon(
-                            imageVector = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
+                            imageVector = if (isDarkTheme) AppIcons.Settings.LightMode.outlined else AppIcons.Settings.DarkMode.outlined,
                             contentDescription = if (isDarkTheme) "切换为白昼模式" else "切换为暗夜模式",
                             modifier = Modifier.size(19.dp)
                         )
@@ -365,7 +353,7 @@ fun FilesTab(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Search,
+                        imageVector = AppIcons.Action.Search,
                         contentDescription = "搜索",
                         tint = if (uiState.searchQuery.isNotEmpty()) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(
                             alpha = 0.7f
@@ -407,7 +395,7 @@ fun FilesTab(
                             modifier = Modifier.size(24.dp).testTag("btn_clear_search")
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Close,
+                                imageVector = AppIcons.Action.Clear,
                                 contentDescription = "清除",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp)
@@ -512,20 +500,11 @@ fun FilesTab(
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 28.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(60.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Code,
-                                contentDescription = null,
-                                modifier = Modifier.size(28.dp),
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
+                        AppIconBadge(
+                            icon = AppIcons.Editor.Code.outlined,
+                            tint = MaterialTheme.colorScheme.primary,
+                            size = IconBadgeSize.HERO
+                        )
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
                             text = "开启您的代码片段库",
@@ -552,7 +531,7 @@ fun FilesTab(
                             ),
                             modifier = Modifier.fillMaxWidth().height(42.dp)
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(AppIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("从模板新建代码", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                         }
@@ -570,7 +549,7 @@ fun FilesTab(
                                 modifier = Modifier.weight(1f).height(38.dp)
                             ) {
                                 Icon(
-                                    Icons.Default.CloudSync,
+                                    AppIcons.Cloud.CloudSync.outlined,
                                     contentDescription = null,
                                     modifier = Modifier.size(15.dp)
                                 )
@@ -585,7 +564,7 @@ fun FilesTab(
                                 modifier = Modifier.weight(1f).height(38.dp)
                             ) {
                                 Icon(
-                                    Icons.Default.AutoAwesome,
+                                    AppIcons.Editor.FastBolt.outlined,
                                     contentDescription = null,
                                     modifier = Modifier.size(15.dp)
                                 )
@@ -613,20 +592,11 @@ fun FilesTab(
                         modifier = Modifier.padding(32.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Search,
-                                contentDescription = null,
-                                modifier = Modifier.size(26.dp),
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
+                        AppIconBadge(
+                            icon = AppIcons.Action.Search,
+                            tint = MaterialTheme.colorScheme.primary,
+                            size = IconBadgeSize.HERO
+                        )
                         Spacer(modifier = Modifier.height(14.dp))
                         Text(
                             text = "未检索到匹配的代码片段",

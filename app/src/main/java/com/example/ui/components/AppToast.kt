@@ -21,9 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Info
+import com.example.ui.components.icon.AppIcons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -100,9 +98,9 @@ fun AppToast(
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = if (message.contains("失败") || message.contains("问题")) {
-                                        Icons.Default.Info
+                                        AppIcons.Cloud.Error.outlined
                                     } else {
-                                        Icons.Default.CheckCircle
+                                        AppIcons.Cloud.CheckCircle.outlined
                                     },
                                     contentDescription = null,
                                     tint = if (message.contains("失败") || message.contains("问题")) {

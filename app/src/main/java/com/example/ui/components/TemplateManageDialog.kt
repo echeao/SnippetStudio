@@ -35,21 +35,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import com.example.ui.components.icon.AppIcons
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Article
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DataObject
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Html
 import androidx.compose.material.icons.filled.Javascript
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.AlertDialog
@@ -419,7 +412,7 @@ private fun TemplateListView(
                     modifier = Modifier.size(36.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.RestartAlt,
+                        imageVector = AppIcons.Action.Refresh.outlined,
                         contentDescription = "恢复默认模板",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp)
@@ -432,7 +425,7 @@ private fun TemplateListView(
                     modifier = Modifier.size(36.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Close,
+                        imageVector = AppIcons.Action.Close,
                         contentDescription = "关闭",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp)
@@ -465,7 +458,7 @@ private fun TemplateListView(
                 modifier = Modifier.height(34.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.Add,
+                    imageVector = AppIcons.Action.Add,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp)
                 )
@@ -631,7 +624,7 @@ private fun TemplateItemRow(
                     modifier = Modifier.size(30.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.PlayArrow,
+                        imageVector = AppIcons.Action.JumpExternal,
                         contentDescription = "使用此模板创建",
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp)
@@ -644,7 +637,7 @@ private fun TemplateItemRow(
                     modifier = Modifier.size(30.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Edit,
+                        imageVector = AppIcons.Action.Edit.outlined,
                         contentDescription = "编辑",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(16.dp)
@@ -657,7 +650,7 @@ private fun TemplateItemRow(
                     modifier = Modifier.size(30.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Delete,
+                        imageVector = AppIcons.Action.Delete.outlined,
                         contentDescription = "删除",
                         tint = MaterialTheme.colorScheme.error.copy(alpha = 0.75f),
                         modifier = Modifier.size(16.dp)
@@ -716,7 +709,7 @@ private fun TemplateFormView(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        imageVector = AppIcons.Action.Back,
                         contentDescription = "返回",
                         modifier = Modifier.size(20.dp)
                     )
@@ -752,7 +745,7 @@ private fun TemplateFormView(
                 modifier = Modifier.height(34.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.Check,
+                    imageVector = AppIcons.Action.Check,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp)
                 )
@@ -945,7 +938,7 @@ private fun TemplateFormView(
                         ) {
                             if (isSelected) {
                                 Icon(
-                                    imageVector = Icons.Default.Check,
+                                    imageVector = AppIcons.Action.Check,
                                     contentDescription = null,
                                     tint = Color.White,
                                     modifier = Modifier.size(16.dp)

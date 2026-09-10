@@ -23,19 +23,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CloudSync
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.CloudSync
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import com.example.ui.components.icon.AppIcons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -227,8 +218,8 @@ fun FloatingDockBar(
                     DockSlot(slotWidth = slotWidth) {
                         DockItem(
                             selected = activeTab == 0,
-                            activeIcon = Icons.Filled.GridView,
-                            inactiveIcon = Icons.Outlined.GridView,
+                            activeIcon = AppIcons.Nav.Dashboard.filled,
+                            inactiveIcon = AppIcons.Nav.Dashboard.outlined,
                             contentDescription = "代码空间",
                             testTag = "nav_tab_dashboard",
                             onClick = { onTabSelected(0) }
@@ -239,8 +230,8 @@ fun FloatingDockBar(
                     DockSlot(slotWidth = slotWidth) {
                         DockItem(
                             selected = activeTab == 1,
-                            activeIcon = Icons.Filled.FolderOpen,
-                            inactiveIcon = Icons.Outlined.FolderOpen,
+                            activeIcon = AppIcons.Nav.Files.filled,
+                            inactiveIcon = AppIcons.Nav.Files.outlined,
                             contentDescription = "文件仓库",
                             testTag = "nav_tab_files",
                             onClick = { onTabSelected(1) }
@@ -276,7 +267,7 @@ fun FloatingDockBar(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Add,
+                                    imageVector = AppIcons.Nav.Create,
                                     contentDescription = "新建代码片段",
                                     tint = Color.White,
                                     modifier = Modifier.size(24.dp)
@@ -289,8 +280,8 @@ fun FloatingDockBar(
                     DockSlot(slotWidth = slotWidth) {
                         DockItem(
                             selected = activeTab == 2,
-                            activeIcon = Icons.Filled.CloudSync,
-                            inactiveIcon = Icons.Outlined.CloudSync,
+                            activeIcon = AppIcons.Nav.GitSync.filled,
+                            inactiveIcon = AppIcons.Nav.GitSync.outlined,
                             contentDescription = "Git 同步",
                             testTag = "nav_tab_git_sync",
                             onClick = { onTabSelected(2) }
@@ -301,8 +292,8 @@ fun FloatingDockBar(
                     DockSlot(slotWidth = slotWidth) {
                         DockItem(
                             selected = activeTab == 3,
-                            activeIcon = Icons.Filled.Settings,
-                            inactiveIcon = Icons.Outlined.Settings,
+                            activeIcon = AppIcons.Nav.Settings.filled,
+                            inactiveIcon = AppIcons.Nav.Settings.outlined,
                             contentDescription = "设置",
                             testTag = "nav_tab_settings",
                             onClick = { onTabSelected(3) }

@@ -22,11 +22,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import com.example.ui.components.icon.AppIcons
+import com.example.ui.components.icon.AppIconBadge
+import com.example.ui.components.icon.IconBadgeSize
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -236,7 +237,7 @@ fun DangerGroupCard(
 
 /**
  * 设置项果冻微晶 Squircle 图标微徽章
- * 具备 45° 迎光切边高光与专属强调色微晶背景，全面对齐图 1 首页质感
+ * 统一委托给全局规范组件 AppIconBadge，保持 45° 迎光切边高光与 0 GC 性能
  */
 @Composable
 fun SettingSquircleBadge(
@@ -245,33 +246,13 @@ fun SettingSquircleBadge(
     containerColor: Color,
     modifier: Modifier = Modifier
 ) {
-    Box(
+    AppIconBadge(
+        icon = icon,
+        tint = tint,
+        containerColor = containerColor,
+        size = IconBadgeSize.REGULAR,
         modifier = modifier
-            .size(36.dp)
-            .clip(RoundedCornerShape(11.dp))
-            .background(containerColor)
-            .border(
-                width = 0.8.dp,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.55f),
-                        tint.copy(alpha = 0.25f),
-                        Color.Transparent
-                    ),
-                    start = Offset.Zero,
-                    end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-                ),
-                shape = RoundedCornerShape(11.dp)
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(19.dp)
-        )
-    }
+    )
 }
 
 /**
@@ -355,7 +336,7 @@ fun SettingRowItem(
                     Spacer(modifier = Modifier.width(6.dp))
                 }
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
+                    imageVector = AppIcons.Action.Forward,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
                     modifier = Modifier.size(12.dp)

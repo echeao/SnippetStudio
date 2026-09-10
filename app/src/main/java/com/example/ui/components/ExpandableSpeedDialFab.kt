@@ -24,9 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Tune
+import com.example.ui.components.icon.AppIcons
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
@@ -65,7 +63,7 @@ fun ExpandableSpeedDialFab(
     onToggleExpanded: () -> Unit,
     actions: List<SpeedDialAction>,
     modifier: Modifier = Modifier,
-    mainFabIcon: ImageVector = Icons.Default.Tune
+    mainFabIcon: ImageVector = AppIcons.Action.Filter.outlined
 ) {
     val rotation by animateFloatAsState(
         targetValue = if (isExpanded) 135f else 0f,
@@ -134,7 +132,7 @@ fun ExpandableSpeedDialFab(
                     .testTag("speed_dial_main_fab")
             ) {
                 Icon(
-                    imageVector = if (isExpanded) Icons.Default.Close else mainFabIcon,
+                    imageVector = if (isExpanded) AppIcons.Action.Close else mainFabIcon,
                     contentDescription = if (isExpanded) "收起菜单" else "展开功能菜单",
                     modifier = Modifier
                         .size(24.dp)

@@ -50,18 +50,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.WrapText
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.FullscreenExit
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Preview
+import com.example.ui.components.icon.AppIcons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -725,7 +714,7 @@ private fun DynamicIslandSystem(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.FullscreenExit,
+                        imageVector = AppIcons.Editor.FullscreenExit.outlined,
                         contentDescription = "退出全屏",
                         tint = Color.White.copy(alpha = 0.95f),
                         modifier = Modifier.size(17.dp)
@@ -757,7 +746,7 @@ private fun DynamicIslandSystem(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Close,
+                            imageVector = AppIcons.Action.Close,
                             contentDescription = "收起",
                             tint = Color.White.copy(alpha = 0.9f),
                             modifier = Modifier.size(14.dp)
@@ -767,7 +756,7 @@ private fun DynamicIslandSystem(
                     // 1. 原地编辑 / 完成保存
                     WingMiniAction(
                         label = if (isEditingMode) "完成" else "编辑",
-                        icon = if (isEditingMode) Icons.Default.Check else Icons.Default.Edit,
+                        icon = if (isEditingMode) AppIcons.Action.Check else AppIcons.Action.Edit.outlined,
                         accentColor = if (isEditingMode) Color(0xFF10B981) else Color(0xFF3B82F6),
                         isPrimary = isEditingMode,
                         onClick = onToggleEditMode
@@ -776,7 +765,7 @@ private fun DynamicIslandSystem(
                     // 2. 代码折行（左翼平衡位，彻底消除右翼拥挤）
                     WingMiniAction(
                         label = if (isWordWrap) "单行" else "折行",
-                        icon = Icons.AutoMirrored.Filled.WrapText,
+                        icon = AppIcons.Editor.WrapText,
                         accentColor = if (isWordWrap) Color(0xFFF59E0B) else Color(0xFF94A3B8),
                         isPrimary = false,
                         onClick = onToggleWordWrap
@@ -800,7 +789,7 @@ private fun DynamicIslandSystem(
                     if (isPreviewSupported) {
                         WingMiniAction(
                             label = if (isPreviewActive) "源码" else "预览",
-                            icon = if (isPreviewActive) Icons.Default.Code else Icons.Default.Preview,
+                            icon = if (isPreviewActive) AppIcons.Editor.Code.outlined else AppIcons.Editor.Preview.outlined,
                             accentColor = Color(0xFFA855F7),
                             isPrimary = false,
                             onClick = onTogglePreview
@@ -810,7 +799,7 @@ private fun DynamicIslandSystem(
                     // 4. 复制代码
                     WingMiniAction(
                         label = "复制",
-                        icon = Icons.Default.ContentCopy,
+                        icon = AppIcons.Action.Copy.outlined,
                         accentColor = Color(0xFF38BDF8),
                         isPrimary = false,
                         onClick = onCopyCode
@@ -828,7 +817,7 @@ private fun DynamicIslandSystem(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.FullscreenExit,
+                            imageVector = AppIcons.Editor.FullscreenExit.outlined,
                             contentDescription = "退出全屏",
                             tint = Color(0xFFF87171),
                             modifier = Modifier.size(15.5.dp)

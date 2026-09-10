@@ -47,22 +47,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Redo
-import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.automirrored.filled.WrapText
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.Done
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.KeyboardHide
-import androidx.compose.material.icons.filled.Preview
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
+import com.example.ui.components.icon.AppIcons
+import com.example.ui.components.icon.AnimatedStateIcon
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -269,7 +255,7 @@ fun FullscreenCodeEditorDialog(
                                 .testTag("editor_cancel_btn")
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                imageVector = AppIcons.Action.Back,
                                 contentDescription = "返回",
                                 tint = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(20.dp)
@@ -308,7 +294,7 @@ fun FullscreenCodeEditorDialog(
                                 .testTag("editor_btn_word_wrap")
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.WrapText,
+                                imageVector = AppIcons.Editor.WrapText,
                                 contentDescription = "折行切换",
                                 tint = if (isWordWrap) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(19.dp)
@@ -330,7 +316,7 @@ fun FullscreenCodeEditorDialog(
                                 .testTag("editor_btn_format")
                         ) {
                             Icon(
-                                imageVector = Icons.Default.AutoFixHigh,
+                                imageVector = AppIcons.Editor.Format.outlined,
                                 contentDescription = "代码排版",
                                 tint = BrandBlue,
                                 modifier = Modifier.size(19.dp)
@@ -349,7 +335,7 @@ fun FullscreenCodeEditorDialog(
                                 .testTag("editor_btn_fullscreen")
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Fullscreen,
+                                imageVector = AppIcons.Editor.Fullscreen.outlined,
                                 contentDescription = "全屏预览",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp)
@@ -381,7 +367,7 @@ fun FullscreenCodeEditorDialog(
                                 .testTag("editor_save_btn")
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Done,
+                                imageVector = AppIcons.Action.Check,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -457,7 +443,7 @@ fun FullscreenCodeEditorDialog(
                                 )
                                 Spacer(modifier = Modifier.width(2.dp))
                                 Icon(
-                                    imageVector = Icons.Default.ArrowDropDown,
+                                    imageVector = AppIcons.Action.ArrowDown,
                                     contentDescription = "选择语言",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(16.dp)
@@ -487,7 +473,7 @@ fun FullscreenCodeEditorDialog(
                                     trailingIcon = if (isSelected) {
                                         {
                                             Icon(
-                                                imageVector = Icons.Default.Check,
+                                                imageVector = AppIcons.Action.Check,
                                                 contentDescription = null,
                                                 tint = BrandBlue,
                                                 modifier = Modifier.size(16.dp)
@@ -507,22 +493,18 @@ fun FullscreenCodeEditorDialog(
 
                     Spacer(modifier = Modifier.width(4.dp))
 
-                    IconButton(
+                    AnimatedStateIcon(
+                        isActive = isStarred,
+                        activeIcon = AppIcons.Action.Star.filled,
+                        inactiveIcon = AppIcons.Action.Star.outlined,
+                        activeTint = BrandAmber,
+                        inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        contentDescription = "Star",
+                        iconSize = 20.dp,
                         onClick = {
-                            haptics.confirm()
                             isStarred = !isStarred
-                        },
-                        modifier = Modifier
-                            .size(34.dp)
-                            .bouncyPress(scaleDown = 0.86f)
-                    ) {
-                        Icon(
-                            imageVector = if (isStarred) Icons.Default.Star else Icons.Default.StarBorder,
-                            contentDescription = "Star",
-                            tint = if (isStarred) BrandAmber else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                        }
+                    )
                 }
 
                 // 目标存储位置提示（若选定了本地磁盘仓库或当前文件来源于本地磁盘）
@@ -535,7 +517,7 @@ fun FullscreenCodeEditorDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Folder,
+                            imageVector = AppIcons.Settings.Folder.outlined,
                             contentDescription = null,
                             tint = BrandBlue,
                             modifier = Modifier.size(13.dp)
@@ -624,7 +606,7 @@ fun FullscreenCodeEditorDialog(
                                     horizontalArrangement = Arrangement.Center
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.Code,
+                                        imageVector = AppIcons.Editor.Code.select(!isEditorPreviewMode),
                                         contentDescription = null,
                                         modifier = Modifier.size(14.dp),
                                         tint = if (!isEditorPreviewMode) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant
@@ -663,7 +645,7 @@ fun FullscreenCodeEditorDialog(
                                     horizontalArrangement = Arrangement.Center
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.Preview,
+                                        imageVector = AppIcons.Editor.Preview.select(isEditorPreviewMode),
                                         contentDescription = null,
                                         modifier = Modifier.size(14.dp),
                                         tint = if (isEditorPreviewMode) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant
@@ -910,7 +892,7 @@ fun CodeSymbolAccessoryBar(
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Undo,
+                    imageVector = AppIcons.Editor.Undo,
                     contentDescription = "撤销",
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.onSurface
@@ -930,7 +912,7 @@ fun CodeSymbolAccessoryBar(
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Redo,
+                    imageVector = AppIcons.Editor.Redo,
                     contentDescription = "重做",
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.onSurface
@@ -950,7 +932,7 @@ fun CodeSymbolAccessoryBar(
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    imageVector = Icons.Default.KeyboardHide,
+                    imageVector = AppIcons.Editor.HideKeyboard.outlined,
                     contentDescription = "收起键盘",
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant

@@ -31,20 +31,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BrightnessAuto
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.LinkOff
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import com.example.ui.components.icon.AppIcons
+import com.example.ui.components.icon.AppIconBadge
+import com.example.ui.components.icon.IconBadgeSize
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -83,10 +74,7 @@ import com.example.ui.theme.BrandCyan
 import com.example.ui.theme.BrandEmerald
 import com.example.ui.theme.BrandPurple
 import com.example.ui.theme.BrandRose
-import androidx.compose.material.icons.filled.SaveAlt
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.FontDownload
-import androidx.compose.material.icons.filled.Download
+
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.core.content.FileProvider
 import com.example.data.model.CodeFontType
@@ -295,7 +283,7 @@ fun SettingsTab(
                         .testTag("btn_theme_toggle_settings")
                 ) {
                     Icon(
-                        imageVector = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
+                        imageVector = if (isDarkTheme) AppIcons.Settings.LightMode.outlined else AppIcons.Settings.DarkMode.outlined,
                         contentDescription = if (isDarkTheme) "切换为白昼模式" else "切换为暗夜模式",
                         modifier = Modifier.size(18.dp)
                     )
@@ -336,9 +324,9 @@ fun SettingsTab(
                         itemLabel = { it.second },
                         itemIcon = {
                             when (it.first) {
-                                AppThemeMode.SYSTEM -> Icons.Default.BrightnessAuto
-                                AppThemeMode.LIGHT -> Icons.Default.LightMode
-                                AppThemeMode.DARK -> Icons.Default.DarkMode
+                                AppThemeMode.SYSTEM -> AppIcons.Settings.AutoMode.outlined
+                                AppThemeMode.LIGHT -> AppIcons.Settings.LightMode.outlined
+                                AppThemeMode.DARK -> AppIcons.Settings.DarkMode.outlined
                             }
                         }
                     )
@@ -351,7 +339,7 @@ fun SettingsTab(
                 SettingRowItem(
                     title = "代码高亮主题",
                     subtitle = "当前：${uiState.currentTheme.displayName}",
-                    icon = Icons.Default.Palette,
+                    icon = AppIcons.Settings.Palette.outlined,
                     iconTint = BrandPurple,
                     trailingContent = {
                         // 语法高亮微色盘指示小圆点
@@ -371,7 +359,7 @@ fun SettingsTab(
                 SettingRowItem(
                     title = "代码显示字体",
                     subtitle = "当前：${uiState.codeFont.displayName}",
-                    icon = Icons.Default.FontDownload,
+                    icon = AppIcons.Settings.Font.outlined,
                     iconTint = BrandCyan,
                     trailingContent = {
                         Surface(
@@ -407,7 +395,7 @@ fun SettingsTab(
                 SettingSwitchRow(
                     title = "手机本地磁盘仓库",
                     subtitle = if (hasLocalFolder) "当前已接入手机本地存储目录" else "绑定手机任意文件夹作为本地代码库",
-                    icon = Icons.Default.Folder,
+                    icon = AppIcons.Settings.Folder.outlined,
                     iconTint = BrandCyan,
                     checked = hasLocalFolder && uiState.isLocalFolderEnabled,
                     enabled = true,
@@ -435,7 +423,7 @@ fun SettingsTab(
                         SettingRowItem(
                             title = "存储目录",
                             subtitle = uiState.localFolderName ?: "本地文件夹",
-                            icon = Icons.Default.FolderOpen,
+                            icon = AppIcons.Settings.FolderOpen.outlined,
                             iconTint = MaterialTheme.colorScheme.primary,
                             trailingContent = {
                                 Text(
@@ -455,7 +443,7 @@ fun SettingsTab(
                         SettingRowItem(
                             title = "重新扫描磁盘",
                             subtitle = "检索并索引本地代码片段新增与修改",
-                            icon = Icons.Default.Refresh,
+                            icon = AppIcons.Action.Refresh.outlined,
                             iconTint = BrandCyan,
                             trailingContent = {
                                 Text(
@@ -476,7 +464,7 @@ fun SettingsTab(
                         SettingRowItem(
                             title = "导出代码至此目录",
                             subtitle = if (internalCount > 0) "一键将 ${internalCount} 个内部代码片段批量落盘为物理文件" else "所有代码片段均已在本地文件夹落盘",
-                            icon = Icons.Default.SaveAlt,
+                            icon = AppIcons.Action.Export.outlined,
                             iconTint = BrandEmerald,
                             trailingContent = {
                                 if (internalCount > 0) {
@@ -506,7 +494,7 @@ fun SettingsTab(
                     SettingRowItem(
                         title = "选择本地文件夹进行绑定",
                         subtitle = "支持通过 SAF 框架授权任意路径",
-                        icon = Icons.Default.FolderOpen,
+                        icon = AppIcons.Settings.FolderOpen.outlined,
                         iconTint = MaterialTheme.colorScheme.primary,
                         onClick = { folderPickerLauncher.launch(null) },
                         modifier = Modifier.testTag("btn_select_local_folder")
@@ -525,7 +513,7 @@ fun SettingsTab(
                 SettingRowItem(
                     title = "导出全部片段 (Markdown)",
                     subtitle = "生成标准离线 .md 文档包，支持另存为本地文件或安全分享",
-                    icon = Icons.Default.SaveAlt,
+                    icon = AppIcons.Action.Export.outlined,
                     iconTint = BrandBlue,
                     onClick = {
                         if (uiState.snippets.isEmpty()) {
@@ -551,7 +539,7 @@ fun SettingsTab(
                     SettingRowItem(
                         title = "解除本地目录绑定",
                         subtitle = "停止监听并断开与此文件夹的关联",
-                        icon = Icons.Default.LinkOff,
+                        icon = AppIcons.Settings.Unlink.outlined,
                         iconTint = BrandRose,
                         titleColor = BrandRose,
                         showChevron = false,
@@ -565,7 +553,7 @@ fun SettingsTab(
                 SettingRowItem(
                     title = "清空所有本地代码片段",
                     subtitle = "删除本地数据库中的所有代码，不可撤销",
-                    icon = Icons.Default.Delete,
+                    icon = AppIcons.Action.Delete.outlined,
                     iconTint = BrandRose,
                     titleColor = BrandRose,
                     showChevron = false,
@@ -700,7 +688,7 @@ fun SettingsTab(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         if (isSelected) {
                                             Icon(
-                                                imageVector = Icons.Default.Check,
+                                                imageVector = AppIcons.Action.Check,
                                                 contentDescription = "已选择",
                                                 tint = BrandBlue,
                                                 modifier = Modifier.size(17.dp)
@@ -797,7 +785,7 @@ fun SettingsTab(
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             if (isSelected) {
                                                 Icon(
-                                                    imageVector = Icons.Default.Check,
+                                                    imageVector = AppIcons.Action.Check,
                                                     contentDescription = "已选择",
                                                     tint = BrandCyan,
                                                     modifier = Modifier.size(17.dp)
@@ -906,20 +894,11 @@ fun SettingsTab(
                                     .padding(horizontal = 16.dp, vertical = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(BrandBlue.copy(alpha = 0.15f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Download,
-                                        contentDescription = null,
-                                        tint = BrandBlue,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
+                                AppIconBadge(
+                                    icon = AppIcons.Action.Export.outlined,
+                                    tint = BrandBlue,
+                                    size = IconBadgeSize.Hero
+                                )
                                 Spacer(modifier = Modifier.width(14.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
@@ -970,20 +949,11 @@ fun SettingsTab(
                                     .padding(horizontal = 16.dp, vertical = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(BrandEmerald.copy(alpha = 0.15f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Share,
-                                        contentDescription = null,
-                                        tint = BrandEmerald,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
+                                AppIconBadge(
+                                    icon = AppIcons.Action.Share.outlined,
+                                    tint = BrandEmerald,
+                                    size = IconBadgeSize.Hero
+                                )
                                 Spacer(modifier = Modifier.width(14.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
@@ -1038,20 +1008,11 @@ fun SettingsTab(
                                     .padding(horizontal = 16.dp, vertical = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(BrandPurple.copy(alpha = 0.15f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.ContentCopy,
-                                        contentDescription = null,
-                                        tint = BrandPurple,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
+                                AppIconBadge(
+                                    icon = AppIcons.Action.Copy.outlined,
+                                    tint = BrandPurple,
+                                    size = IconBadgeSize.Hero
+                                )
                                 Spacer(modifier = Modifier.width(14.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(

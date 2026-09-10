@@ -19,14 +19,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudSync
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import com.example.ui.components.icon.AppIcons
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -123,7 +118,7 @@ fun DashboardTab(
                             .testTag("btn_theme_toggle_dashboard")
                     ) {
                         Icon(
-                            imageVector = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
+                            imageVector = if (isDarkTheme) AppIcons.Settings.LightMode.outlined else AppIcons.Settings.DarkMode.outlined,
                             contentDescription = if (isDarkTheme) "切换为白昼模式" else "切换为暗夜模式",
                             modifier = Modifier.size(19.dp)
                         )
@@ -143,7 +138,7 @@ fun DashboardTab(
                             .testTag("header_sync_btn")
                     ) {
                         Icon(
-                            imageVector = Icons.Default.CloudSync,
+                            imageVector = AppIcons.Cloud.CloudSync.outlined,
                             contentDescription = "同步",
                             modifier = Modifier.size(20.dp)
                         )
@@ -212,7 +207,7 @@ fun DashboardTab(
                                     .testTag("btn_clipboard_quick_create")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.ContentPaste,
+                                    imageVector = AppIcons.Action.Paste.outlined,
                                     contentDescription = "剪贴板快速归档",
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(13.dp)
@@ -237,7 +232,7 @@ fun DashboardTab(
                                 .testTag("btn_manage_templates")
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Tune,
+                                imageVector = AppIcons.Action.Filter.outlined,
                                 contentDescription = "管理模板",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(13.dp)

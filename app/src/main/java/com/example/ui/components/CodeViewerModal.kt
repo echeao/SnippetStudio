@@ -33,25 +33,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.WrapText
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CloudSync
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.DriveFileRenameOutline
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.OpenInBrowser
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Preview
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.SaveAlt
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
+import com.example.ui.components.icon.AppIcons
+import com.example.ui.components.icon.AnimatedStateIcon
 import java.io.File
 import java.io.FileOutputStream
 import androidx.compose.material3.ButtonDefaults
@@ -215,7 +198,7 @@ fun CodeViewerModal(
                             .bouncyPress(scaleDown = 0.88f)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Close,
+                            imageVector = AppIcons.Action.Close,
                             contentDescription = "关闭",
                             modifier = Modifier.size(17.dp)
                         )
@@ -264,7 +247,7 @@ fun CodeViewerModal(
                             .testTag("viewer_quick_fullscreen_btn")
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Fullscreen,
+                            imageVector = AppIcons.Editor.Fullscreen.outlined,
                             contentDescription = "全屏沉浸阅读",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
@@ -286,7 +269,7 @@ fun CodeViewerModal(
                             .testTag("viewer_quick_copy_btn")
                     ) {
                         Icon(
-                            imageVector = Icons.Default.ContentCopy,
+                            imageVector = AppIcons.Action.Copy.outlined,
                             contentDescription = if (isMarkdownSnippet && isPreviewActive) "复制 Markdown 全文" else "复制代码",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.5.dp)
@@ -294,24 +277,20 @@ fun CodeViewerModal(
                     }
 
                     // 3. 收藏切换
-                    IconButton(
+                    AnimatedStateIcon(
+                        isActive = snippet.isStarred,
+                        activeIcon = AppIcons.Action.Star.filled,
+                        inactiveIcon = AppIcons.Action.Star.outlined,
+                        activeTint = BrandAmber,
+                        inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        contentDescription = "收藏",
+                        iconSize = 20.dp,
                         onClick = {
-                            haptics.confirm()
                             onToggleStar(snippet.id)
-                        },
-                        modifier = Modifier
-                            .size(34.dp)
-                            .bouncyPress(scaleDown = 0.86f)
-                    ) {
-                        Icon(
-                            imageVector = if (snippet.isStarred) Icons.Default.Star else Icons.Default.StarBorder,
-                            contentDescription = "收藏",
-                            tint = if (snippet.isStarred) BrandAmber else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                        }
+                    )
 
-                    // 3. 核心主编辑按钮（Apple 质感胶囊）
+                    // 4. 核心主编辑按钮（Apple 质感胶囊）
                     FilledTonalButton(
                         onClick = {
                             haptics.confirm()
@@ -330,7 +309,7 @@ fun CodeViewerModal(
                             .testTag("viewer_edit_btn")
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Edit,
+                            imageVector = AppIcons.Action.Edit.outlined,
                             contentDescription = null,
                             modifier = Modifier.size(14.dp)
                         )
@@ -338,7 +317,7 @@ fun CodeViewerModal(
                         Text("编辑", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                     }
 
-                    // 4. 优雅收拢的更多操作菜单（包含复制、折行等辅助功能）
+                    // 5. 优雅收拢的更多操作菜单（包含复制、折行等辅助功能）
                     Box {
                         IconButton(
                             onClick = {
@@ -351,7 +330,7 @@ fun CodeViewerModal(
                                 .testTag("viewer_more_menu_btn")
                         ) {
                             Icon(
-                                imageVector = Icons.Default.MoreVert,
+                                imageVector = AppIcons.Action.More.outlined,
                                 contentDescription = "更多操作",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(19.dp)
@@ -366,7 +345,7 @@ fun CodeViewerModal(
                                 DropdownMenuItem(
                                     text = { Text(if (isMarkdownSnippet) "刷新 Markdown 预览" else "刷新网页预览") },
                                     leadingIcon = {
-                                        Icon(Icons.Default.Refresh, contentDescription = null, tint = BrandBlue)
+                                        Icon(AppIcons.Action.Refresh.outlined, contentDescription = null, tint = BrandBlue)
                                     },
                                     onClick = {
                                         isMenuExpanded = false
@@ -379,7 +358,7 @@ fun CodeViewerModal(
                                 DropdownMenuItem(
                                     text = { Text("在外部浏览器打开") },
                                     leadingIcon = {
-                                        Icon(Icons.Default.OpenInBrowser, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                        Icon(AppIcons.Action.JumpExternal, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                     },
                                     onClick = {
                                         isMenuExpanded = false
@@ -413,7 +392,7 @@ fun CodeViewerModal(
                                 DropdownMenuItem(
                                     text = { Text("画布背景: ${previewBg.label}") },
                                     leadingIcon = {
-                                        Icon(Icons.Default.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Icon(AppIcons.Settings.Palette.outlined, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                     },
                                     onClick = {
                                         previewBg = when (previewBg) {
@@ -430,7 +409,7 @@ fun CodeViewerModal(
                             DropdownMenuItem(
                                 text = { Text(if (isMarkdownSnippet && isPreviewActive) "复制 Markdown 文本" else "复制代码") },
                                 leadingIcon = {
-                                    Icon(Icons.Default.ContentCopy, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Icon(AppIcons.Action.Copy.outlined, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 },
                                 onClick = {
                                     isMenuExpanded = false
@@ -447,7 +426,7 @@ fun CodeViewerModal(
                                 DropdownMenuItem(
                                     text = { Text("重命名标题") },
                                     leadingIcon = {
-                                        Icon(Icons.Default.DriveFileRenameOutline, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                        Icon(AppIcons.Action.Rename.outlined, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                     },
                                     onClick = {
                                         isMenuExpanded = false
@@ -462,7 +441,7 @@ fun CodeViewerModal(
                                 DropdownMenuItem(
                                     text = { Text(if (isWordWrap) "单行展示 (横向滚动)" else "自动折行") },
                                     leadingIcon = {
-                                        Icon(Icons.AutoMirrored.Filled.WrapText, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Icon(AppIcons.Editor.WrapText, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                     },
                                     onClick = {
                                         isMenuExpanded = false
@@ -477,7 +456,7 @@ fun CodeViewerModal(
                             DropdownMenuItem(
                                 text = { Text("同步至 Git") },
                                 leadingIcon = {
-                                    Icon(Icons.Default.CloudSync, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Icon(AppIcons.Cloud.CloudSync.outlined, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 },
                                 onClick = {
                                     isMenuExpanded = false
@@ -490,7 +469,7 @@ fun CodeViewerModal(
                                 DropdownMenuItem(
                                     text = { Text("落盘至手机文件夹") },
                                     leadingIcon = {
-                                        Icon(Icons.Default.SaveAlt, contentDescription = null, tint = BrandEmerald)
+                                        Icon(AppIcons.Action.Export.outlined, contentDescription = null, tint = BrandEmerald)
                                     },
                                     onClick = {
                                         isMenuExpanded = false
@@ -504,7 +483,7 @@ fun CodeViewerModal(
                             DropdownMenuItem(
                                 text = { Text("系统分享") },
                                 leadingIcon = {
-                                    Icon(Icons.Default.Share, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Icon(AppIcons.Action.Share.outlined, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 },
                                 onClick = {
                                     isMenuExpanded = false
@@ -522,7 +501,7 @@ fun CodeViewerModal(
                                 DropdownMenuItem(
                                     text = { Text("在浏览器中查看 Git") },
                                     leadingIcon = {
-                                        Icon(Icons.Default.OpenInBrowser, contentDescription = null, tint = BrandBlue)
+                                        Icon(AppIcons.Action.JumpExternal, contentDescription = null, tint = BrandBlue)
                                     },
                                     onClick = {
                                         isMenuExpanded = false
@@ -579,7 +558,7 @@ fun CodeViewerModal(
                             .testTag("btn_rename_in_viewer")
                     ) {
                         Icon(
-                            imageVector = Icons.Default.DriveFileRenameOutline,
+                            imageVector = AppIcons.Action.Rename.outlined,
                             contentDescription = "修改标题",
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(17.dp)
@@ -630,7 +609,7 @@ fun CodeViewerModal(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Code,
+                                imageVector = AppIcons.Editor.Code.select(!isPreviewActive),
                                 contentDescription = null,
                                 modifier = Modifier.size(15.dp),
                                 tint = if (!isPreviewActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
@@ -661,7 +640,7 @@ fun CodeViewerModal(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Preview,
+                                imageVector = AppIcons.Editor.Preview.select(isPreviewActive),
                                 contentDescription = null,
                                 modifier = Modifier.size(15.dp),
                                 tint = if (isPreviewActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant

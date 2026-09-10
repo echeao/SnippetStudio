@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.Icon
+import com.example.ui.components.icon.AppIcons
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -156,7 +157,7 @@ fun getLanguageColor(category: String): Color {
 fun getLanguageIcon(category: String): ImageVector {
     return when (val spec = LanguageVisualSpec.resolve(category)) {
         is LanguageVisualSpec.VectorIcon -> spec.icon
-        is LanguageVisualSpec.GlyphText -> Icons.Default.Code
+        is LanguageVisualSpec.GlyphText -> AppIcons.Editor.Code.outlined
     }
 }
 

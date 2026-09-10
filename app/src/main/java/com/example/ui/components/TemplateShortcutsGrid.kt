@@ -15,9 +15,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.NorthEast
+import com.example.ui.components.icon.AppIcons
+import com.example.ui.components.icon.AppIconBadge
+import com.example.ui.components.icon.IconBadgeSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -265,7 +265,7 @@ private fun ShortcutCard(
 
                     // 右上角斜向轻交互指示箭头 ↗
                     Icon(
-                        imageVector = Icons.Default.NorthEast,
+                        imageVector = AppIcons.Action.JumpExternal,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.40f),
                         modifier = Modifier.size(15.dp)
@@ -393,20 +393,11 @@ private fun AddTemplateCard(
                 horizontalAlignment = Alignment.Start
             ) {
                 // 加号圆圈微晶徽章
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "添加自定义模板",
-                        modifier = Modifier.size(22.dp),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
+                AppIconBadge(
+                    icon = AppIcons.Action.Add,
+                    tint = MaterialTheme.colorScheme.primary,
+                    size = IconBadgeSize.Hero
+                )
 
                 Spacer(modifier = Modifier.height(14.dp))
 

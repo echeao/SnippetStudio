@@ -24,20 +24,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CloudSync
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DriveFileRenameOutline
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.SaveAlt
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import com.example.ui.components.icon.AppIcons
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -234,7 +224,7 @@ fun CompactSnippetCard(
                 ) {
                     // 1. 收藏独立微晶悬浮胶囊 (浅暖琥珀微晶底 + 暖金高显图文)
                     FloatingActionCapsule(
-                        icon = if (snippet.isStarred) Icons.Default.Star else Icons.Default.StarBorder,
+                        icon = AppIcons.Action.Star.select(snippet.isStarred),
                         label = if (snippet.isStarred) "已收藏" else "收藏",
                         contentDescription = if (snippet.isStarred) "取消收藏" else "收藏",
                         backgroundColor = starBg,
@@ -256,7 +246,7 @@ fun CompactSnippetCard(
 
                     // 2. 复制独立微晶悬浮胶囊 (清爽浅翡翠薄荷微晶底 + 翠绿高显图文)
                     FloatingActionCapsule(
-                        icon = if (hasCopied) Icons.Default.Check else Icons.Default.ContentCopy,
+                        icon = if (hasCopied) AppIcons.Action.Check else AppIcons.Action.Copy.outlined,
                         label = if (hasCopied) "已复制" else "复制",
                         contentDescription = "复制代码",
                         backgroundColor = copyBg,
@@ -277,7 +267,7 @@ fun CompactSnippetCard(
                     // 3. 更多选项独立微晶悬浮胶囊 (淡雅浅冰蓝微晶底 + 科技钴蓝图文，挂载 DropdownMenu)
                     Box {
                         FloatingActionCapsule(
-                            icon = Icons.Default.MoreVert,
+                            icon = AppIcons.Action.More.outlined,
                             label = "更多",
                             contentDescription = "更多选项",
                             backgroundColor = moreBg,
@@ -301,7 +291,7 @@ fun CompactSnippetCard(
                                     text = {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(
-                                                imageVector = Icons.Default.Edit,
+                                                imageVector = AppIcons.Action.Edit.outlined,
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(16.dp)
@@ -313,7 +303,7 @@ fun CompactSnippetCard(
                                     onClick = {
                                         isMenuOpen = false
                                         coroutineScope.launch {
-                                            offsetX.animateTo(0f, animationSpec = AppleSpringSpecs.CriticallyDamped)
+                                             offsetX.animateTo(0f, animationSpec = AppleSpringSpecs.CriticallyDamped)
                                             onExpandedChanged(false)
                                         }
                                         onClick()
@@ -325,7 +315,7 @@ fun CompactSnippetCard(
                                         text = {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Icon(
-                                                    imageVector = Icons.Default.DriveFileRenameOutline,
+                                                    imageVector = AppIcons.Action.Rename.outlined,
                                                     contentDescription = null,
                                                     tint = MaterialTheme.colorScheme.primary,
                                                     modifier = Modifier.size(16.dp)
@@ -351,7 +341,7 @@ fun CompactSnippetCard(
                                     text = {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(
-                                                imageVector = if (hasCopied) Icons.Default.Check else Icons.Default.ContentCopy,
+                                                imageVector = if (hasCopied) AppIcons.Action.Check else AppIcons.Action.Copy.outlined,
                                                 contentDescription = null,
                                                 tint = if (hasCopied) BrandEmerald else MaterialTheme.colorScheme.onSurface,
                                                 modifier = Modifier.size(16.dp)
@@ -376,7 +366,7 @@ fun CompactSnippetCard(
                                         text = {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Icon(
-                                                    imageVector = Icons.Default.CloudSync,
+                                                    imageVector = AppIcons.Cloud.CloudSync.outlined,
                                                     contentDescription = null,
                                                     tint = MaterialTheme.colorScheme.primary,
                                                     modifier = Modifier.size(16.dp)
@@ -397,7 +387,7 @@ fun CompactSnippetCard(
                                         text = {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Icon(
-                                                    imageVector = Icons.Default.SaveAlt,
+                                                    imageVector = AppIcons.Action.Export.outlined,
                                                     contentDescription = null,
                                                     tint = BrandEmerald,
                                                     modifier = Modifier.size(16.dp)
@@ -418,7 +408,7 @@ fun CompactSnippetCard(
                                     text = {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(
-                                                imageVector = Icons.Default.Delete,
+                                                imageVector = AppIcons.Action.Delete.outlined,
                                                 contentDescription = null,
                                                 tint = BrandRose,
                                                 modifier = Modifier.size(16.dp)

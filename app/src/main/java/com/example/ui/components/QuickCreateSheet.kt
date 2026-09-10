@@ -40,17 +40,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Preview
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
+import com.example.ui.components.icon.AppIcons
+import com.example.ui.components.icon.AnimatedStateIcon
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -310,9 +301,9 @@ fun QuickCreateSheet(
                                 ) {
                                     Icon(
                                         imageVector = if (draft.source == QuickSnippetSource.CLIPBOARD)
-                                            Icons.Default.ContentPaste
+                                            AppIcons.Action.Paste.outlined
                                         else
-                                            Icons.Default.Share,
+                                            AppIcons.Action.Share.outlined,
                                         contentDescription = null,
                                         tint = if (draft.source == QuickSnippetSource.CLIPBOARD)
                                             P3NeonCyan
@@ -347,7 +338,7 @@ fun QuickCreateSheet(
                             modifier = Modifier.size(32.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Close,
+                                imageVector = AppIcons.Action.Close,
                                 contentDescription = "关闭",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
@@ -368,7 +359,7 @@ fun QuickCreateSheet(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Edit,
+                                imageVector = AppIcons.Action.Edit.outlined,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(16.dp)
@@ -400,20 +391,18 @@ fun QuickCreateSheet(
                             )
 
                             // 星标按钮
-                            IconButton(
+                            AnimatedStateIcon(
+                                isActive = isStarred,
+                                activeIcon = AppIcons.Action.Star.filled,
+                                inactiveIcon = AppIcons.Action.Star.outlined,
+                                activeTint = BrandAmber,
+                                inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                contentDescription = "星标收藏",
+                                iconSize = 18.dp,
                                 onClick = {
-                                    haptics.confirm()
                                     isStarred = !isStarred
-                                },
-                                modifier = Modifier.size(28.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (isStarred) Icons.Default.Star else Icons.Default.StarBorder,
-                                    contentDescription = "星标收藏",
-                                    tint = if (isStarred) BrandAmber else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                                }
+                            )
                         }
                     }
 
@@ -458,7 +447,7 @@ fun QuickCreateSheet(
                                 ) {
                                     if (isSelected) {
                                         Icon(
-                                            imageVector = Icons.Default.Check,
+                                            imageVector = AppIcons.Action.Check,
                                             contentDescription = null,
                                             tint = Color.White,
                                             modifier = Modifier.size(11.dp)
@@ -516,7 +505,7 @@ fun QuickCreateSheet(
                                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                                         ) {
                                             Icon(
-                                                imageVector = if (isPreviewMode) Icons.Default.Code else Icons.Default.Preview,
+                                                imageVector = if (isPreviewMode) AppIcons.Editor.Code.outlined else AppIcons.Editor.Preview.outlined,
                                                 contentDescription = null,
                                                 tint = if (isPreviewMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.size(12.dp)
@@ -684,7 +673,7 @@ fun QuickCreateSheet(
                                 .testTag("btn_quick_detailed_edit")
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Edit,
+                                imageVector = AppIcons.Action.Edit.outlined,
                                 contentDescription = null,
                                 modifier = Modifier.size(15.dp)
                             )
@@ -727,7 +716,7 @@ fun QuickCreateSheet(
                                 .testTag("btn_quick_save_direct")
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Bolt,
+                                imageVector = AppIcons.Editor.FastBolt.outlined,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(17.dp)

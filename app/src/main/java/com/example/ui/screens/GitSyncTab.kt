@@ -29,28 +29,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.AltRoute
-import androidx.compose.material.icons.automirrored.filled.HelpOutline
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.CloudQueue
-import androidx.compose.material.icons.filled.CloudSync
-import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Error
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
+import com.example.ui.components.icon.AppIcons
+import com.example.ui.components.icon.AppIconBadge
+import com.example.ui.components.icon.IconBadgeSize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -212,7 +193,7 @@ fun GitSyncTab(
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Default.Add,
+                        imageVector = AppIcons.Action.Add,
                         contentDescription = null,
                         tint = BrandBlue,
                         modifier = Modifier.size(22.dp)
@@ -419,31 +400,11 @@ fun GitSyncTab(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(
-                                            Brush.linearGradient(
-                                                colors = listOf(BrandBlue.copy(alpha = 0.85f), BrandCyan)
-                                            )
-                                        )
-                                        .border(
-                                            width = 0.8.dp,
-                                            brush = Brush.linearGradient(
-                                                colors = listOf(Color.White.copy(alpha = 0.6f), Color.Transparent)
-                                            ),
-                                            shape = RoundedCornerShape(10.dp)
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.CloudSync,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
+                                AppIconBadge(
+                                    icon = AppIcons.Cloud.CloudSync.outlined,
+                                    tint = BrandBlue,
+                                    size = IconBadgeSize.REGULAR
+                                )
                                 Spacer(modifier = Modifier.width(9.dp))
                                 Text(
                                     text = "云端代码漫游中枢",
@@ -560,7 +521,7 @@ fun GitSyncTab(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.HelpOutline,
+                                    imageVector = AppIcons.Cloud.Help,
                                     contentDescription = null,
                                     tint = BrandBlue,
                                     modifier = Modifier.size(13.dp)
@@ -592,7 +553,7 @@ fun GitSyncTab(
                             visualTransformation = if (isTokenVisible) VisualTransformation.None else PasswordVisualTransformation(),
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Default.Key,
+                                    imageVector = AppIcons.Cloud.Key.outlined,
                                     contentDescription = null,
                                     tint = BrandBlue,
                                     modifier = Modifier.size(18.dp)
@@ -601,7 +562,7 @@ fun GitSyncTab(
                             trailingIcon = {
                                 IconButton(onClick = { isTokenVisible = !isTokenVisible }) {
                                     Icon(
-                                        imageVector = if (isTokenVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                        imageVector = if (isTokenVisible) AppIcons.Cloud.Visibility else AppIcons.Cloud.VisibilityOff,
                                         contentDescription = "切换密码可见性",
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                                         modifier = Modifier.size(18.dp)
@@ -686,7 +647,7 @@ fun GitSyncTab(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Lock,
+                                imageVector = AppIcons.Cloud.Lock.outlined,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                                 modifier = Modifier.size(11.dp)
@@ -1033,7 +994,7 @@ fun GitSyncTab(
                         )
                     } else {
                         Icon(
-                            imageVector = Icons.Default.CloudSync,
+                            imageVector = AppIcons.Cloud.CloudSync.outlined,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(18.dp)
@@ -1117,14 +1078,14 @@ fun GitSyncTab(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(horizontal = 14.dp, vertical = 12.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
                                                 // 仓库名
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     Icon(
-                                                        imageVector = Icons.Default.Folder,
+                                                        imageVector = AppIcons.Settings.Folder.outlined,
                                                         contentDescription = null,
                                                         tint = BrandCyan,
                                                         modifier = Modifier.size(18.dp)
@@ -1146,7 +1107,7 @@ fun GitSyncTab(
                                                 // 分支与连通状态
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     Icon(
-                                                        imageVector = Icons.AutoMirrored.Filled.AltRoute,
+                                                        imageVector = AppIcons.Cloud.Branch,
                                                         contentDescription = null,
                                                         tint = BrandEmerald,
                                                         modifier = Modifier.size(13.dp)
@@ -1198,7 +1159,7 @@ fun GitSyncTab(
                                                     .bouncyPress(scaleDown = 0.92f)
                                             ) {
                                                 Icon(
-                                                    imageVector = Icons.Default.Edit,
+                                                    imageVector = AppIcons.Action.Edit.outlined,
                                                     contentDescription = "更改仓库",
                                                     modifier = Modifier.size(12.dp),
                                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1230,7 +1191,7 @@ fun GitSyncTab(
                                             singleLine = true,
                                             leadingIcon = {
                                                 Icon(
-                                                    imageVector = Icons.Default.Folder,
+                                                    imageVector = AppIcons.Settings.Folder.outlined,
                                                     contentDescription = null,
                                                     tint = BrandCyan,
                                                     modifier = Modifier.size(17.dp)
@@ -1263,7 +1224,7 @@ fun GitSyncTab(
                                             singleLine = true,
                                             leadingIcon = {
                                                 Icon(
-                                                    imageVector = Icons.AutoMirrored.Filled.AltRoute,
+                                                    imageVector = AppIcons.Cloud.Branch,
                                                     contentDescription = null,
                                                     tint = BrandEmerald,
                                                     modifier = Modifier.size(17.dp)
@@ -1359,7 +1320,7 @@ fun GitSyncTab(
                                                 Text("正在校验...", fontSize = 12.5.sp)
                                             } else {
                                                 Icon(
-                                                    imageVector = Icons.Default.CheckCircle,
+                                                    imageVector = AppIcons.Cloud.CheckCircle.outlined,
                                                     contentDescription = null,
                                                     modifier = Modifier.size(15.dp)
                                                 )
@@ -1423,7 +1384,7 @@ fun GitSyncTab(
                             modifier = Modifier.height(28.dp).testTag("btn_clear_sync_history")
                         ) {
                             Icon(
-                                imageVector = Icons.Default.DeleteSweep,
+                                imageVector = AppIcons.Action.DeleteSweep.outlined,
                                 contentDescription = null,
                                 modifier = Modifier.size(14.dp),
                                 tint = BrandRose
@@ -1444,20 +1405,11 @@ fun GitSyncTab(
                                 .padding(vertical = 24.dp, horizontal = 16.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.CloudQueue,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                            AppIconBadge(
+                                icon = AppIcons.Cloud.Queue.outlined,
+                                tint = MaterialTheme.colorScheme.primary,
+                                size = IconBadgeSize.HERO
+                            )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 text = "暂无同步记录",
@@ -1521,7 +1473,7 @@ fun GitSyncTab(
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Icon(
-                                            imageVector = if (isSyncHistoryExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                            imageVector = if (isSyncHistoryExpanded) AppIcons.Action.ArrowUp else AppIcons.Action.ArrowDown,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(16.dp)
@@ -1554,13 +1506,13 @@ private fun SyncTimelineRow(
     }
 
     val (statusColor, statusIcon) = when {
-        log.status == "FAILED" -> Pair(BrandRose, Icons.Default.Error)
-        log.action == "AUTO_DELETE" -> Pair(BrandRose, Icons.Default.DeleteSweep)
-        log.action == "AUTO_PUSH" -> Pair(BrandEmerald, Icons.Default.CloudUpload)
-        log.message.contains("拉取") && !log.message.contains("上传") -> Pair(BrandBlue, Icons.Default.CloudDownload)
-        log.message.contains("上传") && !log.message.contains("拉取") -> Pair(BrandEmerald, Icons.Default.CloudUpload)
-        log.status == "SUCCESS" -> Pair(BrandEmerald, Icons.Default.CheckCircle)
-        else -> Pair(BrandAmber, Icons.Default.Sync)
+        log.status == "FAILED" -> Pair(BrandRose, AppIcons.Cloud.Error.outlined)
+        log.action == "AUTO_DELETE" -> Pair(BrandRose, AppIcons.Action.DeleteSweep.outlined)
+        log.action == "AUTO_PUSH" -> Pair(BrandEmerald, AppIcons.Cloud.Upload.outlined)
+        log.message.contains("拉取") && !log.message.contains("上传") -> Pair(BrandBlue, AppIcons.Cloud.Download.outlined)
+        log.message.contains("上传") && !log.message.contains("拉取") -> Pair(BrandEmerald, AppIcons.Cloud.Upload.outlined)
+        log.status == "SUCCESS" -> Pair(BrandEmerald, AppIcons.Cloud.CheckCircle.outlined)
+        else -> Pair(BrandAmber, AppIcons.Cloud.CloudSync.outlined)
     }
 
     val actionLabel = when (log.action) {
@@ -1583,21 +1535,12 @@ private fun SyncTimelineRow(
             .padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // 时间轴节点微图标
-        Box(
-            modifier = Modifier
-                .size(26.dp)
-                .clip(CircleShape)
-                .background(statusColor.copy(alpha = 0.12f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = statusIcon,
-                contentDescription = log.status,
-                tint = statusColor,
-                modifier = Modifier.size(15.dp)
-            )
-        }
+        // 时间轴节点微晶徽章
+        AppIconBadge(
+            icon = statusIcon,
+            tint = statusColor,
+            size = IconBadgeSize.SMALL
+        )
 
         Spacer(modifier = Modifier.width(12.dp))
 
