@@ -539,6 +539,7 @@ fun QuickCreateSheet(
                                         htmlContent = draft.content,
                                         previewBg = if (isDark) PreviewBackground.OLED_BLACK else PreviewBackground.LIGHT,
                                         contentType = if (isMarkdown) PreviewContentType.MARKDOWN else PreviewContentType.HTML,
+                                        showModeSwitcher = false,
                                         hasRoundedCorners = false,
                                         hasBorder = false,
                                         modifier = Modifier.fillMaxSize()

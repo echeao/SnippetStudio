@@ -132,6 +132,7 @@ fun CodeViewerModal(
     }
     var previewBg by remember(defaultPreviewBg) { mutableStateOf(defaultPreviewBg) }
     var reloadPreviewTrigger by remember { mutableStateOf(0) }
+    var isDesktopMode by remember(snippet.id) { mutableStateOf(false) }
 
     var isFullscreenOpen by remember(snippet.id) {
         mutableStateOf(false)
@@ -404,6 +405,25 @@ fun CodeViewerModal(
                                     },
                                     modifier = Modifier.testTag("viewer_btn_toggle_bg")
                                 )
+
+                                if (!isMarkdownSnippet) {
+                                    DropdownMenuItem(
+                                        text = { Text(if (isDesktopMode) "视图: 电脑端 (桌面 1280px)" else "视图: 手机端 (移动视口)") },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = AppIcons.Editor.Desktop.select(isDesktopMode),
+                                                contentDescription = null,
+                                                tint = if (isDesktopMode) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        },
+                                        onClick = {
+                                            isDesktopMode = !isDesktopMode
+                                            haptics.tick()
+                                            onToast(if (isDesktopMode) "已切换至电脑桌面视口 (1280px)" else "已切换至手机移动视口")
+                                        },
+                                        modifier = Modifier.testTag("viewer_btn_toggle_desktop_mode")
+                                    )
+                                }
                             }
 
                             DropdownMenuItem(
@@ -665,6 +685,8 @@ fun CodeViewerModal(
                     htmlContent = snippet.content,
                     previewBg = previewBg,
                     contentType = if (isMarkdownSnippet) PreviewContentType.MARKDOWN else PreviewContentType.HTML,
+                    isDesktopMode = isDesktopMode,
+                    onDesktopModeChange = { isDesktopMode = it },
                     reloadTrigger = reloadPreviewTrigger,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -697,6 +719,7 @@ fun CodeViewerModal(
             snippet = snippet,
             initialThemeType = themeType,
             initialIsPreview = isPreviewActive,
+            initialIsDesktopMode = isDesktopMode,
             onDismiss = { isFullscreenOpen = false },
             onEdit = { snip ->
                 isFullscreenOpen = false

@@ -71,9 +71,17 @@ import androidx.core.view.NestedScrollingChildHelper
 import androidx.core.view.ViewCompat
 import com.example.ui.theme.BrandBlue
 import com.example.ui.util.AppHapticFeedback
+import com.example.ui.util.bouncyPress
 import com.example.ui.util.rememberAppHaptics
 import java.io.File
 import java.io.FileOutputStream
+
+/**
+ * 电脑端桌面视口与 User-Agent 模拟常量 (Desktop Mode Constants)
+ * 用于在移动设备上高保真模拟 1280px 标准 PC 宽屏排版与 Chromium 桌面环境
+ */
+const val DESKTOP_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
+const val DESKTOP_VIEWPORT_WIDTH = 1280
 
 /**
  * 离线网页与 Markdown 预览的原生 JS 通讯桥 (PreviewJsBridge)
@@ -266,6 +274,9 @@ fun HtmlPreviewView(
     modifier: Modifier = Modifier,
     previewBg: PreviewBackground = PreviewBackground.LIGHT,
     contentType: PreviewContentType = PreviewContentType.HTML,
+    isDesktopMode: Boolean = false,
+    onDesktopModeChange: ((Boolean) -> Unit)? = null,
+    showModeSwitcher: Boolean = true,
     reloadTrigger: Int = 0,
     hasRoundedCorners: Boolean = true,
     hasBorder: Boolean = true,
@@ -277,17 +288,29 @@ fun HtmlPreviewView(
     var lastError by remember { mutableStateOf<String?>(null) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
+    // 桌面视口模式：支持外部受控与内部自管理兼容双模态
+    var internalDesktopMode by remember(isDesktopMode) { mutableStateOf(isDesktopMode) }
+    val effectiveDesktopMode = if (onDesktopModeChange != null) isDesktopMode else internalDesktopMode
+
     val context = LocalContext.current
     val haptics = rememberAppHaptics()
     val jsBridge = remember { PreviewJsBridge(context.applicationContext, haptics, onToast) }
     jsBridge.haptics = haptics
     jsBridge.onToast = onToast
 
-    val processedHtml = remember(htmlContent, previewBg, contentType) {
+    val toggleDesktopMode: (Boolean) -> Unit = { targetMode ->
+        haptics.tick()
+        internalDesktopMode = targetMode
+        onDesktopModeChange?.invoke(targetMode)
+        val tip = if (targetMode) "已切换至电脑桌面视口 (1280px)" else "已切换至手机移动视口"
+        onToast?.invoke(tip) ?: Toast.makeText(context, tip, Toast.LENGTH_SHORT).show()
+    }
+
+    val processedHtml = remember(htmlContent, previewBg, contentType, effectiveDesktopMode) {
         if (contentType == PreviewContentType.MARKDOWN) {
             com.example.ui.markdown.MarkdownTemplate.renderHtml(htmlContent, previewBg)
         } else {
-            prepareHtml(htmlContent, previewBg)
+            prepareHtml(htmlContent, previewBg, effectiveDesktopMode)
         }
     }
 
@@ -302,10 +325,15 @@ fun HtmlPreviewView(
         }
     }
 
-    LaunchedEffect(processedHtml, reloadTrigger) {
+    // 当内容、刷新计数或桌面模式切换时重新加载数据
+    LaunchedEffect(processedHtml, reloadTrigger, effectiveDesktopMode) {
         webViewRef?.let { webView ->
             isLoading = true
             lastError = null
+            // 实时动态应用 PC 桌面端 / 移动端 User-Agent 与全景缩放排版
+            webView.settings.userAgentString = if (effectiveDesktopMode) DESKTOP_USER_AGENT else null
+            webView.settings.useWideViewPort = true
+            webView.settings.loadWithOverviewMode = true
             webView.loadDataWithBaseURL(
                 "https://snippetstudio.local/",
                 processedHtml,
@@ -365,6 +393,7 @@ fun HtmlPreviewView(
                         builtInZoomControls = true
                         displayZoomControls = false
                         setSupportZoom(true)
+                        userAgentString = if (effectiveDesktopMode) DESKTOP_USER_AGENT else null
                         mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                         allowContentAccess = true
                     }
@@ -391,6 +420,27 @@ fun HtmlPreviewView(
                         override fun onPageFinished(view: WebView?, url: String?) {
                             super.onPageFinished(view, url)
                             isLoading = false
+                            // 若为桌面模式，动态注入 JS 视口补丁，确保动态 SPA 应用和复杂 Grid 不塌缩
+                            if (effectiveDesktopMode) {
+                                view?.evaluateJavascript(
+                                    """
+                                    (function() {
+                                        try {
+                                            var vp = document.querySelector('meta[name="viewport"]');
+                                            if (!vp) {
+                                                vp = document.createElement('meta');
+                                                vp.name = 'viewport';
+                                                document.head.appendChild(vp);
+                                            }
+                                            vp.setAttribute('content', 'width=1280, initial-scale=0.3, minimum-scale=0.1, maximum-scale=3.0, user-scalable=yes');
+                                            document.documentElement.style.minWidth = '1280px';
+                                            document.body.style.minWidth = '1280px';
+                                        } catch(e) {}
+                                    })();
+                                    """.trimIndent(),
+                                    null
+                                )
+                            }
                         }
 
                         override fun onReceivedError(
@@ -437,6 +487,10 @@ fun HtmlPreviewView(
                 (webView as? NestedScrollWebView)?.onScrollListener = onScrollChange
                 jsBridge.onToast = onToast
                 jsBridge.haptics = haptics
+                val targetUa = if (effectiveDesktopMode) DESKTOP_USER_AGENT else null
+                if (webView.settings.userAgentString != targetUa) {
+                    webView.settings.userAgentString = targetUa
+                }
             },
             modifier = Modifier.fillMaxSize()
         )
@@ -455,6 +509,16 @@ fun HtmlPreviewView(
                     color = BrandBlue
                 )
             }
+        }
+
+        // 🌟 Xiaomi 17 极客悬浮微晶切换胶囊 (Floating Preview Mode Capsule)
+        // 允许用户在右上角零层级快速切换“移动端 (392px)”与“电脑桌面端 (1280px)”
+        if (showModeSwitcher && contentType == PreviewContentType.HTML) {
+            PreviewModeCapsule(
+                isDesktopMode = effectiveDesktopMode,
+                onToggle = toggleDesktopMode,
+                modifier = Modifier.align(Alignment.TopEnd)
+            )
         }
 
         // Error Message Banner if error occurs
@@ -491,10 +555,105 @@ fun HtmlPreviewView(
 }
 
 /**
- * Ensures the HTML string is valid HTML5 with responsive viewport
+ * 悬浮微晶视口模式切换胶囊 (PreviewModeCapsule)
+ * 采用 Apple & HyperOS 拟态磨砂微透晶体设计，贴合单手操作流线
+ */
+@Composable
+private fun PreviewModeCapsule(
+    isDesktopMode: Boolean,
+    onToggle: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .padding(top = 10.dp, end = 10.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .border(0.6.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(18.dp)),
+        color = Color(0xDD0F172A),
+        shadowElevation = 4.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 3.5.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            // 移动端移动视口按键
+            CapsuleToggleItem(
+                label = "移动",
+                icon = AppIcons.Editor.Mobile.select(!isDesktopMode),
+                isActive = !isDesktopMode,
+                onClick = { if (isDesktopMode) onToggle(false) }
+            )
+
+            // 电脑端桌面视口按键 (1280px)
+            CapsuleToggleItem(
+                label = "桌面",
+                icon = AppIcons.Editor.Desktop.select(isDesktopMode),
+                isActive = isDesktopMode,
+                onClick = { if (!isDesktopMode) onToggle(true) }
+            )
+        }
+    }
+}
+
+/**
+ * 微晶胶囊单项微动开关
+ */
+@Composable
+private fun CapsuleToggleItem(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    isActive: Boolean,
+    onClick: () -> Unit
+) {
+    val activeBg = BrandBlue.copy(alpha = 0.32f)
+    val inactiveBg = Color.Transparent
+
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (isActive) activeBg else inactiveBg)
+            .then(
+                if (isActive) Modifier.border(
+                    0.6.dp,
+                    BrandBlue.copy(alpha = 0.7f),
+                    RoundedCornerShape(14.dp)
+                ) else Modifier
+            )
+            .bouncyPress(scaleDown = 0.90f)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 7.5.dp, vertical = 3.5.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.5.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (isActive) Color.White else Color.White.copy(alpha = 0.65f),
+                modifier = Modifier.size(12.5.dp)
+            )
+            Text(
+                text = label,
+                fontSize = 10.5.sp,
+                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (isActive) Color.White else Color.White.copy(alpha = 0.65f)
+            )
+        }
+    }
+}
+
+/**
+ * Ensures the HTML string is valid HTML5 with responsive or desktop viewport
  * and adheres to user-selected light/dark canvas if not explicitly overridden by the code.
  */
-private fun prepareHtml(raw: String, bg: PreviewBackground): String {
+private fun prepareHtml(
+    raw: String,
+    bg: PreviewBackground,
+    isDesktopMode: Boolean = false
+): String {
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) {
         return """
@@ -529,24 +688,50 @@ private fun prepareHtml(raw: String, bg: PreviewBackground): String {
     val hasHtmlTag = trimmed.contains("<html", ignoreCase = true) || trimmed.contains("<!DOCTYPE", ignoreCase = true)
 
     if (hasHtmlTag) {
-        return raw
+        if (!isDesktopMode) {
+            return raw
+        }
+        // 桌面模式处理已有完整 HTML 文档：接管原有 viewport 并锁定 1280px 桌面排版宽度
+        val desktopMeta = """<meta name="viewport" content="width=1280, initial-scale=0.3, minimum-scale=0.1, maximum-scale=3.0, user-scalable=yes">"""
+        val desktopStyle = """<style>html, body { min-width: 1280px !important; }</style>"""
+
+        val viewportRegex = Regex("""<meta\s+[^>]*name=["']viewport["'][^>]*>""", RegexOption.IGNORE_CASE)
+        return if (viewportRegex.containsMatchIn(raw)) {
+            raw.replace(viewportRegex, "$desktopMeta\n$desktopStyle")
+        } else {
+            val headRegex = Regex("""<head[^>]*>""", RegexOption.IGNORE_CASE)
+            if (headRegex.containsMatchIn(raw)) {
+                raw.replaceFirst(headRegex, "$0\n$desktopMeta\n$desktopStyle")
+            } else {
+                "$desktopMeta\n$desktopStyle\n$raw"
+            }
+        }
     }
 
-    // Wrap snippet in a clean responsive container
+    // Wrap snippet in a clean responsive/desktop container
+    val viewportContent = if (isDesktopMode) {
+        "width=1280, initial-scale=0.3, minimum-scale=0.1, maximum-scale=3.0, user-scalable=yes"
+    } else {
+        "width=device-width, initial-scale=1.0"
+    }
+
+    val minWidthStyle = if (isDesktopMode) "html, body { min-width: 1280px !important; }" else ""
+
     return """
         <!DOCTYPE html>
         <html lang="zh-CN">
         <head>
             <meta charset="UTF-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <meta name="viewport" content="$viewportContent">
             <style>
                 *, *::before, *::after {
                     box-sizing: border-box;
                 }
+                $minWidthStyle
                 body {
                     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
                     margin: 0;
-                    padding: 16px;
+                    padding: ${if (isDesktopMode) "24px" else "16px"};
                     background-color: ${bg.bgHex};
                     color: ${bg.textHex};
                     line-height: 1.6;

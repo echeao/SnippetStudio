@@ -143,6 +143,7 @@ fun FullscreenViewerModal(
     snippet: SnippetEntity,
     initialThemeType: CodeThemeType,
     initialIsPreview: Boolean = false,
+    initialIsDesktopMode: Boolean = false,
     onDismiss: () -> Unit,
     onEdit: (SnippetEntity) -> Unit = {},
     onSave: ((id: Long, title: String, category: String, content: String, isStarred: Boolean, tags: String) -> Unit)? = null,
@@ -175,6 +176,11 @@ fun FullscreenViewerModal(
 
     var isPreviewActive by remember(snippet.id) {
         mutableStateOf(if (isPreviewSupported) initialIsPreview else false)
+    }
+
+    // 桌面视口模式状态（与卡片查看器保持双向联通）
+    var isDesktopMode by remember(snippet.id) {
+        mutableStateOf(initialIsDesktopMode)
     }
 
     var isWordWrap by remember { mutableStateOf(false) }
@@ -384,6 +390,8 @@ fun FullscreenViewerModal(
                             htmlContent = currentContent,
                             previewBg = previewBg,
                             contentType = if (isMarkdownSnippet) PreviewContentType.MARKDOWN else PreviewContentType.HTML,
+                            isDesktopMode = isDesktopMode,
+                            onDesktopModeChange = { isDesktopMode = it },
                             reloadTrigger = reloadPreviewTrigger,
                             hasRoundedCorners = false,
                             hasBorder = false,
@@ -576,6 +584,12 @@ fun FullscreenViewerModal(
                     isPreviewActive = !isPreviewActive
                     isIslandExpanded = false
                 },
+                isDesktopMode = isDesktopMode,
+                onToggleDesktopMode = {
+                    haptics.tick()
+                    isDesktopMode = !isDesktopMode
+                    showModalToast(if (isDesktopMode) "已切换至电脑桌面视口 (1280px)" else "已切换至手机移动视口")
+                },
                 modifier = Modifier.align(Alignment.TopCenter)
             )
         }
@@ -603,6 +617,8 @@ private fun DynamicIslandSystem(
     onCopyCode: () -> Unit,
     onToggleWordWrap: () -> Unit,
     onTogglePreview: () -> Unit,
+    isDesktopMode: Boolean = false,
+    onToggleDesktopMode: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // 动态尺寸与圆角弹性插值：从 126dp 单行横向拉长至 320dp，高度仅轻微变动为 40dp
@@ -762,14 +778,27 @@ private fun DynamicIslandSystem(
                         onClick = onToggleEditMode
                     )
 
-                    // 2. 代码折行（左翼平衡位，彻底消除右翼拥挤）
-                    WingMiniAction(
-                        label = if (isWordWrap) "单行" else "折行",
-                        icon = AppIcons.Editor.WrapText,
-                        accentColor = if (isWordWrap) Color(0xFFF59E0B) else Color(0xFF94A3B8),
-                        isPrimary = false,
-                        onClick = onToggleWordWrap
-                    )
+                    // 2. 预览态桌面模式切换 / 代码态自动折行切换（左翼平衡位，彻底消除右翼拥挤）
+                    val isHtmlSnippetType = remember(snippet.category) {
+                        snippet.category.equals("HTML", ignoreCase = true)
+                    }
+                    if (isPreviewActive && isHtmlSnippetType) {
+                        WingMiniAction(
+                            label = if (isDesktopMode) "桌面" else "移动",
+                            icon = if (isDesktopMode) AppIcons.Editor.Desktop.filled else AppIcons.Editor.Mobile.outlined,
+                            accentColor = if (isDesktopMode) Color(0xFF38BDF8) else Color(0xFF94A3B8),
+                            isPrimary = isDesktopMode,
+                            onClick = onToggleDesktopMode
+                        )
+                    } else {
+                        WingMiniAction(
+                            label = if (isWordWrap) "单行" else "折行",
+                            icon = AppIcons.Editor.WrapText,
+                            accentColor = if (isWordWrap) Color(0xFFF59E0B) else Color(0xFF94A3B8),
+                            isPrimary = false,
+                            onClick = onToggleWordWrap
+                        )
+                    }
                 }
 
                 // 【中央】：前置摄像头绝对几何避让纯黑区（严格居中，硬件微孔完美隐匿于 44dp 绝对盲区中）
