@@ -151,7 +151,7 @@ object MarkdownTemplate {
         
         /* 代码与代码块 */
         code {
-            font-family: "JetBrains Mono", "Fira Code", Consolas, Menlo, monospace;
+            font-family: "Maple Mono", "JetBrains Mono", "Fira Code", Consolas, Menlo, monospace;
             font-size: 0.88em;
             padding: 2px 6px;
             margin: 0;

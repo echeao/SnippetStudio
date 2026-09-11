@@ -331,10 +331,13 @@ private fun GlowMetricItem(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = value,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = accentColor,
-                    letterSpacing = (-0.5).sp
+                    style = androidx.compose.ui.text.TextStyle(
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = accentColor,
+                        letterSpacing = (-0.5).sp,
+                        fontFeatureSettings = "tnum"
+                    )
                 )
             }
         }

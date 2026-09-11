@@ -103,6 +103,7 @@ fun FilesTab(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val haptics = rememberAppHaptics()
     var isSortMenuOpen by remember { mutableStateOf(false) }
 
     val filterOptions = remember {
@@ -391,7 +392,10 @@ fun FilesTab(
 
                     AnimatedVisibility(visible = uiState.searchQuery.isNotEmpty()) {
                         IconButton(
-                            onClick = { onSearchChange("") },
+                            onClick = {
+                                haptics.subtle()
+                                onSearchChange("")
+                            },
                             modifier = Modifier.size(24.dp).testTag("btn_clear_search")
                         ) {
                             Icon(
@@ -658,6 +662,58 @@ fun FilesTab(
                         onExportLocalFolder = { onExportSnippetToLocalFolder(snippet) },
                         onRename = { onRenameSnippet(snippet) },
                         modifier = itemAnimationModifier
+                    )
+                }
+            }
+
+            // 🌟 列表终点优雅微晶落款 (End of List Endcap)
+            item(key = "end_of_list_endcap") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 16.dp, bottom = 4.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val subtleLineStart = remember(isDarkTheme) {
+                        androidx.compose.ui.graphics.Brush.horizontalGradient(
+                            colors = listOf(
+                                androidx.compose.ui.graphics.Color.Transparent,
+                                if (isDarkTheme) androidx.compose.ui.graphics.Color(0x33FFFFFF) else androidx.compose.ui.graphics.Color(0x5594A3B8)
+                            )
+                        )
+                    }
+                    val subtleLineEnd = remember(isDarkTheme) {
+                        androidx.compose.ui.graphics.Brush.horizontalGradient(
+                            colors = listOf(
+                                if (isDarkTheme) androidx.compose.ui.graphics.Color(0x33FFFFFF) else androidx.compose.ui.graphics.Color(0x5594A3B8),
+                                androidx.compose.ui.graphics.Color.Transparent
+                            )
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .width(36.dp)
+                            .height(1.dp)
+                            .background(subtleLineStart)
+                    )
+                    Text(
+                        text = "• ALL SNIPPETS LOADED •",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            letterSpacing = 1.6.sp,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(36.dp)
+                            .height(1.dp)
+                            .background(subtleLineEnd)
                     )
                 }
             }

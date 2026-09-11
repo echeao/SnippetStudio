@@ -232,7 +232,12 @@ fun CompactSnippetCard(
                         contentColor = starContent,
                         progress = progress,
                         onClick = {
-                            haptics.confirm()
+                            // 🌟 情感化非对称触感：点亮收藏发射坚实卡扣，取消收藏降级为柔和轻震
+                            if (!snippet.isStarred) {
+                                haptics.confirm()
+                            } else {
+                                haptics.subtle()
+                            }
                             onToggleStar()
                             // 🌟 物理流体交互时序：给予 180ms 视觉驻留（清晰捕捉微晶琥珀胶囊五角星点亮动画），随后以物理临界阻尼平滑收起展开抽屉
                             coroutineScope.launch {
@@ -491,11 +496,13 @@ fun CompactSnippetCard(
                                 val current = offsetX.value
                                 val raw = current + dragAmount
                                 val newOffset = if (raw > 0f) {
-                                    // 向右拖拽施加 0.12f 强物理阻尼，最大回弹距离不超过 18dp
-                                    (raw * 0.12f).coerceAtMost(with(density) { 18.dp.toPx() })
+                                    // 向右拖拽施加 0.12f 强物理阻尼，最大回弹距离不超过 16dp
+                                    (raw * 0.12f).coerceAtMost(with(density) { 16.dp.toPx() })
                                 } else if (raw < -revealWidthPx) {
-                                    // 超过展开宽度施加 0.20f 橡皮筋阻尼
-                                    -revealWidthPx + (raw + revealWidthPx) * 0.20f
+                                    // 🌟 物理橡皮筋弹性阻尼（Rubber-Banding Drag）：超出展开宽度后采用对数衰减阻尼，最大形变不超过 32dp
+                                    val overDrag = -(raw + revealWidthPx)
+                                    val maxOverDragPx = with(density) { 32.dp.toPx() }
+                                    -revealWidthPx - (overDrag * 0.22f).coerceAtMost(maxOverDragPx)
                                 } else {
                                     raw
                                 }
@@ -611,7 +618,7 @@ fun CompactSnippetCard(
 
                             Text(
                                 text = formattedDate,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                                 fontSize = 10.5.sp,
                                 maxLines = 1,

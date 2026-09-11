@@ -7,6 +7,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.data.model.CodeFontType
 
+import androidx.compose.ui.text.style.LineHeightStyle
+
 /**
  * 针对旗舰设备（如高分辨率、高刷新率屏幕）量身调优的微排版体系
  * 结合现代几何无衬线字体与精密等宽代码字体，建立清晰的信息阶梯
@@ -99,6 +101,14 @@ val Typography = Typography(
 )
 
 /**
+ * 激光级垂直对齐的基线与行距裁切标准（消除不同字体与字号缩放下的半像素行高差）
+ */
+val CodeLineHeightStyle = LineHeightStyle(
+    alignment = LineHeightStyle.Alignment.Center,
+    trim = LineHeightStyle.Trim.None
+)
+
+/**
  * 专业级代码与技术徽章等宽字体样式定义
  */
 object CodeTypography {
@@ -107,13 +117,15 @@ object CodeTypography {
         fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
         lineHeight = 18.sp,
+        lineHeightStyle = CodeLineHeightStyle,
         letterSpacing = 0.sp
     )
 
     fun getCodePreviewStyle(fontType: CodeFontType): TextStyle {
         return codePreview.copy(
             fontFamily = fontType.toFontFamily(),
-            fontWeight = fontType.toFontWeight()
+            fontWeight = fontType.toFontWeight(),
+            lineHeightStyle = CodeLineHeightStyle
         )
     }
 
@@ -122,6 +134,7 @@ object CodeTypography {
         fontWeight = FontWeight.Medium,
         fontSize = 10.5.sp,
         lineHeight = 18.sp,
+        lineHeightStyle = CodeLineHeightStyle,
         letterSpacing = 0.sp
     )
 
@@ -131,6 +144,15 @@ object CodeTypography {
         fontSize = 11.sp,
         lineHeight = 14.sp,
         letterSpacing = 0.2.sp
+    )
+
+    /**
+     * 等宽数字排版样式 (Tabular Figures)
+     * 启用 OpenType "tnum" 属性，使 0-9 所有数字占居完全相同宽度，消灭时间戳与数值跳变抖动
+     */
+    val tabularNumbers = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontFeatureSettings = "tnum"
     )
 }
 

@@ -329,7 +329,7 @@ fun SnippetCard(
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = formattedDate,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -602,7 +602,7 @@ fun SnippetCard(
 
                 Text(
                     text = "${snippet.lineCount} 行 · ${snippet.byteCount} B",
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
                 )
             }
@@ -810,7 +810,12 @@ private fun SnippetStarButton(
     val haptics = rememberAppHaptics()
     IconButton(
         onClick = {
-            haptics.confirm()
+            // 🌟 Xiaomi 17 情感化非对称触感：点亮收藏发射坚实卡扣，取消收藏降级为柔和轻震
+            if (!isStarred) {
+                haptics.confirm()
+            } else {
+                haptics.subtle()
+            }
             onToggleStar()
         },
         modifier = modifier
