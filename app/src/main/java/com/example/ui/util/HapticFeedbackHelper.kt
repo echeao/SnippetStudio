@@ -2,7 +2,8 @@ package com.example.ui.util
 
 import android.content.Context
 import android.os.Build
-import android.os.CombinedVibration
+import android.os.SystemClock
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -13,14 +14,20 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 
 /**
- * 旗舰级触觉反馈引擎 (Tactile Haptic Engine)
- * 结合系统级精密马达波形 (VibrationEffect) 与 Compose LocalHapticFeedback，
- * 为每一次交互注入清脆、拟物且极具高级感的机械阻尼质感。
+ * Xiaomi 17 & HyperOS 3 旗舰级仿生触觉反馈引擎 (Tactile Haptic Engine 2.0)
+ *
+ * 深度结合高通骁龙旗舰芯片与 CyberEngine 超宽频 X 轴线性马达，
+ * 采用原生硬件 Composition 硬件波形合成器与 Android 13+ USAGE_TOUCH 低延迟硬件通道，
+ * 彻底消除传统 Android 振动的散、沉、拖尾与延迟，
+ * 打造媲美 Apple Taptic Engine 的清脆、实体、紧致与毫秒级急刹制动质感。
  */
 class AppHapticFeedback(
     private val context: Context,
     private val composeHaptics: androidx.compose.ui.hapticfeedback.HapticFeedback
 ) {
+    /**
+     * 硬件振动器单例服务（API 31+ 优先走 VibratorManager）
+     */
     private val vibrator: Vibrator? by lazy {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -36,16 +43,48 @@ class AppHapticFeedback(
     }
 
     /**
-     * 底层统一振动发射器，在 Android 13+ (HyperOS) 优先走低延迟触觉通道 (USAGE_TOUCH)
+     * 硬件原语支持性探针缓存（API 30+ 检查设备是否原生支持 Rich Haptics 原语）
      */
+    private val isPrimitiveSupported: Boolean by lazy {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && vibrator != null) {
+            try {
+                vibrator?.areAllPrimitivesSupported(
+                    VibrationEffect.Composition.PRIMITIVE_TICK,
+                    VibrationEffect.Composition.PRIMITIVE_CLICK
+                ) ?: false
+            } catch (_: Throwable) {
+                false
+            }
+        } else {
+            false
+        }
+    }
+
+    /**
+     * 纳秒级高频防堆积节流时间戳（毫秒），防止手势快速滑动或连续点击造成马达队列积压轰鸣
+     */
+    private var lastHapticTimestamp = 0L
+
+    /**
+     * 底层统一触觉发射中枢
+     * 在 Android 13+ (HyperOS 3) 优先配置 USAGE_TOUCH 直通硬件内核中断，消除与 GPU 渲染脱节的延迟
+     */
+    @Suppress("DEPRECATION")
     private fun playEffect(effect: VibrationEffect) {
         val v = vibrator ?: return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                val attrs = android.os.VibrationAttributes.Builder()
-                    .setUsage(android.os.VibrationAttributes.USAGE_TOUCH)
+                val attrs = VibrationAttributes.Builder()
+                    .setUsage(VibrationAttributes.USAGE_TOUCH)
                     .build()
                 v.vibrate(effect, attrs)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                @Suppress("DEPRECATION")
+                val audioAttrs = android.media.AudioAttributes.Builder()
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                    .build()
+                v.vibrate(effect, audioAttrs)
             } else {
                 v.vibrate(effect)
             }
@@ -57,13 +96,96 @@ class AppHapticFeedback(
     }
 
     /**
-     * 微刻度反馈 (Micro-Tick)
-     * 适配小米17 X轴线性马达 CyberEngine：调用低幅值微刻度原生波形 (PRIMITIVE_TICK)
-     * 适用于：底部导航 Dock 切换、标签切换、滑动卡扣感、下拉选择
+     * 极速节流门禁：若调用间隔短于指定毫秒，则自动丢弃冗余波形，保持马达清爽颗粒感
      */
-    fun tick() {
+    private fun shouldThrottle(minIntervalMs: Long = 26L): Boolean {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastHapticTimestamp < minIntervalMs) {
+            return true
+        }
+        lastHapticTimestamp = now
+        return false
+    }
+
+    // =========================================================================
+    // 🌟 核心原语体系 1：轻量微刻度与滚轮级反馈 (Micro-Ticks)
+    // =========================================================================
+
+    /**
+     * 极清脆微刻度反馈 (Selection Micro-Tick)
+     * 模拟 Apple Watch 旋转数字表冠 (Digital Crown) 与 iOS 滚轮选择器，晶莹、透亮、极短（<3ms）
+     * 适用于：底部 Dock 切换、分类标签滑动卡扣、刻度选择
+     */
+    fun selectionTick() {
+        if (shouldThrottle(minIntervalMs = 24L)) return
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && isPrimitiveSupported) {
+                val composition = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.40f)
+                    .compose()
+                playEffect(composition)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
+                val composition = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.35f)
+                    .compose()
+                playEffect(composition)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                playEffect(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                playEffect(VibrationEffect.createOneShot(4, 45))
+            } else {
+                runFallbackTick()
+            }
+        } catch (_: Throwable) {
+            runFallbackTick()
+        }
+    }
+
+    /**
+     * 兼容既有调用的微刻度（已自动路由至 selectionTick）
+     */
+    fun tick() = selectionTick()
+
+    /**
+     * 超轻低语级触碰微震 (Subtle Whisper)
+     * 适用于：光标在代码行间移动、搜索框一键清除、滑过次级操作按钮
+     */
+    fun subtle() {
+        if (shouldThrottle(minIntervalMs = 28L)) return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && isPrimitiveSupported) {
+                val composition = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.30f)
+                    .compose()
+                playEffect(composition)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
+                val composition = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.28f)
+                    .compose()
+                playEffect(composition)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                playEffect(VibrationEffect.createOneShot(3, 35))
+            } else {
+                runFallbackTick()
+            }
+        } catch (_: Throwable) {
+            runFallbackTick()
+        }
+    }
+
+    // =========================================================================
+    // 🌟 核心原语体系 2：分级实体物理打击 (Haptic Impacts)
+    // =========================================================================
+
+    /**
+     * 轻度物理打击 (Light Impact)
+     * 类似轻触金属壳体或按下轻型微动开关，干脆无余震
+     * 适用于：普通胶囊按钮点击、卡片轻按
+     */
+    fun lightImpact() {
+        if (shouldThrottle(minIntervalMs = 32L)) return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
                 val composition = VibrationEffect.startComposition()
                     .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.65f)
                     .compose()
@@ -71,60 +193,236 @@ class AppHapticFeedback(
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 playEffect(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                playEffect(VibrationEffect.createOneShot(8, 70))
-            } else {
-                runFallbackTick()
-            }
-        } catch (_: Throwable) {
-            runFallbackTick()
-        }
-    }
-
-    /**
-     * 超轻量触碰微震 (Subtle Whisper)
-     * 适用于：光标在代码间移动、轻微划过操作项
-     */
-    fun subtle() {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val composition = VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.45f)
-                    .compose()
-                playEffect(composition)
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val composition = VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.35f)
-                    .compose()
-                playEffect(composition)
-            } else {
-                runFallbackTick()
-            }
-        } catch (_: Throwable) {
-            runFallbackTick()
-        }
-    }
-
-    /**
-     * 确认/卡扣反馈 (Confirm-Click)
-     * 适配小米17 X轴线性马达：调用原生干脆清晰的瞬态打击波形 (PRIMITIVE_CLICK)
-     * 适用于：收藏点亮 (Star)、开关切换 (Switch)、复制到剪贴板、点击代码卡片
-     */
-    fun confirm() {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val composition = VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.95f)
-                    .compose()
-                playEffect(composition)
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                playEffect(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                playEffect(VibrationEffect.createOneShot(16, 150))
+                playEffect(VibrationEffect.createOneShot(6, 75))
             } else {
                 runFallbackConfirm()
             }
         } catch (_: Throwable) {
             runFallbackConfirm()
+        }
+    }
+
+    /**
+     * 中度机械卡扣打击 (Medium Impact / Confirm)
+     * 模拟经典机械轴体触底或微动开关吸合，清脆有力
+     * 适用于：点亮星标收藏 (Star)、开关切换 (Switch)、点击核心代码卡片
+     */
+    fun mediumImpact() {
+        if (shouldThrottle(minIntervalMs = 36L)) return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
+                val composition = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.85f)
+                    .compose()
+                playEffect(composition)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                playEffect(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                playEffect(VibrationEffect.createOneShot(10, 140))
+            } else {
+                runFallbackConfirm()
+            }
+        } catch (_: Throwable) {
+            runFallbackConfirm()
+        }
+    }
+
+    /**
+     * 兼容既有调用的 confirm（自动路由至 mediumImpact）
+     */
+    fun confirm() = mediumImpact()
+
+    /**
+     * 重度质感冲击 (Heavy Impact / Thud)
+     * 模拟实体大质量结构撞击，沉稳深邃且绝不散乱
+     * 适用于：删除代码片段、清空数据资产、断开账户绑定
+     */
+    fun heavy() {
+        if (shouldThrottle(minIntervalMs = 50L)) return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
+                val composition = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 1.0f)
+                    .compose()
+                playEffect(composition)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                playEffect(VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK))
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                playEffect(VibrationEffect.createOneShot(20, 210))
+            } else {
+                runFallbackHeavy()
+            }
+        } catch (_: Throwable) {
+            runFallbackHeavy()
+        }
+    }
+
+    // =========================================================================
+    // 🌟 核心原语体系 3：真实实体微动按键双段触感 (Dual-Phase Key Switches)
+    // =========================================================================
+
+    /**
+     * 实体按键下压阶段 (Down-Stroke Pre-Click)
+     * 当手指触碰到控件表面并按下的瞬态，发射轻柔微压感（类似手指压下弹簧前段）
+     */
+    fun pressDown() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && isPrimitiveSupported) {
+                val composition = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.35f)
+                    .compose()
+                playEffect(composition)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
+                val composition = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.32f)
+                    .compose()
+                playEffect(composition)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                playEffect(VibrationEffect.createOneShot(4, 40))
+            } else {
+                runFallbackTick()
+            }
+        } catch (_: Throwable) {
+            runFallbackTick()
+        }
+    }
+
+    /**
+     * 实体按键回弹卡扣阶段 (Up-Stroke Release Snap)
+     * 当用户手指松开或触发确认点击瞬间，发射清脆回弹微动声波，完整复刻机械按键的爽脆闭环
+     */
+    fun releaseUp() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
+                val composition = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.65f)
+                    .compose()
+                playEffect(composition)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                playEffect(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                playEffect(VibrationEffect.createOneShot(7, 95))
+            } else {
+                runFallbackConfirm()
+            }
+        } catch (_: Throwable) {
+            runFallbackConfirm()
+        }
+    }
+
+    // =========================================================================
+    // 🌟 核心原语体系 4：复合情感化机械跳闸 (Composite Rhythms)
+    // =========================================================================
+
+    /**
+     * 经典 35ms 机械双联卡扣 (Success Double-Pulse)
+     * 还原 Apple 经典“笃-哒”双连卡扣：前段轻微刻度 (0.45f) -> 精确 35ms 间隔 -> 后段确认击打 (0.85f)
+     * 适用于：Git 同步成功、代码片段保存成功、复制到剪贴板成功
+     */
+    fun success() {
+        if (shouldThrottle(minIntervalMs = 120L)) return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
+                val composition = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.45f)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.85f, 35)
+                    .compose()
+                playEffect(composition)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val timings = longArrayOf(0, 8, 35, 12)
+                val amplitudes = intArrayOf(0, 90, 0, 160)
+                playEffect(VibrationEffect.createWaveform(timings, amplitudes, -1))
+            } else {
+                runFallbackConfirm()
+            }
+        } catch (_: Throwable) {
+            runFallbackConfirm()
+        }
+    }
+
+    /**
+     * 机械警报多段急刹脉冲 (Warning / Alert Pulse)
+     * 适用于：未保存退出警告、危险操作提示
+     */
+    fun warning() {
+        if (shouldThrottle(minIntervalMs = 100L)) return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
+                val composition = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, 0.70f)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.60f, 25)
+                    .compose()
+                playEffect(composition)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val timings = longArrayOf(0, 14, 25, 8)
+                val amplitudes = intArrayOf(0, 140, 0, 90)
+                playEffect(VibrationEffect.createWaveform(timings, amplitudes, -1))
+            } else {
+                runFallbackConfirm()
+            }
+        } catch (_: Throwable) {
+            runFallbackConfirm()
+        }
+    }
+
+    /**
+     * 故障受控三联刹车击打 (Error Alert)
+     * 3 次递减的高频干脆敲击，严肃警告但绝不产生漫无目的的廉价轰鸣
+     * 适用于：Git 鉴权失败、语法校验报错、写入磁盘失败
+     */
+    fun error() {
+        if (shouldThrottle(minIntervalMs = 150L)) return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
+                val composition = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_FALL, 0.85f)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 0.75f, 28)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 0.55f, 28)
+                    .compose()
+                playEffect(composition)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val timings = longArrayOf(0, 16, 28, 12, 28, 8)
+                val amplitudes = intArrayOf(0, 180, 0, 130, 0, 80)
+                playEffect(VibrationEffect.createWaveform(timings, amplitudes, -1))
+            } else {
+                runFallbackHeavy()
+            }
+        } catch (_: Throwable) {
+            runFallbackHeavy()
+        }
+    }
+
+    // =========================================================================
+    // 🌟 核心原语体系 5：手势流体动力学与阻尼张力 (Fluid Motion & Friction)
+    // =========================================================================
+
+    /**
+     * 橡皮筋手势拉伸张力阻尼 (Rubber-Banding Stretch Friction)
+     * 当用户拉拽卡片超出阈值时，随着 [stretchRatio] (0.0f ~ 1.0f) 增加，动态调制微震幅值，
+     * 让手指真实感受到弹簧内部金属晶格被拉扯时越来越紧的物理张力感！
+     */
+    fun dragFriction(stretchRatio: Float) {
+        if (shouldThrottle(minIntervalMs = 38L)) return
+        val clampedRatio = stretchRatio.coerceIn(0f, 1f)
+        val amplitude = 0.25f + clampedRatio * 0.40f // 动态映射 0.25f -> 0.65f
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && isPrimitiveSupported) {
+                val composition = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, amplitude)
+                    .compose()
+                playEffect(composition)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
+                val composition = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, amplitude)
+                    .compose()
+                playEffect(composition)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                playEffect(VibrationEffect.createOneShot(4, (amplitude * 120).toInt().coerceAtLeast(30)))
+            } else {
+                runFallbackTick()
+            }
+        } catch (_: Throwable) {
+            runFallbackTick()
         }
     }
 
@@ -133,15 +431,16 @@ class AppHapticFeedback(
      * 适用于：连续滚动刻度、滑动吸附、切换模板轮播
      */
     fun spin() {
+        if (shouldThrottle(minIntervalMs = 28L)) return
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && isPrimitiveSupported) {
                 val composition = VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_SPIN, 0.6f)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_SPIN, 0.50f)
                     .compose()
                 playEffect(composition)
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
                 val composition = VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.5f)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.45f)
                     .compose()
                 playEffect(composition)
             } else {
@@ -153,19 +452,20 @@ class AppHapticFeedback(
     }
 
     /**
-     * 上升阻尼感 (Quick Rise)
-     * 适用于：底部弹窗 (ModalBottomSheet) 展开、浮层上拉、FAB 新建面板升起
+     * 升起阻尼感 (Quick Rise)
+     * 适用于：底部微晶抽屉展开、浮层上拉、FAB 新建面板升起
      */
     fun quickRise() {
+        if (shouldThrottle(minIntervalMs = 60L)) return
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
                 val composition = VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, 0.75f)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, 0.70f)
                     .compose()
                 playEffect(composition)
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val timings = longArrayOf(0, 10, 20, 15)
-                val amplitudes = intArrayOf(0, 80, 0, 160)
+                val timings = longArrayOf(0, 8, 16, 12)
+                val amplitudes = intArrayOf(0, 60, 0, 130)
                 playEffect(VibrationEffect.createWaveform(timings, amplitudes, -1))
             } else {
                 runFallbackConfirm()
@@ -176,77 +476,33 @@ class AppHapticFeedback(
     }
 
     /**
-     * 重度质感反馈 (Heavy / Warning)
-     * 适配小米17 X轴线性马达：调用深沉厚重的重度冲击原语 (PRIMITIVE_THUD)
-     * 适用于：删除代码片段、清空数据、重置配置
+     * 开关切换非对称吸附 (Switch Toggle Engagement)
+     * [checked] = true 为开：触发微阻尼上升卡入；false 为关：触发微回弹滑落
      */
-    fun heavy() {
+    fun switchToggle(checked: Boolean) {
+        if (shouldThrottle(minIntervalMs = 40L)) return
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
+                val primitive = if (checked) {
+                    VibrationEffect.Composition.PRIMITIVE_QUICK_RISE
+                } else {
+                    VibrationEffect.Composition.PRIMITIVE_QUICK_FALL
+                }
                 val composition = VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 1.0f)
+                    .addPrimitive(primitive, if (checked) 0.65f else 0.50f)
                     .compose()
                 playEffect(composition)
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                playEffect(VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK))
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                playEffect(VibrationEffect.createOneShot(32, 210))
             } else {
-                runFallbackHeavy()
-            }
-        } catch (_: Throwable) {
-            runFallbackHeavy()
-        }
-    }
-
-    /**
-     * 成功双连震动 (Success Double-Pulse)
-     * 适用于：Git 同步成功、保存代码片段、克隆完成
-     * 适配小米澎湃OS：微刻度 + 确认击打的复合双节奏
-     */
-    fun success() {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val composition = VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.6f)
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.9f, 40)
-                    .compose()
-                playEffect(composition)
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val timings = longArrayOf(0, 12, 50, 18)
-                val amplitudes = intArrayOf(0, 150, 0, 220)
-                playEffect(VibrationEffect.createWaveform(timings, amplitudes, -1))
-            } else {
-                runFallbackConfirm()
+                mediumImpact()
             }
         } catch (_: Throwable) {
             runFallbackConfirm()
         }
     }
 
-    /**
-     * 警告/错误脉冲 (Error Alert)
-     * 适用于：Token 验证失败、格式错误
-     */
-    fun error() {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val composition = VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_FALL, 0.9f)
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 1.0f, 30)
-                    .compose()
-                playEffect(composition)
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val timings = longArrayOf(0, 22, 35, 30)
-                val amplitudes = intArrayOf(0, 190, 0, 230)
-                playEffect(VibrationEffect.createWaveform(timings, amplitudes, -1))
-            } else {
-                runFallbackHeavy()
-            }
-        } catch (_: Throwable) {
-            runFallbackHeavy()
-        }
-    }
+    // =========================================================================
+    // 优雅保底通道 (Fallback Handlers)
+    // =========================================================================
 
     private fun runFallbackTick() {
         try {
@@ -268,7 +524,7 @@ class AppHapticFeedback(
 }
 
 /**
- * Compose 作用域内便捷获取统一触觉反馈实例
+ * Compose 作用域内便捷获取统一仿生触觉反馈引擎实例
  */
 @Composable
 fun rememberAppHaptics(): AppHapticFeedback {

@@ -502,6 +502,9 @@ fun CompactSnippetCard(
                                     // 🌟 物理橡皮筋弹性阻尼（Rubber-Banding Drag）：超出展开宽度后采用对数衰减阻尼，最大形变不超过 32dp
                                     val overDrag = -(raw + revealWidthPx)
                                     val maxOverDragPx = with(density) { 32.dp.toPx() }
+                                    val stretchRatio = (overDrag / maxOverDragPx).coerceIn(0f, 1f)
+                                    // 🌟 动态注入流体张力触感：手指越拉越紧时马达频率与幅值递增
+                                    haptics.dragFriction(stretchRatio)
                                     -revealWidthPx - (overDrag * 0.22f).coerceAtMost(maxOverDragPx)
                                 } else {
                                     raw
@@ -512,7 +515,7 @@ fun CompactSnippetCard(
                                 if ((current > midThreshold && newOffset <= midThreshold) ||
                                     (current < midThreshold && newOffset >= midThreshold)) {
                                     if (!hasTickedThreshold) {
-                                        haptics.tick()
+                                        haptics.mediumImpact()
                                         hasTickedThreshold = true
                                     }
                                 }

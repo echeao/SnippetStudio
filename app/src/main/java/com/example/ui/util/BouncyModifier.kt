@@ -59,12 +59,15 @@ object AppleSpringSpecs {
 enum class HapticStyle {
     NONE,
     TICK,
-    SUBTLE,
-    CONFIRM,
-    SPIN,
-    QUICK_RISE,
-    HEAVY,
-    SUCCESS
+    SELECTION_TICK,    // 🌟 极轻表冠微刻度（高频晶莹透明，<3ms）
+    SUBTLE,            // 超轻低语级触碰微震
+    LIGHT_IMPACT,      // 🌟 轻度实体敲击（轻微动开关质感）
+    CONFIRM,           // 中度机械卡扣打击
+    DUAL_PHASE,        // 🌟 Apple 实体微动按键双段式触感（按下微压下沉 + 抬手清脆卡扣回弹）
+    SPIN,              // 机械滚轮微感
+    QUICK_RISE,        // 上升段落阻尼感
+    HEAVY,             // 重度深沉质感冲击
+    SUCCESS            // 经典 35ms 机械双联卡扣
 }
 
 /**
@@ -102,7 +105,7 @@ fun Modifier.bouncyPress(
  * 整合了 Apple Design 瞬时响应原则 (Kill Latency) 的物理弹簧按压反馈与机械触觉扩展：
  * 1. 【即时响应 - Pointer-Down 零延迟】：在用户手指触碰接触面的第一帧（按下瞬间），
  *    立即触发物理形变下沉与马达微震，彻底消除等待抬手 (Click-up) 判定的数十毫秒感知迟滞；
- * 2. 【多模态同帧协同】：视觉缩放与 CyberEngine 触觉脉冲在同一帧发射，营造极度真实的实体微动开关质感；
+ * 2. 【多模态双段实体微动协同】：支持 DUAL_PHASE 双段式物理按键模拟（按下微压 + 抬手卡扣）；
  * 3. 【无缝防误触】：若用户按下后手指滑移出控件安全范围，弹簧优雅复位且不触发点击回调；
  * 4. 【零重组渲染】：避免使用属性委托拆包，缩放矩阵完全交由 GPU 消费；
  * 5. 【稳定回调隔离】：防止频繁状态更新穿透破坏列表缓存。
@@ -119,18 +122,30 @@ fun Modifier.bouncyClickable(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
-    // 遵循 Apple Design 原则：按下瞬间激发触觉，与缩放动效在同帧共振
+    // 遵循 Apple Design 物理人机工程学：
+    // - DUAL_PHASE: 按下触发 pressDown() 微压下沉，松手抬起触发 releaseUp() 清脆回弹卡扣；
+    // - 单段样式：在手指触碰第一帧（Down-stroke）瞬态击发，杜绝感知延迟。
     androidx.compose.runtime.LaunchedEffect(isPressed, enabled) {
-        if (isPressed && enabled) {
-            when (hapticStyle) {
-                HapticStyle.TICK -> haptics.tick()
-                HapticStyle.SUBTLE -> haptics.subtle()
-                HapticStyle.CONFIRM -> haptics.confirm()
-                HapticStyle.SPIN -> haptics.spin()
-                HapticStyle.QUICK_RISE -> haptics.quickRise()
-                HapticStyle.HEAVY -> haptics.heavy()
-                HapticStyle.SUCCESS -> haptics.success()
-                HapticStyle.NONE -> Unit
+        if (enabled) {
+            if (isPressed) {
+                when (hapticStyle) {
+                    HapticStyle.DUAL_PHASE -> haptics.pressDown()
+                    HapticStyle.SELECTION_TICK -> haptics.selectionTick()
+                    HapticStyle.LIGHT_IMPACT -> haptics.lightImpact()
+                    HapticStyle.TICK -> haptics.tick()
+                    HapticStyle.SUBTLE -> haptics.subtle()
+                    HapticStyle.CONFIRM -> haptics.confirm()
+                    HapticStyle.SPIN -> haptics.spin()
+                    HapticStyle.QUICK_RISE -> haptics.quickRise()
+                    HapticStyle.HEAVY -> haptics.heavy()
+                    HapticStyle.SUCCESS -> haptics.success()
+                    HapticStyle.NONE -> Unit
+                }
+            } else {
+                // 手指松开阶段（Up-stroke）
+                if (hapticStyle == HapticStyle.DUAL_PHASE) {
+                    haptics.releaseUp()
+                }
             }
         }
     }

@@ -259,7 +259,7 @@ fun FloatingDockBar(
                                     .background(fabBgBrush)
                                     .bouncyClickable(
                                         scaleDown = 0.90f,
-                                        hapticStyle = HapticStyle.QUICK_RISE, // 触发小米澎湃OS上升阻尼触感
+                                        hapticStyle = HapticStyle.DUAL_PHASE, // 🌟 Apple 实体按键双段微动：按下微下沉，抬手清脆卡扣回弹
                                         onLongClick = onAddLongClick,
                                         onClick = onAddClick
                                     )
@@ -345,7 +345,7 @@ private fun DockItem(
             .clip(CircleShape)
             .bouncyClickable(
                 scaleDown = 0.92f,
-                hapticStyle = HapticStyle.TICK,
+                hapticStyle = HapticStyle.SELECTION_TICK, // 🌟 Apple Watch 表冠级极轻透高频微刻度
                 onClick = onClick
             )
             .testTag(testTag),

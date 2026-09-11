@@ -834,6 +834,7 @@ fun CodeSymbolAccessoryBar(
     category: String = "",
     modifier: Modifier = Modifier
 ) {
+    val haptics = rememberAppHaptics()
     val symbols = remember(category) {
         val cat = category.trim().lowercase()
         when {
@@ -887,7 +888,10 @@ fun CodeSymbolAccessoryBar(
             modifier = Modifier
                 .size(32.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .clickable { onUndo() }
+                .clickable {
+                    haptics.lightImpact()
+                    onUndo()
+                }
                 .testTag("editor_bar_undo")
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -907,7 +911,10 @@ fun CodeSymbolAccessoryBar(
             modifier = Modifier
                 .size(32.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .clickable { onRedo() }
+                .clickable {
+                    haptics.lightImpact()
+                    onRedo()
+                }
                 .testTag("editor_bar_redo")
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -927,7 +934,10 @@ fun CodeSymbolAccessoryBar(
             modifier = Modifier
                 .size(32.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .clickable { onHideKeyboard() }
+                .clickable {
+                    haptics.subtle()
+                    onHideKeyboard()
+                }
                 .testTag("editor_bar_hide_kbd")
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -948,7 +958,7 @@ fun CodeSymbolAccessoryBar(
                 .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
         )
 
-        // 常用编程符号列表
+        // 常用编程符号列表（敲击伴随清脆微动机械触感，如客制化机械键盘）
         symbols.forEach { sym ->
             Surface(
                 shape = RoundedCornerShape(8.dp),
@@ -957,6 +967,7 @@ fun CodeSymbolAccessoryBar(
                     .height(32.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .clickable {
+                        haptics.selectionTick()
                         if (sym == "Tab") {
                             onInsertSymbol("    ")
                         } else {
