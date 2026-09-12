@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.SnippetTemplateEntity
 import com.example.ui.components.StorageOverviewHero
 import com.example.ui.components.TemplateShortcutsGrid
+import com.example.ui.util.HapticStyle
+import com.example.ui.util.bouncyClickable
 import com.example.ui.util.bouncyPress
 import com.example.ui.viewmodel.SnippetUiState
 
@@ -202,7 +204,11 @@ fun DashboardTab(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
-                                    .clickable(onClick = onClipboardQuickCreate)
+                                    .bouncyClickable(
+                                        scaleDown = 0.94f,
+                                        hapticStyle = HapticStyle.SELECTION_TICK,
+                                        onClick = onClipboardQuickCreate
+                                    )
                                     .padding(horizontal = 8.dp, vertical = 4.dp)
                                     .testTag("btn_clipboard_quick_create")
                             ) {
@@ -227,7 +233,11 @@ fun DashboardTab(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable(onClick = onManageTemplates)
+                                .bouncyClickable(
+                                    scaleDown = 0.94f,
+                                    hapticStyle = HapticStyle.SELECTION_TICK,
+                                    onClick = onManageTemplates
+                                )
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                                 .testTag("btn_manage_templates")
                         ) {

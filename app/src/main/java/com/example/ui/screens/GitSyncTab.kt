@@ -81,6 +81,8 @@ import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.BrandCyan
 import com.example.ui.theme.BrandEmerald
 import com.example.ui.theme.BrandRose
+import com.example.ui.util.HapticStyle
+import com.example.ui.util.bouncyClickable
 import com.example.ui.util.bouncyPress
 import com.example.ui.util.rememberAppHaptics
 import com.example.ui.viewmodel.SnippetUiState
@@ -597,14 +599,14 @@ fun GitSyncTab(
                                 .background(
                                     if (tokenInput.isNotBlank() && !uiState.isTestingAuth) btnGradient else Brush.linearGradient(listOf(BrandBlue.copy(alpha = 0.35f), BrandBlue.copy(alpha = 0.35f)))
                                 )
-                                .clickable(
+                                .bouncyClickable(
                                     enabled = tokenInput.isNotBlank() && !uiState.isTestingAuth,
+                                    scaleDown = 0.96f,
+                                    hapticStyle = HapticStyle.CONFIRM,
                                     onClick = {
-                                        haptics.confirm()
                                         onTestAuth(tokenInput.trim())
                                     }
                                 )
-                                .bouncyPress(scaleDown = 0.96f)
                                 .testTag("btn_test_git_auth"),
                             contentAlignment = Alignment.Center
                         ) {

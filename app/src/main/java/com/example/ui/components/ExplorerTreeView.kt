@@ -309,7 +309,7 @@ fun ExplorerTreeView(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "共 ${uiState.snippets.size} 个代码片段 · 极客资源树 · $folderCountLabel",
+                        text = "共 ${uiState.snippets.size} 个片段 · 资源树 · $folderCountLabel",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -350,7 +350,11 @@ fun ExplorerTreeView(
                                     )
                                 },
                                 leadingIcon = {
-                                    Icon(AppIcons.Action.TableRows.outlined, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(
+                                        AppIcons.Action.TableRows.outlined,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                 },
                                 onClick = {
                                     isLayoutMenuOpen = false
@@ -367,7 +371,11 @@ fun ExplorerTreeView(
                                     )
                                 },
                                 leadingIcon = {
-                                    Icon(AppIcons.Nav.Dashboard.outlined, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(
+                                        AppIcons.Nav.Dashboard.outlined,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                 },
                                 onClick = {
                                     isLayoutMenuOpen = false
@@ -384,7 +392,12 @@ fun ExplorerTreeView(
                                     )
                                 },
                                 leadingIcon = {
-                                    Icon(AppIcons.Action.CreateFolder.outlined, contentDescription = null, tint = BrandBlue, modifier = Modifier.size(18.dp))
+                                    Icon(
+                                        AppIcons.Action.CreateFolder.outlined,
+                                        contentDescription = null,
+                                        tint = BrandBlue,
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                 },
                                 onClick = {
                                     isLayoutMenuOpen = false
@@ -484,7 +497,9 @@ fun ExplorerTreeView(
                     Icon(
                         imageVector = AppIcons.Action.Search,
                         contentDescription = "搜索",
-                        tint = if (uiState.searchQuery.isNotEmpty()) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        tint = if (uiState.searchQuery.isNotEmpty()) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                            alpha = 0.7f
+                        ),
                         modifier = Modifier.size(20.dp)
                     )
 
@@ -863,10 +878,15 @@ fun ExplorerTreeView(
                                             folderNode = node,
                                             isDark = isDarkTheme,
                                             onToggleExpand = { onToggleFolderExpansion(node.fullPath) },
-                                            onRename = if (node.fullPath.isNotBlank()) { { onRenameFolder(node.fullPath) } } else null,
-                                            onDelete = if (node.fullPath.isNotBlank()) { { onDeleteFolder(node.fullPath) } } else null
+                                            onRename = if (node.fullPath.isNotBlank()) {
+                                                { onRenameFolder(node.fullPath) }
+                                            } else null,
+                                            onDelete = if (node.fullPath.isNotBlank()) {
+                                                { onDeleteFolder(node.fullPath) }
+                                            } else null
                                         )
                                     }
+
                                     is ExplorerTreeNode.Snippet -> {
                                         TreeSnippetRow(
                                             snippetNode = node,
@@ -878,6 +898,7 @@ fun ExplorerTreeView(
                                             onDelete = { onDeleteSnippet(node.snippet) }
                                         )
                                     }
+
                                     is ExplorerTreeNode.EmptyFolderPlaceholder -> {
                                         TreeEmptyFolderRow(
                                             node = node,
@@ -958,7 +979,9 @@ private fun TreeFolderRow(
                 Icon(
                     imageVector = AppIcons.Action.Forward,
                     contentDescription = if (folderNode.isExpanded) "折叠" else "展开",
-                    tint = if (folderNode.isExpanded) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    tint = if (folderNode.isExpanded) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                        alpha = 0.7f
+                    ),
                     modifier = Modifier
                         .size(15.dp)
                         .rotate(chevronRotation)
@@ -982,7 +1005,9 @@ private fun TreeFolderRow(
                 text = folderNode.displayName.ifBlank { "根目录 (未归档)" },
                 fontSize = 14.sp,
                 fontWeight = if (folderNode.isExpanded) FontWeight.Bold else FontWeight.Medium,
-                color = if (folderNode.isExpanded) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+                color = if (folderNode.isExpanded) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(
+                    alpha = 0.88f
+                ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
@@ -1032,7 +1057,11 @@ private fun TreeFolderRow(
                             DropdownMenuItem(
                                 text = { Text("重命名文件夹", fontSize = 13.sp) },
                                 leadingIcon = {
-                                    Icon(AppIcons.Action.Rename.outlined, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Icon(
+                                        AppIcons.Action.Rename.outlined,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                 },
                                 onClick = {
                                     isMenuOpen = false
@@ -1044,7 +1073,12 @@ private fun TreeFolderRow(
                             DropdownMenuItem(
                                 text = { Text("删除文件夹", fontSize = 13.sp, color = BrandRose) },
                                 leadingIcon = {
-                                    Icon(AppIcons.Action.Delete.outlined, contentDescription = null, tint = BrandRose, modifier = Modifier.size(16.dp))
+                                    Icon(
+                                        AppIcons.Action.Delete.outlined,
+                                        contentDescription = null,
+                                        tint = BrandRose,
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                 },
                                 onClick = {
                                     isMenuOpen = false
@@ -1198,7 +1232,11 @@ private fun TreeSnippetRow(
                     DropdownMenuItem(
                         text = { Text("重命名", fontSize = 13.sp) },
                         leadingIcon = {
-                            Icon(AppIcons.Action.Rename.outlined, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(
+                                AppIcons.Action.Rename.outlined,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
                         },
                         onClick = {
                             isMenuOpen = false
@@ -1208,7 +1246,11 @@ private fun TreeSnippetRow(
                     DropdownMenuItem(
                         text = { Text("移动至文件夹", fontSize = 13.sp) },
                         leadingIcon = {
-                            Icon(AppIcons.Settings.Folder.outlined, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(
+                                AppIcons.Settings.Folder.outlined,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
                         },
                         onClick = {
                             isMenuOpen = false
@@ -1218,7 +1260,12 @@ private fun TreeSnippetRow(
                     DropdownMenuItem(
                         text = { Text("删除代码", fontSize = 13.sp, color = BrandRose) },
                         leadingIcon = {
-                            Icon(AppIcons.Action.Delete.outlined, contentDescription = null, tint = BrandRose, modifier = Modifier.size(16.dp))
+                            Icon(
+                                AppIcons.Action.Delete.outlined,
+                                contentDescription = null,
+                                tint = BrandRose,
+                                modifier = Modifier.size(16.dp)
+                            )
                         },
                         onClick = {
                             isMenuOpen = false

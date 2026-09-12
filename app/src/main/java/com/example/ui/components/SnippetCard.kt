@@ -211,16 +211,13 @@ fun SnippetCard(
                 shape = CardShapeLarge,
                 elevation = 5.dp
             )
-            // 遵循 Compose 120Hz 高刷列表铁律：
-            // 主卡片采用轻量原生 ripple 点击，抬手确认后触发清脆卡扣触感，
-            // 杜绝列表惯性飞速滑动时误判按下引发弹簧形变与并发马达震动！
-            .clickable(
-                interactionSource = cardInteractionSource,
-                indication = ripple(bounded = true),
-                onClick = {
-                    haptics.tick()
-                    onClick()
-                }
+            // 遵循 Apple Design 物理人机工程学：
+            // 主卡片采用温润 0.985f 物理微沉降，按下瞬态发射 pressDown() 微震，
+            // 抬手触发 releaseUp() 清脆回弹卡扣，彻底消除等待抬手判定的感知迟滞！
+            .bouncyClickable(
+                scaleDown = 0.985f,
+                hapticStyle = HapticStyle.DUAL_PHASE,
+                onClick = onClick
             )
             .testTag("snippet_card_${snippet.id}"),
         color = Color.Transparent,

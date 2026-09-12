@@ -318,8 +318,10 @@ fun SettingSwitchRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(
+            .bouncyClickable(
                 enabled = enabled,
+                scaleDown = 0.985f,
+                hapticStyle = HapticStyle.CONFIRM,
                 onClick = { onCheckedChange(!checked) }
             )
             .padding(horizontal = 16.dp, vertical = 11.dp),
@@ -461,12 +463,11 @@ fun <T> AppSegmentedControl(
                             .weight(1f)
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(9.dp))
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
+                            .bouncyClickable(
+                                scaleDown = 0.96f,
+                                hapticStyle = HapticStyle.SELECTION_TICK,
                                 onClick = {
                                     if (selectedIndex != index) {
-                                        haptic.tick()
                                         onItemSelected(index)
                                     }
                                 }

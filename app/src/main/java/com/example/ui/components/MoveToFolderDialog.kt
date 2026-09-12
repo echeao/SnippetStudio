@@ -50,6 +50,8 @@ import com.example.ui.components.icon.AppIcons
 import com.example.ui.components.icon.AppIconBadge
 import com.example.ui.components.icon.IconBadgeSize
 import com.example.ui.theme.BrandBlue
+import com.example.ui.util.HapticStyle
+import com.example.ui.util.bouncyClickable
 import com.example.ui.util.bouncyPress
 import com.example.ui.util.rememberAppHaptics
 
@@ -310,8 +312,11 @@ private fun FolderOptionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .bouncyPress(scaleDown = 0.98f)
+            .bouncyClickable(
+                scaleDown = 0.98f,
+                hapticStyle = HapticStyle.SELECTION_TICK,
+                onClick = onClick
+            )
     ) {
         Row(
             modifier = Modifier
