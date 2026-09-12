@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.SnippetTemplateEntity
 import com.example.ui.util.HapticStyle
+import com.example.ui.util.bouncyClickable
 import com.example.ui.util.bouncyPress
 
 /**
@@ -357,8 +358,11 @@ private fun AddTemplateCard(
         modifier = modifier
             .clip(RoundedCornerShape(20.dp))
             .background(frostedBgBrush)
-            .bouncyPress(scaleDown = 0.96f)
-            .clickable(onClick = onClick)
+            .bouncyClickable(
+                scaleDown = 0.96f,
+                hapticStyle = HapticStyle.CONFIRM,
+                onClick = onClick
+            )
             .testTag("template_btn_add_custom"),
         color = Color.Transparent,
         shape = RoundedCornerShape(20.dp)

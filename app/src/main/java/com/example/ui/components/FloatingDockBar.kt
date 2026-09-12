@@ -43,6 +43,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.BrandCyan
+import com.example.ui.theme.SoftAmbientShadowWarm
+import com.example.ui.theme.SoftSpotShadowWarm
 import com.example.ui.util.HapticStyle
 import com.example.ui.util.bouncyClickable
 
@@ -88,15 +90,15 @@ fun FloatingDockBar(
         if (isDark) {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color(0xF2131A26), // 95% alpha 深黑微晶雾面，强力遮蔽底层滚动文字叠印
-                    Color(0xEB0C111C)  // 92% alpha
+                    Color(0xFF131A26), // 🌟 100% alpha 深黑微晶，彻底遮蔽底层滚动文字叠印
+                    Color(0xFF0C111C)  // 100% 纯粹夜色基底
                 )
             )
         } else {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color(0xFEFFFFFF), // 99.5% alpha 迎光纯净白，彻底杜绝底层卡片文字穿透叠印
-                    Color(0xF4F8FAFD)  // 96% alpha 极净微晶透白，保留光泽与呼吸感
+                    Color(0xFFFFFFFF), // 🌟 100% alpha 纯净白瓷实体遮蔽，彻底消灭下方卡片文字透出叠印
+                    Color(0xFFFAF8F5)  // 100% 晨曦奶白微晶质感，温润融入白昼背景
                 )
             )
         }
@@ -109,20 +111,34 @@ fun FloatingDockBar(
             .padding(horizontal = 18.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
+        val dockShape = remember { RoundedCornerShape(33.dp) }
         Surface(
             modifier = Modifier
                 .widthIn(max = 420.dp)
                 .fillMaxWidth()
                 .height(66.dp)
-                .clip(RoundedCornerShape(33.dp))
+                .shadow(
+                    elevation = if (isDark) 0.dp else 6.dp,
+                    shape = dockShape,
+                    clip = false,
+                    ambientColor = SoftAmbientShadowWarm,
+                    spotColor = SoftSpotShadowWarm
+                )
+                .clip(dockShape)
                 .background(frostedDockBrush)
-                .border(
-                    width = 1.dp,
-                    brush = specularBorderBrush,
-                    shape = RoundedCornerShape(33.dp)
+                .then(
+                    if (isDark) {
+                        Modifier.border(
+                            width = 1.dp,
+                            brush = specularBorderBrush,
+                            shape = dockShape
+                        )
+                    } else {
+                        Modifier // 白昼模式完全剔除生硬描边
+                    }
                 ),
             color = Color.Transparent,
-            shadowElevation = 0.dp // 彻底置为 0.dp，消灭左右两端半圆和四周由 Android 硬件阴影管线投射的黑脏圈
+            shadowElevation = 0.dp
         ) {
             BoxWithConstraints(
                 modifier = Modifier
@@ -181,23 +197,32 @@ fun FloatingDockBar(
                 val fabGlowBrush = remember {
                     Brush.radialGradient(
                         listOf(
-                            BrandCyan.copy(alpha = 0.30f),
+                            Color(0x384F46E5),
                             Color.Transparent
                         )
                     )
                 }
                 val fabBgBrush = remember {
                     Brush.linearGradient(
-                        colors = listOf(BrandBlue, BrandCyan)
+                        colors = listOf(Color(0xFF4F46E5), Color(0xFF6366F1))
                     )
                 }
 
-                // 极具质感的平滑滑动背景游标 (Apple Specular Rim + 全硬件加速图层)
+                // 极具质感的平滑滑动背景游标 (Apple Fluid Jelly Stretch + Specular Rim + 全硬件加速图层)
                 Box(
                     modifier = Modifier
                         .size(itemSize)
                         .graphicsLayer {
-                            translationX = animatedPillOffsetState.value
+                            val currentX = animatedPillOffsetState.value
+                            val remainingDist = kotlin.math.abs(targetOffsetPx - currentX)
+                            // 🌟 Apple Fluid Jelly Stretch 物理果冻微形变：
+                            // 高速移动中顺着位移方向自然微拉伸（scaleX +12%），垂直轻微微压缩（scaleY -6%）
+                            // 接近目标位置时平顺收缩归位，100% 运行于 GPU 图层，零 GC 堆内存开销
+                            val stretchX = (1f + (remainingDist / 380f)).coerceIn(1f, 1.12f)
+                            val squishY = (1f - (remainingDist / 760f)).coerceIn(0.94f, 1f)
+                            translationX = currentX
+                            scaleX = stretchX
+                            scaleY = squishY
                         }
                         .clip(CircleShape)
                         .background(pillRadialBrush)
@@ -254,7 +279,7 @@ fun FloatingDockBar(
                             Box(
                                 modifier = Modifier
                                     .size(48.dp)
-                                    .shadow(12.dp, CircleShape, spotColor = BrandBlue.copy(alpha = 0.55f))
+                                    .shadow(10.dp, CircleShape, spotColor = Color(0x384F46E5), ambientColor = SoftAmbientShadowWarm)
                                     .clip(CircleShape)
                                     .background(fabBgBrush)
                                     .bouncyClickable(

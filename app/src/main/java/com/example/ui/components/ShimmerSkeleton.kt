@@ -21,8 +21,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.CardShapeLarge
+import com.example.ui.theme.CardShapeMedium
+import com.example.ui.theme.tactileCardSurface
 import com.example.ui.theme.rememberShimmerBrush
 
 /**
@@ -62,13 +66,12 @@ fun SnippetCardSkeleton(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f),
-                shape = RoundedCornerShape(18.dp)
+            .tactileCardSurface(
+                isDark = isDark,
+                shape = CardShapeLarge,
+                elevation = 4.dp
             ),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+        color = Color.Transparent
     ) {
         Column(
             modifier = Modifier.padding(14.dp)
@@ -166,13 +169,12 @@ fun CompactSnippetCardSkeleton(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f),
-                shape = RoundedCornerShape(14.dp)
+            .tactileCardSurface(
+                isDark = isDark,
+                shape = CardShapeMedium,
+                elevation = 2.dp
             ),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+        color = Color.Transparent
     ) {
         Row(
             modifier = Modifier

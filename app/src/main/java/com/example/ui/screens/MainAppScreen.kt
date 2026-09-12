@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -82,13 +83,14 @@ fun MainAppScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .drawWithCache {
-                    val cyanGlow = P3NeonCyan.copy(alpha = if (isDarkTheme) 0.10f else 0.065f)
-                    val blueGlow = P3ElectricBlue.copy(alpha = if (isDarkTheme) 0.09f else 0.055f)
+                    // 🌟 晨曦弥散流光与暗夜 P3 广色域自适应光场
+                    val topOrbColor = if (isDarkTheme) P3NeonCyan.copy(alpha = 0.10f) else Color(0x38C084FC) // 浅色薄紫流光
+                    val bottomOrbColor = if (isDarkTheme) P3ElectricBlue.copy(alpha = 0.09f) else Color(0x28F9A8D4) // 浅色暖杏流光
 
                     val topCenter = Offset(size.width * 0.9f, size.height * 0.08f)
                     val topRadius = size.width * 0.75f
                     val topBrush = Brush.radialGradient(
-                        colors = listOf(cyanGlow, Color.Transparent),
+                        colors = listOf(topOrbColor, Color.Transparent),
                         center = topCenter,
                         radius = topRadius
                     )
@@ -96,7 +98,7 @@ fun MainAppScreen(
                     val bottomCenter = Offset(size.width * 0.1f, size.height * 0.92f)
                     val bottomRadius = size.width * 0.8f
                     val bottomBrush = Brush.radialGradient(
-                        colors = listOf(blueGlow, Color.Transparent),
+                        colors = listOf(bottomOrbColor, Color.Transparent),
                         center = bottomCenter,
                         radius = bottomRadius
                     )
@@ -197,6 +199,31 @@ fun MainAppScreen(
                         onToggleModernFolderStyle = {
                             haptics.tick()
                             viewModel.toggleModernFolderStyle()
+                        },
+                        onToggleFolderLayoutMode = {
+                            haptics.tick()
+                            val nextMode = if (uiState.folderLayoutMode == com.example.data.model.FolderLayoutMode.CLASSIC_TREE) {
+                                com.example.data.model.FolderLayoutMode.MODERN
+                            } else {
+                                com.example.data.model.FolderLayoutMode.CLASSIC_TREE
+                            }
+                            viewModel.setFolderLayoutMode(nextMode)
+                        },
+                        onSetFolderLayoutMode = { mode ->
+                            haptics.tick()
+                            viewModel.setFolderLayoutMode(mode)
+                        },
+                        onSetModernFolderStyle = { style ->
+                            haptics.tick()
+                            viewModel.setModernFolderStyle(style)
+                        },
+                        onExpandAllFolders = { folders ->
+                            haptics.tick()
+                            viewModel.expandAllFolders(folders)
+                        },
+                        onCollapseAllFolders = {
+                            haptics.tick()
+                            viewModel.collapseAllFolders()
                         },
                         onToggleFolderExpansion = { folder ->
                             viewModel.toggleFolderExpansion(folder)
@@ -385,8 +412,29 @@ fun MainAppScreen(
                 .background(topScrimBrush)
         )
 
-        // 🌟 2. 底部 FloatingDockBar 自带高遮蔽率微水晶雾面外壳，直接纯净悬浮，
-        // 彻底移除原先 128.dp 的底部遮罩，根除导致 Dock 栏腹部出现横向截断色块的图形学冲突。
+        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val bottomScrimBrush = remember(scrimBaseColor) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    scrimBaseColor.copy(alpha = 0.25f),
+                    scrimBaseColor.copy(alpha = 0.70f),
+                    scrimBaseColor.copy(alpha = 0.95f),
+                    scrimBaseColor
+                )
+            )
+        }
+
+        // 🌟 2. 底部超轻量空气感羽化渐变遮罩 (Bottom Atmospheric Gradient Scrim)
+        // 高度 (navBarBottom + 82.dp) 严格限定在 Dock 栏微晶轮廓内，既根绝底栏下部缝隙卡片露底“被腰斩”的穿模瑕疵，
+        // 又杜绝在 Dock 栏腹部上方出现横向生硬色块，实现 100% 物理级沉浸融合
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(navBarBottom + 82.dp)
+                .background(bottomScrimBrush)
+        )
 
         // Floating Bottom Dock Bar (with 4 tabs + center FAB)
         FloatingDockBar(

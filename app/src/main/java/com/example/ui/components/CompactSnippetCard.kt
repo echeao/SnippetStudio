@@ -55,6 +55,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.CardShapeMedium
+import com.example.ui.theme.tactileCardSurface
+import com.example.ui.theme.PorcelainCodeGutter
+import com.example.ui.theme.DarkCodeGutter
 import com.example.data.model.SnippetEntity
 import com.example.ui.theme.BrandAmber
 import com.example.ui.theme.BrandBlue
@@ -480,13 +484,10 @@ fun CompactSnippetCard(
                 .graphicsLayer {
                     translationX = offsetX.value
                 }
-                .clip(RoundedCornerShape(18.dp))
-                .background(if (isDark) Color(0xFF0C101A) else Color.White)
-                .background(frostedSurfaceBrush)
-                .border(
-                    width = 1.dp,
-                    brush = specularBorderBrush,
-                    shape = RoundedCornerShape(18.dp)
+                .tactileCardSurface(
+                    isDark = isDark,
+                    shape = CardShapeMedium,
+                    elevation = 3.dp
                 )
                 .pointerInput(snippet.id) {
                     detectHorizontalDragGestures(

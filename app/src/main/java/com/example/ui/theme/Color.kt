@@ -92,11 +92,29 @@ val OledDarkBackgroundGradient = Brush.verticalGradient(
     )
 )
 
+// ==========================================
+// 晨曦奶油 (Warm Soft UI) 核心系统色盘
+// ==========================================
+val PorcelainCodeGutter = Color(0xFFF5F4F0) // 浅色白瓷微灰护眼代码槽内胆
+val DarkCodeGutter = Color(0xFF0A0D15)      // 暗夜深邃黑曜石代码槽内胆
+
+// 马卡龙低饱和生活化点缀色
+val PastelPeachBg = Color(0xFFFFE4E6)
+val PastelPeachText = Color(0xFFE11D48)
+val PastelMintBg = Color(0xFFDCFCE7)
+val PastelMintText = Color(0xFF059669)
+val PastelHoneyBg = Color(0xFFFEF3C7)
+val PastelHoneyText = Color(0xFFD97706)
+val PastelLavenderBg = Color(0xFFEDE9FE)
+val PastelLavenderText = Color(0xFF7C3AED)
+val PastelSkyBg = Color(0xFFE0F2FE)
+val PastelSkyText = Color(0xFF0284C7)
+
 val LightBackgroundGradient = Brush.verticalGradient(
     colors = listOf(
-        Color(0xFFF6F8FB), // 优雅系统级浅冷灰底，与纯白卡片形成 5%~8% 自然明度差，彻底解决卡片边界隐形融合
-        Color(0xFFF1F4F9),
-        Color(0xFFE9EFF5)
+        Color(0xFFF3EFFC), // 顶部淡薰衣草薄紫晨光
+        Color(0xFFF9F7F4), // 中部奶霜微白，保障代码卡片高清晰阅读
+        Color(0xFFFDF3EA)  // 底部浅杏晨阳暖白，自然包裹悬浮底栏
     )
 )
 

@@ -51,6 +51,41 @@ object AppleSpringSpecs {
         dampingRatio = 0.82f,
         stiffness = Spring.StiffnessMedium
     )
+
+    /**
+     * 底部浮层与抽屉弹簧 (Sheet / Drawer Spring, dampingRatio = 0.82f, stiffness = 380f)
+     * 严格遵循 Apple WWDC 2018 Fluid Interfaces 官方推荐规范 (Damping 0.8, Response 0.3s)
+     * 特点：兼具大行程位移的平滑速度过渡与落定位点时的微弱果冻吸附感。
+     * 适用于：底部快速新建抽屉 (QuickCreateSheet)、代码全屏查看器下落、弹窗浮层展开。
+     */
+    val SheetSpring = spring<Float>(
+        dampingRatio = 0.82f,
+        stiffness = 380f
+    )
+
+    /**
+     * 泛型临界阻尼弹簧构造器（适用于 Dp、Offset、IntOffset、Float 等）
+     */
+    fun <T> criticallyDamped() = spring<T>(
+        dampingRatio = 1.0f,
+        stiffness = Spring.StiffnessMedium
+    )
+
+    /**
+     * 泛型微回弹动量弹簧构造器
+     */
+    fun <T> momentum() = spring<T>(
+        dampingRatio = 0.85f,
+        stiffness = Spring.StiffnessMediumLow
+    )
+
+    /**
+     * 泛型抽屉浮层弹簧构造器
+     */
+    fun <T> sheet() = spring<T>(
+        dampingRatio = 0.82f,
+        stiffness = 380f
+    )
 }
 
 /**

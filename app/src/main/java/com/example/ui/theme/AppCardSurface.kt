@@ -1,0 +1,117 @@
+package com.example.ui.theme
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/**
+ * SnippetStudio 全应用统一触感卡片表面系统 (Tactile Card Surface System)
+ *
+ * 核心规范设计哲学：
+ * 1. 消除生硬硬边：白昼模式下彻底去除 1px 灰色生硬描边，转为多层柔和漫反射环境阴影 (Soft Diffused Shadows)；
+ * 2. 纯白温润浮雕：卡片基底采用纯白微浮雕 (Pure Ceramic White)，与晨曦微暖底色形成自然高级反差；
+ * 3. 严格分级圆角：Level 1 大卡片统一 24dp 超椭圆；Level 2 紧凑/折叠卡片统一 20dp；Level 3 搜索岛统一 18dp；
+ * 4. 暗夜纯黑自愈：暗夜模式下无缝契合 Xiaomi 17 OLED Pure Black 0 功耗像素关断与纳米微切边；
+ * 5. 120Hz 零 GC 内存抖动：所有形状与颜色句柄均静态常驻，滑动阶段零临时对象生成。
+ */
+
+// =========================================================
+// 1. 全应用统一圆角分级 (Corner Radius Hierarchy)
+// =========================================================
+val CardRadiusLarge = 24.dp      // Level 1: 核心独立大卡片 (SnippetCard, FolderGalleryCard, SettingGroupCard, StorageOverviewHero)
+val CardRadiusMedium = 20.dp     // Level 2: 紧凑与折叠标头 (CompactSnippetCard, FolderAccordionHeader, TemplateShortcutsGrid)
+val CardRadiusSmall = 18.dp      // Level 3: 悬浮搜索与输入岛 (Search Island, Folder Nav Island)
+val CardRadiusPill = 999.dp      // Level 4: 物理药丸与微型徽标 (LanguageBadge, FilterChips, CountPill)
+
+val CardShapeLarge = RoundedCornerShape(CardRadiusLarge)
+val CardShapeMedium = RoundedCornerShape(CardRadiusMedium)
+val CardShapeSmall = RoundedCornerShape(CardRadiusSmall)
+val CardShapePill = RoundedCornerShape(CardRadiusPill)
+
+// =========================================================
+// 2. 漫反射环境光阴影色温系统 (Ambient Soft Shadows)
+// =========================================================
+// 晨曦暖调微温漫反射环境阴影色 (Warm Amber Mist)
+val SoftAmbientShadowWarm = Color(0x1CC5B4A6)
+val SoftSpotShadowWarm = Color(0x0EC5B4A6)
+
+// 暗夜沉浸阴影
+val DarkAmbientShadow = Color(0x60000000)
+val DarkSpotShadow = Color(0x40000000)
+
+/**
+ * 🌟 Apple Pro Display XDR 级 45° 迎光纳米微晶高光切边画刷 (静态单例，120Hz 零 GC)
+ * 左上角迎光面呈现 0.5px 微高光折射，右下角背光面自然隐入 OLED 纯黑，极具物理材质折射感
+ */
+val DarkSpecularBorderBrush = Brush.linearGradient(
+    colors = listOf(
+        Color(0x38FFFFFF), // 顶部/左上迎光微晶高光
+        Color(0x16FFFFFF),
+        Color(0x0AFFFFFF),
+        Color(0x02000000)  // 底部背光自然融入纯黑
+    ),
+    start = androidx.compose.ui.geometry.Offset.Zero,
+    end = androidx.compose.ui.geometry.Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+)
+
+// =========================================================
+// 3. 全应用统一卡片材质修饰符 (Tactile Card Surface Modifier)
+// =========================================================
+/**
+ * 为任意组件一键挂载统一的触感卡片材质：
+ * 自动处理白昼纯白微浮雕与暗夜黑晶纯黑关断，消除页面卡片风格不一致的隐患。
+ */
+fun Modifier.tactileCardSurface(
+    isDark: Boolean,
+    shape: Shape = CardShapeLarge,
+    elevation: Dp = 4.dp
+): Modifier = this
+    .shadow(
+        elevation = if (isDark) 0.dp else elevation,
+        shape = shape,
+        clip = false,
+        ambientColor = SoftAmbientShadowWarm,
+        spotColor = SoftSpotShadowWarm
+    )
+    .clip(shape)
+    .background(
+        if (isDark) DarkSurfaceCard else Color.White
+    )
+    .then(
+        if (isDark) {
+            Modifier.border(
+                width = 0.5.dp,
+                brush = DarkSpecularBorderBrush,
+                shape = shape
+            )
+        } else {
+            Modifier // 白昼模式完全移除生硬的 1px 细线边框，纯靠漫反射软阴影立体分层
+        }
+    )
+
+/**
+ * 全应用统一代码预览槽与内胆容器材质 (Porcelain Gutter Surface)
+ */
+fun Modifier.tactileGutterSurface(
+    isDark: Boolean,
+    shape: Shape = RoundedCornerShape(16.dp)
+): Modifier = this
+    .clip(shape)
+    .background(
+        if (isDark) DarkCodeGutter else PorcelainCodeGutter
+    )
+    .then(
+        if (isDark) {
+            Modifier.border(0.5.dp, Color(0x12FFFFFF), shape)
+        } else {
+            Modifier.border(0.5.dp, Color(0x08000000), shape)
+        }
+    )

@@ -156,3 +156,12 @@ object CodeTypography {
     )
 }
 
+/**
+ * 扩展函数：为任意 TextStyle 快捷注入等宽数字 (Tabular Figures)
+ * 彻底消除时间戳、计数值、进度与行号跳变时的横向抖动
+ */
+fun TextStyle.withTabularNumbers(): TextStyle = this.copy(
+    fontFeatureSettings = if (this.fontFeatureSettings.isNullOrEmpty()) "tnum" else "${this.fontFeatureSettings}, tnum"
+)
+
+

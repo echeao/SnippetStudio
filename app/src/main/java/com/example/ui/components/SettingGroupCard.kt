@@ -54,6 +54,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.luminance
 import com.example.ui.theme.BrandRose
+import com.example.ui.theme.CardShapeLarge
+import com.example.ui.theme.tactileCardSurface
 
 /**
  * 设置页面分组小标题
@@ -66,21 +68,20 @@ fun SettingSectionHeader(
 ) {
     Text(
         text = title,
-        fontSize = 12.sp,
+        fontSize = 12.5.sp,
         fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-        letterSpacing = 0.3.sp,
-        modifier = modifier.padding(start = 6.dp, top = 10.dp, bottom = 6.dp)
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier.padding(start = 6.dp, top = 16.dp, bottom = 6.dp)
     )
 }
 
 /**
- * 通用设置分组微晶卡片容器 (Specular Frosted Glass Card)
- * 深度对齐图 1 首页数据洞察与模板卡片规范：
- * 1. 45° 迎光双 Pass 物理高光切边（左上 Pure White 到右下浅冷石板线）
- * 2. 98% -> 93% 纯净冰透微晶雾面基底，透出底层全景柔光
- * 3. 彻底重置 shadowElevation = 0.dp，消灭 Android 系统级发灰黑圈
- * 4. 20dp 旗舰级大圆角，提供温润握持呼吸感
+ * 设置页面分组大卡片 (SettingGroupCard)
+ * 接入全应用统一触感卡片表面系统 (Tactile Card Surface System)：
+ * 1. 纯白温润浮雕基底，在白昼模式下彻底去除生硬 1px 细边框；
+ * 2. 24dp 旗舰级超椭圆大圆角，与主页 SnippetCard 保持绝对视觉一致；
+ * 3. 漫反射环境暖调微光阴影，消除 Android 系统级发灰黑圈；
+ * 4. 暗夜模式自适应纯黑关断与纳米微切边。
  */
 @Composable
 fun SettingGroupCard(
@@ -90,62 +91,15 @@ fun SettingGroupCard(
 ) {
     val isDark = isDarkTheme ?: (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
 
-    // 🌟 1. 45° 迎光微晶高光切边（硬件加速单 Pass 线性着色器，120Hz 零重绘开销）
-    val specularBorderBrush = remember(isDark) {
-        if (isDark) {
-            Brush.linearGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.26f),
-                    Color.White.copy(alpha = 0.08f),
-                    Color(0x18FFFFFF),
-                    Color(0x06000000)
-                ),
-                start = Offset.Zero,
-                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-            )
-        } else {
-            Brush.linearGradient(
-                colors = listOf(
-                    Color.White,
-                    Color(0xFFE2E8F0),
-                    Color(0xFFE2E8F0)
-                ),
-                start = Offset.Zero,
-                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-            )
-        }
-    }
-
-    // 🌟 2. 极光纯净微晶雾面基底（去灰提纯，与环境光柔和交融）
-    val frostedSurfaceBrush = remember(isDark) {
-        if (isDark) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color(0xB8151D2A),
-                    Color(0x9E0E1422)
-                )
-            )
-        } else {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color(0xFAFFFFFF),
-                    Color(0xEEF8FAFF)
-                )
-            )
-        }
-    }
-
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = CardShapeLarge,
         color = Color.Transparent,
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(frostedSurfaceBrush)
-            .border(
-                width = 1.dp,
-                brush = specularBorderBrush,
-                shape = RoundedCornerShape(20.dp)
+            .tactileCardSurface(
+                isDark = isDark,
+                shape = CardShapeLarge,
+                elevation = 4.dp
             ),
         shadowElevation = 0.dp
     ) {
@@ -364,8 +318,10 @@ fun SettingSwitchRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(
+            .bouncyClickable(
                 enabled = enabled,
+                scaleDown = 0.985f,
+                hapticStyle = HapticStyle.CONFIRM,
                 onClick = { onCheckedChange(!checked) }
             )
             .padding(horizontal = 16.dp, vertical = 11.dp),
@@ -507,12 +463,11 @@ fun <T> AppSegmentedControl(
                             .weight(1f)
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(9.dp))
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
+                            .bouncyClickable(
+                                scaleDown = 0.96f,
+                                hapticStyle = HapticStyle.SELECTION_TICK,
                                 onClick = {
                                     if (selectedIndex != index) {
-                                        haptic.tick()
                                         onItemSelected(index)
                                     }
                                 }

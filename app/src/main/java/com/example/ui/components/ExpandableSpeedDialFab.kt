@@ -46,6 +46,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.BrandBlue
+import com.example.ui.util.HapticStyle
+import com.example.ui.util.bouncyClickable
 
 data class SpeedDialAction(
     val id: String,
@@ -154,7 +156,11 @@ private fun SpeedDialActionItem(
         horizontalArrangement = Arrangement.End,
         modifier = Modifier
             .clip(RoundedCornerShape(24.dp))
-            .clickable(onClick = onItemClick)
+            .bouncyClickable(
+                scaleDown = 0.94f,
+                hapticStyle = HapticStyle.CONFIRM,
+                onClick = onItemClick
+            )
             .padding(4.dp)
             .testTag(testTag)
     ) {

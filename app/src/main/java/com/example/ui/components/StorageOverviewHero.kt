@@ -42,6 +42,8 @@ import com.example.ui.theme.BrandEmerald
 import com.example.ui.theme.PulseGreenBg
 import com.example.ui.theme.PulseGreenText
 import androidx.compose.ui.graphics.luminance
+import com.example.ui.theme.CardShapeLarge
+import com.example.ui.theme.tactileCardSurface
 
 @Composable
 fun StorageOverviewHero(
@@ -55,63 +57,16 @@ fun StorageOverviewHero(
     // 优先采用显式传入的应用主题，同时以 MaterialTheme surface 亮度进行可靠双重兜底防主题失步
     val isDark = isDarkTheme ?: (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
 
-    // 🌟 1. 45° 迎光微晶高光切边描边（硬件加速单 Pass 线性着色器）
-    val specularBorderBrush = androidx.compose.runtime.remember(isDark) {
-        if (isDark) {
-            Brush.linearGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.28f), // 左上角晶体迎光高反光
-                    Color.White.copy(alpha = 0.10f),
-                    Color(0x18FFFFFF),
-                    Color(0x06000000)                // 右下角背光面深暗消融
-                ),
-                start = Offset.Zero,
-                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-            )
-        } else {
-            Brush.linearGradient(
-                colors = listOf(
-                    Color.White,       // 迎光切角纯白微光
-                    Color(0xFFE2E8F0), // 极细冷调浅石板线，明亮干净
-                    Color(0xFFE2E8F0)  // 闭环清晰轮廓，0 黑色插值，0 灰泥
-                ),
-                start = Offset.Zero,
-                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-            )
-        }
-    }
-
-    // 🌟 2. 极光纯净微晶雾面基底（去灰提纯，剔透晶莹）
-    val frostedSurfaceBrush = androidx.compose.runtime.remember(isDark) {
-        if (isDark) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color(0xB8151D2A), // 深黑微晶透光雾面 (72% alpha)
-                    Color(0x9E0E1422)  // 62% alpha 透出底部深邃黑阶
-                )
-            )
-        } else {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color(0xFAFFFFFF), // 98% alpha 纯净微晶透白，告别沉郁发灰
-                    Color(0xEEF8FAFF)  // 93% alpha 极净冰透白，与环境光柔和交融
-                )
-            )
-        }
-    }
-
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(frostedSurfaceBrush)
-            .border(
-                width = 1.dp,
-                brush = specularBorderBrush,
-                shape = RoundedCornerShape(24.dp)
+            .tactileCardSurface(
+                isDark = isDark,
+                shape = CardShapeLarge,
+                elevation = 5.dp
             ),
         color = Color.Transparent,
-        shadowElevation = 0.dp // 彻底重置为 0.dp，掐断 Android 系统黑漫反射阴影，消灭四周脏灰黑圈
+        shadowElevation = 0.dp
     ) {
         Column(
             modifier = Modifier.padding(18.dp)
