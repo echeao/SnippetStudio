@@ -74,6 +74,8 @@ import com.example.ui.syntax.SyntaxHighlighter
 import com.example.ui.theme.BrandAmber
 import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.BrandEmerald
+import com.example.ui.util.HapticStyle
+import com.example.ui.util.bouncyClickable
 import com.example.ui.util.bouncyPress
 import com.example.ui.util.rememberAppHaptics
 import java.text.SimpleDateFormat
@@ -543,13 +545,11 @@ fun CodeViewerModal(
                     .fillMaxWidth()
                     .then(
                         if (onRename != null) {
-                            Modifier.clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) {
-                                haptics.tick()
-                                onRename(snippet)
-                            }
+                            Modifier.bouncyClickable(
+                                scaleDown = 0.98f,
+                                hapticStyle = HapticStyle.CONFIRM,
+                                onClick = { onRename(snippet) }
+                            )
                         } else Modifier
                     ),
                 verticalAlignment = Alignment.CenterVertically

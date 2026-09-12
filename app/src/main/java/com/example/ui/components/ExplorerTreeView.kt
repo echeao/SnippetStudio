@@ -934,8 +934,8 @@ private fun TreeFolderRow(
     val chevronRotation by animateFloatAsState(
         targetValue = if (folderNode.isExpanded) 90f else 0f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessLow
+            dampingRatio = 0.82f,
+            stiffness = Spring.StiffnessMedium
         ),
         label = "tree_chevron_rotation"
     )
@@ -1140,7 +1140,7 @@ private fun TreeSnippetRow(
             .clip(RoundedCornerShape(10.dp))
             .bouncyClickable(
                 scaleDown = 0.985f,
-                hapticStyle = HapticStyle.TICK,
+                hapticStyle = HapticStyle.DUAL_PHASE,
                 onClick = onClick
             )
             .testTag("tree_snippet_row_${snippet.id}")

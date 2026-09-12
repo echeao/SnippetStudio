@@ -16,10 +16,14 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import com.example.ui.util.AppleSpringSpecs
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -175,6 +179,9 @@ fun QuickCreateSheet(
 
     // 🌟 物理动量引擎核心控制器：0f = 屏幕底部隐退状态，1f = 悬浮就位展开
     val animProgress = remember { Animatable(0f) }
+    // 🌟 Apple Design 1:1 跟手拖拽物理位移控制器与速度追踪器
+    val dragOffsetY = remember { Animatable(0f) }
+    val velocityTracker = remember { VelocityTracker() }
     val coroutineScope = rememberCoroutineScope()
     var isDismissing by remember { mutableStateOf(false) }
 
@@ -182,10 +189,7 @@ fun QuickCreateSheet(
     LaunchedEffect(Unit) {
         animProgress.animateTo(
             targetValue = 1f,
-            animationSpec = spring(
-                dampingRatio = 0.80f, // 黄金阻尼，微过冲回弹，赋予实体微晶质量感
-                stiffness = 380f      // 高响应度刚度，约 220ms 满帧就位
-            )
+            animationSpec = AppleSpringSpecs.SheetSpring
         )
     }
 
@@ -229,18 +233,18 @@ fun QuickCreateSheet(
     }
 
     // 动态计算手势横条与系统导航栏高度
-    // 遵循 Xiaomi 17 & HyperOS 全面屏与大 R 角规范：
-    // 1. 采用同窗原生全景浮层架构 (In-Window Overlay)，与宿主 Activity 共享同一个 Edge-to-Edge Window；
-    // 2. 55% 暗色微晶遮罩从屏幕物理底边 100% 贯穿至微孔屏最顶端，彻底从根源上消灭原生 DialogWindow 带来的状态栏白色块！
-    // 3. 优化微晶浮岛底部悬浮高度：保持手势横条上方 12dp 黄金呼吸留白，兼顾完全隐藏手势条时的 16dp 安全边距；
-    // 4. 显式注入 Surface(shape = RoundedCornerShape(32.dp))，确保阴影与微晶背景完全同心闭合。
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val floatingBottomPadding = maxOf(navBarBottom + 12.dp, 16.dp)
+
+    // 动态计算下拉拖拽衰减进度
+    val currentDragY = dragOffsetY.value.coerceAtLeast(0f)
+    val dragAlphaFactor = (1f - (currentDragY / 700f)).coerceIn(0f, 1f)
+    val effectiveMaskAlpha = (0.55f * animProgress.value * dragAlphaFactor).coerceIn(0f, 0.55f)
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.55f * animProgress.value))
+            .background(Color.Black.copy(alpha = effectiveMaskAlpha))
             .clickable(enabled = !isDismissing) {
                 dismissWithAnimation(onDismiss)
             },
@@ -257,10 +261,66 @@ fun QuickCreateSheet(
                     .graphicsLayer {
                         // 🚀 120Hz 满帧零 GC：纯 GPU 阶段位移、缩放与透明度变换，不触发 Compose Measure/Layout
                         val progress = animProgress.value
-                        translationY = (1f - progress) * 180.dp.toPx()
-                        scaleX = 0.93f + 0.07f * progress
-                        scaleY = 0.93f + 0.07f * progress
-                        alpha = progress.coerceIn(0f, 1f)
+                        val totalTranslationY = (1f - progress) * 180.dp.toPx() + dragOffsetY.value
+                        translationY = totalTranslationY
+                        val baseScale = 0.93f + 0.07f * progress
+                        val dragScaleMod = if (dragOffsetY.value > 0f) {
+                            (1f - (dragOffsetY.value / 1400f)).coerceIn(0.92f, 1f)
+                        } else {
+                            (1f + (-dragOffsetY.value / 1800f)).coerceIn(1f, 1.03f)
+                        }
+                        scaleX = baseScale * dragScaleMod
+                        scaleY = baseScale * dragScaleMod
+                        alpha = progress.coerceIn(0f, 1f) * dragAlphaFactor
+                    }
+                    .pointerInput(Unit) {
+                        detectVerticalDragGestures(
+                            onDragStart = {
+                                velocityTracker.resetTracking()
+                            },
+                            onDragEnd = {
+                                val velocityY = velocityTracker.calculateVelocity().y
+                                coroutineScope.launch {
+                                    val currentY = dragOffsetY.value
+                                    val thresholdPx = 90.dp.toPx()
+                                    // 🌟 Apple 动量投射：瞬时速度 > 1200px/s 或下滑超过 90dp 时顺畅飞出关闭
+                                    if (velocityY > 1200f || currentY > thresholdPx) {
+                                        haptics.tick()
+                                        isDismissing = true
+                                        dragOffsetY.animateTo(
+                                            targetValue = 600.dp.toPx(),
+                                            animationSpec = AppleSpringSpecs.SheetSpring,
+                                            initialVelocity = velocityY
+                                        )
+                                        onDismiss()
+                                    } else {
+                                        // 未达到阈值，以 Apple WWDC 标准弹簧平顺吸附归位
+                                        dragOffsetY.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = AppleSpringSpecs.SheetSpring,
+                                            initialVelocity = velocityY
+                                        )
+                                    }
+                                }
+                            },
+                            onVerticalDrag = { change, dragAmount ->
+                                change.consume()
+                                velocityTracker.addPosition(change.uptimeMillis, change.position)
+                                coroutineScope.launch {
+                                    val current = dragOffsetY.value
+                                    val newTarget = if (current + dragAmount < 0f) {
+                                        // 向上越界施加 Apple 物理橡皮筋弹性阻尼 (Rubber-banding)
+                                        val over = -(current + dragAmount)
+                                        val maxOverPx = 36.dp.toPx()
+                                        val damped = (over * 0.22f).coerceAtMost(maxOverPx)
+                                        -damped
+                                    } else {
+                                        current + dragAmount
+                                    }
+                                    dragOffsetY.snapTo(newTarget)
+                                }
+                            }
+                        )
                     }
                     .clickable(enabled = false) {} // 拦截内部点击冒泡
                     .border(
@@ -274,8 +334,20 @@ fun QuickCreateSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 22.dp)
+                        .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 22.dp)
                 ) {
+                    // 🌟 1. Apple WWDC 居中触感胶囊拖拽指示条 (Tactile Drag Handle)
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .padding(bottom = 12.dp)
+                            .width(36.dp)
+                            .height(4.5.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isDark) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.16f)
+                            )
+                    )
 
                     // 🌟 2. 标题行与来源指示徽标
                     Row(
