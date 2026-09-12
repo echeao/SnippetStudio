@@ -273,55 +273,6 @@ fun QuickCreateSheet(
                         scaleY = baseScale * dragScaleMod
                         alpha = progress.coerceIn(0f, 1f) * dragAlphaFactor
                     }
-                    .pointerInput(Unit) {
-                        detectVerticalDragGestures(
-                            onDragStart = {
-                                velocityTracker.resetTracking()
-                            },
-                            onDragEnd = {
-                                val velocityY = velocityTracker.calculateVelocity().y
-                                coroutineScope.launch {
-                                    val currentY = dragOffsetY.value
-                                    val thresholdPx = 90.dp.toPx()
-                                    // 🌟 Apple 动量投射：瞬时速度 > 1200px/s 或下滑超过 90dp 时顺畅飞出关闭
-                                    if (velocityY > 1200f || currentY > thresholdPx) {
-                                        haptics.tick()
-                                        isDismissing = true
-                                        dragOffsetY.animateTo(
-                                            targetValue = 600.dp.toPx(),
-                                            animationSpec = AppleSpringSpecs.SheetSpring,
-                                            initialVelocity = velocityY
-                                        )
-                                        onDismiss()
-                                    } else {
-                                        // 未达到阈值，以 Apple WWDC 标准弹簧平顺吸附归位
-                                        dragOffsetY.animateTo(
-                                            targetValue = 0f,
-                                            animationSpec = AppleSpringSpecs.SheetSpring,
-                                            initialVelocity = velocityY
-                                        )
-                                    }
-                                }
-                            },
-                            onVerticalDrag = { change, dragAmount ->
-                                change.consume()
-                                velocityTracker.addPosition(change.uptimeMillis, change.position)
-                                coroutineScope.launch {
-                                    val current = dragOffsetY.value
-                                    val newTarget = if (current + dragAmount < 0f) {
-                                        // 向上越界施加 Apple 物理橡皮筋弹性阻尼 (Rubber-banding)
-                                        val over = -(current + dragAmount)
-                                        val maxOverPx = 36.dp.toPx()
-                                        val damped = (over * 0.22f).coerceAtMost(maxOverPx)
-                                        -damped
-                                    } else {
-                                        current + dragAmount
-                                    }
-                                    dragOffsetY.snapTo(newTarget)
-                                }
-                            }
-                        )
-                    }
                     .clickable(enabled = false) {} // 拦截内部点击冒泡
                     .border(
                         width = 1.dp,
@@ -336,25 +287,80 @@ fun QuickCreateSheet(
                         .fillMaxWidth()
                         .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 22.dp)
                 ) {
-                    // 🌟 1. Apple WWDC 居中触感胶囊拖拽指示条 (Tactile Drag Handle)
-                    Box(
+                    // 🌟 1. Apple WWDC 专属顶部手势安全抓取区（包含居中胶囊条与标题行）
+                    // 专用于 1:1 跟手下拉关闭与动量投射，彻底隔离下方代码框的垂直滚动，杜绝手势劫持！
+                    Column(
                         modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .padding(bottom = 12.dp)
-                            .width(36.dp)
-                            .height(4.5.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (isDark) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.16f)
-                            )
-                    )
-
-                    // 🌟 2. 标题行与来源指示徽标
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .fillMaxWidth()
+                            .pointerInput(Unit) {
+                                detectVerticalDragGestures(
+                                    onDragStart = {
+                                        velocityTracker.resetTracking()
+                                    },
+                                    onDragEnd = {
+                                        val velocityY = velocityTracker.calculateVelocity().y
+                                        coroutineScope.launch {
+                                            val currentY = dragOffsetY.value
+                                            val thresholdPx = 90.dp.toPx()
+                                            // 🌟 Apple 动量投射：瞬时速度 > 1200px/s 或下滑超过 90dp 时顺畅飞出关闭
+                                            if (velocityY > 1200f || currentY > thresholdPx) {
+                                                haptics.tick()
+                                                isDismissing = true
+                                                dragOffsetY.animateTo(
+                                                    targetValue = 600.dp.toPx(),
+                                                    animationSpec = AppleSpringSpecs.SheetSpring,
+                                                    initialVelocity = velocityY
+                                                )
+                                                onDismiss()
+                                            } else {
+                                                // 未达到阈值，以 Apple WWDC 标准弹簧平顺吸附归位
+                                                dragOffsetY.animateTo(
+                                                    targetValue = 0f,
+                                                    animationSpec = AppleSpringSpecs.SheetSpring,
+                                                    initialVelocity = velocityY
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onVerticalDrag = { change, dragAmount ->
+                                        change.consume()
+                                        velocityTracker.addPosition(change.uptimeMillis, change.position)
+                                        coroutineScope.launch {
+                                            val current = dragOffsetY.value
+                                            val newTarget = if (current + dragAmount < 0f) {
+                                                // 向上越界施加 Apple 物理橡皮筋弹性阻尼 (Rubber-banding)
+                                                val over = -(current + dragAmount)
+                                                val maxOverPx = 36.dp.toPx()
+                                                val damped = (over * 0.22f).coerceAtMost(maxOverPx)
+                                                -damped
+                                            } else {
+                                                current + dragAmount
+                                            }
+                                            dragOffsetY.snapTo(newTarget)
+                                        }
+                                    }
+                                )
+                            }
                     ) {
+                        // 🌟 Apple WWDC 居中触感胶囊拖拽指示条 (Tactile Drag Handle)
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .padding(top = 2.dp, bottom = 12.dp)
+                                .width(36.dp)
+                                .height(4.5.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isDark) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.16f)
+                                )
+                        )
+
+                        // 🌟 2. 标题行与来源指示徽标
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -416,6 +422,7 @@ fun QuickCreateSheet(
                                 modifier = Modifier.size(18.dp)
                             )
                         }
+                    }
                     }
 
                     Spacer(modifier = Modifier.height(14.dp))

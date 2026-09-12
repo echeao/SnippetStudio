@@ -34,6 +34,7 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -75,6 +76,7 @@ import com.example.ui.theme.CardShapeSmall
 import com.example.ui.theme.SoftAmbientShadowWarm
 import com.example.ui.theme.SoftSpotShadowWarm
 import com.example.ui.theme.tactileCardSurface
+import com.example.ui.theme.withTabularNumbers
 import com.example.ui.util.HapticStyle
 import com.example.ui.util.bouncyClickable
 import com.example.ui.util.bouncyPress
@@ -282,6 +284,12 @@ fun ExplorerTreeView(
         }
     }
 
+    // 🌟 8. 【修复 Bug 2 & 3】动态感知搜索/过滤状态与等宽数字：杜绝大标题与底部统计卡片片段数认知割裂
+    val snippetCountSummary = remember(isFilterActive, totalSnippetsCount, uiState.snippets.size) {
+        if (isFilterActive) "已筛选 $totalSnippetsCount / ${uiState.snippets.size} 个片段"
+        else "共 $totalSnippetsCount 个片段"
+    }
+
     LazyColumn(
         state = listState,
         contentPadding = contentPadding,
@@ -309,8 +317,9 @@ fun ExplorerTreeView(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "共 ${uiState.snippets.size} 个片段 · 资源树 · $folderCountLabel",
+                        text = "$snippetCountSummary · 资源树 · $folderCountLabel",
                         fontSize = 12.sp,
+                        style = LocalTextStyle.current.withTabularNumbers(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -832,6 +841,7 @@ fun ExplorerTreeView(
                         Text(
                             text = "$folderCountLabel · $totalSnippetsCount 个片段",
                             fontSize = 11.sp,
+                            style = LocalTextStyle.current.withTabularNumbers(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
                         )
                     }
