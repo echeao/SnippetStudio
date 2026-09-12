@@ -324,6 +324,10 @@ fun MainAppScreen(
                             haptics.tick()
                             viewModel.updateCodeFont(font)
                         },
+                        onSetFolderLayoutMode = { mode ->
+                            haptics.confirm()
+                            viewModel.setFolderLayoutMode(mode)
+                        },
                         onLocalFolderSelected = { uri, name ->
                             haptics.confirm()
                             viewModel.onLocalFolderSelected(uri, name)

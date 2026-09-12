@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.AppThemeMode
 import com.example.data.model.CodeThemeType
 import com.example.data.model.CodeThemes
+import com.example.data.model.FolderLayoutMode
 import com.example.ui.components.AppSegmentedControl
 import com.example.ui.components.SettingDivider
 import com.example.ui.components.SettingGroupCard
@@ -104,6 +105,7 @@ private enum class SettingsActiveSheet {
     NONE,
     THEME,
     FONT,
+    FOLDER_LAYOUT,
     EXPORT
 }
 
@@ -122,6 +124,7 @@ fun SettingsTab(
     onSetAppThemeMode: (AppThemeMode) -> Unit,
     onUpdateTheme: (CodeThemeType) -> Unit,
     onUpdateCodeFont: (CodeFontType) -> Unit = {},
+    onSetFolderLayoutMode: (FolderLayoutMode) -> Unit = {},
     onLocalFolderSelected: (Uri, String) -> Unit = { _, _ -> },
     onToggleLocalFolderEnabled: () -> Unit = {},
     onScanLocalFolder: () -> Unit = {},
@@ -141,6 +144,7 @@ fun SettingsTab(
     var activeSheet by remember { mutableStateOf(SettingsActiveSheet.NONE) }
     val themeSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val fontSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val folderLayoutSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val exportSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     // SAF 导出 Markdown 物理文件选择器 Launcher (彻底杜绝 Binder 内存溢出与闪退)
@@ -377,6 +381,34 @@ fun SettingsTab(
                         }
                     },
                     onClick = { activeSheet = SettingsActiveSheet.FONT }
+                )
+
+                SettingDivider(insetStart = 16.dp)
+
+                // 4. 文件仓库展示模式（单行入口，支持现代化多视图与极客树形视图切换）
+                SettingRowItem(
+                    title = "文件仓库排布风格",
+                    subtitle = when (uiState.folderLayoutMode) {
+                        FolderLayoutMode.MODERN -> "现代化视图 (手风琴折叠 / 双层画廊)"
+                        FolderLayoutMode.CLASSIC_TREE -> "极客树形视图 (资源管理器折叠树)"
+                    },
+                    icon = AppIcons.Settings.Folder.outlined,
+                    iconTint = BrandEmerald,
+                    trailingContent = {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = BrandEmerald.copy(alpha = 0.12f)
+                        ) {
+                            Text(
+                                text = if (uiState.folderLayoutMode == FolderLayoutMode.MODERN) "现代化" else "树形视图",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = BrandEmerald,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    },
+                    onClick = { activeSheet = SettingsActiveSheet.FOLDER_LAYOUT }
                 )
             }
         }
@@ -829,6 +861,180 @@ fun SettingsTab(
                                             maxLines = 1
                                         )
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        SettingsActiveSheet.FOLDER_LAYOUT -> {
+            ModalBottomSheet(
+                onDismissRequest = { activeSheet = SettingsActiveSheet.NONE },
+                sheetState = folderLayoutSheetState,
+                containerColor = MaterialTheme.colorScheme.surface,
+                tonalElevation = 2.dp,
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 20.dp, bottom = navBarBottom + 24.dp)
+                ) {
+                    Text(
+                        text = "文件仓库展示风格",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "选择适合您操作习惯的文件仓库结构组织模式",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Spacer(modifier = Modifier.height(18.dp))
+
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        // 选项 1：现代化多视图模式（推荐）
+                        val isModernSelected = uiState.folderLayoutMode == FolderLayoutMode.MODERN
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (isModernSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                if (isModernSelected) BrandBlue else MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .bouncyClickable(
+                                    scaleDown = 0.98f,
+                                    hapticStyle = HapticStyle.TICK,
+                                    onClick = {
+                                        haptics.confirm()
+                                        onSetFolderLayoutMode(FolderLayoutMode.MODERN)
+                                        activeSheet = SettingsActiveSheet.NONE
+                                    }
+                                )
+                                .testTag("folder_layout_option_modern")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                AppIconBadge(
+                                    icon = AppIcons.Nav.Dashboard.outlined,
+                                    tint = BrandBlue,
+                                    size = IconBadgeSize.REGULAR
+                                )
+                                Spacer(modifier = Modifier.width(14.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = "现代化多视图模式",
+                                            fontSize = 14.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Surface(
+                                            shape = RoundedCornerShape(4.dp),
+                                            color = BrandEmerald.copy(alpha = 0.15f)
+                                        ) {
+                                            Text(
+                                                text = "推荐",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = BrandEmerald,
+                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Text(
+                                        text = "支持微晶手风琴折叠与双层画廊大卡片，流体物理阻尼动效，适合触屏单手滑动",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        lineHeight = 16.sp
+                                    )
+                                }
+                                if (isModernSelected) {
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Icon(
+                                        imageVector = AppIcons.Action.Check,
+                                        contentDescription = "已选择",
+                                        tint = BrandBlue,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        // 选项 2：极客树形视图模式（经典）
+                        val isTreeSelected = uiState.folderLayoutMode == FolderLayoutMode.CLASSIC_TREE
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (isTreeSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                if (isTreeSelected) BrandBlue else MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .bouncyClickable(
+                                    scaleDown = 0.98f,
+                                    hapticStyle = HapticStyle.TICK,
+                                    onClick = {
+                                        haptics.confirm()
+                                        onSetFolderLayoutMode(FolderLayoutMode.CLASSIC_TREE)
+                                        activeSheet = SettingsActiveSheet.NONE
+                                    }
+                                )
+                                .testTag("folder_layout_option_tree")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                AppIconBadge(
+                                    icon = AppIcons.Settings.Folder.outlined,
+                                    tint = BrandPurple,
+                                    size = IconBadgeSize.REGULAR
+                                )
+                                Spacer(modifier = Modifier.width(14.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "极客树形视图模式",
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Text(
+                                        text = "经典 IDE 资源管理器折叠缩进树，层次分明深度嵌套，适合桌面大屏或重度极客",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        lineHeight = 16.sp
+                                    )
+                                }
+                                if (isTreeSelected) {
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Icon(
+                                        imageVector = AppIcons.Action.Check,
+                                        contentDescription = "已选择",
+                                        tint = BrandBlue,
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
                             }
                         }
