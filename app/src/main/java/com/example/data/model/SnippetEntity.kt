@@ -3,10 +3,16 @@ package com.example.data.model
 import androidx.compose.runtime.Immutable
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 @Immutable
-@Entity(tableName = "snippets")
+@Entity(
+    tableName = "snippets",
+    indices = [
+        Index(value = ["folder_path"])
+    ]
+)
 data class SnippetEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
@@ -51,8 +57,35 @@ data class SnippetEntity(
     val localFileUri: String? = null,
 
     @ColumnInfo(name = "local_file_name")
-    val localFileName: String? = null
+    val localFileName: String? = null,
+
+    @ColumnInfo(name = "folder_path", defaultValue = "")
+    val folderPath: String = "" // 规范化相对路径，空字符串表示根目录或未归档
 ) {
+    /**
+     * 规范化后的纯净文件夹路径（去除首尾斜杠与非法空白，统一转换为 Linux/Git 格式的正斜杠）
+     */
+    val normalizedFolderPath: String
+        get() = folderPath.trim().replace('\\', '/').trim('/')
+
+    /**
+     * 实时获取当前代码片段期望映射的 Git 远端相对路径（含文件夹层级，例如 "snippets/algorithms/quicksort.py"）
+     */
+    val safeGitFilePath: String
+        get() {
+            val folder = normalizedFolderPath
+            return if (folder.isBlank()) {
+                "snippets/$safeGitFileName"
+            } else {
+                "snippets/$folder/$safeGitFileName"
+            }
+        }
+
+    /**
+     * 当前代码片段在 Git 仓库 snippets/ 目录下的相对子路径（含文件夹与文件名，例如 "algorithms/quicksort.py" 或 "quicksort.py"）
+     */
+    val currentGitRelativePath: String
+        get() = if (normalizedFolderPath.isBlank()) safeGitFileName else "$normalizedFolderPath/$safeGitFileName"
     /**
      * 高性能零堆分配行数统计：
      * 单趟扫描内容字符串中的换行符，避免每次滑动调用 split("\n") 产生大量临时 String 数组与对象垃圾
@@ -154,11 +187,32 @@ data class SnippetEntity(
          * @return 清洗后的安全文件名主干
          */
         fun sanitizeFileName(raw: String, defaultFallback: String = "snippet"): String {
-            return raw
+            val cleaned = raw
                 .replace(ILLEGAL_FILENAME_CHARS_REGEX, "_")
                 .replace(CONSECUTIVE_UNDERSCORES_REGEX, "_")
                 .trim { it <= ' ' || it == '.' || it == '_' }
-                .ifBlank { defaultFallback }
+
+            // 若清洗后为空，或完全不包含任何有效字母/数字/文字字符（如纯标点或纯特殊符号），优雅退化为保底文件名
+            return if (cleaned.isBlank() || cleaned.none { it.isLetterOrDigit() }) {
+                defaultFallback
+            } else {
+                cleaned
+            }
+        }
+
+        /**
+         * 全球化安全文件夹名称净化器
+         * 严格过滤物理文件系统非法字符，允许中日韩等多语言命名与正斜杠层级分割，去除冗余空段与相对路径攻击（如 ..）
+         */
+        fun sanitizeFolderName(raw: String): String {
+            return raw
+                .replace(Regex("[\\\\:*?\"<>|\\x00-\\x1F]"), "_")
+                .split('/')
+                .map { part ->
+                    part.trim { it <= ' ' || it == '.' }
+                }
+                .filter { it.isNotBlank() && it != "." && it != ".." }
+                .joinToString("/")
         }
     }
 }

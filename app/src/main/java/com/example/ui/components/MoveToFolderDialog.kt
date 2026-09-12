@@ -1,0 +1,358 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.example.data.model.SnippetEntity
+import com.example.ui.components.icon.AppIcons
+import com.example.ui.components.icon.AppIconBadge
+import com.example.ui.components.icon.IconBadgeSize
+import com.example.ui.theme.BrandBlue
+import com.example.ui.util.bouncyPress
+import com.example.ui.util.rememberAppHaptics
+
+/**
+ * 代码片段移动至文件夹弹窗 (MoveToFolderDialog)
+ * 遵循 Xiaomi 17 HyperOS 微晶毛玻璃风格与触感反馈规范
+ */
+@Composable
+fun MoveToFolderDialog(
+    snippet: SnippetEntity,
+    existingFolders: List<String>,
+    onDismiss: () -> Unit,
+    onMoveToFolder: (targetFolder: String) -> Unit
+) {
+    val haptics = rememberAppHaptics()
+    var isCreatingNewFolder by remember { mutableStateOf(false) }
+    var newFolderName by remember { mutableStateOf("") }
+
+    val currentFolder = snippet.normalizedFolderPath
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 400.dp)
+                .padding(horizontal = 20.dp)
+                .testTag("dialog_move_to_folder")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp)
+            ) {
+                // 顶部标题与图标
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        AppIconBadge(
+                            icon = AppIcons.Settings.Folder.outlined,
+                            tint = BrandBlue,
+                            size = IconBadgeSize.SMALL
+                        )
+                        Column {
+                            Text(
+                                text = "移动至文件夹",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "当前片段: ${snippet.title}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = {
+                            haptics.tick()
+                            onDismiss()
+                        },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Action.Clear,
+                            contentDescription = "关闭",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                if (!isCreatingNewFolder) {
+                    Text(
+                        text = "选择归属目录",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 280.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        // 选项 1: 根目录（未分类）
+                        item {
+                            val isCurrent = currentFolder.isEmpty()
+                            FolderOptionRow(
+                                title = "📄 根目录 (未归类)",
+                                subtitle = if (isCurrent) "当前所在位置" else "移出所有文件夹",
+                                isSelected = isCurrent,
+                                onClick = {
+                                    haptics.confirm()
+                                    onMoveToFolder("")
+                                }
+                            )
+                        }
+
+                        // 选项 2: 已存在的各个文件夹
+                        items(existingFolders) { folder ->
+                            val isCurrent = currentFolder.equals(folder, ignoreCase = true)
+                            FolderOptionRow(
+                                title = "📁 $folder",
+                                subtitle = if (isCurrent) "当前所在位置" else "移动至该文件夹",
+                                isSelected = isCurrent,
+                                onClick = {
+                                    haptics.confirm()
+                                    onMoveToFolder(folder)
+                                }
+                            )
+                        }
+
+                        // 选项 3: 新建文件夹入口
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = BrandBlue.copy(alpha = 0.08f),
+                                border = BorderStroke(1.dp, BrandBlue.copy(alpha = 0.25f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        haptics.tick()
+                                        isCreatingNewFolder = true
+                                    }
+                                    .bouncyPress(scaleDown = 0.96f)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 13.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = AppIcons.Action.Add,
+                                        contentDescription = null,
+                                        tint = BrandBlue,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "新建文件夹并移入...",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = BrandBlue
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    // 新建文件夹输入面板
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "新建文件夹名称",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        OutlinedTextField(
+                            value = newFolderName,
+                            onValueChange = { newFolderName = it },
+                            placeholder = { Text("例如：算法刷题、Web前端、实用脚本") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = BrandBlue,
+                                cursorColor = BrandBlue
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("input_new_folder_name")
+                        )
+
+                        Spacer(modifier = Modifier.height(18.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    haptics.subtle()
+                                    isCreatingNewFolder = false
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(42.dp)
+                            ) {
+                                Text("返回列表")
+                            }
+
+                            Button(
+                                onClick = {
+                                    val sanitized = SnippetEntity.sanitizeFolderName(newFolderName)
+                                    if (sanitized.isNotBlank()) {
+                                        haptics.confirm()
+                                        onMoveToFolder(sanitized)
+                                    }
+                                },
+                                enabled = newFolderName.isNotBlank(),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(42.dp)
+                            ) {
+                                Text("确定移入", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FolderOptionRow(
+    title: String,
+    subtitle: String,
+    isSelected: Boolean,
+    onClick: () -> Unit
+) {
+    val bg = if (isSelected) BrandBlue.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+    val border = if (isSelected) BorderStroke(1.2.dp, BrandBlue.copy(alpha = 0.5f)) else BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = bg,
+        border = border,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .bouncyPress(scaleDown = 0.98f)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    fontSize = 13.5.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isSelected) BrandBlue else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                )
+            }
+
+            if (isSelected) {
+                Surface(
+                    shape = CircleShape,
+                    color = BrandBlue,
+                    modifier = Modifier.size(20.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = AppIcons.Action.Check,
+                            contentDescription = "当前选中",
+                            tint = Color.White,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

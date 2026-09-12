@@ -38,7 +38,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.components.AppToast
 import com.example.ui.components.CodeEditorSheet
 import com.example.ui.components.CodeViewerModal
+import com.example.ui.components.DeleteFolderConfirmDialog
 import com.example.ui.components.FloatingDockBar
+import com.example.ui.components.FolderEditDialog
+import com.example.ui.components.MoveToFolderDialog
 import com.example.ui.components.QuickCreateSheet
 import com.example.ui.components.RenameSnippetDialog
 import com.example.ui.components.TemplateManageDialog
@@ -236,6 +239,26 @@ fun MainAppScreen(
                         },
                         onRenameSnippet = { snippet ->
                             viewModel.openRenameDialog(snippet)
+                        },
+                        onSelectFolder = { folder ->
+                            haptics.tick()
+                            viewModel.selectFolder(folder)
+                        },
+                        onCreateFolder = {
+                            haptics.tick()
+                            viewModel.openCreateFolderDialog()
+                        },
+                        onRenameFolder = { folder ->
+                            haptics.tick()
+                            viewModel.openRenameFolderDialog(folder)
+                        },
+                        onDeleteFolder = { folder ->
+                            haptics.heavy()
+                            viewModel.openDeleteFolderDialog(folder)
+                        },
+                        onMoveSnippetToFolder = { snippet ->
+                            haptics.tick()
+                            viewModel.openMoveFolderDialog(snippet)
                         }
                     )
                     2 -> GitSyncTab(
@@ -497,6 +520,47 @@ fun MainAppScreen(
                     )
                 },
                 isDarkTheme = isDarkTheme
+            )
+        }
+
+        // 移动至文件夹微晶弹窗
+        if (uiState.snippetToMove != null) {
+            MoveToFolderDialog(
+                snippet = uiState.snippetToMove!!,
+                existingFolders = uiState.allFolders,
+                onDismiss = { viewModel.closeMoveFolderDialog() },
+                onMoveToFolder = { targetFolder ->
+                    viewModel.moveSnippetToFolder(uiState.snippetToMove!!, targetFolder)
+                }
+            )
+        }
+
+        // 新建 / 重命名文件夹弹窗
+        if (uiState.folderToRename != null) {
+            val initialName = uiState.folderToRename!!
+            val isRename = initialName.isNotEmpty()
+            FolderEditDialog(
+                initialName = initialName,
+                isRename = isRename,
+                onDismiss = { viewModel.closeRenameFolderDialog() },
+                onConfirm = { folderName ->
+                    if (isRename) {
+                        viewModel.renameFolder(initialName, folderName)
+                    } else {
+                        viewModel.createFolder(folderName)
+                    }
+                }
+            )
+        }
+
+        // 解散 / 删除文件夹确认弹窗
+        if (uiState.folderToDelete != null) {
+            DeleteFolderConfirmDialog(
+                folderName = uiState.folderToDelete!!,
+                onDismiss = { viewModel.closeDeleteFolderDialog() },
+                onConfirm = { deleteFiles ->
+                    viewModel.deleteFolder(uiState.folderToDelete!!, deleteFiles)
+                }
             )
         }
     }

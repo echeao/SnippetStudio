@@ -56,6 +56,8 @@ data class SnippetUiState(
     val activeTab: Int = 0,
     val searchQuery: String = "",
     val selectedFilterTag: String = "all",
+    val selectedFolder: String? = null, // null 表示查看全部，"" 表示根目录未分类，其余为特定文件夹
+    val allFolders: List<String> = emptyList(), // 当前系统中存在的所有文件夹列表
     val sortOption: SortOption = SortOption.RECENT,
     val isLoading: Boolean = false,
     val isSyncing: Boolean = false,
@@ -73,7 +75,10 @@ data class SnippetUiState(
     val isLocalFolderEnabled: Boolean = false,
     val isQuickCreateOpen: Boolean = false,
     val quickCreateDraft: QuickCreateDraft? = null,
-    val snippetToRename: SnippetEntity? = null
+    val snippetToRename: SnippetEntity? = null,
+    val snippetToMove: SnippetEntity? = null,
+    val folderToRename: String? = null,
+    val folderToDelete: String? = null
 )
 
 /**
@@ -115,6 +120,10 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
     private val _isQuickCreateOpen = MutableStateFlow(false)
     private val _quickCreateDraft = MutableStateFlow<QuickCreateDraft?>(null)
     private val _snippetToRename = MutableStateFlow<SnippetEntity?>(null)
+    private val _selectedFolder = MutableStateFlow<String?>(null) // null 为查看全部，"" 为根目录未分类，其余为特定文件夹
+    private val _snippetToMove = MutableStateFlow<SnippetEntity?>(null)
+    private val _folderToRename = MutableStateFlow<String?>(null)
+    private val _folderToDelete = MutableStateFlow<String?>(null)
 
     // 搜索查询防抖流：隔离高频按键输入，打字即时响应而后台计算不掉帧
     @OptIn(kotlinx.coroutines.FlowPreview::class)
@@ -123,18 +132,28 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         .distinctUntilChanged()
 
     // 🌟 核心性能优化 1：独立的数据过滤与排序流水线
-    // 仅在真实代码列表、搜索词、分类标签或排序规则发生物理改变时触发计算，
+    // 仅在真实代码列表、搜索词、分类标签、选中文件夹或排序规则发生物理改变时触发计算，
     // 彻底解耦弹窗开关、Tab切换、Toast弹出等 UI 瞬态操作，杜绝多余的密集计算
     private val filteredDataFlow = combine(
         repository.allSnippets,
         debouncedSearchQuery,
         _selectedFilterTag,
+        _selectedFolder,
         _sortOption
-    ) { allSnippets, query, filterTag, sort ->
+    ) { allSnippets, query, filterTag, selectedFolder, sort ->
         val trimmedQuery = query.trim()
         val hasSearch = trimmedQuery.isNotEmpty()
 
         val filtered = allSnippets.filter { snippet ->
+            // 1. 文件夹筛选
+            val matchesFolder = when {
+                selectedFolder == null -> true // 查看全部
+                selectedFolder == "" -> snippet.normalizedFolderPath.isEmpty() // 仅根目录
+                else -> snippet.normalizedFolderPath.equals(selectedFolder, ignoreCase = true)
+            }
+            if (!matchesFolder) return@filter false
+
+            // 2. 标签与语法筛选
             val matchesFilter = when {
                 filterTag == "all" -> true
                 filterTag == "favorite" -> snippet.isStarred
@@ -171,62 +190,129 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         )
     }.distinctUntilChanged()
 
-    val uiState: StateFlow<SnippetUiState> = combine(
-        filteredDataFlow,
+    // =========================================================================
+    // 领域状态解耦与冷热隔离 (Domain State Decomposition)
+    // 彻底根除 31 个单体 Flow 混合扁平 Combine 造成的频繁 GC 与跨域震荡
+    // =========================================================================
+
+    private data class PreferencesState(
+        val gitConfig: GitConfig = GitConfig(),
+        val currentTheme: CodeThemeType = CodeThemeType.TOKYO_NIGHT,
+        val codeFont: CodeFontType = CodeFontType.SYSTEM_MONOSPACE,
+        val appThemeMode: AppThemeMode = AppThemeMode.SYSTEM,
+        val isCompactView: Boolean = false,
+        val localFolderUri: String? = null,
+        val localFolderName: String? = null,
+        val isLocalFolderEnabled: Boolean = false
+    )
+
+    private val preferencesStateFlow: StateFlow<PreferencesState> = combine(
         repository.gitConfigFlow,
         repository.themeFlow,
         repository.codeFontFlow,
         repository.appThemeModeFlow,
-        repository.syncHistory,
-        _activeTab,
-        _selectedFilterTag,
-        _sortOption,
-        _isSyncing,
-        _isTestingAuth,
+        repository.isCompactViewFlow,
+        repository.localFolderUriFlow,
+        repository.localFolderNameFlow,
+        repository.isLocalFolderEnabledFlow
+    ) { args: Array<Any?> ->
+        PreferencesState(
+            gitConfig = args[0] as GitConfig,
+            currentTheme = args[1] as CodeThemeType,
+            codeFont = args[2] as CodeFontType,
+            appThemeMode = args[3] as AppThemeMode,
+            isCompactView = args[4] as Boolean,
+            localFolderUri = args[5] as? String,
+            localFolderName = args[6] as? String,
+            isLocalFolderEnabled = args[7] as Boolean
+        )
+    }.distinctUntilChanged().stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = PreferencesState()
+    )
+
+    private data class ModalState(
+        val isEditorOpen: Boolean = false,
+        val editingSnippet: SnippetEntity? = null,
+        val isViewerOpen: Boolean = false,
+        val viewingSnippet: SnippetEntity? = null,
+        val toastMessage: String? = null,
+        val isTemplateManagerOpen: Boolean = false,
+        val editingTemplate: SnippetTemplateEntity? = null,
+        val isQuickCreateOpen: Boolean = false,
+        val quickCreateDraft: QuickCreateDraft? = null,
+        val snippetToRename: SnippetEntity? = null,
+        val snippetToMove: SnippetEntity? = null,
+        val folderToRename: String? = null,
+        val folderToDelete: String? = null
+    )
+
+    private val modalStateFlow: StateFlow<ModalState> = combine(
         _isEditorOpen,
         _editingSnippet,
         _isViewerOpen,
         _viewingSnippet,
         _toastMessage,
-        repository.allTemplates,
         _isTemplateManagerOpen,
         _editingTemplate,
-        repository.isCompactViewFlow,
-        repository.localFolderUriFlow,
-        repository.localFolderNameFlow,
-        repository.isLocalFolderEnabledFlow,
         _isQuickCreateOpen,
         _quickCreateDraft,
-        _snippetToRename
+        _snippetToRename,
+        _snippetToMove,
+        _folderToRename,
+        _folderToDelete
+    ) { args: Array<Any?> ->
+        ModalState(
+            isEditorOpen = args[0] as Boolean,
+            editingSnippet = args[1] as? SnippetEntity,
+            isViewerOpen = args[2] as Boolean,
+            viewingSnippet = args[3] as? SnippetEntity,
+            toastMessage = args[4] as? String,
+            isTemplateManagerOpen = args[5] as Boolean,
+            editingTemplate = args[6] as? SnippetTemplateEntity,
+            isQuickCreateOpen = args[7] as Boolean,
+            quickCreateDraft = args[8] as? QuickCreateDraft,
+            snippetToRename = args[9] as? SnippetEntity,
+            snippetToMove = args[10] as? SnippetEntity,
+            folderToRename = args[11] as? String,
+            folderToDelete = args[12] as? String
+        )
+    }.distinctUntilChanged().stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = ModalState()
+    )
+
+    val uiState: StateFlow<SnippetUiState> = combine(
+        filteredDataFlow,
+        preferencesStateFlow,
+        modalStateFlow,
+        repository.syncHistory,
+        repository.allTemplates,
+        repository.allFolders,
+        _activeTab,
+        _selectedFilterTag,
+        _selectedFolder,
+        _sortOption,
+        _isSyncing,
+        _isTestingAuth
     ) { args: Array<Any?> ->
         val filteredData = args[0] as FilteredData
-        val gitConfig = args[1] as GitConfig
-        val currentTheme = args[2] as CodeThemeType
-        val codeFont = args[3] as CodeFontType
-        val appThemeMode = args[4] as AppThemeMode
+        val prefs = args[1] as PreferencesState
+        val modals = args[2] as ModalState
         @Suppress("UNCHECKED_CAST")
-        val syncHistory = args[5] as List<SyncHistoryEntity>
+        val syncHistory = args[3] as List<SyncHistoryEntity>
+        @Suppress("UNCHECKED_CAST")
+        val allTemplates = args[4] as List<SnippetTemplateEntity>
+        @Suppress("UNCHECKED_CAST")
+        val allFolders = args[5] as List<String>
         val activeTab = args[6] as Int
         val filterTag = args[7] as String
-        val sort = args[8] as SortOption
-        val isSyncing = args[9] as Boolean
-        val isTestingAuth = args[10] as Boolean
-        val isEditorOpen = args[11] as Boolean
-        val editingSnippet = args[12] as? SnippetEntity
-        val isViewerOpen = args[13] as Boolean
-        val viewingSnippet = args[14] as? SnippetEntity
-        val toastMessage = args[15] as? String
-        @Suppress("UNCHECKED_CAST")
-        val allTemplates = args[16] as List<SnippetTemplateEntity>
-        val isTemplateManagerOpen = args[17] as Boolean
-        val editingTemplate = args[18] as? SnippetTemplateEntity
-        val isCompactView = args[19] as Boolean
-        val localFolderUri = args[20] as? String
-        val localFolderName = args[21] as? String
-        val isLocalFolderEnabled = args[22] as Boolean
-        val isQuickCreateOpen = args[23] as Boolean
-        val quickCreateDraft = args[24] as? QuickCreateDraft
-        val snippetToRename = args[25] as? SnippetEntity
+        val selectedFolder = args[8] as? String
+        val sort = args[9] as SortOption
+        val isSyncing = args[10] as Boolean
+        val isTestingAuth = args[11] as Boolean
 
         SnippetUiState(
             snippets = filteredData.allSnippets,
@@ -235,31 +321,36 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             templates = allTemplates,
             totalCount = filteredData.allSnippets.size,
             starredCount = filteredData.starredCount,
-            gitConfig = gitConfig,
-            currentTheme = currentTheme,
-            codeFont = codeFont,
-            appThemeMode = appThemeMode,
+            gitConfig = prefs.gitConfig,
+            currentTheme = prefs.currentTheme,
+            codeFont = prefs.codeFont,
+            appThemeMode = prefs.appThemeMode,
             syncHistory = syncHistory,
             activeTab = activeTab,
             searchQuery = _searchQuery.value,
             selectedFilterTag = filterTag,
+            selectedFolder = selectedFolder,
+            allFolders = allFolders,
             sortOption = sort,
             isSyncing = isSyncing,
             isTestingAuth = isTestingAuth,
-            isEditorOpen = isEditorOpen,
-            editingSnippet = editingSnippet,
-            isViewerOpen = isViewerOpen,
-            viewingSnippet = viewingSnippet,
-            toastMessage = toastMessage,
-            isTemplateManagerOpen = isTemplateManagerOpen,
-            editingTemplate = editingTemplate,
-            isCompactView = isCompactView,
-            localFolderUri = localFolderUri,
-            localFolderName = localFolderName,
-            isLocalFolderEnabled = isLocalFolderEnabled,
-            isQuickCreateOpen = isQuickCreateOpen,
-            quickCreateDraft = quickCreateDraft,
-            snippetToRename = snippetToRename
+            isEditorOpen = modals.isEditorOpen,
+            editingSnippet = modals.editingSnippet,
+            isViewerOpen = modals.isViewerOpen,
+            viewingSnippet = modals.viewingSnippet,
+            toastMessage = modals.toastMessage,
+            isTemplateManagerOpen = modals.isTemplateManagerOpen,
+            editingTemplate = modals.editingTemplate,
+            isCompactView = prefs.isCompactView,
+            localFolderUri = prefs.localFolderUri,
+            localFolderName = prefs.localFolderName,
+            isLocalFolderEnabled = prefs.isLocalFolderEnabled,
+            isQuickCreateOpen = modals.isQuickCreateOpen,
+            quickCreateDraft = modals.quickCreateDraft,
+            snippetToRename = modals.snippetToRename,
+            snippetToMove = modals.snippetToMove,
+            folderToRename = modals.folderToRename,
+            folderToDelete = modals.folderToDelete
         )
     }.stateIn(
         scope = viewModelScope,
@@ -643,18 +734,21 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         category: String,
         content: String,
         isStarred: Boolean,
-        tags: String
+        tags: String,
+        folderPath: String? = null
     ) {
         viewModelScope.launch {
             val cleanTitle = title.trim().ifBlank { "${category}_片段" }
             val cleanContent = content.ifBlank { "// 空代码片段" }
 
             val existing = if (id > 0) repository.getSnippetById(id) else null
+            val effectiveFolder = folderPath ?: existing?.folderPath ?: (_selectedFolder.value ?: "")
             val isDirty = existing != null && (
                 existing.content != cleanContent ||
                 existing.title != cleanTitle ||
                 existing.category != category ||
-                existing.tags != tags
+                existing.tags != tags ||
+                existing.folderPath != effectiveFolder
             )
             val newSyncStatus = if (isDirty) "MODIFIED" else (existing?.gitSyncStatus ?: "LOCAL_ONLY")
 
@@ -675,7 +769,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
                 // 🌟 工业级闭环关键修复：完整继承保留已有物理磁盘文件关联，彻底杜绝分叉新建 _1.kt 文件
                 storageSource = existing?.storageSource ?: "INTERNAL",
                 localFileUri = existing?.localFileUri,
-                localFileName = existing?.localFileName
+                localFileName = existing?.localFileName,
+                folderPath = effectiveFolder
             )
 
             val savedId = repository.saveSnippet(snippet)
@@ -688,6 +783,147 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             closeEditor()
             showToast(if (id > 0) "修改已保存" else "已创建新代码片段")
         }
+    }
+
+    // ==========================================
+    // 文件夹管理体系交互入口 (Folder Architecture)
+    // ==========================================
+
+    /**
+     * 切换当前文件仓库选中的文件夹标签
+     * @param folder null 表示查看全部，"" 表示根目录，其余字符串为特定文件夹
+     */
+    fun selectFolder(folder: String?) {
+        _selectedFolder.value = folder
+    }
+
+    /**
+     * 打开代码片段移动至文件夹弹窗
+     */
+    fun openMoveFolderDialog(snippet: SnippetEntity) {
+        _snippetToMove.value = snippet
+    }
+
+    /**
+     * 关闭移动文件夹弹窗
+     */
+    fun closeMoveFolderDialog() {
+        _snippetToMove.value = null
+    }
+
+    /**
+     * 将代码片段移动至目标文件夹
+     */
+    fun moveSnippetToFolder(snippet: SnippetEntity, targetFolder: String) {
+        viewModelScope.launch {
+            val res = repository.moveSnippetToFolder(snippet.id, targetFolder)
+            res.fold(
+                onSuccess = { updated ->
+                    val targetDisplay = if (targetFolder.isBlank()) "根目录" else "文件夹「$targetFolder」"
+                    showToast("已移动至 $targetDisplay")
+                    if (_viewingSnippet.value?.id == snippet.id) {
+                        _viewingSnippet.value = updated
+                    }
+                },
+                onFailure = { error ->
+                    showToast("移动失败: ${error.message}")
+                }
+            )
+            _snippetToMove.value = null
+        }
+    }
+
+    /**
+     * 打开新建文件夹弹窗
+     */
+    fun openCreateFolderDialog() {
+        _folderToRename.value = ""
+    }
+
+    /**
+     * 打开重命名文件夹弹窗
+     */
+    fun openRenameFolderDialog(folder: String) {
+        _folderToRename.value = folder
+    }
+
+    /**
+     * 关闭重命名文件夹弹窗
+     */
+    fun closeRenameFolderDialog() {
+        _folderToRename.value = null
+    }
+
+    /**
+     * 执行重命名文件夹
+     */
+    fun renameFolder(oldFolder: String, newFolder: String) {
+        viewModelScope.launch {
+            val res = repository.renameFolder(oldFolder, newFolder)
+            res.fold(
+                onSuccess = { count ->
+                    showToast("文件夹已重命名为「$newFolder」（更新 $count 个片段）")
+                    if (_selectedFolder.value == oldFolder) {
+                        _selectedFolder.value = newFolder
+                    }
+                },
+                onFailure = { error ->
+                    showToast("重命名失败: ${error.message}")
+                }
+            )
+            _folderToRename.value = null
+        }
+    }
+
+    /**
+     * 打开删除/解散文件夹二次确认弹窗
+     */
+    fun openDeleteFolderDialog(folder: String) {
+        _folderToDelete.value = folder
+    }
+
+    /**
+     * 关闭删除文件夹弹窗
+     */
+    fun closeDeleteFolderDialog() {
+        _folderToDelete.value = null
+    }
+
+    /**
+     * 执行删除/解散文件夹
+     * @param deleteSnippets true: 连同内部片段一并删除; false: 仅解散文件夹，片段移至根目录
+     */
+    fun deleteFolder(folder: String, deleteSnippets: Boolean) {
+        viewModelScope.launch {
+            val res = repository.deleteFolder(folder, deleteSnippets)
+            res.fold(
+                onSuccess = { count ->
+                    val msg = if (deleteSnippets) "已删除文件夹「$folder」及 $count 个片段" else "已解散文件夹「$folder」，$count 个片段已归入根目录"
+                    showToast(msg)
+                    if (_selectedFolder.value == folder) {
+                        _selectedFolder.value = null
+                    }
+                },
+                onFailure = { error ->
+                    showToast("删除失败: ${error.message}")
+                }
+            )
+            _folderToDelete.value = null
+        }
+    }
+
+    /**
+     * 极速创建并进入新文件夹
+     */
+    fun createFolder(folderName: String) {
+        val sanitized = SnippetEntity.sanitizeFolderName(folderName)
+        if (sanitized.isBlank()) {
+            showToast("文件夹名称不能为空")
+            return
+        }
+        repository.registerCustomFolder(sanitized)
+        _selectedFolder.value = sanitized
+        showToast("已切换至文件夹：$sanitized")
     }
 
     fun deleteSnippet(snippet: SnippetEntity) {

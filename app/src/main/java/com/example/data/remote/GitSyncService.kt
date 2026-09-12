@@ -160,9 +160,15 @@ class GitSyncService {
         return try {
             val authHeader = formatAuthHeader(config.token)
             val newFileName = snippet.safeGitFileName
-            val newFilePath = "snippets/$newFileName"
-            val oldFileName = snippet.gitFileName
-            val isRename = !oldFileName.isNullOrBlank() && oldFileName != newFileName
+            val newFilePath = snippet.safeGitFilePath // 动态计算含文件夹的完整远端路径，如 "snippets/algorithms/quicksort.py"
+            val newRelativePath = snippet.currentGitRelativePath // 包含相对目录与安全文件名的精准路径，如 "algorithms/quicksort.py"
+            val oldGitRecorded = snippet.gitFileName
+
+            // 计算旧文件的可能路径（若旧记录未携带 snippets/ 前缀则自动补全，若此前携带了旧文件夹则保留匹配）
+            val oldFilePath = if (!oldGitRecorded.isNullOrBlank()) {
+                if (oldGitRecorded.startsWith("snippets/")) oldGitRecorded else "snippets/$oldGitRecorded"
+            } else null
+            val isPathChanged = oldFilePath != null && oldFilePath != newFilePath
 
             // 1. 检查目标新文件是否已有 SHA
             var newFileSha: String? = null
@@ -176,8 +182,8 @@ class GitSyncService {
                 Base64.NO_WRAP
             )
             val commitReq = RepoContentRequest(
-                message = if (isRename) {
-                    "Rename snippet: $oldFileName -> $newFileName (Snippet Studio)"
+                message = if (isPathChanged) {
+                    "Move/Rename snippet: $oldFilePath -> $newFilePath (Snippet Studio)"
                 } else {
                     "Update snippet: ${snippet.title} (Snippet Studio)"
                 },
@@ -192,22 +198,21 @@ class GitSyncService {
                 return Result.failure(Exception("同步至仓库失败: HTTP ${putResp.code()} ${putResp.message()}"))
             }
 
-            // 3. 🌟 原子化重命名：新文件写入成功后，若发生了重命名，立即清除远端旧路径文件
-            if (isRename && !oldFileName.isNullOrBlank()) {
-                val oldFilePath = "snippets/$oldFileName"
+            // 3. 🌟 原子化迁移：新文件写入成功后，若发生了路径改变或重命名，立即清除远端旧路径文件
+            if (isPathChanged && !oldFilePath.isNullOrBlank()) {
                 try {
                     val getOldResp = api.getRepoFile(authHeader, owner, config.repoName, oldFilePath, config.branch)
                     val oldSha = getOldResp.body()?.sha
                     if (!oldSha.isNullOrBlank()) {
                         val deleteReq = DeleteRepoContentRequest(
-                            message = "Remove old snippet after rename: $oldFileName (Snippet Studio)",
+                            message = "Remove old snippet after move/rename: $oldFilePath (Snippet Studio)",
                             sha = oldSha,
                             branch = config.branch
                         )
                         api.deleteRepoFile(authHeader, owner, config.repoName, oldFilePath, deleteReq)
                     }
                 } catch (e: Exception) {
-                    // 旧文件清理异常不阻断流程
+                    // 旧文件清理异常不阻断主流程
                     e.printStackTrace()
                 }
             }
@@ -217,7 +222,7 @@ class GitSyncService {
                 ?: "https://github.com/$owner/${config.repoName}/blob/${config.branch}/$newFilePath"
             val updated = snippet.copy(
                 gitSyncStatus = "SYNCED",
-                gitFileName = newFileName,
+                gitFileName = newRelativePath, // 🌟 持久化存储完整相对子路径，保障下次跨目录移动能100%准确定位并清除旧文件
                 gitHtmlUrl = safeHtmlUrl,
                 updatedAt = System.currentTimeMillis(),
                 lastSyncedAt = System.currentTimeMillis()
@@ -306,7 +311,49 @@ class GitSyncService {
     }
 
     /**
-     * 从 GitHub 远程仓库的 snippets/ 目录下拉取所有代码文件（实现 Repo 模式双向全双工闭环）
+     * 递归遍历获取 GitHub 仓库指定路径下的所有代码文件及相对文件夹归属
+     */
+    private suspend fun fetchRepoFilesRecursive(
+        authHeader: String,
+        owner: String,
+        repo: String,
+        path: String,
+        branch: String,
+        currentDepth: Int = 0,
+        maxDepth: Int = 4
+    ): List<Pair<RepoContentResponse, String>> {
+        if (currentDepth > maxDepth) return emptyList()
+        val response = api.getRepoDirectoryContents(authHeader, owner, repo, path, branch)
+        if (!response.isSuccessful || response.body() == null) return emptyList()
+
+        val items = response.body()!!
+        val filePairs = mutableListOf<Pair<RepoContentResponse, String>>()
+
+        for (item in items) {
+            val itemName = item.name ?: continue
+            val itemPath = item.path ?: "$path/$itemName"
+            if (item.type == "dir") {
+                // 子目录递归获取
+                val subFiles = fetchRepoFilesRecursive(authHeader, owner, repo, itemPath, branch, currentDepth + 1, maxDepth)
+                filePairs.addAll(subFiles)
+            } else {
+                // 计算相对于 "snippets/" 的文件夹相对路径
+                // 例如: "snippets/algorithms/quicksort.py" -> "algorithms"
+                // 例如: "snippets/quicksort.py" -> ""
+                val cleanPath = itemPath.removePrefix("snippets/").removePrefix("snippets")
+                val folder = if (cleanPath.contains('/')) {
+                    cleanPath.substringBeforeLast('/').trim('/')
+                } else {
+                    ""
+                }
+                filePairs.add(Pair(item, folder))
+            }
+        }
+        return filePairs
+    }
+
+    /**
+     * 从 GitHub 远程仓库的 snippets/ 目录及各级子目录下递归拉取所有代码文件（打通 GitHub 文件夹双向全双工闭环）
      */
     suspend fun pullRemoteRepoSnippets(
         config: GitConfig,
@@ -322,26 +369,29 @@ class GitSyncService {
 
         return try {
             val authHeader = formatAuthHeader(config.token)
-            val response = api.getRepoDirectoryContents(authHeader, owner, config.repoName, "snippets", config.branch)
-            if (!response.isSuccessful || response.body() == null) {
-                // 若目录不存在（例如初次建立尚未创建 snippets 目录），优雅返回空列表
-                if (response.code() == 404) {
-                    return Result.success(emptyList())
-                }
-                return Result.failure(Exception("拉取仓库目录失败: HTTP ${response.code()}"))
-            }
-
-            val fileList = response.body()!!
+            // 递归获取 snippets 目录下的所有文件与其所属的相对文件夹
+            val filePairs = fetchRepoFilesRecursive(authHeader, owner, config.repoName, "snippets", config.branch)
             val pulledSnippets = mutableListOf<SnippetEntity>()
 
-            for (fileItem in fileList) {
+            for ((fileItem, folder) in filePairs) {
                 val fileName = fileItem.name ?: continue
-                val path = fileItem.path ?: "snippets/$fileName"
+                val path = fileItem.path ?: if (folder.isBlank()) "snippets/$fileName" else "snippets/$folder/$fileName"
 
                 val ext = fileName.substringAfterLast('.', "")
                 val detectedLang = CodeLanguage.fromExtension(ext) ?: CodeLanguage.MARKDOWN
-                val existing = existingSnippets.firstOrNull {
-                    it.gitFileName == fileName || it.safeGitFileName == fileName
+                val relativePath = if (folder.isBlank()) fileName else "$folder/$fileName"
+
+                // 🌟 严格路径匹配模型（彻底根除跨子目录同名文件的错误绑定竞态）
+                val existing = existingSnippets.firstOrNull { local ->
+                    val matchesFolder = local.normalizedFolderPath.equals(folder, ignoreCase = true)
+                    val matchesFileName = local.safeGitFileName.equals(fileName, ignoreCase = true) ||
+                                          local.gitFileName?.substringAfterLast('/')?.equals(fileName, ignoreCase = true) == true ||
+                                          local.gitFileName?.equals(relativePath, ignoreCase = true) == true
+                    matchesFolder && matchesFileName
+                } ?: existingSnippets.firstOrNull { local ->
+                    // 仅当本地与远程同属根目录（空文件夹）且名称匹配时才允许兜底匹配，绝不跨子目录误认
+                    folder.isBlank() && local.normalizedFolderPath.isBlank() &&
+                    (local.safeGitFileName.equals(fileName, ignoreCase = true) || local.title.equals(fileName.substringBeforeLast('.'), ignoreCase = true))
                 }
 
                 // 🌟 性能增量优化：若本地已缓存且状态为已同步 SYNCED，直接复用避免针对未修改文件重复发起 HTTP 请求 (90%+ 流量节省)
@@ -371,15 +421,16 @@ class GitSyncService {
                     tags = existing?.tags?.ifBlank { "Git,Repo,${detectedLang.displayName}" } ?: "Git,Repo,${detectedLang.displayName}",
                     gitSyncStatus = "SYNCED",
                     gitGistId = null,
-                    gitFileName = fileName,
+                    gitFileName = relativePath, // 🌟 存储全相对子路径，保持三端路径映射完全一致
                     gitHtmlUrl = htmlUrl,
                     createdAt = existing?.createdAt ?: System.currentTimeMillis(),
-                    updatedAt = existing?.updatedAt ?: System.currentTimeMillis(),
+                    updatedAt = System.currentTimeMillis(),
                     lastSyncedAt = System.currentTimeMillis(),
                     // 继承保留本地物理磁盘属性
                     storageSource = existing?.storageSource ?: "INTERNAL",
                     localFileUri = existing?.localFileUri,
-                    localFileName = existing?.localFileName
+                    localFileName = existing?.localFileName,
+                    folderPath = if (folder.isNotBlank()) folder else (existing?.folderPath ?: "")
                 )
                 pulledSnippets.add(snippet)
             }
@@ -391,7 +442,7 @@ class GitSyncService {
 
     /**
      * 根据墓碑标识 (Tombstone) 清剿远端残留的 Gist 或仓库代码文件
-     * @param tombstoneKey 格式为 "gist:GIST_ID" 或 "repo:FILE_NAME"
+     * @param tombstoneKey 格式为 "gist:GIST_ID" 或 "repo:FILE_PATH"
      */
     suspend fun deleteRemoteByTombstone(
         tombstoneKey: String,
@@ -414,16 +465,16 @@ class GitSyncService {
                     }
                 }
                 tombstoneKey.startsWith("repo:") -> {
-                    val fileName = tombstoneKey.removePrefix("repo:")
+                    val relPath = tombstoneKey.removePrefix("repo:")
                     val owner = if (config.repoOwner.isNotBlank()) config.repoOwner else config.username
                     if (owner.isBlank()) return Result.success(false)
 
-                    val filePath = "snippets/$fileName"
+                    val filePath = if (relPath.startsWith("snippets/")) relPath else "snippets/$relPath"
                     val getResp = api.getRepoFile(authHeader, owner, config.repoName, filePath, config.branch)
                     val sha = getResp.body()?.sha
                     if (!sha.isNullOrBlank()) {
                         val deleteReq = DeleteRepoContentRequest(
-                            message = "Delete snippet tombstone: $fileName (Snippet Studio)",
+                            message = "Delete snippet tombstone: $relPath (Snippet Studio)",
                             sha = sha,
                             branch = config.branch
                         )

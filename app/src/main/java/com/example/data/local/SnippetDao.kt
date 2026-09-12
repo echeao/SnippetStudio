@@ -67,4 +67,22 @@ interface SnippetDao {
 
     @Query("SELECT * FROM snippets")
     suspend fun getAllSnippetsList(): List<SnippetEntity>
+
+    @Query("SELECT DISTINCT folder_path FROM snippets WHERE folder_path != '' ORDER BY folder_path ASC")
+    fun getAllFolderPaths(): Flow<List<String>>
+
+    @Query("SELECT * FROM snippets WHERE folder_path = :folderPath ORDER BY updated_at DESC")
+    fun getSnippetsByFolder(folderPath: String): Flow<List<SnippetEntity>>
+
+    @Query("UPDATE snippets SET folder_path = :newFolder, updated_at = :updatedAt WHERE id = :id")
+    suspend fun updateSnippetFolder(id: Long, newFolder: String, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("UPDATE snippets SET folder_path = :newFolder, updated_at = :updatedAt WHERE folder_path = :oldFolder")
+    suspend fun renameFolderPath(oldFolder: String, newFolder: String, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("UPDATE snippets SET folder_path = '', updated_at = :updatedAt WHERE folder_path = :folder")
+    suspend fun clearFolderAssociation(folder: String, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("DELETE FROM snippets WHERE folder_path = :folder")
+    suspend fun deleteSnippetsByFolder(folder: String)
 }

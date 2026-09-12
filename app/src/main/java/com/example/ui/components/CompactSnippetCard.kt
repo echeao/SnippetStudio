@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.SnippetEntity
 import com.example.ui.theme.BrandAmber
+import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.BrandEmerald
 import com.example.ui.theme.BrandRose
 import com.example.ui.theme.CodeTypography
@@ -87,6 +88,7 @@ fun CompactSnippetCard(
     onSyncGit: (() -> Unit)? = null,
     onExportLocalFolder: (() -> Unit)? = null,
     onRename: (() -> Unit)? = null,
+    onMoveToFolder: (() -> Unit)? = null,
     isRevealed: Boolean = false,
     onExpandedChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
@@ -409,6 +411,33 @@ fun CompactSnippetCard(
                                     )
                                 }
 
+                                if (onMoveToFolder != null) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(
+                                                    imageVector = AppIcons.Settings.Folder.outlined,
+                                                    contentDescription = null,
+                                                    tint = BrandBlue,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text("移动至文件夹...", fontSize = 13.5.sp)
+                                            }
+                                        },
+                                        onClick = {
+                                            isMenuOpen = false
+                                            haptics.tick()
+                                            coroutineScope.launch {
+                                                offsetX.animateTo(0f, animationSpec = AppleSpringSpecs.CriticallyDamped)
+                                                onExpandedChanged(false)
+                                            }
+                                            onMoveToFolder()
+                                        },
+                                        modifier = Modifier.testTag("compact_menu_move_folder_${snippet.id}")
+                                    )
+                                }
+
                                 DropdownMenuItem(
                                     text = {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -584,31 +613,66 @@ fun CompactSnippetCard(
 
                     Spacer(modifier = Modifier.height(5.5.dp))
 
-                    // 底部极简元数据栏：左侧纯粹语言药丸，右侧状态徽标+智能相对时间（两端对齐）
+                    // 底部极简元数据栏：左侧纯粹语言药丸与文件夹微晶药丸，右侧状态徽标+智能相对时间（两端对齐）
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        // Category Mini Pill (纯粹语言微晶药丸，不显示行数)
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = langColor.copy(alpha = 0.12f),
-                            border = androidx.compose.foundation.BorderStroke(
-                                0.75.dp,
-                                langColor.copy(alpha = 0.22f)
-                            )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.weight(1f, fill = false)
                         ) {
-                            Text(
-                                text = snippet.category,
-                                style = CodeTypography.tagMonospace.copy(fontSize = 10.sp),
-                                color = langColor,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                            )
+                            // Category Mini Pill (纯粹语言微晶药丸，不显示行数)
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = langColor.copy(alpha = 0.12f),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    0.75.dp,
+                                    langColor.copy(alpha = 0.22f)
+                                )
+                            ) {
+                                Text(
+                                    text = snippet.category,
+                                    style = CodeTypography.tagMonospace.copy(fontSize = 10.sp),
+                                    color = langColor,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
+                            }
+
+                            if (snippet.normalizedFolderPath.isNotBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = BrandBlue.copy(alpha = if (isDark) 0.18f else 0.10f),
+                                    modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = AppIcons.Settings.Folder.outlined,
+                                            contentDescription = null,
+                                            tint = BrandBlue,
+                                            modifier = Modifier.size(9.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(2.5.dp))
+                                        Text(
+                                            text = snippet.normalizedFolderPath,
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = BrandBlue,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
                         }
 
                         // 右侧：状态徽标在前 + 智能精简相对时间在最右侧

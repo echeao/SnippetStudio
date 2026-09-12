@@ -70,6 +70,7 @@ import com.example.ui.components.CompactSnippetCardSkeleton
 import com.example.ui.components.SnippetCard
 import com.example.ui.components.SnippetCardSkeleton
 import com.example.ui.theme.BrandBlue
+import com.example.ui.theme.BrandRose
 import com.example.ui.util.HapticStyle
 import com.example.ui.util.bouncyClickable
 import com.example.ui.util.bouncyPress
@@ -100,6 +101,11 @@ fun FilesTab(
     onLoadSampleSnippets: () -> Unit = {},
     onExportSnippetToLocalFolder: (SnippetEntity) -> Unit = {},
     onRenameSnippet: (SnippetEntity) -> Unit = {},
+    onSelectFolder: (String?) -> Unit = {},
+    onCreateFolder: () -> Unit = {},
+    onRenameFolder: (String) -> Unit = {},
+    onDeleteFolder: (String) -> Unit = {},
+    onMoveSnippetToFolder: (SnippetEntity) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -410,6 +416,204 @@ fun FilesTab(
             }
         }
 
+        // 🌟 2.5 微晶文件夹导航岛与动态管理栏 (Folder Navigation & Management)
+        item {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // 水平滚动文件夹微晶胶囊
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // 全部文件夹（null）
+                    val isAllSelected = uiState.selectedFolder == null
+                    FolderFilterPill(
+                        icon = AppIcons.Settings.FolderOpen.outlined,
+                        label = "全部文件夹",
+                        isSelected = isAllSelected,
+                        isDark = isDarkTheme,
+                        onClick = { onSelectFolder(null) }
+                    )
+
+                    // 根目录（空字符串，未分类）
+                    val isRootSelected = uiState.selectedFolder == ""
+                    FolderFilterPill(
+                        icon = AppIcons.Settings.Folder.outlined,
+                        label = "根目录 (未归档)",
+                        isSelected = isRootSelected,
+                        isDark = isDarkTheme,
+                        onClick = { onSelectFolder("") }
+                    )
+
+                    // 自定义文件夹列表
+                    uiState.allFolders.forEach { folder ->
+                        val isSelected = uiState.selectedFolder == folder
+                        FolderFilterPill(
+                            icon = AppIcons.Settings.Folder.outlined,
+                            label = folder,
+                            isSelected = isSelected,
+                            isDark = isDarkTheme,
+                            onClick = { onSelectFolder(folder) }
+                        )
+                    }
+
+                    // 新建文件夹小胶囊
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isDarkTheme) androidx.compose.ui.graphics.Color(0x18FFFFFF) else androidx.compose.ui.graphics.Color(0x70F1F5F9),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            if (isDarkTheme) androidx.compose.ui.graphics.Color(0x22FFFFFF) else androidx.compose.ui.graphics.Color(0xFFCBD5E1)
+                        ),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .bouncyClickable(
+                                scaleDown = 0.92f,
+                                hapticStyle = HapticStyle.TICK,
+                                onClick = onCreateFolder
+                            )
+                            .testTag("btn_create_folder")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Action.CreateFolder.outlined,
+                                contentDescription = "新建文件夹",
+                                tint = BrandBlue,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "新建",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = BrandBlue
+                            )
+                        }
+                    }
+                }
+
+                // 若当前选中了自定义文件夹，展示微晶文件夹管理面包屑条
+                val currentFolder = uiState.selectedFolder
+                if (!currentFolder.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = BrandBlue.copy(alpha = if (isDarkTheme) 0.12f else 0.08f),
+                        border = androidx.compose.foundation.BorderStroke(
+                            0.75.dp,
+                            BrandBlue.copy(alpha = 0.25f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.Settings.FolderOpen.outlined,
+                                    contentDescription = null,
+                                    tint = BrandBlue,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "当前: $currentFolder",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = BrandBlue,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                // 重命名文件夹
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (isDarkTheme) androidx.compose.ui.graphics.Color(0x20FFFFFF) else androidx.compose.ui.graphics.Color(0x90FFFFFF),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .bouncyClickable(
+                                            scaleDown = 0.90f,
+                                            hapticStyle = HapticStyle.TICK,
+                                            onClick = { onRenameFolder(currentFolder) }
+                                        )
+                                        .testTag("btn_rename_current_folder")
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = AppIcons.Action.Rename.outlined,
+                                            contentDescription = "重命名文件夹",
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(3.dp))
+                                        Text(
+                                            text = "重命名",
+                                            fontSize = 11.sp,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+
+                                // 删除/解散文件夹
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (isDarkTheme) androidx.compose.ui.graphics.Color(0x20FFFFFF) else androidx.compose.ui.graphics.Color(0x90FFFFFF),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .bouncyClickable(
+                                            scaleDown = 0.90f,
+                                            hapticStyle = HapticStyle.HEAVY,
+                                            onClick = { onDeleteFolder(currentFolder) }
+                                        )
+                                        .testTag("btn_delete_current_folder")
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = AppIcons.Action.Delete.outlined,
+                                            contentDescription = "删除文件夹",
+                                            tint = BrandRose,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(3.dp))
+                                        Text(
+                                            text = "解散",
+                                            fontSize = 11.sp,
+                                            color = BrandRose
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // 🌟 3. 通透流光分类胶囊标签 (15% 柔蓝透光雾面，告别原版生硬深蓝块)
         item {
             Row(
@@ -644,6 +848,7 @@ fun FilesTab(
                         onCopy = onCopySnippet,
                         onExportLocalFolder = { onExportSnippetToLocalFolder(snippet) },
                         onRename = { onRenameSnippet(snippet) },
+                        onMoveToFolder = { onMoveSnippetToFolder(snippet) },
                         isRevealed = revealedSnippetId == snippet.id,
                         onExpandedChanged = { isExpanded ->
                             revealedSnippetId = if (isExpanded) snippet.id else null
@@ -661,6 +866,7 @@ fun FilesTab(
                         onCopy = onCopySnippet,
                         onExportLocalFolder = { onExportSnippetToLocalFolder(snippet) },
                         onRename = { onRenameSnippet(snippet) },
+                        onMoveToFolder = { onMoveSnippetToFolder(snippet) },
                         modifier = itemAnimationModifier
                     )
                 }
@@ -717,6 +923,71 @@ fun FilesTab(
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * 微晶文件夹筛选胶囊组件 (FolderFilterPill)
+ * 采用 12dp 黄金微晶圆角与流光按压动效，适配 Xiaomi 17 高刷触觉与无垃圾 GC
+ */
+@Composable
+private fun FolderFilterPill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    isSelected: Boolean,
+    isDark: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val pillBgColor = if (isSelected) {
+        BrandBlue.copy(alpha = if (isDark) 0.25f else 0.14f)
+    } else {
+        if (isDark) androidx.compose.ui.graphics.Color(0x28FFFFFF) else androidx.compose.ui.graphics.Color(0x99FFFFFF)
+    }
+    val pillBorderColor = if (isSelected) {
+        BrandBlue.copy(alpha = 0.45f)
+    } else {
+        if (isDark) androidx.compose.ui.graphics.Color(0x1AFFFFFF) else androidx.compose.ui.graphics.Color(0xFFE2E8F0)
+    }
+    val pillTextColor = if (isSelected) {
+        BrandBlue
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+    }
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = pillBgColor,
+        border = androidx.compose.foundation.BorderStroke(1.dp, pillBorderColor),
+        shadowElevation = 0.dp,
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .bouncyClickable(
+                scaleDown = 0.93f,
+                hapticStyle = HapticStyle.TICK,
+                onClick = onClick
+            )
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = pillTextColor,
+                modifier = Modifier.size(13.dp)
+            )
+            Spacer(modifier = Modifier.width(5.dp))
+            Text(
+                text = label,
+                fontSize = 11.5.sp,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                color = pillTextColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

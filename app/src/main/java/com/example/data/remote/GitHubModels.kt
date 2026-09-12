@@ -71,6 +71,7 @@ data class RepoContentResponse(
     val path: String?,
     val sha: String?,
     val size: Int?,
+    val type: String? = "file",
     @param:Json(name = "html_url")
     val htmlUrl: String?,
     val content: String?,

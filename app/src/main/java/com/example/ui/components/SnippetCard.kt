@@ -147,6 +147,7 @@ fun SnippetCard(
     onSyncGit: (() -> Unit)? = null,
     onExportLocalFolder: (() -> Unit)? = null,
     onRename: (() -> Unit)? = null,
+    onMoveToFolder: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -327,11 +328,45 @@ fun SnippetCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = formattedDate,
-                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = formattedDate,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            if (snippet.normalizedFolderPath.isNotBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = BrandBlue.copy(alpha = if (isDark) 0.18f else 0.10f),
+                                    modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = AppIcons.Settings.Folder.outlined,
+                                            contentDescription = null,
+                                            tint = BrandBlue,
+                                            modifier = Modifier.size(10.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(3.dp))
+                                        Text(
+                                            text = snippet.normalizedFolderPath,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = BrandBlue,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -472,6 +507,29 @@ fun SnippetCard(
                                                 haptics.confirm()
                                                 onExportLocalFolder()
                                             }
+                                        )
+                                    }
+
+                                    if (onMoveToFolder != null) {
+                                        DropdownMenuItem(
+                                            text = {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(
+                                                        imageVector = AppIcons.Settings.Folder.outlined,
+                                                        contentDescription = null,
+                                                        tint = BrandBlue,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(8.dp))
+                                                    Text("移动至文件夹...", fontSize = 13.5.sp)
+                                                }
+                                            },
+                                            onClick = {
+                                                isMenuOpen = false
+                                                haptics.tick()
+                                                onMoveToFolder()
+                                            },
+                                            modifier = Modifier.testTag("menu_move_folder_${snippet.id}")
                                         )
                                     }
 

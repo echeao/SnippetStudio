@@ -22,6 +22,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -39,9 +41,20 @@ class SnippetRepository(
     // 仓库层独立的后台作业协程作用域 (绑定 SupervisorJob，异常隔离且不影响主作业)
     private val repositoryScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
+    // 显式创建的本地自定义空文件夹白名单集合（彻底解决虚拟动态目录在未存放任何代码片段时的易失性问题）
+    private val customFoldersFlow = MutableStateFlow<Set<String>>(emptySet())
+
     val allSnippets: Flow<List<SnippetEntity>> = snippetDao.getAllSnippets()
     val totalCount: Flow<Int> = snippetDao.getTotalCount()
     val starredCount: Flow<Int> = snippetDao.getStarredCount()
+
+    // 🌟 合并数据库已持久化文件夹与用户即时显式创建的空文件夹，保证导航岛常驻呈现
+    val allFolders: Flow<List<String>> = combine(
+        snippetDao.getAllFolderPaths(),
+        customFoldersFlow
+    ) { dbFolders, customFolders ->
+        (dbFolders + customFolders).filter { it.isNotBlank() }.distinct().sorted()
+    }
     val gitConfigFlow: Flow<GitConfig> = gitPreferences.gitConfigFlow
     val themeFlow: Flow<CodeThemeType> = gitPreferences.themeFlow
     val codeFontFlow: Flow<CodeFontType> = gitPreferences.codeFontFlow
@@ -88,7 +101,7 @@ class SnippetRepository(
     }
 
     /**
-     * 扫描本地磁盘文件夹并将新文件同步进代码库
+     * 扫描本地磁盘文件夹（递归目录树）并将新文件与子目录结构同步进代码库
      */
     suspend fun syncLocalFolderSnippets(): Int = withContext(Dispatchers.IO) {
         val uriStr = gitPreferences.localFolderUriFlow.value ?: return@withContext 0
@@ -106,15 +119,17 @@ class SnippetRepository(
                     storageSource = "LOCAL_DISK",
                     localFileUri = item.fileUriString,
                     localFileName = item.fileName,
+                    folderPath = item.folderPath, // 继承本地磁盘扫出的子文件夹路径
                     createdAt = item.lastModified,
                     updatedAt = item.lastModified
                 )
                 snippetDao.insertSnippet(newSnippet)
                 newImportCount++
-            } else if (existing.content != item.content) {
-                // 本地磁盘外部被修改，同步回缓存，并标记为 MODIFIED 确保能推送至云端
+            } else if (existing.content != item.content || existing.folderPath != item.folderPath) {
+                // 本地磁盘外部被修改或移动了文件夹，同步回缓存，并标记为 MODIFIED 确保能推送至云端
                 val updatedSnippet = existing.copy(
                     content = item.content,
+                    folderPath = item.folderPath,
                     updatedAt = item.lastModified,
                     gitSyncStatus = "MODIFIED"
                 )
@@ -174,7 +189,8 @@ class SnippetRepository(
                 treeUriString = uriStr,
                 title = item.title,
                 category = item.category,
-                content = item.content
+                content = item.content,
+                folderPath = item.folderPath
             )
             if (exported != null) {
                 updatedList.add(
@@ -204,7 +220,7 @@ class SnippetRepository(
     }
 
     /**
-     * 将单篇内部代码片段导出并绑定至当前手机本地磁盘文件夹
+     * 将单篇内部代码片段导出并绑定至当前手机本地磁盘文件夹及子目录
      */
     suspend fun exportSingleSnippetToLocalFolder(snippet: SnippetEntity): Result<Boolean> = withContext(Dispatchers.IO) {
         val isEnabled = gitPreferences.isLocalFolderEnabledFlow.value
@@ -219,7 +235,8 @@ class SnippetRepository(
             treeUriString = uriStr,
             title = snippet.title,
             category = snippet.category,
-            content = snippet.content
+            content = snippet.content,
+            folderPath = snippet.folderPath
         ) ?: return@withContext Result.failure(Exception("创建磁盘物理文件失败，请检查文件夹权限"))
 
         val updated = snippet.copy(
@@ -281,13 +298,17 @@ class SnippetRepository(
         var targetSnippet = snippet
         // 若当前启用了本地磁盘文件夹仓库，且服务可用
         if (isLocalFolderEnabled && !localFolderUri.isNullOrBlank() && localDiskStorageService != null) {
+            val oldSnippet = if (targetSnippet.id != 0L) snippetDao.getSnippetById(targetSnippet.id) else null
+            val isFolderChanged = oldSnippet != null && oldSnippet.normalizedFolderPath != targetSnippet.normalizedFolderPath
+
             if (targetSnippet.localFileUri.isNullOrBlank()) {
-                // 新建磁盘物理文件（复用高健壮性幂等写盘服务，彻底杜绝重命名膨胀与双后缀）
+                // 新建磁盘物理文件（写入指定子目录）
                 val created = localDiskStorageService.exportOrBindSnippetFile(
                     treeUriString = localFolderUri,
                     title = targetSnippet.title,
                     category = targetSnippet.category,
-                    content = targetSnippet.content
+                    content = targetSnippet.content,
+                    folderPath = targetSnippet.folderPath
                 )
                 if (created != null) {
                     targetSnippet = targetSnippet.copy(
@@ -296,8 +317,24 @@ class SnippetRepository(
                         localFileName = created.second
                     )
                 }
+            } else if (isFolderChanged && !oldSnippet?.localFileUri.isNullOrBlank() && !oldSnippet?.localFileName.isNullOrBlank()) {
+                // 跨文件夹物理迁移
+                val moved = localDiskStorageService.moveSnippetFile(
+                    treeUriString = localFolderUri,
+                    currentUriString = oldSnippet!!.localFileUri!!,
+                    currentFileName = oldSnippet.localFileName!!,
+                    targetFolder = targetSnippet.folderPath,
+                    category = targetSnippet.category,
+                    content = targetSnippet.content
+                )
+                if (moved != null) {
+                    targetSnippet = targetSnippet.copy(
+                        localFileUri = moved.first,
+                        localFileName = moved.second
+                    )
+                }
             } else {
-                // 检查是否需要重命名磁盘物理文件名（例如从默认名 Markdown_1234 改为新名称）
+                // 检查是否需要重命名磁盘物理文件名
                 val lang = CodeLanguage.fromDisplayName(targetSnippet.category)
                 val ext = lang.extension
                 val sanitizedBase = SnippetEntity.sanitizeFileName(targetSnippet.title)
@@ -310,7 +347,8 @@ class SnippetRepository(
                         currentFileName = targetSnippet.localFileName,
                         newTitle = targetSnippet.title,
                         category = targetSnippet.category,
-                        content = targetSnippet.content
+                        content = targetSnippet.content,
+                        folderPath = targetSnippet.folderPath
                     )
                     if (renamed != null) {
                         targetSnippet = targetSnippet.copy(
@@ -417,6 +455,139 @@ class SnippetRepository(
         }
 
         Result.success(updatedSnippet)
+    }
+
+    /**
+     * 将代码片段移动至指定的文件夹，并协同更新本地磁盘物理子目录与 Git 状态
+     */
+    suspend fun moveSnippetToFolder(id: Long, newFolder: String): Result<SnippetEntity> = withContext(Dispatchers.IO) {
+        val snippet = snippetDao.getSnippetById(id)
+            ?: return@withContext Result.failure(IllegalArgumentException("未找到代码片段"))
+
+        val sanitizedTargetFolder = SnippetEntity.sanitizeFolderName(newFolder)
+        if (snippet.folderPath == sanitizedTargetFolder) {
+            return@withContext Result.success(snippet)
+        }
+
+        var updatedSnippet = snippet.copy(
+            folderPath = sanitizedTargetFolder,
+            updatedAt = System.currentTimeMillis(),
+            // 标记为 MODIFIED 以便将新路径推送至 GitHub
+            gitSyncStatus = if (snippet.gitSyncStatus == "SYNCED" || snippet.gitSyncStatus == "ERROR") "MODIFIED" else snippet.gitSyncStatus,
+            gitFileName = snippet.gitFileName ?: snippet.safeGitFileName
+        )
+
+        // 若已落盘本地磁盘，在手机本地磁盘上协同移动文件至新子目录
+        val isLocalFolderEnabled = gitPreferences.isLocalFolderEnabledFlow.value
+        val localFolderUri = gitPreferences.localFolderUriFlow.value
+        if (isLocalFolderEnabled && !localFolderUri.isNullOrBlank() && localDiskStorageService != null) {
+            if (!snippet.localFileUri.isNullOrBlank() && !snippet.localFileName.isNullOrBlank()) {
+                val moved = localDiskStorageService.moveSnippetFile(
+                    treeUriString = localFolderUri,
+                    currentUriString = snippet.localFileUri,
+                    currentFileName = snippet.localFileName,
+                    targetFolder = sanitizedTargetFolder,
+                    category = snippet.category,
+                    content = snippet.content
+                )
+                if (moved != null) {
+                    updatedSnippet = updatedSnippet.copy(
+                        localFileUri = moved.first,
+                        localFileName = moved.second
+                    )
+                }
+            } else {
+                // 尚未落盘时，直接在目标文件夹落盘
+                val created = localDiskStorageService.exportOrBindSnippetFile(
+                    treeUriString = localFolderUri,
+                    title = snippet.title,
+                    category = snippet.category,
+                    content = snippet.content,
+                    folderPath = sanitizedTargetFolder
+                )
+                if (created != null) {
+                    updatedSnippet = updatedSnippet.copy(
+                        storageSource = "LOCAL_DISK",
+                        localFileUri = created.first,
+                        localFileName = created.second
+                    )
+                }
+            }
+        }
+
+        snippetDao.updateSnippet(updatedSnippet)
+
+        // 若开启自动同步，后台推送新路径
+        val config = gitPreferences.gitConfigFlow.value
+        if (config.autoSyncOnSave && config.isAuthenticated && config.token.isNotBlank()) {
+            repositoryScope.launch {
+                enqueueSingleSnippetSync(id)
+            }
+        }
+
+        Result.success(updatedSnippet)
+    }
+
+    /**
+     * 重命名文件夹：将所有属于该文件夹的代码片段批量重命名至新文件夹
+     */
+    suspend fun renameFolder(oldFolder: String, newFolder: String): Result<Int> = withContext(Dispatchers.IO) {
+        val sanitizedOld = SnippetEntity.sanitizeFolderName(oldFolder)
+        val sanitizedNew = SnippetEntity.sanitizeFolderName(newFolder)
+        if (sanitizedOld.isBlank() || sanitizedNew.isBlank() || sanitizedOld == sanitizedNew) {
+            return@withContext Result.failure(IllegalArgumentException("文件夹名称无效"))
+        }
+
+        val snippetsInFolder = snippetDao.getAllSnippetsList().filter { it.normalizedFolderPath == sanitizedOld }
+        for (snippet in snippetsInFolder) {
+            moveSnippetToFolder(snippet.id, sanitizedNew)
+        }
+        // 同步更新显式空文件夹集合
+        customFoldersFlow.value = customFoldersFlow.value - sanitizedOld + sanitizedNew
+        Result.success(snippetsInFolder.size)
+    }
+
+    /**
+     * 删除文件夹：
+     * @param deleteSnippets 为 true 时连同文件夹内的片段一并删除；为 false 时解散文件夹（片段归入根目录）
+     */
+    suspend fun deleteFolder(folderName: String, deleteSnippets: Boolean): Result<Int> = withContext(Dispatchers.IO) {
+        val sanitizedFolder = SnippetEntity.sanitizeFolderName(folderName)
+        if (sanitizedFolder.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("文件夹名称无效"))
+        }
+
+        val snippetsInFolder = snippetDao.getAllSnippetsList().filter { it.normalizedFolderPath == sanitizedFolder }
+        if (deleteSnippets) {
+            for (snippet in snippetsInFolder) {
+                deleteSnippet(snippet)
+            }
+        } else {
+            for (snippet in snippetsInFolder) {
+                moveSnippetToFolder(snippet.id, "")
+            }
+        }
+        // 同步从显式空文件夹集合中移除
+        customFoldersFlow.value = customFoldersFlow.value - sanitizedFolder
+        Result.success(snippetsInFolder.size)
+    }
+
+    /**
+     * 注册用户主动显式新建的空文件夹（确保在存入首个代码片段前常驻呈现于导航岛）
+     */
+    fun registerCustomFolder(folderName: String) {
+        val sanitized = SnippetEntity.sanitizeFolderName(folderName)
+        if (sanitized.isNotBlank()) {
+            customFoldersFlow.value = customFoldersFlow.value + sanitized
+        }
+    }
+
+    /**
+     * 注销显式空文件夹
+     */
+    fun unregisterCustomFolder(folderName: String) {
+        val sanitized = SnippetEntity.sanitizeFolderName(folderName)
+        customFoldersFlow.value = customFoldersFlow.value - sanitized
     }
 
     /**
