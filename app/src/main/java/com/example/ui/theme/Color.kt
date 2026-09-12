@@ -112,9 +112,9 @@ val PastelSkyText = Color(0xFF0284C7)
 
 val LightBackgroundGradient = Brush.verticalGradient(
     colors = listOf(
-        Color(0xFFFAF8F5), // 晨曦奶霜白顶部
-        Color(0xFFF5F1EC), // 中部温润过渡
-        Color(0xFFEFE8E1)  // 底部浅杏暖白，自然衬托纯白卡片与悬浮 Dock
+        Color(0xFFF3EFFC), // 顶部淡薰衣草薄紫晨光
+        Color(0xFFF9F7F4), // 中部奶霜微白，保障代码卡片高清晰阅读
+        Color(0xFFFDF3EA)  // 底部浅杏晨阳暖白，自然包裹悬浮底栏
     )
 )
 

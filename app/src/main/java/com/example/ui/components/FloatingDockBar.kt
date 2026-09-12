@@ -97,8 +97,8 @@ fun FloatingDockBar(
         } else {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color(0xFEFFFFFF), // 99.5% alpha 迎光纯净白，彻底杜绝底层卡片文字穿透叠印
-                    Color(0xF4F8FAFD)  // 96% alpha 极净微晶透白，保留光泽与呼吸感
+                    Color(0xFAFFFFFF), // 98% alpha 纯净白高遮蔽，彻底消灭下方卡片文字透出叠印
+                    Color(0xF6FAF8F5)  // 96.5% alpha 晨曦奶白微晶透光，与温润背景交融
                 )
             )
         }
@@ -197,14 +197,14 @@ fun FloatingDockBar(
                 val fabGlowBrush = remember {
                     Brush.radialGradient(
                         listOf(
-                            BrandCyan.copy(alpha = 0.30f),
+                            Color(0x384F46E5),
                             Color.Transparent
                         )
                     )
                 }
                 val fabBgBrush = remember {
                     Brush.linearGradient(
-                        colors = listOf(BrandBlue, BrandCyan)
+                        colors = listOf(Color(0xFF4F46E5), Color(0xFF6366F1))
                     )
                 }
 
@@ -270,7 +270,7 @@ fun FloatingDockBar(
                             Box(
                                 modifier = Modifier
                                     .size(48.dp)
-                                    .shadow(12.dp, CircleShape, spotColor = BrandBlue.copy(alpha = 0.55f))
+                                    .shadow(10.dp, CircleShape, spotColor = Color(0x384F46E5), ambientColor = SoftAmbientShadowWarm)
                                     .clip(CircleShape)
                                     .background(fabBgBrush)
                                     .bouncyClickable(

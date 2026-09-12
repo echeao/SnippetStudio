@@ -39,8 +39,8 @@ val CardShapePill = RoundedCornerShape(CardRadiusPill)
 // 2. 漫反射环境光阴影色温系统 (Ambient Soft Shadows)
 // =========================================================
 // 晨曦暖调微温漫反射环境阴影色 (Warm Amber Mist)
-val SoftAmbientShadowWarm = Color(0x24C3AFA0)
-val SoftSpotShadowWarm = Color(0x12C3AFA0)
+val SoftAmbientShadowWarm = Color(0x1CC5B4A6)
+val SoftSpotShadowWarm = Color(0x0EC5B4A6)
 
 // 暗夜沉浸阴影
 val DarkAmbientShadow = Color(0x60000000)
