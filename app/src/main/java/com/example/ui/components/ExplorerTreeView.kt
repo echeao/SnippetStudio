@@ -21,11 +21,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import android.app.Activity
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -116,10 +119,33 @@ fun ExplorerTreeView(
     onNewSnippetClick: () -> Unit,
     onSearchChange: (String) -> Unit,
     contentPadding: PaddingValues,
+    listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val haptics = rememberAppHaptics()
-    val listState = rememberLazyListState()
+    val isScrolling = listState.isScrollInProgress
+
+    // 🌟 P1 架构加固：Smart 90Hz Frame Rate Scheduler 独立赋能树形长列表
+    DisposableEffect(isScrolling) {
+        val window = (context as? Activity)?.window
+        val layoutParams = window?.attributes
+        if (layoutParams != null) {
+            val targetRate = if (isScrolling) 90f else 0f
+            if (layoutParams.preferredRefreshRate != targetRate) {
+                layoutParams.preferredRefreshRate = targetRate
+                window.attributes = layoutParams
+            }
+        }
+        onDispose {
+            val win = (context as? Activity)?.window
+            val lp = win?.attributes
+            if (lp != null && lp.preferredRefreshRate != 0f) {
+                lp.preferredRefreshRate = 0f
+                win.attributes = lp
+            }
+        }
+    }
 
     // 🌟 树形结构展平算法（Flattened Visible Tree Calculation）
     // 纯无副作用预计算，避免重绘循环反复创建高开销临时对象
@@ -135,14 +161,32 @@ fun ExplorerTreeView(
         )
     }
 
+    // 🌟 P2 架构加固：全路径穿透提取集合（涵盖显式与所有多层隐式文件夹及其所有祖先层级）
+    val allTreeFolderPaths = remember(uiState.filteredSnippets, uiState.allFolders) {
+        val set = LinkedHashSet<String>()
+        val rawPaths = (uiState.allFolders + uiState.filteredSnippets.map { it.normalizedFolderPath })
+        rawPaths.forEach { raw ->
+            val norm = raw.trim().replace('\\', '/').trim('/')
+            if (norm.isNotBlank()) {
+                val segments = norm.split('/')
+                var current = ""
+                for (segment in segments) {
+                    current = if (current.isEmpty()) segment else "$current/$segment"
+                    set.add(current)
+                }
+            }
+        }
+        set.toList().sorted()
+    }
+
     // 统计数据
-    val totalFoldersCount = remember(uiState.allFolders) { uiState.allFolders.size }
+    val totalFoldersCount = remember(allTreeFolderPaths) { allTreeFolderPaths.size }
     val totalSnippetsCount = remember(uiState.filteredSnippets) { uiState.filteredSnippets.size }
 
-    // 是否全部已展开
-    val isAllExpanded = remember(uiState.expandedFolders, uiState.allFolders) {
-        val allPaths = (uiState.allFolders + "").filter { it.isNotBlank() }
-        allPaths.isNotEmpty() && allPaths.all { uiState.expandedFolders.contains(it) }
+    // 是否全部已展开（覆盖所有显式/隐式层级文件夹）
+    val isAllExpanded = remember(uiState.expandedFolders, allTreeFolderPaths) {
+        val targetPaths = (allTreeFolderPaths + "").filter { it.isNotBlank() }
+        targetPaths.isNotEmpty() && targetPaths.all { uiState.expandedFolders.contains(it) }
     }
 
     LazyColumn(
@@ -193,8 +237,8 @@ fun ExplorerTreeView(
                                     scaleDown = 0.92f,
                                     hapticStyle = HapticStyle.TICK,
                                     onClick = {
-                                        val allFolderSet = (uiState.allFolders + "").filter { it.isNotBlank() }
-                                        allFolderSet.forEach { folder ->
+                                        val targetPaths = (allTreeFolderPaths + "").filter { it.isNotBlank() }
+                                        targetPaths.forEach { folder ->
                                             val isExp = uiState.expandedFolders.contains(folder)
                                             if (isAllExpanded && isExp) {
                                                 onToggleFolderExpansion(folder)
@@ -576,13 +620,13 @@ private fun TreeFolderRow(
 
             // 文件夹管理菜单
             if (onRename != null || onDelete != null) {
-                Box {
+                Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
                     IconButton(
                         onClick = {
                             haptics.tick()
                             isMenuOpen = true
                         },
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(34.dp)
                     ) {
                         Icon(
                             imageVector = AppIcons.Action.More.outlined,
@@ -715,13 +759,13 @@ private fun TreeSnippetRow(
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
 
-            // 星标收藏
+            // 星标收藏（扩展触控靶心至 34dp，视觉图标保持 15dp）
             IconButton(
                 onClick = {
                     haptics.tick()
                     onToggleStar()
                 },
-                modifier = Modifier.size(26.dp)
+                modifier = Modifier.size(34.dp)
             ) {
                 Icon(
                     imageVector = if (snippet.isStarred) AppIcons.Action.Star.filled else AppIcons.Action.Star.outlined,
@@ -731,14 +775,14 @@ private fun TreeSnippetRow(
                 )
             }
 
-            // 极客卡片更多操作
-            Box {
+            // 极客卡片更多操作（扩展触控靶心至 34dp，视觉图标保持 15dp）
+            Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
                 IconButton(
                     onClick = {
                         haptics.tick()
                         isMenuOpen = true
                     },
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(34.dp)
                 ) {
                     Icon(
                         imageVector = AppIcons.Action.More.outlined,

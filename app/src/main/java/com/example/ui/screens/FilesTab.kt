@@ -252,6 +252,7 @@ fun FilesTab(
                 top = statusBarTop + 24.dp,
                 bottom = navBarBottom + 112.dp
             ),
+            listState = listState,
             modifier = modifier
         )
         return
