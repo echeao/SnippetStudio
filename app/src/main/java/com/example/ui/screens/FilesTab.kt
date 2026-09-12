@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -78,6 +79,7 @@ import com.example.ui.components.FolderGalleryCard
 import com.example.ui.components.SnippetCard
 import com.example.ui.components.SnippetCardSkeleton
 import com.example.ui.theme.BrandBlue
+import com.example.ui.theme.BrandEmerald
 import com.example.ui.theme.BrandRose
 import com.example.ui.theme.CardShapeSmall
 import com.example.ui.theme.CardShapePill
@@ -156,6 +158,9 @@ fun FilesTab(
 
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+    val effectiveTreeBottomPadding = maxOf(navBarBottom + 140.dp, imeBottom + 16.dp)
+    val effectiveListBottomPadding = maxOf(navBarBottom + 112.dp, imeBottom + 16.dp)
 
     val listState = rememberLazyListState()
     val isScrolling = listState.isScrollInProgress
@@ -262,7 +267,7 @@ fun FilesTab(
                 start = 18.dp,
                 end = 18.dp,
                 top = statusBarTop + 24.dp,
-                bottom = navBarBottom + 140.dp
+                bottom = effectiveTreeBottomPadding
             ),
             listState = listState,
             onToggleThemeMode = onToggleThemeMode,
@@ -285,7 +290,7 @@ fun FilesTab(
             start = 18.dp,
             end = 18.dp,
             top = statusBarTop + 24.dp,
-            bottom = navBarBottom + 112.dp
+            bottom = effectiveListBottomPadding
         ),
         verticalArrangement = Arrangement.spacedBy(if (uiState.isCompactView) 8.dp else 14.dp)
     ) {
@@ -296,7 +301,11 @@ fun FilesTab(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 10.dp)
+                ) {
                     Text(
                         text = "文件仓库",
                         fontSize = 24.sp,
@@ -310,11 +319,16 @@ fun FilesTab(
                     Text(
                         text = "共 ${uiState.snippets.size} 个代码片段 · $folderStyleLabel · $viewModeLabel",
                         fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     // 文件夹排布样式切换按钮 (手风琴列表 vs 双层画廊卡片 vs 极客资源树)
                     var isLayoutStyleMenuOpen by remember { mutableStateOf(false) }
                     Box {
@@ -323,7 +337,7 @@ fun FilesTab(
                             shape = CircleShape,
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                contentColor = if (uiState.modernFolderStyle == ModernFolderStyle.GALLERY) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant
+                                contentColor = BrandBlue
                             ),
                             modifier = Modifier
                                 .size(40.dp)
@@ -331,7 +345,7 @@ fun FilesTab(
                                 .testTag("btn_toggle_modern_folder_style")
                         ) {
                             Icon(
-                                imageVector = if (uiState.modernFolderStyle == ModernFolderStyle.ACCORDION) AppIcons.Nav.Dashboard.outlined else AppIcons.Action.TableRows.outlined,
+                                imageVector = if (uiState.modernFolderStyle == ModernFolderStyle.ACCORDION) AppIcons.Action.TableRows.outlined else AppIcons.Nav.Dashboard.outlined,
                                 contentDescription = "切换文件夹排布模式",
                                 modifier = Modifier.size(19.dp)
                             )
@@ -394,7 +408,7 @@ fun FilesTab(
                         }
                     }
 
-                    // 视图模式切换按钮 (卡片详细视图 vs 紧凑极速视图)
+                    // 视图模式切换按钮 (卡片详细视图 vs 紧凑极速视图，换装专属ViewAgenda/TableRows图标)
                     FilledIconButton(
                         onClick = onToggleViewMode,
                         shape = CircleShape,
@@ -408,7 +422,7 @@ fun FilesTab(
                             .testTag("btn_toggle_view_mode")
                     ) {
                         Icon(
-                            imageVector = if (uiState.isCompactView) AppIcons.Action.ViewAgenda.outlined else AppIcons.Action.TableRows.outlined,
+                            imageVector = if (uiState.isCompactView) AppIcons.Action.TableRows.outlined else AppIcons.Action.ViewAgenda.outlined,
                             contentDescription = if (uiState.isCompactView) "切换为卡片详细视图" else "切换为紧凑极速视图",
                             modifier = Modifier.size(19.dp)
                         )
@@ -634,40 +648,83 @@ fun FilesTab(
                     )
                 }
 
-                // 新建文件夹小胶囊
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = BrandBlue.copy(alpha = if (isDarkTheme) 0.16f else 0.10f),
-                    border = androidx.compose.foundation.BorderStroke(
-                        1.dp,
-                        BrandBlue.copy(alpha = 0.35f)
-                    ),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .bouncyClickable(
-                            scaleDown = 0.92f,
-                            hapticStyle = HapticStyle.TICK,
-                            onClick = onCreateFolder
-                        )
-                        .testTag("btn_create_folder")
+                // 右侧操作胶囊组：新建代码 + 新建文件夹
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    // 🌟 新建代码小胶囊
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = BrandEmerald.copy(alpha = if (isDarkTheme) 0.16f else 0.10f),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            BrandEmerald.copy(alpha = 0.35f)
+                        ),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .bouncyClickable(
+                                scaleDown = 0.92f,
+                                hapticStyle = HapticStyle.TICK,
+                                onClick = onNewSnippetClick
+                            )
+                            .testTag("btn_modern_new_snippet")
                     ) {
-                        Icon(
-                            imageVector = AppIcons.Action.CreateFolder.outlined,
-                            contentDescription = "新建文件夹",
-                            tint = BrandBlue,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "新建文件夹",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = BrandBlue
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Action.Add,
+                                contentDescription = null,
+                                tint = BrandEmerald,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "新建代码",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = BrandEmerald
+                            )
+                        }
+                    }
+
+                    // 🌟 新建文件夹小胶囊
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = BrandBlue.copy(alpha = if (isDarkTheme) 0.16f else 0.10f),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            BrandBlue.copy(alpha = 0.35f)
+                        ),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .bouncyClickable(
+                                scaleDown = 0.92f,
+                                hapticStyle = HapticStyle.TICK,
+                                onClick = onCreateFolder
+                            )
+                            .testTag("btn_create_folder")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Action.CreateFolder.outlined,
+                                contentDescription = "新建文件夹",
+                                tint = BrandBlue,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "新建文件夹",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = BrandBlue
+                            )
+                        }
                     }
                 }
             }
@@ -967,17 +1024,8 @@ fun FilesTab(
                 // 2 列微晶大卡片网格，顶部面包屑回退导航，零视觉过载，层级严谨
                 // =========================================================================
                 if (uiState.galleryCurrentPath == null) {
-                    // 顶层画廊大卡片网格
+                    // 顶层画廊大卡片网格（直接呈现，消除与上方画廊分类标题的重复冲突）
                     if (folderChunks.isNotEmpty()) {
-                        item(key = "gallery_grid_header") {
-                            Text(
-                                text = "文件夹分类 (${uiState.allFolders.size})",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 4.dp)
-                            )
-                        }
                         items(folderChunks, key = { chunk -> "gallery_chunk_${chunk.joinToString()}" }) { chunk ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1134,8 +1182,13 @@ fun FilesTab(
                             .height(1.dp)
                             .background(subtleLineStart)
                     )
+                    val hasCollapsedPopulatedFolders = remember(foldersWithSnippets, uiState.expandedFolders, uiState.modernFolderStyle) {
+                        uiState.modernFolderStyle == ModernFolderStyle.ACCORDION &&
+                                foldersWithSnippets.any { (f, list) -> list.isNotEmpty() && !uiState.expandedFolders.contains(f) }
+                    }
+                    val endcapLabel = if (hasCollapsedPopulatedFolders) "• 部分目录已收起 •" else "• ALL SNIPPETS LOADED •"
                     Text(
-                        text = "• ALL SNIPPETS LOADED •",
+                        text = endcapLabel,
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                             letterSpacing = 1.6.sp,

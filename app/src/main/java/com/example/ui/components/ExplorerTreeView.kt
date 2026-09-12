@@ -267,14 +267,28 @@ fun ExplorerTreeView(
     val totalFoldersCount = remember(allTreeFolderPaths) { allTreeFolderPaths.size }
     val totalSnippetsCount = remember(uiState.filteredSnippets) { uiState.filteredSnippets.size }
 
-    // 🌟 6. 【修复 Bug 4】精确判断当前是否已全部展开
-    val isAllExpanded = remember(uiState.expandedFolders, allTargetFolderPaths) {
-        allTargetFolderPaths.isNotEmpty() && allTargetFolderPaths.all { uiState.expandedFolders.contains(it) }
+    // 🌟 6. 【修复 Bug 4 & 状态死锁】按当前实际视图范围动态确定目标文件夹集合
+    val currentTargetFolders = remember(isFilterActive, matchingFolderPaths, allTargetFolderPaths) {
+        if (isFilterActive) {
+            matchingFolderPaths.toList()
+        } else {
+            allTargetFolderPaths
+        }
+    }
+    val isAllExpanded = remember(effectiveExpandedFolders, currentTargetFolders) {
+        currentTargetFolders.isNotEmpty() && currentTargetFolders.all { effectiveExpandedFolders.contains(it) }
     }
 
-    // 🌟 7. 【修复 Bug 7】文案认知自愈：视觉目录总数纳管根目录未归档节点，彻底消除“明明看到3个目录却显示2个”的认知割裂
-    val visibleTopFoldersCount = remember(totalFoldersCount, hasRootSnippets) {
-        totalFoldersCount + (if (hasRootSnippets) 1 else 0)
+    // 🌟 7. 【修复 Bug 7 & 虚假目录数】搜索/过滤模式下精确感知真实命中目录数，杜绝“显示2个却只看得到1个”
+    val effectiveFoldersCount = remember(isFilterActive, matchingFolderPaths, totalFoldersCount) {
+        if (isFilterActive) {
+            matchingFolderPaths.filter { it.isNotBlank() }.size
+        } else {
+            totalFoldersCount
+        }
+    }
+    val visibleTopFoldersCount = remember(effectiveFoldersCount, hasRootSnippets) {
+        effectiveFoldersCount + (if (hasRootSnippets) 1 else 0)
     }
     val folderCountLabel = remember(visibleTopFoldersCount, hasRootSnippets) {
         when {
@@ -299,7 +313,7 @@ fun ExplorerTreeView(
             .testTag("explorer_tree_view")
     ) {
         // =========================================================
-        // 1. 统一大标题 Header（【修复 Bug 3】消除双列表图标撞车与死按钮）
+        // 1. 统一大标题 Header（【修复 P0 挤压 Bug】弹性宽度 + 彻底杜绝月亮按钮被裁切）
         // =========================================================
         item(key = "tree_main_header") {
             Row(
@@ -307,7 +321,11 @@ fun ExplorerTreeView(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 10.dp)
+                ) {
                     Text(
                         text = "文件仓库",
                         fontSize = 24.sp,
@@ -319,13 +337,18 @@ fun ExplorerTreeView(
                     Text(
                         text = "$snippetCountSummary · 资源树 · $folderCountLabel",
                         fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         style = LocalTextStyle.current.withTabularNumbers(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // 🌟 按钮 1：布局模式选择器（专属树形图标 + 下拉菜单，双向无缝切换）
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // 🌟 按钮 1：布局模式选择器（换装专属树形图标 + 下拉菜单，消除双三横线撞车）
                     Box {
                         FilledIconButton(
                             onClick = { isLayoutMenuOpen = true },
@@ -340,7 +363,7 @@ fun ExplorerTreeView(
                                 .testTag("btn_tree_toggle_layout_mode")
                         ) {
                             Icon(
-                                imageVector = AppIcons.Action.TableRows.outlined,
+                                imageVector = AppIcons.Action.CreateFolder.outlined,
                                 contentDescription = "切换文件夹排布模式",
                                 modifier = Modifier.size(19.dp)
                             )
@@ -603,7 +626,7 @@ fun ExplorerTreeView(
                                     if (isAllExpanded) {
                                         onCollapseAllFolders()
                                     } else {
-                                        onExpandAllFolders(allTargetFolderPaths)
+                                        onExpandAllFolders(currentTargetFolders)
                                     }
                                 }
                             )
@@ -901,6 +924,7 @@ fun ExplorerTreeView(
                                         TreeSnippetRow(
                                             snippetNode = node,
                                             isDark = isDarkTheme,
+                                            searchQuery = uiState.searchQuery,
                                             onClick = { onSnippetClick(node.snippet) },
                                             onToggleStar = { onToggleStar(node.snippet.id) },
                                             onRename = { onRenameSnippet(node.snippet) },
@@ -1118,6 +1142,7 @@ private fun TreeFolderRow(
 private fun TreeSnippetRow(
     snippetNode: ExplorerTreeNode.Snippet,
     isDark: Boolean,
+    searchQuery: String = "",
     onClick: () -> Unit,
     onToggleStar: () -> Unit,
     onRename: () -> Unit,
@@ -1140,6 +1165,15 @@ private fun TreeSnippetRow(
             "sql" -> BrandEmerald
             else -> BrandCyan
         }
+    }
+
+    // 🌟 智能检测是否因代码内容/标签命中检索关键字（解决图1搜“好”但看不到理由的认知困惑）
+    val isContentMatch = remember(searchQuery, snippet) {
+        val q = searchQuery.trim()
+        q.isNotEmpty() &&
+                !snippet.title.contains(q, ignoreCase = true) &&
+                !snippet.category.contains(q, ignoreCase = true) &&
+                (snippet.content.contains(q, ignoreCase = true) || snippet.tags.contains(q, ignoreCase = true))
     }
 
     Surface(
@@ -1185,6 +1219,24 @@ private fun TreeSnippetRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
+
+            // 🌟 若属于内容检索命中，展示优雅的微提示胶囊
+            if (isContentMatch) {
+                Surface(
+                    shape = RoundedCornerShape(4.dp),
+                    color = BrandAmber.copy(alpha = if (isDark) 0.18f else 0.10f),
+                    modifier = Modifier.padding(horizontal = 2.dp)
+                ) {
+                    Text(
+                        text = "内容匹配",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = BrandAmber,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.5.dp)
+                    )
+                }
+            }
 
             // 语法标签微晶小胶囊
             Surface(

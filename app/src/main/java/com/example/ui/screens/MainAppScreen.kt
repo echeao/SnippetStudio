@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -411,8 +412,29 @@ fun MainAppScreen(
                 .background(topScrimBrush)
         )
 
-        // 🌟 2. 底部 FloatingDockBar 自带高遮蔽率微水晶雾面外壳，直接纯净悬浮，
-        // 彻底移除原先 128.dp 的底部遮罩，根除导致 Dock 栏腹部出现横向截断色块的图形学冲突。
+        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val bottomScrimBrush = remember(scrimBaseColor) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    scrimBaseColor.copy(alpha = 0.25f),
+                    scrimBaseColor.copy(alpha = 0.70f),
+                    scrimBaseColor.copy(alpha = 0.95f),
+                    scrimBaseColor
+                )
+            )
+        }
+
+        // 🌟 2. 底部超轻量空气感羽化渐变遮罩 (Bottom Atmospheric Gradient Scrim)
+        // 高度 (navBarBottom + 82.dp) 严格限定在 Dock 栏微晶轮廓内，既根绝底栏下部缝隙卡片露底“被腰斩”的穿模瑕疵，
+        // 又杜绝在 Dock 栏腹部上方出现横向生硬色块，实现 100% 物理级沉浸融合
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(navBarBottom + 82.dp)
+                .background(bottomScrimBrush)
+        )
 
         // Floating Bottom Dock Bar (with 4 tabs + center FAB)
         FloatingDockBar(
