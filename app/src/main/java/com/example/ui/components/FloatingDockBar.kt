@@ -90,15 +90,15 @@ fun FloatingDockBar(
         if (isDark) {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color(0xF2131A26), // 95% alpha 深黑微晶雾面，强力遮蔽底层滚动文字叠印
-                    Color(0xEB0C111C)  // 92% alpha
+                    Color(0xFF131A26), // 🌟 100% alpha 深黑微晶，彻底遮蔽底层滚动文字叠印
+                    Color(0xFF0C111C)  // 100% 纯粹夜色基底
                 )
             )
         } else {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color(0xFAFFFFFF), // 98% alpha 纯净白高遮蔽，彻底消灭下方卡片文字透出叠印
-                    Color(0xF6FAF8F5)  // 96.5% alpha 晨曦奶白微晶透光，与温润背景交融
+                    Color(0xFFFFFFFF), // 🌟 100% alpha 纯净白瓷实体遮蔽，彻底消灭下方卡片文字透出叠印
+                    Color(0xFFFAF8F5)  // 100% 晨曦奶白微晶质感，温润融入白昼背景
                 )
             )
         }

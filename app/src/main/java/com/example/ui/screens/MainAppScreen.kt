@@ -199,6 +199,31 @@ fun MainAppScreen(
                             haptics.tick()
                             viewModel.toggleModernFolderStyle()
                         },
+                        onToggleFolderLayoutMode = {
+                            haptics.tick()
+                            val nextMode = if (uiState.folderLayoutMode == com.example.data.model.FolderLayoutMode.CLASSIC_TREE) {
+                                com.example.data.model.FolderLayoutMode.MODERN
+                            } else {
+                                com.example.data.model.FolderLayoutMode.CLASSIC_TREE
+                            }
+                            viewModel.setFolderLayoutMode(nextMode)
+                        },
+                        onSetFolderLayoutMode = { mode ->
+                            haptics.tick()
+                            viewModel.setFolderLayoutMode(mode)
+                        },
+                        onSetModernFolderStyle = { style ->
+                            haptics.tick()
+                            viewModel.setModernFolderStyle(style)
+                        },
+                        onExpandAllFolders = { folders ->
+                            haptics.tick()
+                            viewModel.expandAllFolders(folders)
+                        },
+                        onCollapseAllFolders = {
+                            haptics.tick()
+                            viewModel.collapseAllFolders()
+                        },
                         onToggleFolderExpansion = { folder ->
                             viewModel.toggleFolderExpansion(folder)
                         },

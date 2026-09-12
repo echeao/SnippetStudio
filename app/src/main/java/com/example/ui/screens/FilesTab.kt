@@ -123,6 +123,11 @@ fun FilesTab(
     onRenameFolder: (String) -> Unit = {},
     onDeleteFolder: (String) -> Unit = {},
     onMoveSnippetToFolder: (SnippetEntity) -> Unit = {},
+    onToggleFolderLayoutMode: () -> Unit = {},
+    onSetFolderLayoutMode: (FolderLayoutMode) -> Unit = {},
+    onSetModernFolderStyle: (ModernFolderStyle) -> Unit = {},
+    onExpandAllFolders: (List<String>) -> Unit = {},
+    onCollapseAllFolders: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -257,9 +262,17 @@ fun FilesTab(
                 start = 18.dp,
                 end = 18.dp,
                 top = statusBarTop + 24.dp,
-                bottom = navBarBottom + 112.dp
+                bottom = navBarBottom + 140.dp
             ),
             listState = listState,
+            onToggleThemeMode = onToggleThemeMode,
+            onToggleFolderLayoutMode = onToggleFolderLayoutMode,
+            onSetFolderLayoutMode = onSetFolderLayoutMode,
+            onSetModernFolderStyle = onSetModernFolderStyle,
+            onFilterSelect = onFilterSelect,
+            onSortSelect = onSortSelect,
+            onExpandAllFolders = onExpandAllFolders,
+            onCollapseAllFolders = onCollapseAllFolders,
             modifier = modifier
         )
         return
@@ -302,24 +315,83 @@ fun FilesTab(
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // 文件夹排布样式切换按钮 (手风琴列表 vs 双层画廊卡片)
-                    FilledIconButton(
-                        onClick = onToggleModernFolderStyle,
-                        shape = CircleShape,
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = if (uiState.modernFolderStyle == ModernFolderStyle.GALLERY) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
-                        modifier = Modifier
-                            .size(40.dp)
-                            .bouncyPress(scaleDown = 0.88f)
-                            .testTag("btn_toggle_modern_folder_style")
-                    ) {
-                        Icon(
-                            imageVector = if (uiState.modernFolderStyle == ModernFolderStyle.ACCORDION) AppIcons.Nav.Dashboard.outlined else AppIcons.Action.TableRows.outlined,
-                            contentDescription = if (uiState.modernFolderStyle == ModernFolderStyle.ACCORDION) "切换为画廊大卡片" else "切换为手风琴折叠列表",
-                            modifier = Modifier.size(19.dp)
-                        )
+                    // 文件夹排布样式切换按钮 (手风琴列表 vs 双层画廊卡片 vs 极客资源树)
+                    var isLayoutStyleMenuOpen by remember { mutableStateOf(false) }
+                    Box {
+                        FilledIconButton(
+                            onClick = { isLayoutStyleMenuOpen = true },
+                            shape = CircleShape,
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = if (uiState.modernFolderStyle == ModernFolderStyle.GALLERY) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant
+                            ),
+                            modifier = Modifier
+                                .size(40.dp)
+                                .bouncyPress(scaleDown = 0.88f)
+                                .testTag("btn_toggle_modern_folder_style")
+                        ) {
+                            Icon(
+                                imageVector = if (uiState.modernFolderStyle == ModernFolderStyle.ACCORDION) AppIcons.Nav.Dashboard.outlined else AppIcons.Action.TableRows.outlined,
+                                contentDescription = "切换文件夹排布模式",
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+
+                        DropdownMenu(
+                            expanded = isLayoutStyleMenuOpen,
+                            onDismissRequest = { isLayoutStyleMenuOpen = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = "手风琴折叠列表",
+                                        fontWeight = if (uiState.folderLayoutMode == FolderLayoutMode.MODERN && uiState.modernFolderStyle == ModernFolderStyle.ACCORDION) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (uiState.folderLayoutMode == FolderLayoutMode.MODERN && uiState.modernFolderStyle == ModernFolderStyle.ACCORDION) BrandBlue else MaterialTheme.colorScheme.onSurface
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(AppIcons.Action.TableRows.outlined, contentDescription = null, modifier = Modifier.size(18.dp))
+                                },
+                                onClick = {
+                                    isLayoutStyleMenuOpen = false
+                                    onSetFolderLayoutMode(FolderLayoutMode.MODERN)
+                                    onSetModernFolderStyle(ModernFolderStyle.ACCORDION)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = "双层画廊大卡片",
+                                        fontWeight = if (uiState.folderLayoutMode == FolderLayoutMode.MODERN && uiState.modernFolderStyle == ModernFolderStyle.GALLERY) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (uiState.folderLayoutMode == FolderLayoutMode.MODERN && uiState.modernFolderStyle == ModernFolderStyle.GALLERY) BrandBlue else MaterialTheme.colorScheme.onSurface
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(AppIcons.Nav.Dashboard.outlined, contentDescription = null, modifier = Modifier.size(18.dp))
+                                },
+                                onClick = {
+                                    isLayoutStyleMenuOpen = false
+                                    onSetFolderLayoutMode(FolderLayoutMode.MODERN)
+                                    onSetModernFolderStyle(ModernFolderStyle.GALLERY)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = "极客资源管理器树",
+                                        fontWeight = if (uiState.folderLayoutMode == FolderLayoutMode.CLASSIC_TREE) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (uiState.folderLayoutMode == FolderLayoutMode.CLASSIC_TREE) BrandBlue else MaterialTheme.colorScheme.onSurface
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(AppIcons.Action.CreateFolder.outlined, contentDescription = null, modifier = Modifier.size(18.dp))
+                                },
+                                onClick = {
+                                    isLayoutStyleMenuOpen = false
+                                    onSetFolderLayoutMode(FolderLayoutMode.CLASSIC_TREE)
+                                }
+                            )
+                        }
                     }
 
                     // 视图模式切换按钮 (卡片详细视图 vs 紧凑极速视图)

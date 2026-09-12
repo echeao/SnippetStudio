@@ -999,7 +999,9 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /**
-     * 极速创建并进入新文件夹
+     * 极速创建新文件夹
+     * 注册到自定义文件夹中，自动加入展开集合，关闭弹窗，并恢复/维持全局全量可见模式（_selectedFolder = null），
+     * 彻底根除因单文件夹过滤导致已有代码在新建后“被清空消失”的致命 Bug。
      */
     fun createFolder(folderName: String) {
         val sanitized = SnippetEntity.sanitizeFolderName(folderName)
@@ -1008,8 +1010,13 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         repository.registerCustomFolder(sanitized)
-        _selectedFolder.value = sanitized
-        showToast("已切换至文件夹：$sanitized")
+        // 🌟 自动加入展开集合，方便用户在树形或手风琴中立刻看到新创建的文件夹节点
+        _expandedFolders.value = _expandedFolders.value + sanitized
+        // 🌟 确保全局代码不被单文件夹拦截，维持全量展示，根除已存代码片段在新建后消失的严重 Bug
+        _selectedFolder.value = null
+        // 🌟 干净利落地关闭新建文件夹弹窗
+        _folderToRename.value = null
+        showToast("已创建文件夹「$sanitized」")
     }
 
     fun deleteSnippet(snippet: SnippetEntity) {
