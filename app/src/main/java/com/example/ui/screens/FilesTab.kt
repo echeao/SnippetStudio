@@ -69,6 +69,7 @@ import com.example.data.model.ModernFolderStyle
 import com.example.data.model.SnippetEntity
 import com.example.ui.components.CompactSnippetCard
 import com.example.ui.components.CompactSnippetCardSkeleton
+import com.example.ui.components.ExplorerTreeView
 import com.example.ui.components.FolderAccordionHeader
 import com.example.ui.components.FolderBreadcrumbBar
 import com.example.ui.components.FolderGalleryCard
@@ -226,6 +227,34 @@ fun FilesTab(
                 androidx.compose.ui.graphics.Color.Transparent
             )
         )
+    }
+
+    // 🌟 方案 C：极客资源管理器树形视图物理隔离接管分支 (ExplorerTreeView)
+    // 独立全屏组件渲染，彻底杜绝多种手势与导航回退栈在同一界面相互竞争引发隐性 Bug
+    if (uiState.folderLayoutMode == FolderLayoutMode.CLASSIC_TREE) {
+        ExplorerTreeView(
+            uiState = uiState,
+            isDarkTheme = isDarkTheme,
+            onSnippetClick = onSnippetClick,
+            onToggleStar = onToggleStar,
+            onDeleteSnippet = onDeleteSnippet,
+            onRenameSnippet = onRenameSnippet,
+            onMoveSnippetToFolder = onMoveSnippetToFolder,
+            onToggleFolderExpansion = onToggleFolderExpansion,
+            onCreateFolder = onCreateFolder,
+            onRenameFolder = onRenameFolder,
+            onDeleteFolder = onDeleteFolder,
+            onNewSnippetClick = onNewSnippetClick,
+            onSearchChange = onSearchChange,
+            contentPadding = PaddingValues(
+                start = 18.dp,
+                end = 18.dp,
+                top = statusBarTop + 24.dp,
+                bottom = navBarBottom + 112.dp
+            ),
+            modifier = modifier
+        )
+        return
     }
 
     LazyColumn(
