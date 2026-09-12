@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
@@ -46,6 +47,21 @@ val SoftSpotShadowWarm = Color(0x0EC5B4A6)
 val DarkAmbientShadow = Color(0x60000000)
 val DarkSpotShadow = Color(0x40000000)
 
+/**
+ * 🌟 Apple Pro Display XDR 级 45° 迎光纳米微晶高光切边画刷 (静态单例，120Hz 零 GC)
+ * 左上角迎光面呈现 0.5px 微高光折射，右下角背光面自然隐入 OLED 纯黑，极具物理材质折射感
+ */
+val DarkSpecularBorderBrush = Brush.linearGradient(
+    colors = listOf(
+        Color(0x38FFFFFF), // 顶部/左上迎光微晶高光
+        Color(0x16FFFFFF),
+        Color(0x0AFFFFFF),
+        Color(0x02000000)  // 底部背光自然融入纯黑
+    ),
+    start = androidx.compose.ui.geometry.Offset.Zero,
+    end = androidx.compose.ui.geometry.Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+)
+
 // =========================================================
 // 3. 全应用统一卡片材质修饰符 (Tactile Card Surface Modifier)
 // =========================================================
@@ -73,7 +89,7 @@ fun Modifier.tactileCardSurface(
         if (isDark) {
             Modifier.border(
                 width = 0.5.dp,
-                color = DarkBorderSubtle,
+                brush = DarkSpecularBorderBrush,
                 shape = shape
             )
         } else {

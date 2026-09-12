@@ -208,12 +208,21 @@ fun FloatingDockBar(
                     )
                 }
 
-                // 极具质感的平滑滑动背景游标 (Apple Specular Rim + 全硬件加速图层)
+                // 极具质感的平滑滑动背景游标 (Apple Fluid Jelly Stretch + Specular Rim + 全硬件加速图层)
                 Box(
                     modifier = Modifier
                         .size(itemSize)
                         .graphicsLayer {
-                            translationX = animatedPillOffsetState.value
+                            val currentX = animatedPillOffsetState.value
+                            val remainingDist = kotlin.math.abs(targetOffsetPx - currentX)
+                            // 🌟 Apple Fluid Jelly Stretch 物理果冻微形变：
+                            // 高速移动中顺着位移方向自然微拉伸（scaleX +12%），垂直轻微微压缩（scaleY -6%）
+                            // 接近目标位置时平顺收缩归位，100% 运行于 GPU 图层，零 GC 堆内存开销
+                            val stretchX = (1f + (remainingDist / 380f)).coerceIn(1f, 1.12f)
+                            val squishY = (1f - (remainingDist / 760f)).coerceIn(0.94f, 1f)
+                            translationX = currentX
+                            scaleX = stretchX
+                            scaleY = squishY
                         }
                         .clip(CircleShape)
                         .background(pillRadialBrush)
