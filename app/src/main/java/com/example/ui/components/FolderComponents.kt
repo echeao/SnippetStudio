@@ -54,6 +54,9 @@ import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.BrandCyan
 import com.example.ui.theme.BrandPurple
 import com.example.ui.theme.BrandRose
+import com.example.ui.theme.CardShapeLarge
+import com.example.ui.theme.CardShapeMedium
+import com.example.ui.theme.tactileCardSurface
 import com.example.ui.util.HapticStyle
 import com.example.ui.util.bouncyClickable
 import com.example.ui.util.bouncyPress
@@ -139,13 +142,15 @@ fun FolderAccordionHeader(
     val displayTitle = if (isRootUnfiled) "根目录 (未归档)" else folderName
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = CardShapeMedium,
         color = Color.Transparent,
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(surfaceBrush)
-            .border(1.dp, borderBrush, RoundedCornerShape(16.dp))
+            .tactileCardSurface(
+                isDark = isDark,
+                shape = CardShapeMedium,
+                elevation = 2.dp
+            )
             .bouncyClickable(
                 scaleDown = 0.97f,
                 hapticStyle = HapticStyle.TICK,
@@ -334,13 +339,15 @@ fun FolderGalleryCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = CardShapeLarge,
         color = Color.Transparent,
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(bgBrush)
-            .border(1.dp, borderBrush, RoundedCornerShape(18.dp))
+            .tactileCardSurface(
+                isDark = isDark,
+                shape = CardShapeLarge,
+                elevation = 4.dp
+            )
             .bouncyClickable(
                 scaleDown = 0.94f,
                 hapticStyle = HapticStyle.QUICK_RISE,

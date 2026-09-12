@@ -43,6 +43,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.BrandCyan
+import com.example.ui.theme.SoftAmbientShadowWarm
+import com.example.ui.theme.SoftSpotShadowWarm
 import com.example.ui.util.HapticStyle
 import com.example.ui.util.bouncyClickable
 
@@ -109,20 +111,34 @@ fun FloatingDockBar(
             .padding(horizontal = 18.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
+        val dockShape = remember { RoundedCornerShape(33.dp) }
         Surface(
             modifier = Modifier
                 .widthIn(max = 420.dp)
                 .fillMaxWidth()
                 .height(66.dp)
-                .clip(RoundedCornerShape(33.dp))
+                .shadow(
+                    elevation = if (isDark) 0.dp else 6.dp,
+                    shape = dockShape,
+                    clip = false,
+                    ambientColor = SoftAmbientShadowWarm,
+                    spotColor = SoftSpotShadowWarm
+                )
+                .clip(dockShape)
                 .background(frostedDockBrush)
-                .border(
-                    width = 1.dp,
-                    brush = specularBorderBrush,
-                    shape = RoundedCornerShape(33.dp)
+                .then(
+                    if (isDark) {
+                        Modifier.border(
+                            width = 1.dp,
+                            brush = specularBorderBrush,
+                            shape = dockShape
+                        )
+                    } else {
+                        Modifier // 白昼模式完全剔除生硬描边
+                    }
                 ),
             color = Color.Transparent,
-            shadowElevation = 0.dp // 彻底置为 0.dp，消灭左右两端半圆和四周由 Android 硬件阴影管线投射的黑脏圈
+            shadowElevation = 0.dp
         ) {
             BoxWithConstraints(
                 modifier = Modifier

@@ -82,13 +82,14 @@ fun MainAppScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .drawWithCache {
-                    val cyanGlow = P3NeonCyan.copy(alpha = if (isDarkTheme) 0.10f else 0.065f)
-                    val blueGlow = P3ElectricBlue.copy(alpha = if (isDarkTheme) 0.09f else 0.055f)
+                    // 🌟 晨曦弥散流光与暗夜 P3 广色域自适应光场
+                    val topOrbColor = if (isDarkTheme) P3NeonCyan.copy(alpha = 0.10f) else Color(0x38C084FC) // 浅色薄紫流光
+                    val bottomOrbColor = if (isDarkTheme) P3ElectricBlue.copy(alpha = 0.09f) else Color(0x28F9A8D4) // 浅色暖杏流光
 
                     val topCenter = Offset(size.width * 0.9f, size.height * 0.08f)
                     val topRadius = size.width * 0.75f
                     val topBrush = Brush.radialGradient(
-                        colors = listOf(cyanGlow, Color.Transparent),
+                        colors = listOf(topOrbColor, Color.Transparent),
                         center = topCenter,
                         radius = topRadius
                     )
@@ -96,7 +97,7 @@ fun MainAppScreen(
                     val bottomCenter = Offset(size.width * 0.1f, size.height * 0.92f)
                     val bottomRadius = size.width * 0.8f
                     val bottomBrush = Brush.radialGradient(
-                        colors = listOf(blueGlow, Color.Transparent),
+                        colors = listOf(bottomOrbColor, Color.Transparent),
                         center = bottomCenter,
                         radius = bottomRadius
                     )

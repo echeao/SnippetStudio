@@ -58,6 +58,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.CardShapeLarge
+import com.example.ui.theme.tactileCardSurface
+import com.example.ui.theme.PorcelainCodeGutter
+import com.example.ui.theme.DarkCodeGutter
 import com.example.data.model.CodeFontType
 import com.example.data.model.CodeThemeType
 import com.example.data.model.CodeThemes
@@ -198,60 +202,14 @@ fun SnippetCard(
     val haptics = rememberAppHaptics()
     val cardInteractionSource = remember { MutableInteractionSource() }
 
-    // 🌟 1. 45° 迎光微晶高光切边（复用着色器，120Hz 零重绘 GC 开销）
-    val specularBorderBrush = remember(isDark) {
-        if (isDark) {
-            Brush.linearGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.26f),
-                    Color.White.copy(alpha = 0.08f),
-                    Color(0x18FFFFFF),
-                    Color(0x06000000)
-                ),
-                start = Offset.Zero,
-                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-            )
-        } else {
-            Brush.linearGradient(
-                colors = listOf(
-                    Color.White,
-                    Color(0xFFE2E8F0),
-                    Color(0xFFE2E8F0)
-                ),
-                start = Offset.Zero,
-                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-            )
-        }
-    }
-
-    // 🌟 2. 极光纯净微晶雾面基底
-    val frostedSurfaceBrush = remember(isDark) {
-        if (isDark) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color(0xB8151D2A),
-                    Color(0x9E0E1422)
-                )
-            )
-        } else {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color(0xFAFFFFFF),
-                    Color(0xEEF8FAFF)
-                )
-            )
-        }
-    }
-
+    // 🌟 统一接入全应用触感卡片表面系统 (Tactile Card Surface System)
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(frostedSurfaceBrush)
-            .border(
-                width = 1.dp,
-                brush = specularBorderBrush,
-                shape = RoundedCornerShape(20.dp)
+            .tactileCardSurface(
+                isDark = isDark,
+                shape = CardShapeLarge,
+                elevation = 5.dp
             )
             // 遵循 Compose 120Hz 高刷列表铁律：
             // 主卡片采用轻量原生 ripple 点击，抬手确认后触发清脆卡扣触感，
@@ -563,11 +521,15 @@ fun SnippetCard(
             Spacer(modifier = Modifier.height(10.dp))
 
             // 🌟 核心美学调优（方案1）：代码预览区在白昼模式下柔化为 Clean Light 极淡冷灰微晶基底与细腻边框
+            // 🌟 核心美学调优：白瓷微灰温润内胆 (消灭黑白夹心断层，柔和护眼)
+            val previewBoxBg = remember(isDark, themeColors.background) {
+                if (isDark) themeColors.background else PorcelainCodeGutter
+            }
             val previewBoxBorder = remember(isDark) {
                 if (isDark) {
-                    androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
+                    androidx.compose.foundation.BorderStroke(0.5.dp, Color.White.copy(alpha = 0.08f))
                 } else {
-                    androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE2E8F0))
+                    androidx.compose.foundation.BorderStroke(0.5.dp, Color(0x0A000000))
                 }
             }
 
@@ -576,10 +538,10 @@ fun SnippetCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 114.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(themeColors.background)
-                    .border(previewBoxBorder, RoundedCornerShape(12.dp))
-                    .padding(horizontal = 9.dp, vertical = 8.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(previewBoxBg)
+                    .border(previewBoxBorder, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

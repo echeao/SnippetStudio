@@ -55,6 +55,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -77,6 +79,11 @@ import com.example.ui.components.SnippetCard
 import com.example.ui.components.SnippetCardSkeleton
 import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.BrandRose
+import com.example.ui.theme.CardShapeSmall
+import com.example.ui.theme.CardShapePill
+import com.example.ui.theme.tactileCardSurface
+import com.example.ui.theme.SoftAmbientShadowWarm
+import com.example.ui.theme.SoftSpotShadowWarm
 import com.example.ui.util.HapticStyle
 import com.example.ui.util.bouncyClickable
 import com.example.ui.util.bouncyPress
@@ -401,63 +408,18 @@ fun FilesTab(
             }
         }
 
-        // 🌟 2. 微晶悬浮搜索岛 (45° 迎光切边 + 98%->93% 冰透微晶雾面，消灭脏灰阴影)
+        // 🌟 2. 悬浮微浮雕搜索岛 (接入全应用统一触感卡片表面系统，消灭脏灰生硬描边)
         item {
-            val searchBorderBrush = remember(isDarkTheme) {
-                if (isDarkTheme) {
-                    androidx.compose.ui.graphics.Brush.linearGradient(
-                        colors = listOf(
-                            androidx.compose.ui.graphics.Color.White.copy(alpha = 0.26f),
-                            androidx.compose.ui.graphics.Color.White.copy(alpha = 0.08f),
-                            androidx.compose.ui.graphics.Color(0x18FFFFFF),
-                            androidx.compose.ui.graphics.Color(0x06000000)
-                        ),
-                        start = androidx.compose.ui.geometry.Offset.Zero,
-                        end = androidx.compose.ui.geometry.Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-                    )
-                } else {
-                    androidx.compose.ui.graphics.Brush.linearGradient(
-                        colors = listOf(
-                            androidx.compose.ui.graphics.Color.White,
-                            androidx.compose.ui.graphics.Color(0xFFE2E8F0),
-                            androidx.compose.ui.graphics.Color(0xFFE2E8F0)
-                        ),
-                        start = androidx.compose.ui.geometry.Offset.Zero,
-                        end = androidx.compose.ui.geometry.Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-                    )
-                }
-            }
-
-            val searchSurfaceBrush = remember(isDarkTheme) {
-                if (isDarkTheme) {
-                    androidx.compose.ui.graphics.Brush.verticalGradient(
-                        colors = listOf(
-                            androidx.compose.ui.graphics.Color(0xB8151D2A),
-                            androidx.compose.ui.graphics.Color(0x9E0E1422)
-                        )
-                    )
-                } else {
-                    androidx.compose.ui.graphics.Brush.verticalGradient(
-                        colors = listOf(
-                            androidx.compose.ui.graphics.Color(0xFAFFFFFF),
-                            androidx.compose.ui.graphics.Color(0xEEF8FAFF)
-                        )
-                    )
-                }
-            }
-
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = CardShapeSmall,
                 color = androidx.compose.ui.graphics.Color.Transparent,
                 shadowElevation = 0.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(searchSurfaceBrush)
-                    .border(
-                        width = 1.dp,
-                        brush = searchBorderBrush,
-                        shape = RoundedCornerShape(18.dp)
+                    .tactileCardSurface(
+                        isDark = isDarkTheme,
+                        shape = CardShapeSmall,
+                        elevation = 3.dp
                     )
             ) {
                 Row(
@@ -639,7 +601,7 @@ fun FilesTab(
             }
         }
 
-        // 🌟 3. 通透流光分类胶囊标签 (15% 柔蓝透光雾面，告别原版生硬深蓝块)
+        // 🌟 3. 马卡龙温润微凸药丸胶囊 (CardShapePill 满药丸圆角，纯白微浮雕与漫反射阴影)
         item {
             Row(
                 modifier = Modifier
@@ -650,41 +612,47 @@ fun FilesTab(
                 filterOptions.forEach { (tagKey, tagLabel) ->
                     val isSelected = uiState.selectedFilterTag.equals(tagKey, ignoreCase = true)
                     val tagBgColor = if (isSelected) {
-                        BrandBlue.copy(alpha = if (isDarkTheme) 0.25f else 0.14f)
+                        if (isDarkTheme) Color(0xFF312E81).copy(alpha = 0.7f) else Color(0xFF4F46E5)
                     } else {
-                        if (isDarkTheme) androidx.compose.ui.graphics.Color(0x28FFFFFF) else androidx.compose.ui.graphics.Color(
-                            0x99FFFFFF
-                        )
-                    }
-                    val tagBorderColor = if (isSelected) {
-                        BrandBlue.copy(alpha = 0.40f)
-                    } else {
-                        if (isDarkTheme) androidx.compose.ui.graphics.Color(0x1AFFFFFF) else androidx.compose.ui.graphics.Color(
-                            0xFFE2E8F0
-                        )
+                        if (isDarkTheme) Color(0x14FFFFFF) else Color.White
                     }
                     val tagTextColor = if (isSelected) {
-                        BrandBlue
+                        if (isDarkTheme) Color(0xFFA5B4FC) else Color.White
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                        if (isDarkTheme) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF475569)
                     }
 
+                    val chipModifier = Modifier
+                        .then(
+                            if (isSelected) {
+                                Modifier.shadow(
+                                    elevation = if (isDarkTheme) 0.dp else 4.dp,
+                                    shape = CardShapePill,
+                                    ambientColor = Color(0x334F46E5),
+                                    spotColor = Color(0x204F46E5)
+                                )
+                            } else {
+                                Modifier.shadow(
+                                    elevation = if (isDarkTheme) 0.dp else 2.dp,
+                                    shape = CardShapePill,
+                                    ambientColor = SoftAmbientShadowWarm,
+                                    spotColor = SoftSpotShadowWarm
+                                )
+                            }
+                        )
+                        .clip(CardShapePill)
+                        .bouncyClickable(
+                            scaleDown = 0.93f,
+                            hapticStyle = HapticStyle.TICK,
+                            onClick = { onFilterSelect(tagKey) }
+                        )
+                        .testTag("filter_pill_$tagKey")
+
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = CardShapePill,
                         color = tagBgColor,
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            tagBorderColor
-                        ),
                         shadowElevation = 0.dp,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .bouncyClickable(
-                                scaleDown = 0.93f,
-                                hapticStyle = HapticStyle.TICK,
-                                onClick = { onFilterSelect(tagKey) }
-                            )
-                            .testTag("filter_pill_$tagKey")
+                        modifier = chipModifier
                     ) {
                         Text(
                             text = tagLabel,
