@@ -194,6 +194,21 @@ fun MainAppScreen(
                             haptics.tick()
                             viewModel.toggleFilesViewMode()
                         },
+                        onToggleModernFolderStyle = {
+                            haptics.tick()
+                            viewModel.toggleModernFolderStyle()
+                        },
+                        onToggleFolderExpansion = { folder ->
+                            viewModel.toggleFolderExpansion(folder)
+                        },
+                        onNavigateIntoGalleryFolder = { folder ->
+                            haptics.quickRise()
+                            viewModel.navigateIntoGalleryFolder(folder)
+                        },
+                        onNavigateUpGalleryFolder = {
+                            haptics.tick()
+                            viewModel.navigateUpGalleryFolder()
+                        },
                         onSearchChange = { query ->
                             viewModel.setSearchQuery(query)
                         },

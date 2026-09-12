@@ -11,6 +11,8 @@ import com.example.data.model.AppThemeMode
 import com.example.data.model.CodeFontType
 import com.example.data.model.CodeLanguage
 import com.example.data.model.CodeThemeType
+import com.example.data.model.FolderLayoutMode
+import com.example.data.model.ModernFolderStyle
 import com.example.data.model.GitConfig
 import com.example.data.model.SnippetEntity
 import com.example.data.model.SnippetTemplateEntity
@@ -70,6 +72,10 @@ data class SnippetUiState(
     val isTemplateManagerOpen: Boolean = false,
     val editingTemplate: SnippetTemplateEntity? = null,
     val isCompactView: Boolean = false,
+    val folderLayoutMode: FolderLayoutMode = FolderLayoutMode.MODERN,
+    val modernFolderStyle: ModernFolderStyle = ModernFolderStyle.ACCORDION,
+    val expandedFolders: Set<String> = setOf(""), // 默认展开根目录
+    val galleryCurrentPath: String? = null,
     val localFolderUri: String? = null,
     val localFolderName: String? = null,
     val isLocalFolderEnabled: Boolean = false,
@@ -124,6 +130,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
     private val _snippetToMove = MutableStateFlow<SnippetEntity?>(null)
     private val _folderToRename = MutableStateFlow<String?>(null)
     private val _folderToDelete = MutableStateFlow<String?>(null)
+    private val _expandedFolders = MutableStateFlow<Set<String>>(setOf(""))
+    private val _galleryCurrentPath = MutableStateFlow<String?>(null)
 
     // 搜索查询防抖流：隔离高频按键输入，打字即时响应而后台计算不掉帧
     @OptIn(kotlinx.coroutines.FlowPreview::class)
@@ -201,6 +209,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         val codeFont: CodeFontType = CodeFontType.SYSTEM_MONOSPACE,
         val appThemeMode: AppThemeMode = AppThemeMode.SYSTEM,
         val isCompactView: Boolean = false,
+        val folderLayoutMode: FolderLayoutMode = FolderLayoutMode.MODERN,
+        val modernFolderStyle: ModernFolderStyle = ModernFolderStyle.ACCORDION,
         val localFolderUri: String? = null,
         val localFolderName: String? = null,
         val isLocalFolderEnabled: Boolean = false
@@ -212,6 +222,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         repository.codeFontFlow,
         repository.appThemeModeFlow,
         repository.isCompactViewFlow,
+        repository.folderLayoutModeFlow,
+        repository.modernFolderStyleFlow,
         repository.localFolderUriFlow,
         repository.localFolderNameFlow,
         repository.isLocalFolderEnabledFlow
@@ -222,9 +234,11 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             codeFont = args[2] as CodeFontType,
             appThemeMode = args[3] as AppThemeMode,
             isCompactView = args[4] as Boolean,
-            localFolderUri = args[5] as? String,
-            localFolderName = args[6] as? String,
-            isLocalFolderEnabled = args[7] as Boolean
+            folderLayoutMode = args[5] as FolderLayoutMode,
+            modernFolderStyle = args[6] as ModernFolderStyle,
+            localFolderUri = args[7] as? String,
+            localFolderName = args[8] as? String,
+            isLocalFolderEnabled = args[9] as Boolean
         )
     }.distinctUntilChanged().stateIn(
         scope = viewModelScope,
@@ -284,16 +298,38 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         initialValue = ModalState()
     )
 
+    private data class FolderNavState(
+        val selectedFolder: String? = null,
+        val expandedFolders: Set<String> = setOf(""),
+        val galleryCurrentPath: String? = null
+    )
+
+    private val folderNavStateFlow: StateFlow<FolderNavState> = combine(
+        _selectedFolder,
+        _expandedFolders,
+        _galleryCurrentPath
+    ) { folder, expanded, galleryPath ->
+        FolderNavState(
+            selectedFolder = folder,
+            expandedFolders = expanded,
+            galleryCurrentPath = galleryPath
+        )
+    }.distinctUntilChanged().stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = FolderNavState()
+    )
+
     val uiState: StateFlow<SnippetUiState> = combine(
         filteredDataFlow,
         preferencesStateFlow,
         modalStateFlow,
+        folderNavStateFlow,
         repository.syncHistory,
         repository.allTemplates,
         repository.allFolders,
         _activeTab,
         _selectedFilterTag,
-        _selectedFolder,
         _sortOption,
         _isSyncing,
         _isTestingAuth
@@ -301,15 +337,15 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         val filteredData = args[0] as FilteredData
         val prefs = args[1] as PreferencesState
         val modals = args[2] as ModalState
+        val folderNav = args[3] as FolderNavState
         @Suppress("UNCHECKED_CAST")
-        val syncHistory = args[3] as List<SyncHistoryEntity>
+        val syncHistory = args[4] as List<SyncHistoryEntity>
         @Suppress("UNCHECKED_CAST")
-        val allTemplates = args[4] as List<SnippetTemplateEntity>
+        val allTemplates = args[5] as List<SnippetTemplateEntity>
         @Suppress("UNCHECKED_CAST")
-        val allFolders = args[5] as List<String>
-        val activeTab = args[6] as Int
-        val filterTag = args[7] as String
-        val selectedFolder = args[8] as? String
+        val allFolders = args[6] as List<String>
+        val activeTab = args[7] as Int
+        val filterTag = args[8] as String
         val sort = args[9] as SortOption
         val isSyncing = args[10] as Boolean
         val isTestingAuth = args[11] as Boolean
@@ -329,7 +365,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             activeTab = activeTab,
             searchQuery = _searchQuery.value,
             selectedFilterTag = filterTag,
-            selectedFolder = selectedFolder,
+            selectedFolder = folderNav.selectedFolder,
             allFolders = allFolders,
             sortOption = sort,
             isSyncing = isSyncing,
@@ -342,6 +378,10 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             isTemplateManagerOpen = modals.isTemplateManagerOpen,
             editingTemplate = modals.editingTemplate,
             isCompactView = prefs.isCompactView,
+            folderLayoutMode = prefs.folderLayoutMode,
+            modernFolderStyle = prefs.modernFolderStyle,
+            expandedFolders = folderNav.expandedFolders,
+            galleryCurrentPath = folderNav.galleryCurrentPath,
             localFolderUri = prefs.localFolderUri,
             localFolderName = prefs.localFolderName,
             isLocalFolderEnabled = prefs.isLocalFolderEnabled,
@@ -365,6 +405,52 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
 
     fun setFilesViewMode(isCompact: Boolean) {
         repository.setCompactView(isCompact)
+    }
+
+    fun setFolderLayoutMode(mode: FolderLayoutMode) {
+        repository.setFolderLayoutMode(mode)
+    }
+
+    fun setModernFolderStyle(style: ModernFolderStyle) {
+        repository.setModernFolderStyle(style)
+    }
+
+    fun toggleModernFolderStyle() {
+        val current = uiState.value.modernFolderStyle
+        val next = if (current == ModernFolderStyle.ACCORDION) ModernFolderStyle.GALLERY else ModernFolderStyle.ACCORDION
+        repository.setModernFolderStyle(next)
+    }
+
+    fun toggleFolderExpansion(folder: String) {
+        val current = _expandedFolders.value
+        _expandedFolders.value = if (current.contains(folder)) {
+            current - folder
+        } else {
+            current + folder
+        }
+    }
+
+    fun expandAllFolders(folders: List<String>) {
+        _expandedFolders.value = folders.toSet() + ""
+    }
+
+    fun collapseAllFolders() {
+        _expandedFolders.value = emptySet()
+    }
+
+    fun navigateIntoGalleryFolder(folder: String) {
+        _galleryCurrentPath.value = folder
+    }
+
+    fun navigateUpGalleryFolder() {
+        val current = _galleryCurrentPath.value ?: return
+        val normalized = current.trim().replace('\\', '/').trim('/')
+        val lastSlash = normalized.lastIndexOf('/')
+        if (lastSlash > 0) {
+            _galleryCurrentPath.value = normalized.substring(0, lastSlash)
+        } else {
+            _galleryCurrentPath.value = null
+        }
     }
 
     /**

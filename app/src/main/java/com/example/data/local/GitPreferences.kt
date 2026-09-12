@@ -5,6 +5,8 @@ import android.content.SharedPreferences
 import com.example.data.model.AppThemeMode
 import com.example.data.model.CodeFontType
 import com.example.data.model.CodeThemeType
+import com.example.data.model.FolderLayoutMode
+import com.example.data.model.ModernFolderStyle
 import com.example.data.model.GitConfig
 import com.example.data.model.GitTargetType
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +31,12 @@ class GitPreferences(context: Context) {
     private val _isCompactViewFlow = MutableStateFlow(loadIsCompactView())
     val isCompactViewFlow: StateFlow<Boolean> = _isCompactViewFlow.asStateFlow()
 
+    private val _folderLayoutModeFlow = MutableStateFlow(loadFolderLayoutMode())
+    val folderLayoutModeFlow: StateFlow<FolderLayoutMode> = _folderLayoutModeFlow.asStateFlow()
+
+    private val _modernFolderStyleFlow = MutableStateFlow(loadModernFolderStyle())
+    val modernFolderStyleFlow: StateFlow<ModernFolderStyle> = _modernFolderStyleFlow.asStateFlow()
+
     private val _localFolderUriFlow = MutableStateFlow(prefs.getString("local_folder_uri", null))
     val localFolderUriFlow: StateFlow<String?> = _localFolderUriFlow.asStateFlow()
 
@@ -37,6 +45,24 @@ class GitPreferences(context: Context) {
 
     private val _isLocalFolderEnabledFlow = MutableStateFlow(prefs.getBoolean("is_local_folder_enabled", false))
     val isLocalFolderEnabledFlow: StateFlow<Boolean> = _isLocalFolderEnabledFlow.asStateFlow()
+
+    private fun loadFolderLayoutMode(): FolderLayoutMode {
+        val modeStr = prefs.getString("files_folder_layout_mode", FolderLayoutMode.MODERN.name)
+        return try {
+            FolderLayoutMode.valueOf(modeStr ?: FolderLayoutMode.MODERN.name)
+        } catch (e: Exception) {
+            FolderLayoutMode.MODERN
+        }
+    }
+
+    private fun loadModernFolderStyle(): ModernFolderStyle {
+        val styleStr = prefs.getString("files_modern_folder_style", ModernFolderStyle.ACCORDION.name)
+        return try {
+            ModernFolderStyle.valueOf(styleStr ?: ModernFolderStyle.ACCORDION.name)
+        } catch (e: Exception) {
+            ModernFolderStyle.ACCORDION
+        }
+    }
 
     private fun loadIsCompactView(): Boolean {
         return prefs.getBoolean("files_is_compact_view", false)
@@ -131,6 +157,16 @@ class GitPreferences(context: Context) {
     fun saveIsCompactView(isCompact: Boolean) {
         prefs.edit().putBoolean("files_is_compact_view", isCompact).apply()
         _isCompactViewFlow.value = isCompact
+    }
+
+    fun saveFolderLayoutMode(mode: FolderLayoutMode) {
+        prefs.edit().putString("files_folder_layout_mode", mode.name).apply()
+        _folderLayoutModeFlow.value = mode
+    }
+
+    fun saveModernFolderStyle(style: ModernFolderStyle) {
+        prefs.edit().putString("files_modern_folder_style", style.name).apply()
+        _modernFolderStyleFlow.value = style
     }
 
     fun saveLocalFolder(uriString: String, folderName: String) {

@@ -10,6 +10,8 @@ import com.example.data.model.AppThemeMode
 import com.example.data.model.CodeFontType
 import com.example.data.model.CodeLanguage
 import com.example.data.model.CodeThemeType
+import com.example.data.model.FolderLayoutMode
+import com.example.data.model.ModernFolderStyle
 import com.example.data.model.GitConfig
 import com.example.data.model.GitTargetType
 import com.example.data.model.SnippetEntity
@@ -62,12 +64,22 @@ class SnippetRepository(
     val syncHistory: Flow<List<SyncHistoryEntity>> = syncHistoryDao.getRecentHistory()
     val allTemplates: Flow<List<SnippetTemplateEntity>> = templateDao.getAllTemplates()
     val isCompactViewFlow: Flow<Boolean> = gitPreferences.isCompactViewFlow
+    val folderLayoutModeFlow: Flow<FolderLayoutMode> = gitPreferences.folderLayoutModeFlow
+    val modernFolderStyleFlow: Flow<ModernFolderStyle> = gitPreferences.modernFolderStyleFlow
     val localFolderUriFlow: Flow<String?> = gitPreferences.localFolderUriFlow
     val localFolderNameFlow: Flow<String?> = gitPreferences.localFolderNameFlow
     val isLocalFolderEnabledFlow: Flow<Boolean> = gitPreferences.isLocalFolderEnabledFlow
 
     fun setCompactView(isCompact: Boolean) {
         gitPreferences.saveIsCompactView(isCompact)
+    }
+
+    fun setFolderLayoutMode(mode: FolderLayoutMode) {
+        gitPreferences.saveFolderLayoutMode(mode)
+    }
+
+    fun setModernFolderStyle(style: ModernFolderStyle) {
+        gitPreferences.saveModernFolderStyle(style)
     }
 
     /**

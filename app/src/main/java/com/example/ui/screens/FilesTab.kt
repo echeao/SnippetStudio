@@ -64,9 +64,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.CodeLanguage
+import com.example.data.model.FolderLayoutMode
+import com.example.data.model.ModernFolderStyle
 import com.example.data.model.SnippetEntity
 import com.example.ui.components.CompactSnippetCard
 import com.example.ui.components.CompactSnippetCardSkeleton
+import com.example.ui.components.FolderAccordionHeader
+import com.example.ui.components.FolderBreadcrumbBar
+import com.example.ui.components.FolderGalleryCard
 import com.example.ui.components.SnippetCard
 import com.example.ui.components.SnippetCardSkeleton
 import com.example.ui.theme.BrandBlue
@@ -89,6 +94,10 @@ fun FilesTab(
     isDarkTheme: Boolean,
     onToggleThemeMode: () -> Unit,
     onToggleViewMode: () -> Unit = {},
+    onToggleModernFolderStyle: () -> Unit = {},
+    onToggleFolderExpansion: (String) -> Unit = {},
+    onNavigateIntoGalleryFolder: (String) -> Unit = {},
+    onNavigateUpGalleryFolder: () -> Unit = {},
     onSearchChange: (String) -> Unit,
     onFilterSelect: (String) -> Unit,
     onSortSelect: (SortOption) -> Unit,
@@ -172,6 +181,53 @@ fun FilesTab(
         }
     }
 
+    // 🌟 方案 A：手风琴分组数据（根目录在前，其余字母序排序）
+    val foldersWithSnippets = remember(uiState.filteredSnippets, uiState.allFolders) {
+        val map = uiState.filteredSnippets.groupBy { it.normalizedFolderPath }
+        val keys = LinkedHashSet<String>()
+        // 1. 根目录 (未归档) 优先排在最前
+        keys.add("")
+        // 2. 系统中已有文件夹排序
+        keys.addAll(uiState.allFolders.map { it.trim().replace('\\', '/').trim('/') }.filter { it.isNotBlank() }.sorted())
+        // 3. 代码片段自身的文件夹
+        keys.addAll(map.keys.filter { it.isNotBlank() }.sorted())
+
+        keys.map { folderKey ->
+            folderKey to (map[folderKey] ?: emptyList())
+        }
+    }
+
+    // 🌟 方案 B：双层画廊状态预计算（双列卡片切块、各文件夹片段计数映射、根目录未归档列表、下钻子片段列表）
+    val folderChunks = remember(uiState.allFolders) { uiState.allFolders.chunked(2) }
+    val folderCounts = remember(uiState.filteredSnippets) {
+        uiState.filteredSnippets.groupingBy { it.normalizedFolderPath }.eachCount()
+    }
+    val rootSnippets = remember(uiState.filteredSnippets) {
+        uiState.filteredSnippets.filter { it.normalizedFolderPath.isBlank() }
+    }
+    val subSnippets = remember(uiState.filteredSnippets, uiState.galleryCurrentPath) {
+        val active = uiState.galleryCurrentPath?.trim()?.replace('\\', '/')?.trim('/')
+        if (active.isNullOrBlank()) emptyList()
+        else uiState.filteredSnippets.filter { it.normalizedFolderPath == active }
+    }
+
+    val subtleLineStart = remember(isDarkTheme) {
+        androidx.compose.ui.graphics.Brush.horizontalGradient(
+            colors = listOf(
+                androidx.compose.ui.graphics.Color.Transparent,
+                if (isDarkTheme) androidx.compose.ui.graphics.Color(0x33FFFFFF) else androidx.compose.ui.graphics.Color(0x5594A3B8)
+            )
+        )
+    }
+    val subtleLineEnd = remember(isDarkTheme) {
+        androidx.compose.ui.graphics.Brush.horizontalGradient(
+            colors = listOf(
+                if (isDarkTheme) androidx.compose.ui.graphics.Color(0x33FFFFFF) else androidx.compose.ui.graphics.Color(0x5594A3B8),
+                androidx.compose.ui.graphics.Color.Transparent
+            )
+        )
+    }
+
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize().testTag("screen_files"),
@@ -199,15 +255,36 @@ fun FilesTab(
                         letterSpacing = (-0.5).sp
                     )
                     Spacer(modifier = Modifier.height(2.dp))
-                    val viewModeLabel = if (uiState.isCompactView) "紧凑极速视图" else "卡片详细视图"
+                    val folderStyleLabel = if (uiState.modernFolderStyle == ModernFolderStyle.ACCORDION) "手风琴" else "画廊"
+                    val viewModeLabel = if (uiState.isCompactView) "紧凑" else "详细"
                     Text(
-                        text = "共 ${uiState.snippets.size} 个代码片段 · $viewModeLabel",
+                        text = "共 ${uiState.snippets.size} 个代码片段 · $folderStyleLabel · $viewModeLabel",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // 文件夹排布样式切换按钮 (手风琴列表 vs 双层画廊卡片)
+                    FilledIconButton(
+                        onClick = onToggleModernFolderStyle,
+                        shape = CircleShape,
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = if (uiState.modernFolderStyle == ModernFolderStyle.GALLERY) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        modifier = Modifier
+                            .size(40.dp)
+                            .bouncyPress(scaleDown = 0.88f)
+                            .testTag("btn_toggle_modern_folder_style")
+                    ) {
+                        Icon(
+                            imageVector = if (uiState.modernFolderStyle == ModernFolderStyle.ACCORDION) AppIcons.Nav.Dashboard.outlined else AppIcons.Action.TableRows.outlined,
+                            contentDescription = if (uiState.modernFolderStyle == ModernFolderStyle.ACCORDION) "切换为画廊大卡片" else "切换为手风琴折叠列表",
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+
                     // 视图模式切换按钮 (卡片详细视图 vs 紧凑极速视图)
                     FilledIconButton(
                         onClick = onToggleViewMode,
@@ -416,199 +493,117 @@ fun FilesTab(
             }
         }
 
-        // 🌟 2.5 微晶文件夹导航岛与动态管理栏 (Folder Navigation & Management)
-        item {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+        // 🌟 2.5 现代化文件夹导航控制条 (Folder Navigation Island)
+        item(key = "modern_folder_island") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                // 水平滚动文件夹微晶胶囊
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // 全部文件夹（null）
-                    val isAllSelected = uiState.selectedFolder == null
-                    FolderFilterPill(
-                        icon = AppIcons.Settings.FolderOpen.outlined,
-                        label = "全部文件夹",
-                        isSelected = isAllSelected,
-                        isDark = isDarkTheme,
-                        onClick = { onSelectFolder(null) }
-                    )
-
-                    // 根目录（空字符串，未分类）
-                    val isRootSelected = uiState.selectedFolder == ""
-                    FolderFilterPill(
-                        icon = AppIcons.Settings.Folder.outlined,
-                        label = "根目录 (未归档)",
-                        isSelected = isRootSelected,
-                        isDark = isDarkTheme,
-                        onClick = { onSelectFolder("") }
-                    )
-
-                    // 自定义文件夹列表
-                    uiState.allFolders.forEach { folder ->
-                        val isSelected = uiState.selectedFolder == folder
-                        FolderFilterPill(
-                            icon = AppIcons.Settings.Folder.outlined,
-                            label = folder,
-                            isSelected = isSelected,
-                            isDark = isDarkTheme,
-                            onClick = { onSelectFolder(folder) }
-                        )
+                if (uiState.modernFolderStyle == ModernFolderStyle.ACCORDION) {
+                    val allFoldersList = remember(uiState.allFolders) {
+                        uiState.allFolders + ""
+                    }
+                    val isAllExpanded = remember(uiState.expandedFolders, allFoldersList) {
+                        allFoldersList.isNotEmpty() && allFoldersList.all { uiState.expandedFolders.contains(it) }
                     }
 
-                    // 新建文件夹小胶囊
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (isDarkTheme) androidx.compose.ui.graphics.Color(0x18FFFFFF) else androidx.compose.ui.graphics.Color(0x70F1F5F9),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            if (isDarkTheme) androidx.compose.ui.graphics.Color(0x22FFFFFF) else androidx.compose.ui.graphics.Color(0xFFCBD5E1)
-                        ),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .bouncyClickable(
-                                scaleDown = 0.92f,
-                                hapticStyle = HapticStyle.TICK,
-                                onClick = onCreateFolder
-                            )
-                            .testTag("btn_create_folder")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.Action.CreateFolder.outlined,
-                                contentDescription = "新建文件夹",
-                                tint = BrandBlue,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "新建",
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = BrandBlue
-                            )
-                        }
-                    }
-                }
-
-                // 若当前选中了自定义文件夹，展示微晶文件夹管理面包屑条
-                val currentFolder = uiState.selectedFolder
-                if (!currentFolder.isNullOrBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = BrandBlue.copy(alpha = if (isDarkTheme) 0.12f else 0.08f),
-                        border = androidx.compose.foundation.BorderStroke(
-                            0.75.dp,
-                            BrandBlue.copy(alpha = 0.25f)
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
+                        // 一键展开全部 / 折叠全部胶囊
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isDarkTheme) androidx.compose.ui.graphics.Color(0x18FFFFFF) else androidx.compose.ui.graphics.Color(0x70F1F5F9),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                if (isDarkTheme) androidx.compose.ui.graphics.Color(0x20FFFFFF) else androidx.compose.ui.graphics.Color(0xFFCBD5E1)
+                            ),
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                                .clip(RoundedCornerShape(12.dp))
+                                .bouncyClickable(
+                                    scaleDown = 0.92f,
+                                    hapticStyle = HapticStyle.TICK,
+                                    onClick = {
+                                        allFoldersList.forEach { folder ->
+                                            val isExp = uiState.expandedFolders.contains(folder)
+                                            if (isAllExpanded && isExp) {
+                                                onToggleFolderExpansion(folder)
+                                            } else if (!isAllExpanded && !isExp) {
+                                                onToggleFolderExpansion(folder)
+                                            }
+                                        }
+                                    }
+                                )
+                                .testTag("btn_toggle_expand_all")
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             ) {
                                 Icon(
-                                    imageVector = AppIcons.Settings.FolderOpen.outlined,
+                                    imageVector = if (isAllExpanded) AppIcons.Action.ArrowUp else AppIcons.Action.ArrowDown,
                                     contentDescription = null,
-                                    tint = BrandBlue,
-                                    modifier = Modifier.size(15.dp)
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(14.dp)
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = "当前: $currentFolder",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = BrandBlue,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    text = if (isAllExpanded) "收起全部" else "展开全部",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                            }
-
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                // 重命名文件夹
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (isDarkTheme) androidx.compose.ui.graphics.Color(0x20FFFFFF) else androidx.compose.ui.graphics.Color(0x90FFFFFF),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .bouncyClickable(
-                                            scaleDown = 0.90f,
-                                            hapticStyle = HapticStyle.TICK,
-                                            onClick = { onRenameFolder(currentFolder) }
-                                        )
-                                        .testTag("btn_rename_current_folder")
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = AppIcons.Action.Rename.outlined,
-                                            contentDescription = "重命名文件夹",
-                                            tint = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.size(12.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(3.dp))
-                                        Text(
-                                            text = "重命名",
-                                            fontSize = 11.sp,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-                                }
-
-                                // 删除/解散文件夹
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (isDarkTheme) androidx.compose.ui.graphics.Color(0x20FFFFFF) else androidx.compose.ui.graphics.Color(0x90FFFFFF),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .bouncyClickable(
-                                            scaleDown = 0.90f,
-                                            hapticStyle = HapticStyle.HEAVY,
-                                            onClick = { onDeleteFolder(currentFolder) }
-                                        )
-                                        .testTag("btn_delete_current_folder")
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = AppIcons.Action.Delete.outlined,
-                                            contentDescription = "删除文件夹",
-                                            tint = BrandRose,
-                                            modifier = Modifier.size(12.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(3.dp))
-                                        Text(
-                                            text = "解散",
-                                            fontSize = 11.sp,
-                                            color = BrandRose
-                                        )
-                                    }
-                                }
                             }
                         }
+                    }
+                } else {
+                    // 画廊模式下的标题指示
+                    Text(
+                        text = if (uiState.galleryCurrentPath == null) "画廊分类 (${uiState.allFolders.size})" else "当前下钻目录",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                // 新建文件夹小胶囊
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = BrandBlue.copy(alpha = if (isDarkTheme) 0.16f else 0.10f),
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        BrandBlue.copy(alpha = 0.35f)
+                    ),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .bouncyClickable(
+                            scaleDown = 0.92f,
+                            hapticStyle = HapticStyle.TICK,
+                            onClick = onCreateFolder
+                        )
+                        .testTag("btn_create_folder")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Action.CreateFolder.outlined,
+                            contentDescription = "新建文件夹",
+                            tint = BrandBlue,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "新建文件夹",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = BrandBlue
+                        )
                     }
                 }
             }
@@ -822,53 +817,235 @@ fun FilesTab(
                 }
             }
         } else {
-            items(
-                items = uiState.filteredSnippets,
-                key = { it.id },
-                contentType = { if (uiState.isCompactView) "compact_snippet_card" else "snippet_card" }
-            ) { snippet ->
-                // 🌟 Xiaomi 17 120Hz 物理动画：采用自然弹簧阻尼模型，杜绝瞬移突兀感
-                val itemAnimationModifier = Modifier.animateItem(
-                    fadeInSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                    fadeOutSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                    placementSpec = spring(
-                        dampingRatio = Spring.DampingRatioLowBouncy,
-                        stiffness = Spring.StiffnessMediumLow
-                    )
-                )
+            if (uiState.modernFolderStyle == ModernFolderStyle.ACCORDION) {
+                // =========================================================================
+                // 方案 A：微晶手风琴折叠分组 (Accordion Grouped View)
+                // 52dp 满宽整行可点，单手滑动手感最佳，展开即见代码，零页面跳转割裂
+                // =========================================================================
+                foldersWithSnippets.forEach { (folderKey, groupSnippets) ->
+                    val isExpanded = uiState.expandedFolders.contains(folderKey)
 
-                // 🌟 彻底根除陈旧闭包陷阱：
-                // 不再使用不完整 key 的 remember 缓存，改用即时派发 Lambda，确保点击、删除、导出永远传递当前最新的 snippet 实例！
-                if (uiState.isCompactView) {
-                    CompactSnippetCard(
-                        snippet = snippet,
-                        onClick = { onSnippetClick(snippet) },
-                        onToggleStar = { onToggleStar(snippet.id) },
-                        onDelete = { onDeleteSnippet(snippet) },
-                        onCopy = onCopySnippet,
-                        onExportLocalFolder = { onExportSnippetToLocalFolder(snippet) },
-                        onRename = { onRenameSnippet(snippet) },
-                        onMoveToFolder = { onMoveSnippetToFolder(snippet) },
-                        isRevealed = revealedSnippetId == snippet.id,
-                        onExpandedChanged = { isExpanded ->
-                            revealedSnippetId = if (isExpanded) snippet.id else null
-                        },
-                        modifier = itemAnimationModifier
-                    )
+                    // 文件夹手风琴标头卡片
+                    item(key = "accordion_header_$folderKey", contentType = "accordion_header") {
+                        FolderAccordionHeader(
+                            folderName = folderKey,
+                            snippetCount = groupSnippets.size,
+                            isExpanded = isExpanded,
+                            isDark = isDarkTheme,
+                            onToggleExpand = { onToggleFolderExpansion(folderKey) },
+                            onRename = if (folderKey.isNotEmpty()) { { onRenameFolder(folderKey) } } else null,
+                            onDelete = if (folderKey.isNotEmpty()) { { onDeleteFolder(folderKey) } } else null
+                        )
+                    }
+
+                    // 展开的代码片段列表
+                    if (isExpanded) {
+                        if (groupSnippets.isEmpty()) {
+                            item(key = "accordion_empty_$folderKey", contentType = "accordion_empty") {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = "此文件夹暂无代码片段，点击右上角新建或长按其他代码移动至此",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                    )
+                                }
+                            }
+                        } else {
+                            items(
+                                items = groupSnippets,
+                                key = { it.id },
+                                contentType = { if (uiState.isCompactView) "compact_snippet_card" else "snippet_card" }
+                            ) { snippet ->
+                                val itemAnimationModifier = Modifier.animateItem(
+                                    fadeInSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                    fadeOutSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                    placementSpec = spring(
+                                        dampingRatio = Spring.DampingRatioLowBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                )
+                                SnippetCardItem(
+                                    snippet = snippet,
+                                    uiState = uiState,
+                                    isRevealed = revealedSnippetId == snippet.id,
+                                    onRevealChange = { isRevealed ->
+                                        revealedSnippetId = if (isRevealed) snippet.id else null
+                                    },
+                                    onSnippetClick = onSnippetClick,
+                                    onToggleStar = onToggleStar,
+                                    onDeleteSnippet = onDeleteSnippet,
+                                    onCopySnippet = onCopySnippet,
+                                    onExportSnippetToLocalFolder = onExportSnippetToLocalFolder,
+                                    onRenameSnippet = onRenameSnippet,
+                                    onMoveSnippetToFolder = onMoveSnippetToFolder,
+                                    modifier = itemAnimationModifier
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                // =========================================================================
+                // 方案 B：双层画廊下钻大卡片 (Gallery Drill-down View)
+                // 2 列微晶大卡片网格，顶部面包屑回退导航，零视觉过载，层级严谨
+                // =========================================================================
+                if (uiState.galleryCurrentPath == null) {
+                    // 顶层画廊大卡片网格
+                    if (folderChunks.isNotEmpty()) {
+                        item(key = "gallery_grid_header") {
+                            Text(
+                                text = "文件夹分类 (${uiState.allFolders.size})",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 4.dp)
+                            )
+                        }
+                        items(folderChunks, key = { chunk -> "gallery_chunk_${chunk.joinToString()}" }) { chunk ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                chunk.forEach { folder ->
+                                    val norm = folder.trim().replace('\\', '/').trim('/')
+                                    val count = folderCounts[norm] ?: 0
+                                    FolderGalleryCard(
+                                        folderName = folder,
+                                        snippetCount = count,
+                                        isDark = isDarkTheme,
+                                        onClick = { onNavigateIntoGalleryFolder(folder) },
+                                        onRename = { onRenameFolder(folder) },
+                                        onDelete = { onDeleteFolder(folder) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                if (chunk.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+
+                    // 根目录未归档代码卡片
+                    item(key = "gallery_unfiled_header") {
+                        Text(
+                            text = "根目录未归档代码 (${rootSnippets.size})",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)
+                        )
+                    }
+                    items(
+                        items = rootSnippets,
+                        key = { it.id },
+                        contentType = { if (uiState.isCompactView) "compact_snippet_card" else "snippet_card" }
+                    ) { snippet ->
+                        val itemAnimationModifier = Modifier.animateItem(
+                            fadeInSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            fadeOutSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            placementSpec = spring(
+                                dampingRatio = Spring.DampingRatioLowBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        )
+                        SnippetCardItem(
+                            snippet = snippet,
+                            uiState = uiState,
+                            isRevealed = revealedSnippetId == snippet.id,
+                            onRevealChange = { isRevealed ->
+                                revealedSnippetId = if (isRevealed) snippet.id else null
+                            },
+                            onSnippetClick = onSnippetClick,
+                            onToggleStar = onToggleStar,
+                            onDeleteSnippet = onDeleteSnippet,
+                            onCopySnippet = onCopySnippet,
+                            onExportSnippetToLocalFolder = onExportSnippetToLocalFolder,
+                            onRenameSnippet = onRenameSnippet,
+                            onMoveSnippetToFolder = onMoveSnippetToFolder,
+                            modifier = itemAnimationModifier
+                        )
+                    }
                 } else {
-                    SnippetCard(
-                        snippet = snippet,
-                        themeType = uiState.currentTheme,
-                        codeFont = uiState.codeFont,
-                        onClick = { onSnippetClick(snippet) },
-                        onToggleStar = { onToggleStar(snippet.id) },
-                        onDelete = { onDeleteSnippet(snippet) },
-                        onCopy = onCopySnippet,
-                        onExportLocalFolder = { onExportSnippetToLocalFolder(snippet) },
-                        onRename = { onRenameSnippet(snippet) },
-                        onMoveToFolder = { onMoveSnippetToFolder(snippet) },
-                        modifier = itemAnimationModifier
-                    )
+                    // 下钻进入指定子目录视图
+                    val activePath = uiState.galleryCurrentPath ?: ""
+
+                    // 动态微晶面包屑条
+                    item(key = "gallery_sub_breadcrumb") {
+                        FolderBreadcrumbBar(
+                            currentPath = activePath,
+                            isDark = isDarkTheme,
+                            onNavigateUp = onNavigateUpGalleryFolder,
+                            onRenameCurrentFolder = { onRenameFolder(activePath) },
+                            onDeleteCurrentFolder = { onDeleteFolder(activePath) }
+                        )
+                    }
+
+                    if (subSnippets.isEmpty()) {
+                        item(key = "gallery_sub_empty") {
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = "此文件夹暂无代码片段",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = "点击新建代码片段，或在其他卡片长按移动至此处",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        items(
+                            items = subSnippets,
+                            key = { it.id },
+                            contentType = { if (uiState.isCompactView) "compact_snippet_card" else "snippet_card" }
+                        ) { snippet ->
+                            val itemAnimationModifier = Modifier.animateItem(
+                                fadeInSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                fadeOutSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                placementSpec = spring(
+                                    dampingRatio = Spring.DampingRatioLowBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            )
+                            SnippetCardItem(
+                                snippet = snippet,
+                                uiState = uiState,
+                                isRevealed = revealedSnippetId == snippet.id,
+                                onRevealChange = { isRevealed ->
+                                    revealedSnippetId = if (isRevealed) snippet.id else null
+                                },
+                                onSnippetClick = onSnippetClick,
+                                onToggleStar = onToggleStar,
+                                onDeleteSnippet = onDeleteSnippet,
+                                onCopySnippet = onCopySnippet,
+                                onExportSnippetToLocalFolder = onExportSnippetToLocalFolder,
+                                onRenameSnippet = onRenameSnippet,
+                                onMoveSnippetToFolder = onMoveSnippetToFolder,
+                                modifier = itemAnimationModifier
+                            )
+                        }
+                    }
                 }
             }
 
@@ -881,23 +1058,6 @@ fun FilesTab(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val subtleLineStart = remember(isDarkTheme) {
-                        androidx.compose.ui.graphics.Brush.horizontalGradient(
-                            colors = listOf(
-                                androidx.compose.ui.graphics.Color.Transparent,
-                                if (isDarkTheme) androidx.compose.ui.graphics.Color(0x33FFFFFF) else androidx.compose.ui.graphics.Color(0x5594A3B8)
-                            )
-                        )
-                    }
-                    val subtleLineEnd = remember(isDarkTheme) {
-                        androidx.compose.ui.graphics.Brush.horizontalGradient(
-                            colors = listOf(
-                                if (isDarkTheme) androidx.compose.ui.graphics.Color(0x33FFFFFF) else androidx.compose.ui.graphics.Color(0x5594A3B8),
-                                androidx.compose.ui.graphics.Color.Transparent
-                            )
-                        )
-                    }
-
                     Box(
                         modifier = Modifier
                             .width(36.dp)
@@ -924,6 +1084,56 @@ fun FilesTab(
                 }
             }
         }
+    }
+}
+
+/**
+ * 代码卡片通用渲染适配器
+ * 自动根据 uiState.isCompactView 在紧凑极速视图与卡片详细视图间派发
+ */
+@Composable
+private fun SnippetCardItem(
+    snippet: SnippetEntity,
+    uiState: SnippetUiState,
+    isRevealed: Boolean,
+    onRevealChange: (Boolean) -> Unit,
+    onSnippetClick: (SnippetEntity) -> Unit,
+    onToggleStar: (Long) -> Unit,
+    onDeleteSnippet: (SnippetEntity) -> Unit,
+    onCopySnippet: () -> Unit,
+    onExportSnippetToLocalFolder: (SnippetEntity) -> Unit,
+    onRenameSnippet: (SnippetEntity) -> Unit,
+    onMoveSnippetToFolder: (SnippetEntity) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (uiState.isCompactView) {
+        CompactSnippetCard(
+            snippet = snippet,
+            onClick = { onSnippetClick(snippet) },
+            onToggleStar = { onToggleStar(snippet.id) },
+            onDelete = { onDeleteSnippet(snippet) },
+            onCopy = onCopySnippet,
+            onExportLocalFolder = { onExportSnippetToLocalFolder(snippet) },
+            onRename = { onRenameSnippet(snippet) },
+            onMoveToFolder = { onMoveSnippetToFolder(snippet) },
+            isRevealed = isRevealed,
+            onExpandedChanged = onRevealChange,
+            modifier = modifier
+        )
+    } else {
+        SnippetCard(
+            snippet = snippet,
+            themeType = uiState.currentTheme,
+            codeFont = uiState.codeFont,
+            onClick = { onSnippetClick(snippet) },
+            onToggleStar = { onToggleStar(snippet.id) },
+            onDelete = { onDeleteSnippet(snippet) },
+            onCopy = onCopySnippet,
+            onExportLocalFolder = { onExportSnippetToLocalFolder(snippet) },
+            onRename = { onRenameSnippet(snippet) },
+            onMoveToFolder = { onMoveSnippetToFolder(snippet) },
+            modifier = modifier
+        )
     }
 }
 
