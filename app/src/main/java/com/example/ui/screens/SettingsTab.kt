@@ -133,11 +133,6 @@ fun SettingsTab(
     onUpdateTheme: (CodeThemeType) -> Unit,
     onUpdateCodeFont: (CodeFontType) -> Unit = {},
     onSetFolderLayoutMode: (FolderLayoutMode) -> Unit = {},
-    onLocalFolderSelected: (Uri, String) -> Unit = { _, _ -> },
-    onToggleLocalFolderEnabled: () -> Unit = {},
-    onScanLocalFolder: () -> Unit = {},
-    onUnlinkLocalFolder: () -> Unit = {},
-    onExportAllToLocalFolder: () -> Unit = {},
     onToggleHapticFeedback: () -> Unit = {},
     onClearAllData: () -> Unit,
     onToast: (String) -> Unit,
@@ -148,7 +143,6 @@ fun SettingsTab(
     val haptics = rememberAppHaptics()
 
     var showClearDialog by remember { mutableStateOf(false) }
-    var showUnlinkDialog by remember { mutableStateOf(false) }
     // 底部半屏弹窗统一互斥状态机（保证同一时刻至多只有一个面板处于激活状态，杜绝多弹窗并发冲突）
     var activeSheet by remember { mutableStateOf(SettingsActiveSheet.NONE) }
     val themeSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -181,17 +175,6 @@ fun SettingsTab(
         }
     }
 
-    // SAF 手机本地文件夹选择器 Launcher
-    val folderPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree()
-    ) { uri ->
-        if (uri != null) {
-            val docFile = androidx.documentfile.provider.DocumentFile.fromTreeUri(context, uri)
-            val displayName = docFile?.name ?: "本地文件夹"
-            onLocalFolderSelected(uri, displayName)
-        }
-    }
-
     // 清空数据破坏性操作防穿帮二次确认弹窗
     if (showClearDialog) {
         AlertDialog(
@@ -216,34 +199,8 @@ fun SettingsTab(
         )
     }
 
-    // 解除本地文件夹绑定确认弹窗
-    if (showUnlinkDialog) {
-        AlertDialog(
-            onDismissRequest = { showUnlinkDialog = false },
-            title = { Text("解除本地文件夹绑定？", fontWeight = FontWeight.Bold) },
-            text = { Text("解除后将不再自动扫描或同步该目录下的代码文件，现有数据仍保留在磁盘上。") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showUnlinkDialog = false
-                        onUnlinkLocalFolder()
-                    }
-                ) {
-                    Text("解除绑定", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showUnlinkDialog = false }) {
-                    Text("取消")
-                }
-            }
-        )
-    }
-
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-
-    val hasLocalFolder = !uiState.localFolderUri.isNullOrBlank()
 
     LazyColumn(
         modifier = modifier
@@ -276,7 +233,7 @@ fun SettingsTab(
                     )
                     Spacer(modifier = Modifier.height(3.dp))
                     Text(
-                        text = "外观主题 · 触觉引擎 · 本地存储与数据安全",
+                        text = "外观主题 · 字体排版 · 仿生触觉与数据资产",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -497,128 +454,7 @@ fun SettingsTab(
         }
 
         // ==========================================
-        // 分组三：本地代码仓库总线 (Local Vault)
-        // ==========================================
-        item {
-            SettingSectionHeader(title = "本地代码总线")
-
-            SettingGroupCard(
-                isDarkTheme = isDarkTheme,
-                modifier = Modifier.testTag("card_local_folder_settings")
-            ) {
-                // 1. 手机本地磁盘仓库开关
-                SettingSwitchRow(
-                    title = "手机本地磁盘仓库",
-                    subtitle = if (hasLocalFolder) "当前已接入手机本地存储目录" else "绑定手机任意文件夹作为本地代码库",
-                    icon = AppIcons.Settings.Folder.outlined,
-                    iconTint = BrandCyan,
-                    checked = hasLocalFolder && uiState.isLocalFolderEnabled,
-                    enabled = true,
-                    onCheckedChange = {
-                        if (!hasLocalFolder) {
-                            // 未绑定时点击开关直接拉起目录选择
-                            folderPickerLauncher.launch(null)
-                        } else {
-                            onToggleLocalFolderEnabled()
-                        }
-                    },
-                    modifier = Modifier.testTag("switch_local_folder_enabled")
-                )
-
-                // 展开子配置项：已绑定目录时展示详情与操作
-                AnimatedVisibility(
-                    visible = hasLocalFolder,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut()
-                ) {
-                    Column {
-                        SettingDivider()
-
-                        // 当前存储目录（点击可更换）
-                        SettingRowItem(
-                            title = "存储目录",
-                            subtitle = uiState.localFolderName ?: "本地文件夹",
-                            icon = AppIcons.Settings.FolderOpen.outlined,
-                            iconTint = MaterialTheme.colorScheme.primary,
-                            trailingContent = {
-                                Text(
-                                    text = "更换",
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            },
-                            onClick = { folderPickerLauncher.launch(null) },
-                            modifier = Modifier.testTag("btn_change_local_folder")
-                        )
-
-                        SettingDivider()
-
-                        // 扫描磁盘
-                        SettingRowItem(
-                            title = "重新扫描磁盘",
-                            subtitle = "检索并索引本地代码片段新增与修改",
-                            icon = AppIcons.Action.Refresh.outlined,
-                            iconTint = BrandCyan,
-                            trailingContent = {
-                                SettingChipBadge(
-                                    text = "${uiState.snippets.size} 个片段",
-                                    tint = BrandCyan,
-                                    isMonospace = true
-                                )
-                            },
-                            onClick = onScanLocalFolder,
-                            modifier = Modifier.testTag("btn_scan_local_folder")
-                        )
-
-                        SettingDivider()
-
-                        // 导出全部代码至本地物理文件夹
-                        val internalCount = uiState.snippets.count { it.storageSource != "LOCAL_DISK" || it.localFileUri.isNullOrBlank() }
-                        SettingRowItem(
-                            title = "导出代码至此目录",
-                            subtitle = if (internalCount > 0) "一键将 ${internalCount} 个内部代码片段批量落盘为物理文件" else "所有代码片段均已在本地文件夹落盘",
-                            icon = AppIcons.Action.Export.outlined,
-                            iconTint = BrandEmerald,
-                            trailingContent = {
-                                if (internalCount > 0) {
-                                    SettingChipBadge(
-                                        text = "$internalCount 待落盘",
-                                        tint = BrandRose,
-                                        icon = AppIcons.Action.Export.outlined
-                                    )
-                                } else {
-                                    SettingChipBadge(
-                                        text = "已全部同步",
-                                        tint = BrandEmerald,
-                                        icon = AppIcons.Action.Check
-                                    )
-                                }
-                            },
-                            showChevron = internalCount > 0,
-                            onClick = if (internalCount > 0) onExportAllToLocalFolder else null,
-                            modifier = Modifier.testTag("btn_export_all_to_local_folder")
-                        )
-                    }
-                }
-
-                // 未绑定时的轻量引导行
-                if (!hasLocalFolder) {
-                    SettingDivider()
-                    SettingRowItem(
-                        title = "选择本地文件夹进行绑定",
-                        subtitle = "支持通过 SAF 框架授权任意路径",
-                        icon = AppIcons.Settings.FolderOpen.outlined,
-                        iconTint = MaterialTheme.colorScheme.primary,
-                        onClick = { folderPickerLauncher.launch(null) },
-                        modifier = Modifier.testTag("btn_select_local_folder")
-                    )
-                }
-            }
-        }
-
-        // ==========================================
-        // 分组四：数据资产与导出 (Data Assets)
+        // 分组三：数据资产与导出 (Data Assets)
         // ==========================================
         item {
             SettingSectionHeader(title = "数据资产")
@@ -649,27 +485,12 @@ fun SettingsTab(
         }
 
         // ==========================================
-        // 分组五：危险操作专属舱 (Danger Zone Glass)
+        // 分组四：危险操作专属舱 (Danger Zone Glass)
         // ==========================================
         item {
             SettingSectionHeader(title = "危险专区 (安全隔离)")
 
             com.example.ui.components.DangerGroupCard(isDarkTheme = isDarkTheme) {
-                if (hasLocalFolder) {
-                    // 解除本地绑定
-                    SettingRowItem(
-                        title = "解除本地目录绑定",
-                        subtitle = "停止监听并断开与此文件夹的关联",
-                        icon = AppIcons.Settings.Unlink.outlined,
-                        iconTint = BrandRose,
-                        titleColor = BrandRose,
-                        showChevron = false,
-                        onClick = { showUnlinkDialog = true },
-                        modifier = Modifier.testTag("btn_unlink_local_folder")
-                    )
-                    SettingDivider()
-                }
-
                 // 清空所有本地数据
                 SettingRowItem(
                     title = "清空所有本地代码片段",

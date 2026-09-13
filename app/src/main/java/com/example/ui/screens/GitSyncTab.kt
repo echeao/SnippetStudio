@@ -62,6 +62,11 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.documentfile.provider.DocumentFile
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -72,8 +77,11 @@ import com.example.data.model.GitConfig
 import com.example.data.model.GitTargetType
 import com.example.data.model.SyncHistoryEntity
 import com.example.ui.components.AppSegmentedControl
+import com.example.ui.components.DangerGroupCard
+import com.example.ui.components.SettingChipBadge
 import com.example.ui.components.SettingDivider
 import com.example.ui.components.SettingGroupCard
+import com.example.ui.components.SettingRowItem
 import com.example.ui.components.SettingSectionHeader
 import com.example.ui.components.SettingSwitchRow
 import com.example.ui.theme.BrandAmber
@@ -91,10 +99,18 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Git 同步与备份中心 (GitSyncTab)
- * 采用状态驱动（State-Driven）双态设计架构：
- * 1. 未连接态 (Onboarding)：聚焦凭证录入、权限指引与安全背书，下层策略预览置灰；
- * 2. 已连接态 (Dashboard)：顶部用户微名片 + 立即同步大按钮 + 动态策略配置 + 时间轴事件日志。
+ * 同步与代码仓库中心视图模式
+ */
+enum class RepoCenterMode {
+    CLOUD_GIT,    // GitHub 云端双向同步
+    LOCAL_VAULT   // 手机本地代码仓库总线
+}
+
+/**
+ * 同步与代码仓库中心 (GitSyncTab - Sync & Repositories Center)
+ * 采用状态驱动（State-Driven）双轨设计架构：
+ * 1. GitHub 云端漫游 (CLOUD_GIT)：未连接聚焦凭证录入与安全背书，已连接聚焦实时监控、双向推送拉取与事件日志；
+ * 2. 手机本地代码仓库 (LOCAL_VAULT)：Android SAF 物理目录直接接入、状态监控、一键批量落盘与磁盘反向扫描。
  */
 @Composable
 fun GitSyncTab(
@@ -107,14 +123,36 @@ fun GitSyncTab(
     onDisconnect: () -> Unit = {},
     onVerifyRepo: ((repoName: String, branch: String, onSuccess: (GitConfig) -> Unit, onError: (Throwable) -> Unit) -> Unit)? = null,
     onCreateRepo: ((repoName: String, branch: String, onDone: (Boolean, String) -> Unit) -> Unit)? = null,
-    onClearSyncHistory: () -> Unit = {}
+    onClearSyncHistory: () -> Unit = {},
+    onLocalFolderSelected: (Uri, String) -> Unit = { _, _ -> },
+    onToggleLocalFolderEnabled: () -> Unit = {},
+    onScanLocalFolder: () -> Unit = {},
+    onUnlinkLocalFolder: () -> Unit = {},
+    onExportAllToLocalFolder: () -> Unit = {},
+    onToast: (String) -> Unit = {}
 ) {
+    val context = LocalContext.current
     val haptics = rememberAppHaptics()
+    var selectedMode by remember { mutableStateOf(RepoCenterMode.CLOUD_GIT) }
     var isSyncHistoryExpanded by remember { mutableStateOf(false) }
     var tokenInput by remember(uiState.gitConfig.token) { mutableStateOf(uiState.gitConfig.token) }
     var isTokenVisible by remember { mutableStateOf(false) }
     var showTokenHelpDialog by remember { mutableStateOf(false) }
     var showDisconnectDialog by remember { mutableStateOf(false) }
+    var showUnlinkDialog by remember { mutableStateOf(false) }
+
+    val hasLocalFolder = !uiState.localFolderUri.isNullOrBlank()
+
+    // SAF 手机本地文件夹选择器 Launcher
+    val folderPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            val docFile = DocumentFile.fromTreeUri(context, uri)
+            val displayName = docFile?.name ?: "本地文件夹"
+            onLocalFolderSelected(uri, displayName)
+        }
+    }
 
     var repoNameInput by remember(uiState.gitConfig.repoName) { mutableStateOf(uiState.gitConfig.repoName) }
     var branchInput by remember(uiState.gitConfig.branch) { mutableStateOf(uiState.gitConfig.branch) }
@@ -244,6 +282,30 @@ fun GitSyncTab(
         )
     }
 
+    // 解除本地文件夹绑定确认弹窗
+    if (showUnlinkDialog) {
+        AlertDialog(
+            onDismissRequest = { showUnlinkDialog = false },
+            title = { Text("解除本地文件夹绑定？", fontWeight = FontWeight.Bold) },
+            text = { Text("解除后将不再自动扫描或落盘至该目录，现有数据仍安全保留在手机本地磁盘上。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showUnlinkDialog = false
+                        onUnlinkLocalFolder()
+                    }
+                ) {
+                    Text("解除绑定", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUnlinkDialog = false }) {
+                    Text("取消")
+                }
+            }
+        )
+    }
+
     val isConnected = uiState.gitConfig.isAuthenticated
 
     LazyColumn(
@@ -273,7 +335,7 @@ fun GitSyncTab(
                         .padding(end = 12.dp)
                 ) {
                     Text(
-                        text = "Git 同步中心",
+                        text = "同步与代码仓库",
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -281,58 +343,127 @@ fun GitSyncTab(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "双向同步代码片段至 GitHub Gists 或 Repository",
+                        text = if (selectedMode == RepoCenterMode.CLOUD_GIT) {
+                            "双向同步代码片段至 GitHub Gists 或 Repository"
+                        } else {
+                            "接入手机本地物理目录，实现明文持久化与外部联动"
+                        },
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
-                // 右上角上次同步微晶胶囊 (防挤压防折行)
-                if (isConnected && formattedLastSync.isNotBlank()) {
+                // 右上角状态胶囊：根据当前模式自适应
+                if (selectedMode == RepoCenterMode.CLOUD_GIT) {
+                    if (isConnected && formattedLastSync.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.35f else 0.55f),
+                            modifier = Modifier.border(
+                                width = 0.8.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                shape = RoundedCornerShape(8.dp)
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                horizontalAlignment = Alignment.End
+                            ) {
+                                Text(
+                                    text = "上次同步",
+                                    fontSize = 9.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                                )
+                                Text(
+                                    text = formattedLastSync,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        }
+                    } else if (!isConnected) {
+                        Text(
+                            text = "未连接",
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                } else {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.35f else 0.55f),
+                        color = (if (hasLocalFolder && uiState.isLocalFolderEnabled) BrandEmerald else MaterialTheme.colorScheme.surfaceVariant).copy(alpha = if (isDark) 0.16f else 0.22f),
                         modifier = Modifier.border(
                             width = 0.8.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                            color = (if (hasLocalFolder && uiState.isLocalFolderEnabled) BrandEmerald else MaterialTheme.colorScheme.outlineVariant).copy(alpha = 0.35f),
                             shape = RoundedCornerShape(8.dp)
                         )
                     ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            horizontalAlignment = Alignment.End
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "上次同步",
-                                fontSize = 9.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        when {
+                                            hasLocalFolder && uiState.isLocalFolderEnabled -> BrandEmerald
+                                            hasLocalFolder -> BrandAmber
+                                            else -> MaterialTheme.colorScheme.outline
+                                        }
+                                    )
                             )
+                            Spacer(modifier = Modifier.width(5.dp))
                             Text(
-                                text = formattedLastSync,
+                                text = when {
+                                    hasLocalFolder && uiState.isLocalFolderEnabled -> "已就绪"
+                                    hasLocalFolder -> "未激活"
+                                    else -> "未绑定"
+                                },
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = if (hasLocalFolder && uiState.isLocalFolderEnabled) BrandEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontFamily = FontFamily.Monospace
                             )
                         }
                     }
-                } else if (!isConnected) {
-                    Text(
-                        text = "未连接",
-                        fontSize = 11.5.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                        fontFamily = FontFamily.Monospace
-                    )
                 }
             }
         }
 
-        // =========================================================================
-        // 分支 A：未连接状态 (Onboarding Hero 引导向导态)
-        // =========================================================================
-        if (!isConnected) {
-            // 1. 旗舰级云端漫游中枢 Hero 区域 (深度对标图 1 数据洞察设计规范)
-            item {
+        // 🌟 顶部二级分段控制器：GitHub 云端 vs 本地磁盘仓库
+        item {
+            val modes = listOf(
+                RepoCenterMode.CLOUD_GIT to "GitHub 云端",
+                RepoCenterMode.LOCAL_VAULT to "本地磁盘仓库"
+            )
+            val selectedIdx = if (selectedMode == RepoCenterMode.CLOUD_GIT) 0 else 1
+            AppSegmentedControl(
+                items = modes,
+                selectedIndex = selectedIdx,
+                onItemSelected = { idx ->
+                    haptics.tick()
+                    selectedMode = modes[idx].first
+                },
+                itemLabel = { it.second },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("seg_repo_center_mode")
+            )
+        }
+
+        // 模式分支切换
+        if (selectedMode == RepoCenterMode.CLOUD_GIT) {
+            // =========================================================================
+            // 分支 A：未连接状态 (Onboarding Hero 引导向导态)
+            // =========================================================================
+            if (!isConnected) {
+                // 1. 旗舰级云端漫游中枢 Hero 区域 (深度对标图 1 数据洞察设计规范)
+                item {
                 val heroBorderBrush = remember(isDark) {
                     if (isDark) {
                         Brush.linearGradient(
@@ -1498,6 +1629,363 @@ fun GitSyncTab(
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+    } else {
+            // =========================================================================
+            // 分支 B：手机本地磁盘代码仓库总线 (Local Vault)
+            // =========================================================================
+            val internalCount = uiState.snippets.count { it.storageSource != "LOCAL_DISK" || it.localFileUri.isNullOrBlank() }
+            val diskCount = uiState.snippets.size - internalCount
+
+            // 1. 本地代码总线微晶状态中枢卡片 (对标 Cloud Profile/Hero 设计规范)
+            item {
+                val heroBorderBrush = remember(isDark) {
+                    if (isDark) {
+                        Brush.linearGradient(
+                            colors = listOf(
+                                BrandCyan.copy(alpha = 0.40f),
+                                Color.White.copy(alpha = 0.12f),
+                                Color.Transparent
+                            ),
+                            start = Offset.Zero,
+                            end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+                        )
+                    } else {
+                        Brush.linearGradient(
+                            colors = listOf(
+                                Color.White,
+                                BrandCyan.copy(alpha = 0.40f),
+                                Color(0xFFE2E8F0)
+                            ),
+                            start = Offset.Zero,
+                            end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+                        )
+                    }
+                }
+
+                val heroSurfaceBrush = remember(isDark) {
+                    if (isDark) {
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0xB8151D2A),
+                                Color(0x9E0E1422)
+                            )
+                        )
+                    } else {
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0xFAFFFFFF),
+                                Color(0xEEF8FAFF)
+                            )
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color.Transparent,
+                    shadowElevation = 0.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(heroSurfaceBrush)
+                        .border(
+                            width = 1.dp,
+                            brush = heroBorderBrush,
+                            shape = RoundedCornerShape(20.dp)
+                        )
+                ) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        // 弥散微光背景 (BrandCyan 广色域流光)
+                        Canvas(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .align(Alignment.TopEnd)
+                        ) {
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        BrandCyan.copy(alpha = 0.14f),
+                                        Color.Transparent
+                                    ),
+                                    center = Offset(size.width * 0.95f, size.height * 0.15f),
+                                    radius = size.width * 0.75f
+                                )
+                            )
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    // 微晶文件夹徽标
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .shadow(3.dp, RoundedCornerShape(13.dp))
+                                            .clip(RoundedCornerShape(13.dp))
+                                            .background(BrandCyan),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = AppIcons.Settings.Folder.outlined,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.width(13.dp))
+
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                text = if (hasLocalFolder) (uiState.localFolderName ?: "本地文件夹") else "未绑定本地目录",
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            // 状态徽标
+                                            Surface(
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = when {
+                                                    hasLocalFolder && uiState.isLocalFolderEnabled -> BrandEmerald.copy(alpha = 0.14f)
+                                                    hasLocalFolder -> BrandAmber.copy(alpha = 0.14f)
+                                                    else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                                                }
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(5.dp)
+                                                            .clip(CircleShape)
+                                                            .background(
+                                                                when {
+                                                                    hasLocalFolder && uiState.isLocalFolderEnabled -> BrandEmerald
+                                                                    hasLocalFolder -> BrandAmber
+                                                                    else -> MaterialTheme.colorScheme.outline
+                                                                }
+                                                            )
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text(
+                                                        text = when {
+                                                            hasLocalFolder && uiState.isLocalFolderEnabled -> "就绪落盘"
+                                                            hasLocalFolder -> "未激活"
+                                                            else -> "未接入"
+                                                        },
+                                                        fontSize = 10.5.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = when {
+                                                            hasLocalFolder && uiState.isLocalFolderEnabled -> BrandEmerald
+                                                            hasLocalFolder -> BrandAmber
+                                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        Spacer(modifier = Modifier.height(2.dp))
+
+                                        Text(
+                                            text = if (hasLocalFolder) "已接入 Android SAF 物理存储目录" else "点击下方卡片授权绑定手机存储路径",
+                                            fontSize = 11.5.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            // 三联微晶指标卡片
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                CloudHeroMetricPill(
+                                    title = "已落盘文件",
+                                    value = "$diskCount 篇",
+                                    subText = "物理源文件",
+                                    accentColor = BrandEmerald,
+                                    isDark = isDark,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                CloudHeroMetricPill(
+                                    title = "待导出落盘",
+                                    value = "$internalCount 篇",
+                                    subText = if (internalCount > 0) "待写入磁盘" else "全部已落盘",
+                                    accentColor = if (internalCount > 0) BrandRose else BrandCyan,
+                                    isDark = isDark,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                CloudHeroMetricPill(
+                                    title = "写入总线",
+                                    value = if (uiState.isLocalFolderEnabled) "物理落盘" else "内置数据库",
+                                    subText = if (uiState.isLocalFolderEnabled) "实时写入" else "沙盒隔离",
+                                    accentColor = BrandBlue,
+                                    isDark = isDark,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. 本地代码仓库核心配置组
+            item {
+                SettingSectionHeader(title = "本地代码总线")
+
+                SettingGroupCard(
+                    isDarkTheme = isDark,
+                    modifier = Modifier.testTag("card_local_folder_settings")
+                ) {
+                    // 手机本地磁盘仓库开关
+                    SettingSwitchRow(
+                        title = "手机本地磁盘仓库",
+                        subtitle = if (hasLocalFolder) "新建或修改代码片段时自动落盘至物理文件夹" else "绑定手机任意文件夹作为本地代码库",
+                        icon = AppIcons.Settings.Folder.outlined,
+                        iconTint = BrandCyan,
+                        checked = hasLocalFolder && uiState.isLocalFolderEnabled,
+                        enabled = true,
+                        onCheckedChange = {
+                            if (!hasLocalFolder) {
+                                folderPickerLauncher.launch(null)
+                            } else {
+                                onToggleLocalFolderEnabled()
+                            }
+                        },
+                        modifier = Modifier.testTag("switch_local_folder_enabled")
+                    )
+
+                    // 展开子配置项：已绑定目录时展示详情与操作
+                    AnimatedVisibility(
+                        visible = hasLocalFolder,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
+                        Column {
+                            SettingDivider()
+
+                            // 当前存储目录（点击可更换）
+                            SettingRowItem(
+                                title = "当前存储目录",
+                                subtitle = uiState.localFolderName ?: "本地文件夹",
+                                icon = AppIcons.Settings.FolderOpen.outlined,
+                                iconTint = MaterialTheme.colorScheme.primary,
+                                trailingContent = {
+                                    Text(
+                                        text = "更换",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                },
+                                onClick = { folderPickerLauncher.launch(null) },
+                                modifier = Modifier.testTag("btn_change_local_folder")
+                            )
+
+                            SettingDivider()
+
+                            // 重新扫描磁盘
+                            SettingRowItem(
+                                title = "重新扫描磁盘",
+                                subtitle = "检索并索引本地代码片段新增与外部修改",
+                                icon = AppIcons.Action.Refresh.outlined,
+                                iconTint = BrandCyan,
+                                trailingContent = {
+                                    SettingChipBadge(
+                                        text = "${uiState.snippets.size} 个片段",
+                                        tint = BrandCyan,
+                                        isMonospace = true
+                                    )
+                                },
+                                onClick = onScanLocalFolder,
+                                modifier = Modifier.testTag("btn_scan_local_folder")
+                            )
+
+                            SettingDivider()
+
+                            // 导出全部代码至本地物理文件夹
+                            SettingRowItem(
+                                title = "导出代码至此目录",
+                                subtitle = if (internalCount > 0) "一键将 ${internalCount} 个内部代码片段批量落盘为物理文件" else "所有代码片段均已在本地文件夹落盘",
+                                icon = AppIcons.Action.Export.outlined,
+                                iconTint = BrandEmerald,
+                                trailingContent = {
+                                    if (internalCount > 0) {
+                                        SettingChipBadge(
+                                            text = "$internalCount 待落盘",
+                                            tint = BrandRose,
+                                            icon = AppIcons.Action.Export.outlined
+                                        )
+                                    } else {
+                                        SettingChipBadge(
+                                            text = "已全部同步",
+                                            tint = BrandEmerald,
+                                            icon = AppIcons.Action.Check
+                                        )
+                                    }
+                                },
+                                showChevron = internalCount > 0,
+                                onClick = if (internalCount > 0) onExportAllToLocalFolder else null,
+                                modifier = Modifier.testTag("btn_export_all_to_local_folder")
+                            )
+                        }
+                    }
+
+                    // 未绑定时的轻量引导行
+                    if (!hasLocalFolder) {
+                        SettingDivider()
+                        SettingRowItem(
+                            title = "选择本地文件夹进行绑定",
+                            subtitle = "支持通过 Android SAF 框架授权手机任意路径",
+                            icon = AppIcons.Settings.FolderOpen.outlined,
+                            iconTint = MaterialTheme.colorScheme.primary,
+                            onClick = { folderPickerLauncher.launch(null) },
+                            modifier = Modifier.testTag("btn_select_local_folder")
+                        )
+                    }
+                }
+            }
+
+            // 3. 危险专区 (安全隔离)
+            if (hasLocalFolder) {
+                item {
+                    SettingSectionHeader(title = "危险专区 (安全隔离)")
+
+                    DangerGroupCard(isDarkTheme = isDark) {
+                        SettingRowItem(
+                            title = "解除本地目录绑定",
+                            subtitle = "停止监听并断开与此手机物理文件夹的关联",
+                            icon = AppIcons.Settings.Unlink.outlined,
+                            iconTint = BrandRose,
+                            titleColor = BrandRose,
+                            showChevron = false,
+                            onClick = { showUnlinkDialog = true },
+                            modifier = Modifier.testTag("btn_unlink_local_folder")
+                        )
                     }
                 }
             }

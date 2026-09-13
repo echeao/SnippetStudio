@@ -332,6 +332,29 @@ fun MainAppScreen(
                         },
                         onClearSyncHistory = {
                             viewModel.clearSyncHistory()
+                        },
+                        onLocalFolderSelected = { uri, name ->
+                            haptics.confirm()
+                            viewModel.onLocalFolderSelected(uri, name)
+                        },
+                        onToggleLocalFolderEnabled = {
+                            haptics.confirm()
+                            viewModel.toggleLocalFolderEnabled()
+                        },
+                        onScanLocalFolder = {
+                            haptics.tick()
+                            viewModel.scanLocalFolderRepo()
+                        },
+                        onUnlinkLocalFolder = {
+                            haptics.heavy()
+                            viewModel.unlinkLocalFolderRepo()
+                        },
+                        onExportAllToLocalFolder = {
+                            haptics.confirm()
+                            viewModel.exportAllToLocalFolder()
+                        },
+                        onToast = { msg ->
+                            viewModel.showToast(msg)
                         }
                     )
                     3 -> SettingsTab(
@@ -356,26 +379,6 @@ fun MainAppScreen(
                         onSetFolderLayoutMode = { mode ->
                             haptics.confirm()
                             viewModel.setFolderLayoutMode(mode)
-                        },
-                        onLocalFolderSelected = { uri, name ->
-                            haptics.confirm()
-                            viewModel.onLocalFolderSelected(uri, name)
-                        },
-                        onToggleLocalFolderEnabled = {
-                            haptics.confirm()
-                            viewModel.toggleLocalFolderEnabled()
-                        },
-                        onScanLocalFolder = {
-                            haptics.tick()
-                            viewModel.scanLocalFolderRepo()
-                        },
-                        onUnlinkLocalFolder = {
-                            haptics.heavy()
-                            viewModel.unlinkLocalFolderRepo()
-                        },
-                        onExportAllToLocalFolder = {
-                            haptics.confirm()
-                            viewModel.exportAllToLocalFolder()
                         },
                         onToggleHapticFeedback = {
                             viewModel.toggleHapticFeedback()
