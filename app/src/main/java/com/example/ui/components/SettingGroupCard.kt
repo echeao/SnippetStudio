@@ -39,7 +39,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -380,12 +382,12 @@ fun SettingSwitchRow(
 }
 
 /**
- * 优雅的内嵌分割线（左侧默认缩进 56dp 与文字对齐）
+ * 优雅的内嵌分割线（左侧默认缩进 65dp 与图标右侧文字基准线严格绝对对齐，彻底消除锯齿）
  */
 @Composable
 fun SettingDivider(
     modifier: Modifier = Modifier,
-    insetStart: Dp = 56.dp
+    insetStart: Dp = 65.dp
 ) {
     Box(
         modifier = modifier
@@ -398,7 +400,8 @@ fun SettingDivider(
 
 /**
  * 紧凑型胶囊药丸分段选择器 (Segmented Control)
- * 具备平滑弹簧滑块指示器与物理触感反馈
+ * 遵循 Xiaomi 17 渲染铁律：采用 graphicsLayer 进行硬件图层位移，规避 Measure/Layout 重布局阶段；
+ * 配合物理弹簧曲线与触觉微刻度反馈。
  */
 @Composable
 fun <T> AppSegmentedControl(
@@ -409,8 +412,6 @@ fun <T> AppSegmentedControl(
     itemLabel: (T) -> String = { it.toString() },
     itemIcon: ((T) -> ImageVector?)? = null
 ) {
-    val haptic = rememberAppHaptics()
-
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
@@ -420,7 +421,7 @@ fun <T> AppSegmentedControl(
         ),
         modifier = modifier
             .fillMaxWidth()
-            .height(40.dp)
+            .height(38.dp)
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val totalWidth = maxWidth
@@ -432,12 +433,14 @@ fun <T> AppSegmentedControl(
                 label = "SegmentIndicator"
             )
 
-            // 选中的悬浮胶囊滑块
+            // 选中的悬浮胶囊滑块：采用 graphicsLayer 实现 120Hz 硬件满帧平滑位移
             Box(
                 modifier = Modifier
-                    .offset(x = indicatorOffset)
                     .width(segmentWidth)
                     .fillMaxHeight()
+                    .graphicsLayer {
+                        translationX = indicatorOffset.toPx()
+                    }
                     .padding(3.dp)
                     .shadow(elevation = 2.dp, shape = RoundedCornerShape(9.dp))
                     .clip(RoundedCornerShape(9.dp))
@@ -476,22 +479,25 @@ fun <T> AppSegmentedControl(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier.padding(horizontal = 4.dp)
                         ) {
                             if (icon != null) {
                                 Icon(
                                     imageVector = icon,
                                     contentDescription = null,
                                     tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(15.dp)
+                                    modifier = Modifier.size(14.dp)
                                 )
-                                Spacer(modifier = Modifier.width(5.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
                             }
                             Text(
                                 text = itemLabel(item),
-                                fontSize = 12.5.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                fontSize = 12.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -500,3 +506,51 @@ fun <T> AppSegmentedControl(
         }
     }
 }
+
+/**
+ * 设置项极客微晶数据芯片 (SettingChipBadge)
+ * 具备 45° 迎光切边高光质感与等宽/加粗展示，为片段统计、落盘状态、代码字体标签提供统一高规格呈现
+ */
+@Composable
+fun SettingChipBadge(
+    text: String,
+    modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.primary,
+    containerColor: Color = tint.copy(alpha = 0.12f),
+    icon: ImageVector? = null,
+    isMonospace: Boolean = false
+) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = containerColor,
+        border = androidx.compose.foundation.BorderStroke(
+            0.8.dp,
+            tint.copy(alpha = 0.22f)
+        ),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(11.dp)
+                )
+            }
+            Text(
+                text = text,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = if (isMonospace) FontFamily.Monospace else FontFamily.Default,
+                color = tint,
+                maxLines = 1
+            )
+        }
+    }
+}
+
