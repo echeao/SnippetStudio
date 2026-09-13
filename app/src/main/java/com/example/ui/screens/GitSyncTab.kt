@@ -925,6 +925,20 @@ fun GitSyncTab(
                             SettingDivider(insetStart = 0.dp)
                             Spacer(modifier = Modifier.height(12.dp))
 
+                            val isRepoMode = uiState.gitConfig.targetType == GitTargetType.GITHUB_REPO
+                            val metric3Title = if (isRepoMode) "关联仓库" else "云端 Gists"
+                            val metric3Value = if (isRepoMode) {
+                                uiState.gitConfig.repoName.ifBlank { "未绑定" }
+                            } else {
+                                remoteGistDisplay
+                            }
+                            val metric3SubText = if (isRepoMode) {
+                                if (uiState.gitConfig.isRepoVerified) "${uiState.gitConfig.branch} 分支就绪" else "待锁定验证"
+                            } else {
+                                "双向漫游"
+                            }
+                            val metric3AccentColor = if (isRepoMode) BrandEmerald else BrandBlue
+
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -947,12 +961,12 @@ fun GitSyncTab(
                                     isDark = isDark,
                                     modifier = Modifier.weight(1f)
                                 )
-                                // 卡片 3: 云端 Gists
+                                // 卡片 3: 云端 Gists 或 关联仓库（根据目标模式动态智能联动）
                                 CloudHeroMetricPill(
-                                    title = "云端 Gists",
-                                    value = remoteGistDisplay,
-                                    subText = "双向漫游",
-                                    accentColor = BrandBlue,
+                                    title = metric3Title,
+                                    value = metric3Value,
+                                    subText = metric3SubText,
+                                    accentColor = metric3AccentColor,
                                     isDark = isDark,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -1621,7 +1635,13 @@ private fun CloudHeroMetricPill(
         }
     }
 
-    val numFontSize = if (value.length > 4) 13.5.sp else if (value.length > 2) 15.sp else 20.sp
+    val numFontSize = when {
+        value.length > 10 -> 11.sp
+        value.length > 6 -> 12.5.sp
+        value.length > 4 -> 13.5.sp
+        value.length > 2 -> 15.sp
+        else -> 20.sp
+    }
 
     Surface(
         modifier = modifier
@@ -1646,7 +1666,8 @@ private fun CloudHeroMetricPill(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                 fontSize = 10.sp,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
@@ -1655,7 +1676,9 @@ private fun CloudHeroMetricPill(
                 fontWeight = FontWeight.Bold,
                 color = accentColor,
                 fontFamily = FontFamily.Monospace,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 2.dp)
             )
             Spacer(modifier = Modifier.height(1.dp))
             Text(
@@ -1663,7 +1686,8 @@ private fun CloudHeroMetricPill(
                 style = MaterialTheme.typography.labelSmall,
                 color = accentColor.copy(alpha = 0.85f),
                 fontSize = 9.sp,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

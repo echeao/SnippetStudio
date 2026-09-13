@@ -97,6 +97,8 @@ fun CodeViewerModal(
     onSyncGit: (SnippetEntity) -> Unit,
     onExportLocalFolder: ((SnippetEntity) -> Unit)? = null,
     onRename: ((SnippetEntity) -> Unit)? = null,
+    onOpenSnapshotHistory: ((SnippetEntity) -> Unit)? = null,
+    onOpenConflict: ((SnippetEntity) -> Unit)? = null,
     onToast: (String) -> Unit
 ) {
     if (snippet == null) return
@@ -293,6 +295,33 @@ fun CodeViewerModal(
                         }
                     )
 
+                    // 3.5. 若存在冲突，优先呈现醒目冲突裁决按钮
+                    if (snippet.gitSyncStatus == "CONFLICT") {
+                        FilledTonalButton(
+                            onClick = {
+                                haptics.confirm()
+                                onOpenConflict?.invoke(snippet)
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = BrandAmber.copy(alpha = 0.2f),
+                                contentColor = BrandAmber
+                            ),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp, vertical = 0.dp),
+                            modifier = Modifier
+                                .height(34.dp)
+                                .bouncyPress(scaleDown = 0.90f)
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.State.Warning,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text("裁决冲突", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
                     // 4. 核心主编辑按钮（Apple 质感胶囊）
                     FilledTonalButton(
                         onClick = {
@@ -472,6 +501,34 @@ fun CodeViewerModal(
                                         onToast(if (isWordWrap) "已开启代码自动折行" else "已开启长行横向滚动")
                                     },
                                     modifier = Modifier.testTag("viewer_word_wrap_btn")
+                                )
+                            }
+
+                            if (onOpenSnapshotHistory != null) {
+                                DropdownMenuItem(
+                                    text = { Text("历史快照时光机 (最近2次)") },
+                                    leadingIcon = {
+                                        Icon(AppIcons.State.History, contentDescription = null, tint = BrandBlue)
+                                    },
+                                    onClick = {
+                                        isMenuExpanded = false
+                                        haptics.tick()
+                                        onOpenSnapshotHistory(snippet)
+                                    }
+                                )
+                            }
+
+                            if (snippet.gitSyncStatus == "CONFLICT" && onOpenConflict != null) {
+                                DropdownMenuItem(
+                                    text = { Text("裁决版本冲突 (Git Diff)") },
+                                    leadingIcon = {
+                                        Icon(AppIcons.State.Warning, contentDescription = null, tint = BrandAmber)
+                                    },
+                                    onClick = {
+                                        isMenuExpanded = false
+                                        haptics.confirm()
+                                        onOpenConflict(snippet)
+                                    }
                                 )
                             }
 

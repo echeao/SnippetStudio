@@ -60,7 +60,13 @@ data class SnippetEntity(
     val localFileName: String? = null,
 
     @ColumnInfo(name = "folder_path", defaultValue = "")
-    val folderPath: String = "" // 规范化相对路径，空字符串表示根目录或未归档
+    val folderPath: String = "", // 规范化相对路径，空字符串表示根目录或未归档
+
+    @ColumnInfo(name = "base_sha")
+    val baseSha: String? = null, // 上次同步成功时的 Git Blob SHA 基准指纹，用于三方防覆盖判断
+
+    @ColumnInfo(name = "conflict_content")
+    val conflictContent: String? = null // 发生冲突时云端拉回的最新代码暂存，用于驱动 Diff 差异对比组件
 ) {
     /**
      * 规范化后的纯净文件夹路径（去除首尾斜杠与非法空白，统一转换为 Linux/Git 格式的正斜杠）
@@ -214,5 +220,33 @@ data class SnippetEntity(
                 .filter { it.isNotBlank() && it != "." && it != ".." }
                 .joinToString("/")
         }
+
+        /**
+         * 零依赖纯原生计算文本内容对应的标准 Git Blob SHA-1
+         * 算法与标准 Git / GitHub Contents API 的 file.sha 100% 绝对同频：
+         * SHA-1("blob " + utf8Bytes.size + "\u0000" + content)
+         */
+        fun computeGitBlobSha(text: String): String {
+            val normalized = if (text.contains('\r')) text.replace("\r\n", "\n").replace("\r", "\n") else text
+            val utf8Bytes = normalized.toByteArray(Charsets.UTF_8)
+            val header = "blob ${utf8Bytes.size}\u0000".toByteArray(Charsets.UTF_8)
+            val md = java.security.MessageDigest.getInstance("SHA-1")
+            md.update(header)
+            md.update(utf8Bytes)
+            val digest = md.digest()
+            val sb = java.lang.StringBuilder(digest.size * 2)
+            for (b in digest) {
+                val hex = Integer.toHexString(b.toInt() and 0xFF)
+                if (hex.length == 1) sb.append('0')
+                sb.append(hex)
+            }
+            return sb.toString()
+        }
     }
+
+    /**
+     * 获取当前代码片段在本地最新内容对应的 Git Blob SHA-1 指纹
+     */
+    val currentLocalGitSha: String
+        get() = computeGitBlobSha(content)
 }

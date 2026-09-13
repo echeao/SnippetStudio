@@ -652,11 +652,13 @@ fun StorageStatusBadge(
     val nameInfo = if (!localFileName.isNullOrBlank()) " ($localFileName)" else ""
 
     val isDisk = storageSource == "LOCAL_DISK"
+    val isConflict = gitSyncStatus == "CONFLICT"
     val isSynced = gitSyncStatus == "SYNCED"
     val isModified = gitSyncStatus == "MODIFIED" || gitSyncStatus == "LOCAL_ONLY"
     val isError = gitSyncStatus == "ERROR"
 
     val (tooltipText, badgeBgColor) = when {
+        isConflict -> Pair("⚠️ 检测到版本冲突，已安全拦截覆盖 (点击查看与裁决)", BrandAmber)
         isDisk && isSynced -> Pair("三端协同已对齐 (手机存储$nameInfo · Git云端已备份)", BrandEmerald)
         isDisk && isModified -> Pair("手机存储已落盘$nameInfo (待推送至Git云端)", BrandBlue)
         isDisk && isError -> Pair("手机存储已落盘$nameInfo (Git推送失败需重试)", BrandRose)
@@ -691,6 +693,14 @@ fun StorageStatusBadge(
             }
 
             when {
+                isConflict -> {
+                    Icon(
+                        imageVector = AppIcons.State.Warning,
+                        contentDescription = null,
+                        tint = BrandAmber,
+                        modifier = Modifier.size(11.5.dp)
+                    )
+                }
                 isSynced -> {
                     Icon(
                         imageVector = AppIcons.Cloud.Done.outlined,

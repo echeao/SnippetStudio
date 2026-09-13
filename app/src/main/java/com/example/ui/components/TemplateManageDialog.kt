@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -207,12 +208,16 @@ fun TemplateManageDialog(
                     .widthIn(max = 520.dp)
                     .fillMaxWidth(0.94f)
                     .fillMaxHeight(0.85f)
-                    .clickable(enabled = false) {}
-                    .clip(RoundedCornerShape(24.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+                    .clip(RoundedCornerShape(28.dp))
                     .border(
                         width = 1.dp,
                         color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
-                        shape = RoundedCornerShape(24.dp)
+                        shape = RoundedCornerShape(28.dp)
                     )
                     .imePadding()
                     .testTag("template_manage_dialog"),
@@ -513,12 +518,18 @@ private fun TemplateItemRow(
                 )
             )
         ),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .bouncyClickable(
+                scaleDown = 0.98f,
+                hapticStyle = HapticStyle.CONFIRM,
+                onClick = onUse
+            )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // 🌟 1. 左侧图标徽章：统一调用现代微晶语言徽标
@@ -531,7 +542,7 @@ private fun TemplateItemRow(
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            // 🌟 2. 中间多层次文本信息区（分行排布，彻底杜绝单行拥挤与竖排折行）
+            // 🌟 2. 中间多层次文本信息区（卡片点击即应用，释放横向宽度，彻底杜绝说明文本截断）
             Column(
                 modifier = Modifier.weight(1f)
             ) {
@@ -578,7 +589,7 @@ private fun TemplateItemRow(
 
                 Spacer(modifier = Modifier.height(3.dp))
 
-                // 第二行：语言徽标 Chip + 简短说明描述（同行平铺，视野清晰开阔）
+                // 第二行：语言徽标 Chip + 简短说明描述（舒展排布，完整呈现）
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -599,10 +610,10 @@ private fun TemplateItemRow(
                         )
                     }
 
-                    // 模板说明文字
+                    // 模板说明文字：释放按钮占用后，说明文字拥有充足呼吸宽度
                     Text(
                         text = template.description.ifBlank { "无说明" },
-                        fontSize = 11.sp,
+                        fontSize = 11.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         softWrap = false,
@@ -611,50 +622,39 @@ private fun TemplateItemRow(
                 }
             }
 
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(8.dp))
 
-            // 🌟 3. 右侧紧凑操作按钮组
+            // 🌟 3. 右侧轻量动作按钮组（内置预设仅保留编辑，保护出厂模板不被意外误删；自定义模板保留编辑与删除）
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                // 立即以此创建
-                IconButton(
-                    onClick = onUse,
-                    modifier = Modifier.size(30.dp)
-                ) {
-                    Icon(
-                        imageVector = AppIcons.Action.JumpExternal,
-                        contentDescription = "使用此模板创建",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-
                 // 编辑
                 IconButton(
                     onClick = onEdit,
-                    modifier = Modifier.size(30.dp)
+                    modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
                         imageVector = AppIcons.Action.Edit.outlined,
                         contentDescription = "编辑",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
 
-                // 删除
-                IconButton(
-                    onClick = onDelete,
-                    modifier = Modifier.size(30.dp)
-                ) {
-                    Icon(
-                        imageVector = AppIcons.Action.Delete.outlined,
-                        contentDescription = "删除",
-                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.75f),
-                        modifier = Modifier.size(16.dp)
-                    )
+                // 自定义模板提供删除
+                if (!template.isPreset) {
+                    IconButton(
+                        onClick = onDelete,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Action.Delete.outlined,
+                            contentDescription = "删除",
+                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
                 }
             }
         }
@@ -678,6 +678,7 @@ private fun TemplateFormView(
         colorHex: String
     ) -> Unit
 ) {
+    val haptics = rememberAppHaptics()
     val isEditing = template != null
     var title by remember { mutableStateOf(template?.title ?: "") }
     var description by remember { mutableStateOf(template?.description ?: "") }
@@ -916,7 +917,9 @@ private fun TemplateFormView(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -926,6 +929,7 @@ private fun TemplateFormView(
                         Box(
                             modifier = Modifier
                                 .size(32.dp)
+                                .bouncyPress(scaleDown = 0.90f)
                                 .clip(CircleShape)
                                 .background(color)
                                 .border(
@@ -933,7 +937,10 @@ private fun TemplateFormView(
                                     color = if (isSelected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
                                     shape = CircleShape
                                 )
-                                .clickable { selectedColor = hex },
+                                .clickable {
+                                    haptics.tick()
+                                    selectedColor = hex
+                                },
                             contentAlignment = Alignment.Center
                         ) {
                             if (isSelected) {
@@ -946,6 +953,7 @@ private fun TemplateFormView(
                             }
                         }
                     }
+                    Spacer(modifier = Modifier.width(6.dp))
                 }
             }
 
@@ -975,7 +983,10 @@ private fun TemplateFormView(
                                     color = if (isSelected) previewThemeColor else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
                                     shape = RoundedCornerShape(10.dp)
                                 )
-                                .clickable { selectedIcon = key }
+                                .clickable {
+                                    haptics.tick()
+                                    selectedIcon = key
+                                }
                                 .padding(if (isSelected) 2.dp else 0.dp)
                         ) {
                             LanguageBadge(
@@ -986,6 +997,7 @@ private fun TemplateFormView(
                             )
                         }
                     }
+                    Spacer(modifier = Modifier.width(6.dp))
                 }
             }
 
@@ -1002,14 +1014,30 @@ private fun TemplateFormView(
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    Text(
-                        text = "清空",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .clickable { content = "" }
-                            .padding(4.dp)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "重置为规范骨架",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clickable {
+                                    val matched = CodeLanguage.entries.find { it.displayName.equals(selectedLanguage, ignoreCase = true) }
+                                    content = matched?.defaultTemplate ?: ""
+                                }
+                                .padding(4.dp)
+                        )
+                        Text(
+                            text = "清空",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .clickable { content = "" }
+                                .padding(4.dp)
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 OutlinedTextField(

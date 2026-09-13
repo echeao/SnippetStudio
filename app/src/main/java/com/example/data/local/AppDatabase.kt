@@ -12,17 +12,19 @@ import com.example.data.model.SnippetTemplateEntity
 import com.example.data.model.SyncHistoryEntity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import com.example.data.model.SnippetSnapshotEntity
 import kotlinx.coroutines.launch
 
 @Database(
-    entities = [SnippetEntity::class, SyncHistoryEntity::class, SnippetTemplateEntity::class],
-    version = 5,
+    entities = [SnippetEntity::class, SyncHistoryEntity::class, SnippetTemplateEntity::class, SnippetSnapshotEntity::class],
+    version = 6,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun snippetDao(): SnippetDao
     abstract fun syncHistoryDao(): SyncHistoryDao
     abstract fun snippetTemplateDao(): SnippetTemplateDao
+    abstract fun snippetSnapshotDao(): SnippetSnapshotDao
 
     companion object {
         @Volatile
@@ -40,6 +42,24 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE snippets ADD COLUMN base_sha TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE snippets ADD COLUMN conflict_content TEXT DEFAULT NULL")
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS snippet_snapshots (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        snippet_id INTEGER NOT NULL,
+                        title TEXT NOT NULL,
+                        content TEXT NOT NULL,
+                        saved_at INTEGER NOT NULL,
+                        reason TEXT NOT NULL
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_snippet_snapshots_snippet_id ON snippet_snapshots(snippet_id)")
+            }
+        }
+
         fun getDatabase(context: Context, scope: CoroutineScope): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -47,7 +67,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "snippet_studio_database"
                 )
-                .addMigrations(MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .addCallback(AppDatabaseCallback(scope))
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()

@@ -12,6 +12,8 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -647,6 +649,7 @@ fun SettingsTab(
                     fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
                 )
+                Spacer(modifier = Modifier.height(16.dp))
             }
         }
     }
@@ -756,12 +759,14 @@ fun SettingsTab(
                 sheetState = fontSheetState,
                 containerColor = MaterialTheme.colorScheme.surface,
                 tonalElevation = 2.dp,
-                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 20.dp, end = 20.dp, bottom = navBarBottom + 24.dp)
+                        .padding(horizontal = 20.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = navBarBottom + 28.dp)
                 ) {
                     Text(
                         text = "代码展示与编辑字体",
@@ -847,7 +852,7 @@ fun SettingsTab(
                                         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
                                         border = androidx.compose.foundation.BorderStroke(
                                             0.5.dp,
-                                            MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
+                                            if (isSelected) BrandCyan.copy(alpha = 0.3f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
                                         ),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {

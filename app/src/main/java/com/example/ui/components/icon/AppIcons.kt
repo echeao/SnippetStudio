@@ -58,6 +58,10 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NorthEast
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Preview
 import androidx.compose.material.icons.filled.Refresh
@@ -273,5 +277,17 @@ object AppIcons {
         val DarkMode = IconPair(Icons.Filled.DarkMode, Icons.Outlined.DarkMode)
         val AutoMode = IconPair(Icons.Filled.BrightnessAuto, Icons.Outlined.BrightnessAuto)
         val Unlink = IconPair(Icons.Filled.LinkOff, Icons.Outlined.LinkOff)
+    }
+
+    /**
+     * 状态与提示反馈 (State & Alerts)
+     */
+    object State {
+        val Warning = Icons.Outlined.Warning
+        val WarningFilled = Icons.Filled.Warning
+        val Error = IconPair(Icons.Filled.Error, Icons.Outlined.ErrorOutline)
+        val Info = Icons.Outlined.Info
+        val History = Icons.Outlined.History
+        val Conflict = Icons.AutoMirrored.Outlined.AltRoute
     }
 }

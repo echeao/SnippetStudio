@@ -62,56 +62,55 @@ fun TemplateShortcutsGrid(
     isDarkTheme: Boolean? = null
 ) {
     val isDark = isDarkTheme ?: (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
-    // 将普通模板与最后的「+ 添加自定义模板」卡片组合成双列网格
-    val totalSlots = templates.size + 1
+    val pairsCount = templates.size / 2
+    val hasOddTail = templates.size % 2 != 0
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        for (i in 0 until totalSlots step 2) {
+        // 1. 成对渲染普通模板为双列平衡网格
+        for (i in 0 until pairsCount * 2 step 2) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // 左列卡片
-                if (i < templates.size) {
-                    ShortcutCard(
-                        template = templates[i],
-                        onClick = { onSelectTemplate(templates[i]) },
-                        onLongClick = onLongClickTemplate?.let { callback -> { callback(templates[i]) } },
-                        isDarkTheme = isDark,
-                        modifier = Modifier.weight(1f)
-                    )
-                } else {
-                    AddTemplateCard(
-                        onClick = onAddNewTemplate,
-                        isDarkTheme = isDark,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                // 右列卡片
-                val rightIndex = i + 1
-                if (rightIndex < templates.size) {
-                    ShortcutCard(
-                        template = templates[rightIndex],
-                        onClick = { onSelectTemplate(templates[rightIndex]) },
-                        onLongClick = onLongClickTemplate?.let { callback -> { callback(templates[rightIndex]) } },
-                        isDarkTheme = isDark,
-                        modifier = Modifier.weight(1f)
-                    )
-                } else if (rightIndex == templates.size) {
-                    AddTemplateCard(
-                        onClick = onAddNewTemplate,
-                        isDarkTheme = isDark,
-                        modifier = Modifier.weight(1f)
-                    )
-                } else {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
+                ShortcutCard(
+                    template = templates[i],
+                    onClick = { onSelectTemplate(templates[i]) },
+                    onLongClick = onLongClickTemplate?.let { callback -> { callback(templates[i]) } },
+                    isDarkTheme = isDark,
+                    modifier = Modifier.weight(1f)
+                )
+                ShortcutCard(
+                    template = templates[i + 1],
+                    onClick = { onSelectTemplate(templates[i + 1]) },
+                    onLongClick = onLongClickTemplate?.let { callback -> { callback(templates[i + 1]) } },
+                    isDarkTheme = isDark,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
+
+        // 2. 若存在奇数个模板，单余项以全宽舒展模式展示，无任何留白缺损
+        if (hasOddTail) {
+            val lastTemplate = templates.last()
+            ShortcutCard(
+                template = lastTemplate,
+                onClick = { onSelectTemplate(lastTemplate) },
+                onLongClick = onLongClickTemplate?.let { callback -> { callback(lastTemplate) } },
+                isDarkTheme = isDark,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        // 3. 恒定常驻的「+ 自定义代码模板」全宽微晶通栏卡片，形态 100% 恒定统一
+        AddTemplateCard(
+            onClick = onAddNewTemplate,
+            isDarkTheme = isDark,
+            isFullWidth = true,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
@@ -327,7 +326,8 @@ private fun ShortcutCard(
 private fun AddTemplateCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    isDarkTheme: Boolean? = null
+    isDarkTheme: Boolean? = null,
+    isFullWidth: Boolean = false
 ) {
     val isDark = isDarkTheme ?: (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
     val borderColor = if (isDark) {
@@ -390,36 +390,79 @@ private fun AddTemplateCard(
                     }
             )
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                horizontalAlignment = Alignment.Start
-            ) {
-                // 加号圆圈微晶徽章
-                AppIconBadge(
-                    icon = AppIcons.Action.Add,
-                    tint = MaterialTheme.colorScheme.primary,
-                    size = IconBadgeSize.Hero
-                )
+            if (isFullWidth) {
+                // 🌟 通栏全宽模式：横向优雅排布，兼顾左侧徽章与右侧引导箭头
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    AppIconBadge(
+                        icon = AppIcons.Action.Add,
+                        tint = MaterialTheme.colorScheme.primary,
+                        size = IconBadgeSize.Hero
+                    )
 
-                Spacer(modifier = Modifier.height(14.dp))
+                    Column(
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = "+ 自定义代码模板",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "定制专属代码框架与高频语言脚手架",
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                            maxLines = 1
+                        )
+                    }
 
-                Text(
-                    text = "+ 自定义模板",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                    Icon(
+                        imageVector = AppIcons.Action.Forward,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            } else {
+                // 半宽单列模式：经典纵向微晶卡片排布
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    horizontalAlignment = Alignment.Start
+                ) {
+                    // 加号圆圈微晶徽章
+                    AppIconBadge(
+                        icon = AppIcons.Action.Add,
+                        tint = MaterialTheme.colorScheme.primary,
+                        size = IconBadgeSize.Hero
+                    )
 
-                Spacer(modifier = Modifier.height(3.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
-                Text(
-                    text = "定制专属代码框架",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                    maxLines = 1
-                )
+                    Text(
+                        text = "+ 自定义模板",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+
+                    Spacer(modifier = Modifier.height(3.dp))
+
+                    Text(
+                        text = "定制专属代码框架",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        maxLines = 1
+                    )
+                }
             }
         }
     }

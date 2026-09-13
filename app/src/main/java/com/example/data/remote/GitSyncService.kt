@@ -16,7 +16,17 @@ import java.util.concurrent.TimeUnit
 sealed class SyncResult {
     data class Success(val message: String, val syncedCount: Int) : SyncResult()
     data class Error(val message: String) : SyncResult()
+    data class Conflict(val message: String, val conflictSnippets: List<SnippetEntity>) : SyncResult()
 }
+
+/**
+ * 远程冲突保护异常：当远端 SHA 与基准 SHA 不一致且本地也有修改时抛出，携带远端冲突代码供 UI 裁决
+ */
+class GitConflictException(
+    override val message: String,
+    val conflictSnippet: SnippetEntity
+) : Exception(message)
+
 
 class GitSyncService {
 
@@ -100,6 +110,8 @@ class GitSyncService {
                         gitGistId = gist.id,
                         gitFileName = newFileName,
                         gitHtmlUrl = gist.htmlUrl,
+                        baseSha = snippet.currentLocalGitSha,
+                        conflictContent = null,
                         updatedAt = System.currentTimeMillis(),
                         lastSyncedAt = System.currentTimeMillis()
                     )
@@ -136,6 +148,8 @@ class GitSyncService {
                 gitGistId = gist.id,
                 gitFileName = fileName,
                 gitHtmlUrl = gist.htmlUrl,
+                baseSha = snippet.currentLocalGitSha,
+                conflictContent = null,
                 updatedAt = System.currentTimeMillis(),
                 lastSyncedAt = System.currentTimeMillis()
             )
@@ -170,11 +184,36 @@ class GitSyncService {
             } else null
             val isPathChanged = oldFilePath != null && oldFilePath != newFilePath
 
-            // 1. 检查目标新文件是否已有 SHA
+            // 1. 检查目标新文件是否已有 SHA，并执行三方指纹防覆盖冲突探测
             var newFileSha: String? = null
             val getFileResp = api.getRepoFile(authHeader, owner, config.repoName, newFilePath, config.branch)
             if (getFileResp.isSuccessful && getFileResp.body() != null) {
-                newFileSha = getFileResp.body()!!.sha
+                val remoteBody = getFileResp.body()!!
+                val remoteSha = remoteBody.sha
+                val remoteContentDecoded = try {
+                    val raw = remoteBody.content?.replace("\n", "")?.replace("\r", "") ?: ""
+                    String(Base64.decode(raw, Base64.DEFAULT), Charsets.UTF_8)
+                } catch (e: Exception) { "" }
+
+                val localSha = snippet.currentLocalGitSha
+                val baseSha = snippet.baseSha
+
+                // 🌟 三方指纹防覆盖拦截网 (OCC Guard)：
+                // 若远端已被修改 (remoteSha != baseSha)，且本地也有新改动 (localSha != remoteSha)，严禁静默覆盖！
+                val isConflict = remoteSha != null && (
+                    (baseSha != null && remoteSha != baseSha && localSha != remoteSha) ||
+                    (baseSha == null && snippet.gitSyncStatus != "SYNCED" && localSha != remoteSha && remoteContentDecoded.isNotBlank())
+                )
+
+                if (isConflict) {
+                    val conflictSnippet = snippet.copy(
+                        gitSyncStatus = "CONFLICT",
+                        conflictContent = remoteContentDecoded,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                    return Result.failure(GitConflictException("远端代码已被修改，已安全拦截自动覆盖", conflictSnippet))
+                }
+                newFileSha = remoteSha
             }
 
             val base64Content = Base64.encodeToString(
@@ -220,10 +259,13 @@ class GitSyncService {
             val body = putResp.body()
             val safeHtmlUrl = body?.content?.htmlUrl 
                 ?: "https://github.com/$owner/${config.repoName}/blob/${config.branch}/$newFilePath"
+            val newRecordedSha = body?.content?.sha ?: snippet.currentLocalGitSha
             val updated = snippet.copy(
                 gitSyncStatus = "SYNCED",
                 gitFileName = newRelativePath, // 🌟 持久化存储完整相对子路径，保障下次跨目录移动能100%准确定位并清除旧文件
                 gitHtmlUrl = safeHtmlUrl,
+                baseSha = newRecordedSha, // 🌟 存储基准指纹，下次修改以此为据
+                conflictContent = null, // 清理冲突暂存
                 updatedAt = System.currentTimeMillis(),
                 lastSyncedAt = System.currentTimeMillis()
             )
@@ -394,9 +436,16 @@ class GitSyncService {
                     (local.safeGitFileName.equals(fileName, ignoreCase = true) || local.title.equals(fileName.substringBeforeLast('.'), ignoreCase = true))
                 }
 
-                // 🌟 性能增量优化：若本地已缓存且状态为已同步 SYNCED，直接复用避免针对未修改文件重复发起 HTTP 请求 (90%+ 流量节省)
-                val (content, htmlUrl) = if (existing != null && existing.gitSyncStatus == "SYNCED" && existing.content.isNotBlank()) {
-                    Pair(existing.content, fileItem.htmlUrl ?: existing.gitHtmlUrl)
+                // 🌟 三方指纹比对与增量优化：
+                val remoteItemSha = fileItem.sha
+                val isLocalCleanAndSynced = existing != null &&
+                    existing.gitSyncStatus == "SYNCED" &&
+                    existing.content.isNotBlank() &&
+                    !remoteItemSha.isNullOrBlank() &&
+                    existing.baseSha == remoteItemSha
+
+                val (remoteContent, htmlUrl, actualRemoteSha) = if (isLocalCleanAndSynced) {
+                    Triple(existing!!.content, fileItem.htmlUrl ?: existing.gitHtmlUrl, remoteItemSha)
                 } else {
                     // 获取单个文件的完整内容与编码
                     val fileDetailResp = api.getRepoFile(authHeader, owner, config.repoName, path, config.branch)
@@ -409,20 +458,67 @@ class GitSyncService {
                             fileDetail.content ?: ""
                         }
                     } else ""
-                    Pair(decoded, fileDetail?.htmlUrl ?: fileItem.htmlUrl)
+                    val fileSha = fileDetail?.sha ?: remoteItemSha ?: SnippetEntity.computeGitBlobSha(decoded)
+                    Triple(decoded, fileDetail?.htmlUrl ?: fileItem.htmlUrl, fileSha)
+                }
+
+                // 🌟 精准决策：判断是安全拉取还是触发冲突保护
+                val finalContent: String
+                val finalSyncStatus: String
+                val finalConflictContent: String?
+                val finalBaseSha: String?
+
+                if (existing == null) {
+                    finalContent = remoteContent.ifBlank { "// Empty Repo file content" }
+                    finalSyncStatus = "SYNCED"
+                    finalConflictContent = null
+                    finalBaseSha = actualRemoteSha
+                } else {
+                    val localSha = existing.currentLocalGitSha
+                    val baseSha = existing.baseSha
+                    val isBothModified = (existing.gitSyncStatus == "MODIFIED" || existing.gitSyncStatus == "LOCAL_ONLY" || existing.gitSyncStatus == "CONFLICT") &&
+                        !baseSha.isNullOrBlank() &&
+                        baseSha != actualRemoteSha &&
+                        localSha != actualRemoteSha &&
+                        localSha != baseSha
+
+                    val isLocalModified = existing.gitSyncStatus == "MODIFIED" || existing.gitSyncStatus == "LOCAL_ONLY" || existing.gitSyncStatus == "CONFLICT"
+                    val isConflict = isBothModified || (isLocalModified && localSha != actualRemoteSha)
+
+                    if (localSha == actualRemoteSha) {
+                        // 双方内容实质相同
+                        finalContent = existing.content
+                        finalSyncStatus = "SYNCED"
+                        finalConflictContent = null
+                        finalBaseSha = actualRemoteSha
+                    } else if (isConflict) {
+                        // 🌟 双方同时发生异动或本地新片段与远端同名冲突：拦截自动覆写，保留本地并暂存远端内容以备 Diff 对比与裁决
+                        finalContent = existing.content
+                        finalSyncStatus = "CONFLICT"
+                        finalConflictContent = remoteContent
+                        finalBaseSha = baseSha ?: actualRemoteSha
+                    } else {
+                        // 本地未修改，安全吸收远端更新
+                        finalContent = remoteContent.ifBlank { "// Empty Repo file content" }
+                        finalSyncStatus = "SYNCED"
+                        finalConflictContent = null
+                        finalBaseSha = actualRemoteSha
+                    }
                 }
 
                 val snippet = SnippetEntity(
                     id = existing?.id ?: 0,
                     title = existing?.title ?: fileName.substringBeforeLast('.'),
                     category = detectedLang.displayName,
-                    content = content.ifBlank { "// Empty Repo file content" },
+                    content = finalContent,
                     isStarred = existing?.isStarred ?: false,
                     tags = existing?.tags?.ifBlank { "Git,Repo,${detectedLang.displayName}" } ?: "Git,Repo,${detectedLang.displayName}",
-                    gitSyncStatus = "SYNCED",
+                    gitSyncStatus = finalSyncStatus,
                     gitGistId = null,
                     gitFileName = relativePath, // 🌟 存储全相对子路径，保持三端路径映射完全一致
                     gitHtmlUrl = htmlUrl,
+                    baseSha = finalBaseSha,
+                    conflictContent = finalConflictContent,
                     createdAt = existing?.createdAt ?: System.currentTimeMillis(),
                     updatedAt = System.currentTimeMillis(),
                     lastSyncedAt = System.currentTimeMillis(),

@@ -116,6 +116,7 @@ fun FullscreenCodeEditorDialog(
     codeFont: CodeFontType = CodeFontType.SYSTEM_MONOSPACE,
     localFolderName: String? = null,
     onDismiss: () -> Unit,
+    onOpenSnapshotHistory: ((SnippetEntity) -> Unit)? = null,
     onSave: (id: Long, title: String, category: String, content: String, isStarred: Boolean, tags: String) -> Unit
 ) {
     val context = LocalContext.current
@@ -128,6 +129,29 @@ fun FullscreenCodeEditorDialog(
     var content by remember(snippet) { mutableStateOf(snippet?.content ?: "") }
     var isStarred by remember(snippet) { mutableStateOf(snippet?.isStarred ?: false) }
     var tags by remember(snippet) { mutableStateOf(snippet?.tags ?: "") }
+
+    // 🌟 退出自动保存函数：若存在变动或新建内容则自动落盘并排队触发静默推送备份，绝不丢数据
+    val handleExitWithAutoSave: () -> Unit = {
+        val isExistingSnippet = snippet != null && snippet.id > 0L
+        val hasChangesOnExisting = isExistingSnippet && (
+            content != snippet!!.content ||
+            title != snippet.title ||
+            selectedCategory != snippet.category ||
+            tags != snippet.tags
+        )
+        val hasContentOnNew = !isExistingSnippet && (content.isNotBlank() || title.isNotBlank())
+
+        if (hasChangesOnExisting) {
+            haptics.tick()
+            onSave(snippet!!.id, title, selectedCategory, content, isStarred, tags)
+        } else if (hasContentOnNew) {
+            haptics.confirm()
+            onSave(0L, title, selectedCategory, content, isStarred, tags)
+        } else {
+            haptics.tick()
+            onDismiss()
+        }
+    }
 
     var isWordWrap by remember { mutableStateOf(false) }
     var isEditorPreviewMode by remember(selectedCategory) { mutableStateOf(false) }
@@ -178,9 +202,9 @@ fun FullscreenCodeEditorDialog(
     val density = LocalDensity.current
     val isDark = (themeType != CodeThemeType.CLEAN_LIGHT)
 
-    // 拦截物理返回键与全面屏边缘手势返回
+    // 拦截物理返回键与全面屏边缘手势返回（退出时自动留底保存）
     BackHandler {
-        onDismiss()
+        handleExitWithAutoSave()
     }
 
     // 🌟 沉浸式状态栏与导航栏图标风格协同：
@@ -246,8 +270,7 @@ fun FullscreenCodeEditorDialog(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
                             onClick = {
-                                haptics.tick()
-                                onDismiss()
+                                handleExitWithAutoSave()
                             },
                             modifier = Modifier
                                 .size(36.dp)
@@ -277,6 +300,26 @@ fun FullscreenCodeEditorDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
+                        // 本地历史快照时光机入口 (最近 2 次备份)
+                        if (snippet != null && snippet.id > 0 && onOpenSnapshotHistory != null) {
+                            IconButton(
+                                onClick = {
+                                    haptics.tick()
+                                    onOpenSnapshotHistory(snippet)
+                                },
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .bouncyPress(scaleDown = 0.86f)
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.State.History,
+                                    contentDescription = "历史快照",
+                                    tint = BrandBlue,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+
                         // 代码自动折行开关
                         IconButton(
                             onClick = {
@@ -877,7 +920,7 @@ fun CodeSymbolAccessoryBar(
     Row(
         modifier = modifier
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -990,5 +1033,6 @@ fun CodeSymbolAccessoryBar(
                 }
             }
         }
+        Spacer(modifier = Modifier.width(6.dp))
     }
 }

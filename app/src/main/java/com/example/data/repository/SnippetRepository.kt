@@ -32,12 +32,17 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
+import com.example.data.local.SnippetSnapshotDao
+import com.example.data.model.SnippetSnapshotEntity
+import com.example.data.remote.GitConflictException
+
 class SnippetRepository(
     private val snippetDao: SnippetDao,
     private val syncHistoryDao: SyncHistoryDao,
     private val templateDao: SnippetTemplateDao,
     private val gitPreferences: GitPreferences,
     private val localDiskStorageService: LocalDiskStorageService? = null,
+    private val snippetSnapshotDao: SnippetSnapshotDao? = null,
     private val gitSyncService: GitSyncService = GitSyncService()
 ) {
     // 仓库层独立的后台作业协程作用域 (绑定 SupervisorJob，异常隔离且不影响主作业)
@@ -378,6 +383,14 @@ class SnippetRepository(
             }
         }
 
+        // 🌟 编辑退出本地时光机：在保存前若内容发生改变，自动将编辑前版本留档快照（单个片段最多保留 2 次）
+        if (targetSnippet.id != 0L) {
+            val oldSnippet = snippetDao.getSnippetById(targetSnippet.id)
+            if (oldSnippet != null && oldSnippet.content != targetSnippet.content && oldSnippet.content.isNotBlank()) {
+                recordLocalSnapshot(targetSnippet.id, oldSnippet.title, oldSnippet.content, "编辑退出自动备份")
+            }
+        }
+
         val id = if (targetSnippet.id == 0L) {
             snippetDao.insertSnippet(targetSnippet.copy(createdAt = System.currentTimeMillis(), updatedAt = System.currentTimeMillis()))
         } else {
@@ -393,6 +406,204 @@ class SnippetRepository(
             }
         }
         id
+    }
+
+    /**
+     * 写入一条轻量本地历史快照（单片段上限 2 条，超出自动淘汰）
+     */
+    suspend fun recordLocalSnapshot(snippetId: Long, title: String, content: String, reason: String) = withContext(Dispatchers.IO) {
+        if (snippetSnapshotDao != null && snippetId > 0 && content.isNotBlank()) {
+            try {
+                snippetSnapshotDao.recordSnapshot(
+                    SnippetSnapshotEntity(
+                        snippetId = snippetId,
+                        title = title,
+                        content = content,
+                        savedAt = System.currentTimeMillis(),
+                        reason = reason
+                    )
+                )
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
+
+    /**
+     * 响应式监听指定代码片段的最近 2 次历史快照
+     */
+    fun getSnapshotsForSnippet(snippetId: Long): Flow<List<SnippetSnapshotEntity>> {
+        return snippetSnapshotDao?.getSnapshotsForSnippet(snippetId) ?: kotlinx.coroutines.flow.flowOf(emptyList())
+    }
+
+    /**
+     * 从指定的历史快照还原代码片段内容（还原前自动为当前代码留存一份快照，支持反悔）
+     */
+    suspend fun restoreSnapshot(snippetId: Long, snapshot: SnippetSnapshotEntity): Result<SnippetEntity> = withContext(Dispatchers.IO) {
+        val current = snippetDao.getSnippetById(snippetId)
+            ?: return@withContext Result.failure(Exception("代码片段不存在"))
+
+        // 还原前先存当前内容为快照
+        recordLocalSnapshot(snippetId, current.title, current.content, "还原快照前自动留存")
+
+        val restored = current.copy(
+            content = snapshot.content,
+            gitSyncStatus = "MODIFIED",
+            updatedAt = System.currentTimeMillis()
+        )
+        snippetDao.updateSnippet(restored)
+
+        // 协同写入本地磁盘文件
+        if (restored.storageSource == "LOCAL_DISK" && !restored.localFileUri.isNullOrBlank() && localDiskStorageService != null) {
+            try {
+                localDiskStorageService.updateSnippetFile(restored.localFileUri, restored.content)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+
+        Result.success(restored)
+    }
+
+    // ==========================================
+    // 冲突保护与移动端小屏三选一裁决体系
+    // ==========================================
+
+    /**
+     * 裁决选项 1：【保留本地修改】
+     * 强制以手机本地当前内容覆盖云端，解除 CONFLICT 状态并触发异步推送
+     */
+    suspend fun resolveConflictKeepLocal(snippetId: Long): Result<SnippetEntity> = withContext(Dispatchers.IO) {
+        val snippet = snippetDao.getSnippetById(snippetId)
+            ?: return@withContext Result.failure(Exception("代码片段不存在"))
+
+        val resolved = snippet.copy(
+            gitSyncStatus = "MODIFIED",
+            conflictContent = null,
+            baseSha = null, // 清空基准指纹，允许强制覆盖远端
+            updatedAt = System.currentTimeMillis()
+        )
+        snippetDao.updateSnippet(resolved)
+
+        // 触发推送覆盖
+        val config = gitPreferences.gitConfigFlow.value
+        val pushRes = if (config.targetType == GitTargetType.GITHUB_GIST) {
+            gitSyncService.pushSnippetToGist(resolved, config)
+        } else {
+            gitSyncService.pushSnippetToRepo(resolved, config)
+        }
+
+        pushRes.onSuccess { updated ->
+            snippetDao.updateSnippet(updated)
+            syncHistoryDao.insert(
+                SyncHistoryEntity(
+                    action = "CONFLICT_RESOLVED",
+                    status = "SUCCESS",
+                    message = "冲突已裁决: [${snippet.title}] 已采用手机本地版本覆盖云端",
+                    syncedCount = 1
+                )
+            )
+        }.onFailure { err ->
+            syncHistoryDao.insert(
+                SyncHistoryEntity(
+                    action = "CONFLICT_RESOLVED",
+                    status = "FAILED",
+                    message = "裁决推送失败: ${err.message}",
+                    syncedCount = 0
+                )
+            )
+        }
+        pushRes
+    }
+
+    /**
+     * 裁决选项 2：【采用远端版本】
+     * 自动为本地当前未推送的内容保存一份安全快照，然后以远端最新内容刷新本地
+     */
+    suspend fun resolveConflictUseRemote(snippetId: Long): Result<SnippetEntity> = withContext(Dispatchers.IO) {
+        val snippet = snippetDao.getSnippetById(snippetId)
+            ?: return@withContext Result.failure(Exception("代码片段不存在"))
+        val remoteContent = snippet.conflictContent
+            ?: return@withContext Result.failure(Exception("未找到云端冲突暂存内容"))
+
+        // 🌟 零丢失保障：吸收远端前，先把手机本地内容存为快照
+        recordLocalSnapshot(snippetId, snippet.title, snippet.content, "冲突裁决采用远端前备份")
+
+        val newSha = SnippetEntity.computeGitBlobSha(remoteContent)
+        val resolved = snippet.copy(
+            content = remoteContent,
+            conflictContent = null,
+            gitSyncStatus = "SYNCED",
+            baseSha = newSha,
+            updatedAt = System.currentTimeMillis(),
+            lastSyncedAt = System.currentTimeMillis()
+        )
+        snippetDao.updateSnippet(resolved)
+
+        // 协同写入本地磁盘物理文件
+        if (resolved.storageSource == "LOCAL_DISK" && !resolved.localFileUri.isNullOrBlank() && localDiskStorageService != null) {
+            try {
+                localDiskStorageService.updateSnippetFile(resolved.localFileUri, resolved.content)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+
+        syncHistoryDao.insert(
+            SyncHistoryEntity(
+                action = "CONFLICT_RESOLVED",
+                status = "SUCCESS",
+                message = "冲突已裁决: [${snippet.title}] 已采用云端最新版本（本地原内容已转存快照）",
+                syncedCount = 1
+            )
+        )
+        Result.success(resolved)
+    }
+
+    /**
+     * 裁决选项 3：【两者兼留（另存副本）】
+     * 本地当前片段解除冲突并保留当前修改，同时以云端内容新建一个独立片段，互不干扰
+     */
+    suspend fun resolveConflictKeepBoth(snippetId: Long): Result<Pair<SnippetEntity, SnippetEntity>> = withContext(Dispatchers.IO) {
+        val snippet = snippetDao.getSnippetById(snippetId)
+            ?: return@withContext Result.failure(Exception("代码片段不存在"))
+        val remoteContent = snippet.conflictContent
+            ?: return@withContext Result.failure(Exception("未找到云端冲突暂存内容"))
+
+        // 1. 本地当前片段解除冲突标记，保留为 MODIFIED 待后续处理
+        val localResolved = snippet.copy(
+            conflictContent = null,
+            gitSyncStatus = "MODIFIED",
+            updatedAt = System.currentTimeMillis()
+        )
+        snippetDao.updateSnippet(localResolved)
+
+        // 2. 将云端内容另存为一个新片段
+        val copyTitle = "${snippet.title} (云端副本)"
+        val remoteCopy = SnippetEntity(
+            title = copyTitle,
+            category = snippet.category,
+            content = remoteContent,
+            isStarred = false,
+            tags = if (snippet.tags.isNotBlank()) "${snippet.tags},云端副本" else "云端副本",
+            folderPath = snippet.folderPath,
+            gitSyncStatus = "LOCAL_ONLY",
+            baseSha = SnippetEntity.computeGitBlobSha(remoteContent),
+            createdAt = System.currentTimeMillis(),
+            updatedAt = System.currentTimeMillis()
+        )
+        val newId = snippetDao.insertSnippet(remoteCopy)
+        val freshRemoteCopy = remoteCopy.copy(id = newId)
+
+        syncHistoryDao.insert(
+            SyncHistoryEntity(
+                action = "CONFLICT_RESOLVED",
+                status = "SUCCESS",
+                message = "冲突已裁决: [${snippet.title}] 两者兼留，已另存为「$copyTitle」",
+                syncedCount = 1
+            )
+        )
+        Result.success(Pair(localResolved, freshRemoteCopy))
     }
 
     /**
@@ -676,8 +887,13 @@ class SnippetRepository(
             }
         }
 
-        // 3. 立即从本地 Room 数据库物理删除（确保 UI 乐观更新，0毫秒瞬时响应关闭弹窗）
+        // 3. 立即从本地 Room 数据库物理删除并清理关联的历史快照
         snippetDao.deleteSnippet(snippet)
+        try {
+            snippetSnapshotDao?.deleteSnapshotsForSnippet(snippet.id)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
 
         // 4. 后台异步尝试立即清剿该墓碑并精准记录用户可读日志（若在线则秒删并记日志，若离线留待下次全量同步时统一清缴）
         val config = gitPreferences.gitConfigFlow.value
@@ -888,6 +1104,7 @@ class SnippetRepository(
                 val initialLocalList = snippetDao.getAllSnippetsList()
                 var pulledCount = 0
                 val pulledItemNames = mutableListOf<String>()
+                val conflictItemNames = mutableListOf<String>()
                 val pullRes = if (config.targetType == GitTargetType.GITHUB_GIST) {
                     gitSyncService.pullRemoteGists(config, initialLocalList)
                 } else {
@@ -921,8 +1138,17 @@ class SnippetRepository(
                             }
                         }
 
-                        // 🌟 核心防覆盖机制（脏数据绝对不可逆）：
-                        // 若本地有尚未推送的新改动 (MODIFIED 或 LOCAL_ONLY 或 异常待重试 ERROR)，坚决跳过远程覆盖，保留本地优先待上推
+                        // 🌟 核心冲突保护拦截：若拉取探测已判定为 CONFLICT，绝对不覆盖本地原内容！
+                        if (remote.gitSyncStatus == "CONFLICT") {
+                            if (localExisting != null) {
+                                recordLocalSnapshot(localExisting.id, localExisting.title, localExisting.content, "冲突保护本地快照")
+                            }
+                            snippetDao.insertSnippet(remote)
+                            conflictItemNames.add(remote.title)
+                            continue
+                        }
+
+                        // 若本地有尚未推送的新改动且未与远端冲突，跳过以待后续步骤 3 推送
                         val isLocalDirty = localExisting != null && (
                             localExisting.gitSyncStatus == "MODIFIED" ||
                             localExisting.gitSyncStatus == "LOCAL_ONLY" ||
@@ -936,6 +1162,11 @@ class SnippetRepository(
                         if (localExisting != null && localExisting.gitSyncStatus == "SYNCED" &&
                             localExisting.content == remote.content && localExisting.title == remote.title) {
                             continue
+                        }
+
+                        // 吸收远端更新前，若本地原先有内容，为本地保存一次历史快照留底
+                        if (localExisting != null && localExisting.content.isNotBlank() && localExisting.content != remote.content) {
+                            recordLocalSnapshot(localExisting.id, localExisting.title, localExisting.content, "云端更新前留档快照")
                         }
 
                         snippetDao.insertSnippet(remote)
@@ -952,7 +1183,6 @@ class SnippetRepository(
                     }
 
                     // 🌟 3. 远端删除协同自愈器 (Remote Reset & Orphan Reconciliation)
-                    // 彻底切断“僵尸文件复活陷阱”：远端文件被删除时，本地优雅解除绑定降级为 LOCAL_ONLY，绝不自动重新上推倒灌云端
                     val toReconcile = mutableListOf<SnippetEntity>()
                     for (local in initialLocalList) {
                         if (local.gitSyncStatus == "SYNCED") {
@@ -967,7 +1197,6 @@ class SnippetRepository(
                             }
 
                             if (!existsOnRemote) {
-                                // 远端文件已被删除，本地优雅降级为本地私有片段，切断死循环上推
                                 val reactivated = local.copy(
                                     gitSyncStatus = "LOCAL_ONLY",
                                     gitHtmlUrl = null,
@@ -985,16 +1214,16 @@ class SnippetRepository(
                     }
                 }
 
-                // 🌟 步骤 3：后推送本地增量 (Push Dirty Only)，涵盖 MODIFIED、LOCAL_ONLY 以及异常重试 ERROR，绝不遗漏孤儿片段！
+                // 🌟 步骤 3：后推送本地增量 (Push Dirty Only)，严格排除任何处于 CONFLICT 状态的片段！
                 val freshLocalList = snippetDao.getAllSnippetsList()
                 val dirtySnippets = freshLocalList.filter {
-                    it.gitSyncStatus == "MODIFIED" || it.gitSyncStatus == "LOCAL_ONLY" || it.gitSyncStatus == "ERROR"
+                    (it.gitSyncStatus == "MODIFIED" || it.gitSyncStatus == "LOCAL_ONLY" || it.gitSyncStatus == "ERROR") &&
+                    it.gitSyncStatus != "CONFLICT"
                 }
                 var pushSuccessCount = 0
                 val pushedItemNames = mutableListOf<String>()
 
                 for (snippet in dirtySnippets) {
-                    // 🌟 微延迟流控保护：防止短时间内并发密集请求触发 GitHub API Secondary Rate Limit
                     kotlinx.coroutines.delay(60)
 
                     val pushRes = if (config.targetType == GitTargetType.GITHUB_GIST) {
@@ -1007,15 +1236,22 @@ class SnippetRepository(
                         pushSuccessCount++
                         pushedItemNames.add(snippet.title)
                     }.onFailure { err ->
-                        val errorSnippet = snippet.copy(gitSyncStatus = "ERROR", updatedAt = System.currentTimeMillis())
-                        snippetDao.updateSnippet(errorSnippet)
+                        if (err is GitConflictException) {
+                            // 🌟 推送时命中远端被修改：立即标记为冲突并存快照
+                            snippetDao.updateSnippet(err.conflictSnippet)
+                            recordLocalSnapshot(err.conflictSnippet.id, snippet.title, snippet.content, "推送拦截冲突快照")
+                            conflictItemNames.add(snippet.title)
+                        } else {
+                            val errorSnippet = snippet.copy(gitSyncStatus = "ERROR", updatedAt = System.currentTimeMillis())
+                            snippetDao.updateSnippet(errorSnippet)
+                        }
                     }
                 }
 
                 val updatedConfig = config.copy(lastSyncTime = System.currentTimeMillis())
                 gitPreferences.saveConfig(updatedConfig)
 
-                // 🌟 生成细粒度透明日志：若有文件变动则详细罗列拉取与上传的具体清单
+                // 🌟 生成细粒度透明日志：若有文件变动或冲突，详细罗列清单
                 val detailParts = mutableListOf<String>()
                 if (pulledItemNames.isNotEmpty()) {
                     val pulledListStr = if (pulledItemNames.size <= 3) pulledItemNames.joinToString(", ") else "${pulledItemNames.take(3).joinToString(", ")}等${pulledItemNames.size}个"
@@ -1025,22 +1261,33 @@ class SnippetRepository(
                     val pushedListStr = if (pushedItemNames.size <= 3) pushedItemNames.joinToString(", ") else "${pushedItemNames.take(3).joinToString(", ")}等${pushedItemNames.size}个"
                     detailParts.add("上传推送: $pushedListStr")
                 }
+                if (conflictItemNames.isNotEmpty()) {
+                    val conflictListStr = if (conflictItemNames.size <= 3) conflictItemNames.joinToString(", ") else "${conflictItemNames.take(3).joinToString(", ")}等${conflictItemNames.size}个"
+                    detailParts.add("⚠️ 存在冲突: $conflictListStr (已安全拦截)")
+                }
 
                 val summaryMsg = if (detailParts.isNotEmpty()) {
-                    "同步成功 (${detailParts.joinToString(" | ")})"
+                    "同步完成 (${detailParts.joinToString(" | ")})"
                 } else {
                     "同步完成: 本地与云端已保持最新一致"
                 }
 
+                val finalStatus = if (conflictItemNames.isNotEmpty()) "WARNING" else "SUCCESS"
                 syncHistoryDao.insert(
                     SyncHistoryEntity(
                         action = "SYNC_ALL",
-                        status = "SUCCESS",
+                        status = finalStatus,
                         message = summaryMsg,
                         syncedCount = pushSuccessCount + pulledCount
                     )
                 )
-                SyncResult.Success(summaryMsg, pushSuccessCount + pulledCount)
+
+                if (conflictItemNames.isNotEmpty()) {
+                    val conflictSnippets = snippetDao.getAllSnippetsList().filter { it.gitSyncStatus == "CONFLICT" }
+                    SyncResult.Conflict(summaryMsg, conflictSnippets)
+                } else {
+                    SyncResult.Success(summaryMsg, pushSuccessCount + pulledCount)
+                }
             } catch (e: Exception) {
                 val errorMsg = "同步失败: ${e.localizedMessage ?: "未知错误"}"
                 syncHistoryDao.insert(

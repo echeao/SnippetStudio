@@ -39,12 +39,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.components.AppToast
 import com.example.ui.components.CodeEditorSheet
 import com.example.ui.components.CodeViewerModal
+import com.example.ui.components.ConflictResolutionDialog
 import com.example.ui.components.DeleteFolderConfirmDialog
 import com.example.ui.components.FloatingDockBar
 import com.example.ui.components.FolderEditDialog
 import com.example.ui.components.MoveToFolderDialog
 import com.example.ui.components.QuickCreateSheet
 import com.example.ui.components.RenameSnippetDialog
+import com.example.ui.components.SnapshotHistoryDialog
 import com.example.ui.components.TemplateManageDialog
 import com.example.ui.theme.LightBackgroundGradient
 import com.example.ui.theme.P3ElectricBlue
@@ -468,6 +470,9 @@ fun MainAppScreen(
                 codeFont = uiState.codeFont,
                 localFolderName = if (uiState.isLocalFolderEnabled) uiState.localFolderName else null,
                 onDismiss = { viewModel.closeEditor() },
+                onOpenSnapshotHistory = { snippet ->
+                    viewModel.openSnapshotHistory(snippet)
+                },
                 onSave = { id, title, category, content, isStarred, tags ->
                     viewModel.saveSnippet(
                         id = id,
@@ -490,6 +495,12 @@ fun MainAppScreen(
                 onDismiss = { viewModel.closeViewer() },
                 onEdit = { snippet ->
                     viewModel.openEditEditor(snippet)
+                },
+                onOpenSnapshotHistory = { snippet ->
+                    viewModel.openSnapshotHistory(snippet)
+                },
+                onOpenConflict = { snippet ->
+                    viewModel.openConflictDialog(snippet)
                 },
                 onSave = { id, title, category, content, isStarred, tags ->
                     viewModel.saveSnippet(
@@ -627,6 +638,37 @@ fun MainAppScreen(
                 onDismiss = { viewModel.closeDeleteFolderDialog() },
                 onConfirm = { deleteFiles ->
                     viewModel.deleteFolder(uiState.folderToDelete!!, deleteFiles)
+                }
+            )
+        }
+
+        // 🌟 冲突裁决微晶弹窗（三方指纹比对拦截，本地/远端/双份安全保留）
+        if (uiState.conflictSnippet != null) {
+            val targetConflict = uiState.conflictSnippet!!
+            ConflictResolutionDialog(
+                snippet = targetConflict,
+                onDismiss = { viewModel.closeConflictDialog() },
+                onKeepLocal = {
+                    viewModel.resolveConflictKeepLocal(targetConflict.id)
+                },
+                onUseRemote = {
+                    viewModel.resolveConflictUseRemote(targetConflict.id)
+                },
+                onKeepBoth = {
+                    viewModel.resolveConflictKeepBoth(targetConflict.id)
+                }
+            )
+        }
+
+        // 🌟 本地快照历史时光机弹窗（最近 2 次备份切换、Diff 差异对比与一键恢复）
+        if (uiState.snapshotHistorySnippet != null) {
+            val targetSnippet = uiState.snapshotHistorySnippet!!
+            SnapshotHistoryDialog(
+                snippet = targetSnippet,
+                snapshots = uiState.currentSnapshots,
+                onDismiss = { viewModel.closeSnapshotHistory() },
+                onRestoreSnapshot = { snapshot ->
+                    viewModel.restoreSnapshot(targetSnippet.id, snapshot)
                 }
             )
         }

@@ -15,6 +15,7 @@ fun CodeEditorSheet(
     codeFont: CodeFontType = CodeFontType.SYSTEM_MONOSPACE,
     localFolderName: String? = null,
     onDismiss: () -> Unit,
+    onOpenSnapshotHistory: ((SnippetEntity) -> Unit)? = null,
     onSave: (id: Long, title: String, category: String, content: String, isStarred: Boolean, tags: String) -> Unit
 ) {
     FullscreenCodeEditorDialog(
@@ -23,6 +24,7 @@ fun CodeEditorSheet(
         codeFont = codeFont,
         localFolderName = localFolderName,
         onDismiss = onDismiss,
+        onOpenSnapshotHistory = onOpenSnapshotHistory,
         onSave = onSave
     )
 }

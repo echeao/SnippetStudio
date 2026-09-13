@@ -16,7 +16,9 @@ import com.example.data.model.ModernFolderStyle
 import com.example.data.model.GitConfig
 import com.example.data.model.SnippetEntity
 import com.example.data.model.SnippetTemplateEntity
+import com.example.data.model.SnippetSnapshotEntity
 import com.example.data.model.SyncHistoryEntity
+import com.example.data.remote.GitConflictException
 import com.example.data.remote.SyncResult
 import com.example.data.repository.SnippetRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -84,7 +86,10 @@ data class SnippetUiState(
     val snippetToRename: SnippetEntity? = null,
     val snippetToMove: SnippetEntity? = null,
     val folderToRename: String? = null,
-    val folderToDelete: String? = null
+    val folderToDelete: String? = null,
+    val conflictSnippet: SnippetEntity? = null,
+    val snapshotHistorySnippet: SnippetEntity? = null,
+    val currentSnapshots: List<com.example.data.model.SnippetSnapshotEntity> = emptyList()
 )
 
 /**
@@ -107,7 +112,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         syncHistoryDao = database.syncHistoryDao(),
         templateDao = database.snippetTemplateDao(),
         gitPreferences = preferences,
-        localDiskStorageService = localDiskService
+        localDiskStorageService = localDiskService,
+        snippetSnapshotDao = database.snippetSnapshotDao()
     )
 
     private val _activeTab = MutableStateFlow(0)
@@ -130,6 +136,9 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
     private val _snippetToMove = MutableStateFlow<SnippetEntity?>(null)
     private val _folderToRename = MutableStateFlow<String?>(null)
     private val _folderToDelete = MutableStateFlow<String?>(null)
+    private val _conflictSnippet = MutableStateFlow<SnippetEntity?>(null)
+    private val _snapshotHistorySnippet = MutableStateFlow<SnippetEntity?>(null)
+    private val _currentSnapshots = MutableStateFlow<List<com.example.data.model.SnippetSnapshotEntity>>(emptyList())
     private val _expandedFolders = MutableStateFlow<Set<String>>(setOf(""))
     private val _galleryCurrentPath = MutableStateFlow<String?>(null)
 
@@ -259,7 +268,10 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         val snippetToRename: SnippetEntity? = null,
         val snippetToMove: SnippetEntity? = null,
         val folderToRename: String? = null,
-        val folderToDelete: String? = null
+        val folderToDelete: String? = null,
+        val conflictSnippet: SnippetEntity? = null,
+        val snapshotHistorySnippet: SnippetEntity? = null,
+        val currentSnapshots: List<com.example.data.model.SnippetSnapshotEntity> = emptyList()
     )
 
     private val modalStateFlow: StateFlow<ModalState> = combine(
@@ -275,7 +287,10 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         _snippetToRename,
         _snippetToMove,
         _folderToRename,
-        _folderToDelete
+        _folderToDelete,
+        _conflictSnippet,
+        _snapshotHistorySnippet,
+        _currentSnapshots
     ) { args: Array<Any?> ->
         ModalState(
             isEditorOpen = args[0] as Boolean,
@@ -290,7 +305,10 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             snippetToRename = args[9] as? SnippetEntity,
             snippetToMove = args[10] as? SnippetEntity,
             folderToRename = args[11] as? String,
-            folderToDelete = args[12] as? String
+            folderToDelete = args[12] as? String,
+            conflictSnippet = args[13] as? SnippetEntity,
+            snapshotHistorySnippet = args[14] as? SnippetEntity,
+            currentSnapshots = (args[15] as? List<*>)?.filterIsInstance<SnippetSnapshotEntity>() ?: emptyList()
         )
     }.distinctUntilChanged().stateIn(
         scope = viewModelScope,
@@ -390,7 +408,10 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             snippetToRename = modals.snippetToRename,
             snippetToMove = modals.snippetToMove,
             folderToRename = modals.folderToRename,
-            folderToDelete = modals.folderToDelete
+            folderToDelete = modals.folderToDelete,
+            conflictSnippet = modals.conflictSnippet,
+            snapshotHistorySnippet = modals.snapshotHistorySnippet,
+            currentSnapshots = modals.currentSnapshots
         )
     }.stateIn(
         scope = viewModelScope,
@@ -856,7 +877,10 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
                 storageSource = existing?.storageSource ?: "INTERNAL",
                 localFileUri = existing?.localFileUri,
                 localFileName = existing?.localFileName,
-                folderPath = effectiveFolder
+                folderPath = effectiveFolder,
+                // 🌟 核心修复：完整继承基准指纹与冲突状态，并对老版本已同步片段自愈初始化 baseSha
+                baseSha = existing?.baseSha ?: (if (existing?.gitSyncStatus == "SYNCED") existing.currentLocalGitSha else null),
+                conflictContent = existing?.conflictContent
             )
 
             val savedId = repository.saveSnippet(snippet)
@@ -1050,6 +1074,12 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             _isSyncing.value = false
             when (result) {
                 is SyncResult.Success -> showToast(result.message)
+                is SyncResult.Conflict -> {
+                    showToast(result.message)
+                    result.conflictSnippets.firstOrNull()?.let {
+                        _conflictSnippet.value = it
+                    }
+                }
                 is SyncResult.Error -> showToast("同步遇到问题: ${result.message}")
             }
         }
@@ -1069,7 +1099,113 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
                     }
                 },
                 onFailure = { err ->
-                    showToast("同步失败: ${err.message}")
+                    if (err is GitConflictException) {
+                        showToast("⚠️ 检测到远端代码已被修改，已安全拦截覆盖")
+                        _conflictSnippet.value = err.conflictSnippet
+                    } else {
+                        showToast("同步失败: ${err.message}")
+                    }
+                }
+            )
+        }
+    }
+
+    // ==========================================
+    // 冲突裁决与本地时光机快照操作体系
+    // ==========================================
+
+    fun openConflictDialog(snippet: SnippetEntity) {
+        _conflictSnippet.value = snippet
+    }
+
+    fun closeConflictDialog() {
+        _conflictSnippet.value = null
+    }
+
+    fun resolveConflictKeepLocal(snippetId: Long) {
+        viewModelScope.launch {
+            val res = repository.resolveConflictKeepLocal(snippetId)
+            closeConflictDialog()
+            res.fold(
+                onSuccess = { updated ->
+                    if (_viewingSnippet.value?.id == snippetId) {
+                        _viewingSnippet.value = updated
+                    }
+                    showToast("已保留本地修改并覆盖云端")
+                },
+                onFailure = { err ->
+                    showToast("推送失败: ${err.message}")
+                }
+            )
+        }
+    }
+
+    fun resolveConflictUseRemote(snippetId: Long) {
+        viewModelScope.launch {
+            val res = repository.resolveConflictUseRemote(snippetId)
+            closeConflictDialog()
+            res.fold(
+                onSuccess = { updated ->
+                    if (_viewingSnippet.value?.id == snippetId) {
+                        _viewingSnippet.value = updated
+                    }
+                    showToast("已采用云端最新版本，本地原内容已安全转存为快照")
+                },
+                onFailure = { err ->
+                    showToast("裁决失败: ${err.message}")
+                }
+            )
+        }
+    }
+
+    fun resolveConflictKeepBoth(snippetId: Long) {
+        viewModelScope.launch {
+            val res = repository.resolveConflictKeepBoth(snippetId)
+            closeConflictDialog()
+            res.fold(
+                onSuccess = { (local, copy) ->
+                    if (_viewingSnippet.value?.id == snippetId) {
+                        _viewingSnippet.value = local
+                    }
+                    showToast("两者兼留：已另存副本「${copy.title}」")
+                },
+                onFailure = { err ->
+                    showToast("裁决失败: ${err.message}")
+                }
+            )
+        }
+    }
+
+    fun openSnapshotHistory(snippet: SnippetEntity) {
+        _snapshotHistorySnippet.value = snippet
+        viewModelScope.launch {
+            repository.getSnapshotsForSnippet(snippet.id).collect { list ->
+                _currentSnapshots.value = list
+            }
+        }
+    }
+
+    fun closeSnapshotHistory() {
+        _snapshotHistorySnippet.value = null
+        _currentSnapshots.value = emptyList()
+    }
+
+    fun restoreSnapshot(snippetId: Long, snapshot: com.example.data.model.SnippetSnapshotEntity) {
+        viewModelScope.launch {
+            val res = repository.restoreSnapshot(snippetId, snapshot)
+            closeSnapshotHistory()
+            res.fold(
+                onSuccess = { updated ->
+                    if (_viewingSnippet.value?.id == snippetId) {
+                        _viewingSnippet.value = updated
+                    }
+                    if (_editingSnippet.value?.id == snippetId) {
+                        _editingSnippet.value = updated
+                    }
+                    showToast("已成功还原到历史版本并留存备份快照")
+                },
+                onFailure = { err ->
+                    showToast("还原失败: ${err.message}")
                 }
             )
         }

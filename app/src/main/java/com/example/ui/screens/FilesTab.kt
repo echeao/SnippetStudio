@@ -304,7 +304,7 @@ fun FilesTab(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(end = 10.dp)
+                        .padding(end = 6.dp)
                 ) {
                     Text(
                         text = "文件仓库",
@@ -313,39 +313,69 @@ fun FilesTab(
                         color = MaterialTheme.colorScheme.onSurface,
                         letterSpacing = (-0.5).sp
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
+                    Spacer(modifier = Modifier.height(3.dp))
                     val folderStyleLabel = if (uiState.modernFolderStyle == ModernFolderStyle.ACCORDION) "手风琴" else "画廊"
                     val viewModeLabel = if (uiState.isCompactView) "紧凑" else "详细"
-                    Text(
-                        text = "共 ${uiState.snippets.size} 个代码片段 · $folderStyleLabel · $viewModeLabel",
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = "共 ${uiState.snippets.size} 个片段",
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Surface(
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
+                            shape = RoundedCornerShape(4.dp)
+                        ) {
+                            Text(
+                                text = folderStyleLabel,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                            )
+                        }
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(4.dp)
+                        ) {
+                            Text(
+                                text = viewModeLabel,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
                 }
 
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // 文件夹排布样式切换按钮 (手风琴列表 vs 双层画廊卡片 vs 极客资源树)
                     var isLayoutStyleMenuOpen by remember { mutableStateOf(false) }
                     Box {
                         FilledIconButton(
-                            onClick = { isLayoutStyleMenuOpen = true },
+                            onClick = {
+                                haptics.quickRise()
+                                isLayoutStyleMenuOpen = true
+                            },
                             shape = CircleShape,
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
                                 contentColor = BrandBlue
                             ),
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(38.dp)
                                 .bouncyPress(scaleDown = 0.88f)
                                 .testTag("btn_toggle_modern_folder_style")
                         ) {
                             Icon(
-                                imageVector = if (uiState.modernFolderStyle == ModernFolderStyle.ACCORDION) AppIcons.Action.TableRows.outlined else AppIcons.Nav.Dashboard.outlined,
+                                imageVector = if (uiState.modernFolderStyle == ModernFolderStyle.ACCORDION) AppIcons.Nav.Files.outlined else AppIcons.Nav.Dashboard.outlined,
                                 contentDescription = "切换文件夹排布模式",
                                 modifier = Modifier.size(19.dp)
                             )
@@ -364,9 +394,10 @@ fun FilesTab(
                                     )
                                 },
                                 leadingIcon = {
-                                    Icon(AppIcons.Action.TableRows.outlined, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(AppIcons.Nav.Files.outlined, contentDescription = null, modifier = Modifier.size(18.dp))
                                 },
                                 onClick = {
+                                    haptics.confirm()
                                     isLayoutStyleMenuOpen = false
                                     onSetFolderLayoutMode(FolderLayoutMode.MODERN)
                                     onSetModernFolderStyle(ModernFolderStyle.ACCORDION)
@@ -384,6 +415,7 @@ fun FilesTab(
                                     Icon(AppIcons.Nav.Dashboard.outlined, contentDescription = null, modifier = Modifier.size(18.dp))
                                 },
                                 onClick = {
+                                    haptics.confirm()
                                     isLayoutStyleMenuOpen = false
                                     onSetFolderLayoutMode(FolderLayoutMode.MODERN)
                                     onSetModernFolderStyle(ModernFolderStyle.GALLERY)
@@ -401,6 +433,7 @@ fun FilesTab(
                                     Icon(AppIcons.Action.CreateFolder.outlined, contentDescription = null, modifier = Modifier.size(18.dp))
                                 },
                                 onClick = {
+                                    haptics.confirm()
                                     isLayoutStyleMenuOpen = false
                                     onSetFolderLayoutMode(FolderLayoutMode.CLASSIC_TREE)
                                 }
@@ -410,14 +443,17 @@ fun FilesTab(
 
                     // 视图模式切换按钮 (卡片详细视图 vs 紧凑极速视图，换装专属ViewAgenda/TableRows图标)
                     FilledIconButton(
-                        onClick = onToggleViewMode,
+                        onClick = {
+                            haptics.tick()
+                            onToggleViewMode()
+                        },
                         shape = CircleShape,
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant,
                             contentColor = if (uiState.isCompactView) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         ),
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(38.dp)
                             .bouncyPress(scaleDown = 0.88f)
                             .testTag("btn_toggle_view_mode")
                     ) {
@@ -431,14 +467,17 @@ fun FilesTab(
                     // Sort button with dropdown
                     Box {
                         FilledIconButton(
-                            onClick = { isSortMenuOpen = true },
+                            onClick = {
+                                haptics.quickRise()
+                                isSortMenuOpen = true
+                            },
                             shape = CircleShape,
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                             ),
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(38.dp)
                                 .bouncyPress(scaleDown = 0.88f)
                                 .testTag("btn_toggle_sort")
                         ) {
@@ -463,6 +502,7 @@ fun FilesTab(
                                         )
                                     },
                                     onClick = {
+                                        haptics.confirm()
                                         onSortSelect(option)
                                         isSortMenuOpen = false
                                     }
@@ -473,14 +513,17 @@ fun FilesTab(
 
                     // Day/Night Mode Switch Button
                     FilledIconButton(
-                        onClick = onToggleThemeMode,
+                        onClick = {
+                            haptics.confirm()
+                            onToggleThemeMode()
+                        },
                         shape = CircleShape,
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant,
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                         ),
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(38.dp)
                             .bouncyPress(scaleDown = 0.88f)
                             .testTag("btn_theme_toggle_files")
                     ) {
