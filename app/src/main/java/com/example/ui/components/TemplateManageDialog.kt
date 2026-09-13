@@ -95,6 +95,8 @@ import com.example.ui.util.rememberAppHaptics
  * 模板颜色选项定义
  */
 private val PRESET_COLORS = listOf(
+    "#EA580C", // Java 暖咖焦糖橙
+    "#3178C6", // TS 官方微软湛蓝
     "#8B5CF6", // 紫罗兰
     "#10B981", // 翡翠绿
     "#F59E0B", // 琥珀橙
@@ -110,11 +112,13 @@ private val PRESET_COLORS = listOf(
  */
 private val PRESET_ICONS = listOf(
     "code" to Icons.Default.Code,
+    "java" to AppIcons.Language.Java,
+    "typescript" to AppIcons.Language.TypeScript,
+    "javascript" to Icons.Default.Javascript,
     "terminal" to Icons.Default.Terminal,
     "article" to Icons.AutoMirrored.Filled.Article,
     "prompt" to Icons.Default.AutoAwesome,
     "web" to Icons.Default.Html,
-    "javascript" to Icons.Default.Javascript,
     "data" to Icons.Default.DataObject,
     "database" to Icons.Default.Storage
 )
@@ -124,6 +128,8 @@ private val PRESET_ICONS = listOf(
  */
 fun getTemplateIcon(key: String): ImageVector {
     return when (key.lowercase()) {
+        "java" -> AppIcons.Language.Java
+        "typescript", "ts" -> AppIcons.Language.TypeScript
         "terminal" -> Icons.Default.Terminal
         "article" -> Icons.AutoMirrored.Filled.Article
         "prompt" -> Icons.Default.AutoAwesome
@@ -684,16 +690,16 @@ private fun TemplateFormView(
     var description by remember { mutableStateOf(template?.description ?: "") }
     var selectedLanguage by remember {
         mutableStateOf(
-            template?.languageName ?: CodeLanguage.KOTLIN.displayName
+            template?.languageName ?: CodeLanguage.JAVA.displayName
         )
     }
     var content by remember {
         mutableStateOf(
-            template?.templateContent ?: CodeLanguage.KOTLIN.defaultTemplate
+            template?.templateContent ?: CodeLanguage.JAVA.defaultTemplate
         )
     }
-    var selectedColor by remember { mutableStateOf(template?.colorHex ?: "#8B5CF6") }
-    var selectedIcon by remember { mutableStateOf(template?.iconKey ?: "code") }
+    var selectedColor by remember { mutableStateOf(template?.colorHex ?: "#EA580C") }
+    var selectedIcon by remember { mutableStateOf(template?.iconKey ?: "java") }
     var isTitleError by remember { mutableStateOf(false) }
 
     Column(

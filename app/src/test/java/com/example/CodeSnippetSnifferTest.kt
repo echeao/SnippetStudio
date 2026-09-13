@@ -120,4 +120,23 @@ class CodeSnippetSnifferTest {
         val snippet = CodeSnippetSniffer.sniff(shCode)
         assertEquals(CodeLanguage.SHELL, snippet.language)
     }
+
+    @Test
+    fun testDetectTypeScript() {
+        val tsByExt = CodeSnippetSniffer.sniff(
+            rawText = "const a = 1;",
+            fileExtensionHint = "ts"
+        )
+        assertEquals(CodeLanguage.TYPESCRIPT, tsByExt.language)
+
+        val tsContent = """
+            export interface UserPayload {
+                readonly id: string;
+                readonly token: string;
+            }
+            export type UserResult = Promise<UserPayload>;
+        """.trimIndent()
+        val snippet = CodeSnippetSniffer.sniff(tsContent)
+        assertEquals(CodeLanguage.TYPESCRIPT, snippet.language)
+    }
 }

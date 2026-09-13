@@ -127,6 +127,17 @@ class GenericSyntaxLanguage(val codeLanguage: CodeLanguage) : EmptyLanguage() {
                     "this", "throw", "throws", "transient", "true", "try", "typeof", "var", "void",
                     "volatile", "while", "with", "yield", "async", "from", "of"
                 )
+                CodeLanguage.TYPESCRIPT -> setOf(
+                    "abstract", "any", "as", "asserts", "async", "await", "boolean", "break", "case", "catch",
+                    "class", "const", "constructor", "continue", "debugger", "declare", "default", "delete",
+                    "do", "else", "enum", "export", "extends", "false", "finally", "for", "from", "function",
+                    "get", "if", "implements", "import", "in", "infer", "instanceof", "interface", "is",
+                    "keyof", "let", "module", "namespace", "never", "new", "null", "number", "object",
+                    "of", "override", "package", "private", "protected", "public", "readonly", "return",
+                    "satisfies", "set", "static", "string", "super", "switch", "symbol", "this", "throw",
+                    "true", "try", "type", "typeof", "undefined", "unique", "unknown", "var", "void", "while",
+                    "with", "yield"
+                )
                 CodeLanguage.JAVA -> setOf(
                     "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class",
                     "const", "continue", "default", "do", "double", "else", "enum", "extends", "final",

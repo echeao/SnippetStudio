@@ -30,6 +30,7 @@ object CodeFormatter {
                 CodeLanguage.HTML -> formatHtml(trimmed, indentSpaces)
                 CodeLanguage.CSS -> formatCss(trimmed, indentSpaces)
                 CodeLanguage.JAVASCRIPT,
+                CodeLanguage.TYPESCRIPT,
                 CodeLanguage.KOTLIN,
                 CodeLanguage.JAVA -> formatBraceLanguage(trimmed, indentSpaces)
                 CodeLanguage.PYTHON -> formatPython(trimmed)

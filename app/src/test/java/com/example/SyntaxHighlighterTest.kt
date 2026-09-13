@@ -1,9 +1,12 @@
 package com.example
 
+import com.example.data.local.AppDatabase
 import com.example.data.model.CodeLanguage
 import com.example.data.model.CodeThemeType
 import com.example.data.model.CodeThemes
 import com.example.ui.syntax.SyntaxHighlighter
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -89,6 +92,10 @@ class SyntaxHighlighterTest {
         assertTrue(kt == CodeLanguage.KOTLIN)
         val java = CodeLanguage.fromDisplayName("Java")
         assertTrue(java == CodeLanguage.JAVA)
+        val ts = CodeLanguage.fromDisplayName("TypeScript")
+        assertTrue(ts == CodeLanguage.TYPESCRIPT)
+        val tsExt = CodeLanguage.fromExtension("ts")
+        assertTrue(tsExt == CodeLanguage.TYPESCRIPT)
         val html = CodeLanguage.fromDisplayName("HTML")
         assertTrue(html == CodeLanguage.HTML)
     }
@@ -124,5 +131,42 @@ class SyntaxHighlighterTest {
         assertTrue(formatted.contains(".btn {"))
         assertTrue(formatted.contains("    background: #2563eb;"))
         assertTrue(formatted.contains("}"))
+    }
+
+    @Test
+    fun testCodeFormatterTypeScript() {
+        val rawTs = """
+            function fetchUser(id: string): Promise<User> {
+            const user = { id, active: true };
+            return Promise.resolve(user);
+            }
+        """.trimIndent()
+        val formatted = com.example.ui.syntax.CodeFormatter.format(rawTs, CodeLanguage.TYPESCRIPT)
+        assertTrue(formatted.contains("function fetchUser(id: string): Promise<User> {"))
+        assertTrue(formatted.contains("    const user = {"))
+        assertTrue(formatted.contains("}"))
+    }
+
+    @Test
+    fun testPresetTemplatesJavaAndTypeScript() {
+        val templates = AppDatabase.getDefaultPresetTemplates()
+        assertTrue(templates.size >= 6)
+        // 验证第一项为 Java，替换了原 Kotlin
+        assertEquals("Java", templates[0].title)
+        assertEquals("Java", templates[0].languageName)
+        assertEquals("java", templates[0].iconKey)
+        assertEquals("#EA580C", templates[0].colorHex)
+        assertTrue(templates[0].isPreset)
+
+        // 验证第二项为 TypeScript，替换了原 Python
+        assertEquals("TypeScript", templates[1].title)
+        assertEquals("TypeScript", templates[1].languageName)
+        assertEquals("typescript", templates[1].iconKey)
+        assertEquals("#3178C6", templates[1].colorHex)
+        assertTrue(templates[1].isPreset)
+
+        // 确保预设列表中不再包含 Kotlin 和 Python 模板
+        assertFalse(templates.any { it.title.equals("Kotlin", ignoreCase = true) })
+        assertFalse(templates.any { it.title.equals("Python", ignoreCase = true) })
     }
 }

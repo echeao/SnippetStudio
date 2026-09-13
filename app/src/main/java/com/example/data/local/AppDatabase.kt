@@ -83,23 +83,23 @@ abstract class AppDatabase : RoomDatabase() {
             return listOf(
                 SnippetTemplateEntity(
                     id = 1L,
-                    title = "Kotlin",
-                    description = "Android 架构 & 状态协程",
-                    languageName = "Kotlin",
-                    templateContent = CodeLanguage.KOTLIN.defaultTemplate,
-                    iconKey = "code",
-                    colorHex = "#8B5CF6",
+                    title = "Java",
+                    description = "Java 21+ 虚拟线程与并发",
+                    languageName = "Java",
+                    templateContent = CodeLanguage.JAVA.defaultTemplate,
+                    iconKey = "java",
+                    colorHex = "#EA580C",
                     isPreset = true,
                     sortOrder = 0
                 ),
                 SnippetTemplateEntity(
                     id = 2L,
-                    title = "Python",
+                    title = "TypeScript",
                     description = "现代异步管道 & 类型系统",
-                    languageName = "Python",
-                    templateContent = CodeLanguage.PYTHON.defaultTemplate,
-                    iconKey = "terminal",
-                    colorHex = "#10B981",
+                    languageName = "TypeScript",
+                    templateContent = CodeLanguage.TYPESCRIPT.defaultTemplate,
+                    iconKey = "typescript",
+                    colorHex = "#3178C6",
                     isPreset = true,
                     sortOrder = 1
                 ),
@@ -195,21 +195,29 @@ abstract class AppDatabase : RoomDatabase() {
                             }
 
                             // 🌟 智能平滑同步机制：
-                            // 若内置出厂模板（isPreset = true）仍存在，自动平滑升级其描述与内容为最新工业级代表性片段
+                            // 🌟 智能平滑同步机制：
+                            // 若内置出厂模板（isPreset = true）仍存在，自动平滑升级其标题、语言、描述与内容为最新工业级代表性片段
                             // 绝不影响用户的任何自定义模板（isPreset = false）
                             val defaultPresets = getDefaultPresetTemplates().associateBy { it.id }
                             for (existing in presetTemplates) {
                                 val latestDefault = defaultPresets[existing.id]
                                 if (latestDefault != null) {
-                                    // 仅当描述或模板内容有演进更新时执行更新，避免无谓的 IO 写入开销
-                                    if (existing.description != latestDefault.description ||
-                                        existing.templateContent != latestDefault.templateContent
+                                    // 仅当标题、语言、描述、模板内容、图标或主题色有演进更新时执行更新，避免无谓的 IO 写入开销
+                                    if (existing.title != latestDefault.title ||
+                                        existing.languageName != latestDefault.languageName ||
+                                        existing.description != latestDefault.description ||
+                                        existing.templateContent != latestDefault.templateContent ||
+                                        existing.iconKey != latestDefault.iconKey ||
+                                        existing.colorHex != latestDefault.colorHex
                                     ) {
                                         templateDao.updateTemplate(
                                             existing.copy(
                                                 title = latestDefault.title,
+                                                languageName = latestDefault.languageName,
                                                 description = latestDefault.description,
-                                                templateContent = latestDefault.templateContent
+                                                templateContent = latestDefault.templateContent,
+                                                iconKey = latestDefault.iconKey,
+                                                colorHex = latestDefault.colorHex
                                             )
                                         )
                                     }

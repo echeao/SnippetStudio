@@ -90,6 +90,52 @@ async function resilientFetch(url, options = {}, retries = 3, timeoutMs = 8000) 
 }
 """
     ),
+    TYPESCRIPT(
+        displayName = "TypeScript",
+        extension = "ts",
+        fileIconName = "file_ts",
+        mimeType = "application/typescript",
+        defaultTemplate = """/**
+ * 现代 TypeScript 5+ 类型安全异步结果管道 (Result Pattern)
+ */
+export type Result<T, E = Error> =
+    | { readonly success: true; readonly data: T }
+    | { readonly success: false; readonly error: E };
+
+export interface FetchOptions<T> {
+    readonly timeoutMs?: number;
+    readonly parser: (raw: unknown) => T;
+}
+
+export async function safeFetchPipeline<T>(
+    url: string,
+    options: FetchOptions<T>
+): Promise<Result<T, Error>> {
+    const { timeoutMs = 5000, parser } = options;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+        const res = await fetch(url, { signal: controller.signal });
+        if (!res.ok) {
+            return {
+                success: false,
+                error: new Error(`[HTTP ${'$'}{res.status}] ${'$'}{res.statusText}`)
+            };
+        }
+        const json: unknown = await res.json();
+        return { success: true, data: parser(json) };
+    } catch (err: unknown) {
+        return {
+            success: false,
+            error: err instanceof Error ? err : new Error(String(err))
+        };
+    } finally {
+        clearTimeout(timer);
+    }
+}
+"""
+    ),
     KOTLIN(
         displayName = "Kotlin",
         extension = "kt",

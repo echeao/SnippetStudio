@@ -169,7 +169,23 @@ object CodeSnippetSniffer {
             return CodeLanguage.JAVA
         }
 
-        // 10. JavaScript 特征探测
+        // 10. TypeScript 特征探测 (优先于通用 JavaScript 识别专有强类型语法)
+        val tsScore = countMatches(
+            trimmed,
+            listOf(
+                """\binterface\s+[A-Z]\w*""",
+                """\btype\s+[A-Z]\w*\s*=""",
+                """\breadonly\s+""",
+                """\bas\s+(const|[A-Z]\w*)""",
+                """:\s*(string|number|boolean|Promise<.*?>|any|unknown|never)\b""",
+                """\bexport\s+type\b"""
+            )
+        )
+        if (tsScore >= 2 || (tsScore >= 1 && trimmed.contains("interface ") && trimmed.contains("export "))) {
+            return CodeLanguage.TYPESCRIPT
+        }
+
+        // 11. JavaScript 特征探测
         val jsScore = countMatches(
             trimmed,
             listOf(
@@ -186,24 +202,24 @@ object CodeSnippetSniffer {
             return CodeLanguage.JAVASCRIPT
         }
 
-        // 11. CSS 特征探测
+        // 12. CSS 特征探测
         if (Regex("""([.#][a-zA-Z0-9_\-]+\s*\{|@media\s*\(|--[a-zA-Z0-9_\-]+:\s*|display:\s*(flex|grid|block);)""").containsMatchIn(trimmed)) {
             return CodeLanguage.CSS
         }
 
-        // 12. Shell 脚本特征探测
+        // 13. Shell 脚本特征探测
         if (trimmed.startsWith("#!/") ||
             Regex("""\b(sudo|chmod|chown|mkdir\s+-p|grep\s+|export\s+\w+=|docker\s+run|git\s+(commit|push|pull|clone)|npm\s+run)\b""").containsMatchIn(trimmed)
         ) {
             return CodeLanguage.SHELL
         }
 
-        // 13. Prompt 提示词特征探测
+        // 14. Prompt 提示词特征探测
         if (Regex("""\b(Role:|Objective:|System Prompt:|You are a(n)?|你是一个|请作为|任务目标[：:])""", RegexOption.IGNORE_CASE).containsMatchIn(trimmed)) {
             return CodeLanguage.PROMPT
         }
 
-        // 14. Markdown 特征探测
+        // 15. Markdown 特征探测
         if (Regex("""(^#+\s+.+|^\s*[-*]\s+\[[ x]\]|```\w*)""", RegexOption.MULTILINE).containsMatchIn(trimmed)) {
             return CodeLanguage.MARKDOWN
         }
