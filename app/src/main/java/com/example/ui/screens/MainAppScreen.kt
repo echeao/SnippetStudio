@@ -383,6 +383,14 @@ fun MainAppScreen(
                         onToggleHapticFeedback = {
                             viewModel.toggleHapticFeedback()
                         },
+                        onNavigateToSync = {
+                            haptics.tick()
+                            viewModel.setActiveTab(2)
+                        },
+                        onLoadSampleSnippets = {
+                            haptics.confirm()
+                            viewModel.loadSampleSnippets()
+                        },
                         onClearAllData = {
                             haptics.heavy()
                             viewModel.clearAllData()

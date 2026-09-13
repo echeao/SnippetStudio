@@ -49,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -133,7 +134,7 @@ fun GitSyncTab(
 ) {
     val context = LocalContext.current
     val haptics = rememberAppHaptics()
-    var selectedMode by remember { mutableStateOf(RepoCenterMode.CLOUD_GIT) }
+    var selectedMode by rememberSaveable { mutableStateOf(RepoCenterMode.CLOUD_GIT) }
     var isSyncHistoryExpanded by remember { mutableStateOf(false) }
     var tokenInput by remember(uiState.gitConfig.token) { mutableStateOf(uiState.gitConfig.token) }
     var isTokenVisible by remember { mutableStateOf(false) }
@@ -142,6 +143,11 @@ fun GitSyncTab(
     var showUnlinkDialog by remember { mutableStateOf(false) }
 
     val hasLocalFolder = !uiState.localFolderUri.isNullOrBlank()
+
+    val internalCount = remember(uiState.snippets) {
+        uiState.snippets.count { it.storageSource != "LOCAL_DISK" || it.localFileUri.isNullOrBlank() }
+    }
+    val diskCount = uiState.snippets.size - internalCount
 
     // SAF 手机本地文件夹选择器 Launcher
     val folderPickerLauncher = rememberLauncherForActivityResult(
@@ -1637,9 +1643,6 @@ fun GitSyncTab(
             // =========================================================================
             // 分支 B：手机本地磁盘代码仓库总线 (Local Vault)
             // =========================================================================
-            val internalCount = uiState.snippets.count { it.storageSource != "LOCAL_DISK" || it.localFileUri.isNullOrBlank() }
-            val diskCount = uiState.snippets.size - internalCount
-
             // 1. 本地代码总线微晶状态中枢卡片 (对标 Cloud Profile/Hero 设计规范)
             item {
                 val heroBorderBrush = remember(isDark) {

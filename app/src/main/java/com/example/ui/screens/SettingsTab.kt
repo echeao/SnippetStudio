@@ -134,6 +134,8 @@ fun SettingsTab(
     onUpdateCodeFont: (CodeFontType) -> Unit = {},
     onSetFolderLayoutMode: (FolderLayoutMode) -> Unit = {},
     onToggleHapticFeedback: () -> Unit = {},
+    onNavigateToSync: () -> Unit = {},
+    onLoadSampleSnippets: () -> Unit = {},
     onClearAllData: () -> Unit,
     onToast: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -454,12 +456,26 @@ fun SettingsTab(
         }
 
         // ==========================================
-        // 分组三：数据资产与导出 (Data Assets)
+        // 分组三：数据资产与同步中枢 (Data Assets & Hub)
         // ==========================================
         item {
-            SettingSectionHeader(title = "数据资产")
+            SettingSectionHeader(title = "数据资产与同步")
 
             SettingGroupCard(isDarkTheme = isDarkTheme) {
+                // 1. 同步与代码仓库中心导航桥接行
+                SettingRowItem(
+                    title = "同步与代码仓库中心",
+                    subtitle = "GitHub 云端双向漫游 · 手机本地磁盘代码总线",
+                    icon = AppIcons.Nav.GitSync.outlined,
+                    iconTint = BrandCyan,
+                    showChevron = true,
+                    onClick = onNavigateToSync,
+                    modifier = Modifier.testTag("btn_navigate_to_sync")
+                )
+
+                SettingDivider()
+
+                // 2. 导出全部代码片段为 Markdown 文档包
                 SettingRowItem(
                     title = "导出全部片段 (Markdown)",
                     subtitle = "生成离线标准 .md 文档包，支持另存与全量分享",
@@ -480,6 +496,24 @@ fun SettingsTab(
                         }
                     },
                     modifier = Modifier.testTag("btn_export_all_markdown")
+                )
+
+                SettingDivider()
+
+                // 3. 载入官方精选代码片段
+                SettingRowItem(
+                    title = "载入官方示例代码库",
+                    subtitle = "一键预置 Kotlin、Python、TS、Java 等多语言实战样例",
+                    icon = AppIcons.Cloud.Download.outlined,
+                    iconTint = BrandEmerald,
+                    trailingContent = {
+                        SettingChipBadge(
+                            text = "精选样例",
+                            tint = BrandEmerald
+                        )
+                    },
+                    onClick = onLoadSampleSnippets,
+                    modifier = Modifier.testTag("btn_load_sample_snippets")
                 )
             }
         }
