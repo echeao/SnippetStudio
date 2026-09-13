@@ -4,140 +4,120 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Article
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.Coffee
-import androidx.compose.material.icons.filled.DataObject
-import androidx.compose.material.icons.filled.Html
-import androidx.compose.material.icons.filled.Javascript
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.Icon
-import com.example.ui.components.icon.AppIcons
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.example.ui.components.icon.AppIcons
+import com.example.ui.util.HapticStyle
+import com.example.ui.util.bouncyClickable
 
 /**
- * 编程语言视觉规格说明 (LanguageVisualSpec)
- * 定义每种语言的主题色、渐变画刷、语义图标或专用等宽品牌缩写字符，
- * 彻底消除全量回退单一默认 Code 图标的简陋感。
+ * 编程语言视觉规格数据结构 (LanguageVisualSpec)
+ *
+ * 规范化定义每种语言的标准品牌主色、次色渐变以及官方标准矢量图标，
+ * 彻底告别旧有字符缩写（GlyphText）与粗制滥造的简陋感。
  */
-sealed class LanguageVisualSpec {
-    abstract val primaryColor: Color
-    abstract val secondaryColor: Color
-
-    data class VectorIcon(
-        override val primaryColor: Color,
-        override val secondaryColor: Color,
-        val icon: ImageVector
-    ) : LanguageVisualSpec()
-
-    data class GlyphText(
-        override val primaryColor: Color,
-        override val secondaryColor: Color,
-        val glyph: String,
-        val textColor: Color? = null
-    ) : LanguageVisualSpec()
-
+data class LanguageVisualSpec(
+    val primaryColor: Color,
+    val secondaryColor: Color,
+    val icon: ImageVector
+) {
     companion object {
         /**
-         * 根据语言分类名称解析其视觉规格（方案 1：Raycast / Linear 极简代码符号体系）
+         * 根据语言分类名称解析其对应的官方精细矢量规格
+         *
+         * @param category 语言标识（如 kotlin, python, js, markdown 等）
+         * @return 对应的语言视觉规格实体
          */
         fun resolve(category: String): LanguageVisualSpec {
             return when (category.trim().lowercase()) {
-                "html", "xml", "web", "html/web" -> GlyphText(
-                    primaryColor = Color(0xFF2563EB),
-                    secondaryColor = Color(0xFF1D4ED8),
-                    glyph = "</>"
+                "html", "xml", "web", "html/web" -> LanguageVisualSpec(
+                    primaryColor = Color(0xFFE44D26), // 官方 HTML5 标志暖橙红
+                    secondaryColor = Color(0xFFF16529),
+                    icon = AppIcons.Language.Html
                 )
-                "markdown", "md", "article" -> GlyphText(
-                    primaryColor = Color(0xFF8B5CF6),
+                "markdown", "md", "article" -> LanguageVisualSpec(
+                    primaryColor = Color(0xFF8B5CF6), // 经典 Markdown 极客紫罗兰
                     secondaryColor = Color(0xFF6D28D9),
-                    glyph = "M↓"
+                    icon = AppIcons.Language.Markdown
                 )
-                "css", "style" -> GlyphText(
-                    primaryColor = Color(0xFFEC4899),
-                    secondaryColor = Color(0xFFBE185D),
-                    glyph = "{ }"
+                "css", "style" -> LanguageVisualSpec(
+                    primaryColor = Color(0xFF264DE4), // 官方 CSS3 标志深海湛蓝
+                    secondaryColor = Color(0xFF1572B6),
+                    icon = AppIcons.Language.Css
                 )
-                "json", "data" -> GlyphText(
-                    primaryColor = Color(0xFFEAB308),
+                "json", "data" -> LanguageVisualSpec(
+                    primaryColor = Color(0xFFEAB308), // JSON 经典明暖金黄
                     secondaryColor = Color(0xFFCA8A04),
-                    glyph = "{:}"
+                    icon = AppIcons.Language.Json
                 )
-                "shell", "sh", "bash", "zsh", "terminal" -> GlyphText(
-                    primaryColor = Color(0xFF10B981),
+                "shell", "sh", "bash", "zsh", "terminal" -> LanguageVisualSpec(
+                    primaryColor = Color(0xFF10B981), // 极客终端翠绿
                     secondaryColor = Color(0xFF059669),
-                    glyph = "\$_"
+                    icon = AppIcons.Language.Shell
                 )
-                "javascript", "js" -> GlyphText(
-                    primaryColor = Color(0xFFF59E0B),
+                "javascript", "js" -> LanguageVisualSpec(
+                    primaryColor = Color(0xFFF59E0B), // 官方 JS 经典暖黄
                     secondaryColor = Color(0xFFD97706),
-                    glyph = "JS"
+                    icon = AppIcons.Language.JavaScript
                 )
-                "typescript", "ts" -> GlyphText(
-                    primaryColor = Color(0xFF3B82F6),
+                "typescript", "ts" -> LanguageVisualSpec(
+                    primaryColor = Color(0xFF3178C6), // 官方 TS 微软湛蓝
                     secondaryColor = Color(0xFF1D4ED8),
-                    glyph = "TS"
+                    icon = AppIcons.Language.TypeScript
                 )
-                "kotlin", "kt" -> GlyphText(
-                    primaryColor = Color(0xFF8B5CF6),
-                    secondaryColor = Color(0xFFEC4899),
-                    glyph = "KT"
+                "kotlin", "kt" -> LanguageVisualSpec(
+                    primaryColor = Color(0xFF7F52FF), // 官方 JetBrains Kotlin 紫
+                    secondaryColor = Color(0xFFC711E1),
+                    icon = AppIcons.Language.Kotlin
                 )
-                "python", "py" -> GlyphText(
-                    primaryColor = Color(0xFF10B981),
-                    secondaryColor = Color(0xFF047857),
-                    glyph = ">>>"
-                )
-                "java" -> VectorIcon(
-                    primaryColor = Color(0xFFEA580C),
-                    secondaryColor = Color(0xFFC2410C),
-                    icon = Icons.Default.Coffee
-                )
-                "rust", "rs" -> GlyphText(
-                    primaryColor = Color(0xFFF97316),
-                    secondaryColor = Color(0xFFC2410C),
-                    glyph = "rs!"
-                )
-                "go", "golang" -> GlyphText(
-                    primaryColor = Color(0xFF06B6D4),
+                "python", "py" -> LanguageVisualSpec(
+                    primaryColor = Color(0xFF38BDF8), // 官方 Python 科技青天蓝
                     secondaryColor = Color(0xFF0284C7),
-                    glyph = "GO"
+                    icon = AppIcons.Language.Python
                 )
-                "sql", "database", "db", "storage" -> GlyphText(
-                    primaryColor = Color(0xFF0284C7),
+                "java" -> LanguageVisualSpec(
+                    primaryColor = Color(0xFFEA580C), // 经典 Java 暖咖焦糖橙
+                    secondaryColor = Color(0xFFC2410C),
+                    icon = AppIcons.Language.Java
+                )
+                "rust", "rs" -> LanguageVisualSpec(
+                    primaryColor = Color(0xFFF97316), // 官方 Rust 炽热锈红橙
+                    secondaryColor = Color(0xFFC2410C),
+                    icon = AppIcons.Language.Rust
+                )
+                "go", "golang" -> LanguageVisualSpec(
+                    primaryColor = Color(0xFF00ADD8), // 官方 Go 青空蔚蓝
+                    secondaryColor = Color(0xFF0284C7),
+                    icon = AppIcons.Language.Go
+                )
+                "sql", "database", "db", "storage" -> LanguageVisualSpec(
+                    primaryColor = Color(0xFF0284C7), // 数据库深沉岩石蓝
                     secondaryColor = Color(0xFF0369A1),
-                    glyph = "SQL"
+                    icon = AppIcons.Language.Sql
                 )
-                "prompt", "ai" -> VectorIcon(
-                    primaryColor = Color(0xFF059669),
+                "prompt", "ai" -> LanguageVisualSpec(
+                    primaryColor = Color(0xFF059669), // AI 灵感翡翠魔法绿
                     secondaryColor = Color(0xFF047857),
-                    icon = Icons.Default.AutoAwesome
+                    icon = AppIcons.Language.Prompt
                 )
-                else -> GlyphText(
-                    primaryColor = Color(0xFF38BDF8),
-                    secondaryColor = Color(0xFF0284C7),
-                    glyph = "</>"
+                else -> LanguageVisualSpec(
+                    primaryColor = Color(0xFF64748B), // 未知/通用代码文件板岩灰蓝
+                    secondaryColor = Color(0xFF475569),
+                    icon = AppIcons.Language.Unknown
                 )
             }
         }
@@ -145,20 +125,17 @@ sealed class LanguageVisualSpec {
 }
 
 /**
- * 提取兼容的单色值（供文字小标签、外框描边等复用）
+ * 提取兼容的单色值（供文字小标签、外框描边等场景复用）
  */
 fun getLanguageColor(category: String): Color {
     return LanguageVisualSpec.resolve(category).primaryColor
 }
 
 /**
- * 兼容旧有 ImageVector 调用
+ * 获取对应语言官方标准 ImageVector 矢量图标
  */
 fun getLanguageIcon(category: String): ImageVector {
-    return when (val spec = LanguageVisualSpec.resolve(category)) {
-        is LanguageVisualSpec.VectorIcon -> spec.icon
-        is LanguageVisualSpec.GlyphText -> AppIcons.Editor.Code.outlined
-    }
+    return LanguageVisualSpec.resolve(category).icon
 }
 
 /**
@@ -172,22 +149,17 @@ fun LanguageBadge(
     modifier: Modifier = Modifier,
     size: Dp = 36.dp,
     cornerRadius: Dp = (size.value * 0.305f).dp,
-    customColor: Color? = null
+    customColor: Color? = null,
+    onClick: (() -> Unit)? = null,
+    hapticStyle: HapticStyle = HapticStyle.TICK
 ) {
     val baseSpec = remember(category) { LanguageVisualSpec.resolve(category) }
     val spec = remember(baseSpec, customColor) {
         if (customColor != null) {
-            when (baseSpec) {
-                is LanguageVisualSpec.VectorIcon -> baseSpec.copy(
-                    primaryColor = customColor,
-                    secondaryColor = customColor
-                )
-                is LanguageVisualSpec.GlyphText -> baseSpec.copy(
-                    primaryColor = customColor,
-                    secondaryColor = customColor,
-                    textColor = customColor
-                )
-            }
+            baseSpec.copy(
+                primaryColor = customColor,
+                secondaryColor = customColor
+            )
         } else {
             baseSpec
         }
@@ -196,95 +168,106 @@ fun LanguageBadge(
         it.red * 0.299f + it.green * 0.587f + it.blue * 0.114f < 0.5f
     }
 
-    // 🌟 方案 1 (Raycast/Linear 高透微晶雾面)：
-    // 浅色模式下采用 14%~7% 极淡主题色微晶半透渐变底座，告别 100% 浓烈塑料色块感；
-    // 暗夜模式下保持 24%~14% 深邃透明度，实现浑然天成的呼吸感。
+    // 🌟 方案 1 (Xiaomi 17 高透微晶雾面)：
+    // 浅色模式下采用 13%~6% 极淡主题色微晶半透渐变底座，告别 100% 浓烈塑料色块感；
+    // 暗夜模式下保持 22%~12% 深邃透明度，实现浑然天成的通透呼吸感。
     val badgeBrush = remember(spec, isDark) {
         if (isDark) {
             Brush.verticalGradient(
                 colors = listOf(
-                    spec.primaryColor.copy(alpha = 0.24f),
-                    spec.secondaryColor.copy(alpha = 0.14f)
+                    spec.primaryColor.copy(alpha = 0.22f),
+                    spec.secondaryColor.copy(alpha = 0.12f)
                 )
             )
         } else {
             Brush.verticalGradient(
                 colors = listOf(
-                    spec.primaryColor.copy(alpha = 0.14f),
-                    spec.secondaryColor.copy(alpha = 0.07f)
+                    spec.primaryColor.copy(alpha = 0.13f),
+                    spec.secondaryColor.copy(alpha = 0.06f)
                 )
             )
         }
     }
 
+    // 45° 迎光微晶高光切边描边画刷
     val specularBorderBrush = remember(spec, isDark) {
         if (isDark) {
             Brush.linearGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.32f),
-                    spec.primaryColor.copy(alpha = 0.38f),
-                    Color(0x10FFFFFF)
-                )
+                    Color.White.copy(alpha = 0.40f),
+                    spec.primaryColor.copy(alpha = 0.32f),
+                    Color(0x08FFFFFF)
+                ),
+                start = Offset.Zero,
+                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
             )
         } else {
             Brush.linearGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.90f),
-                    spec.primaryColor.copy(alpha = 0.30f),
-                    spec.primaryColor.copy(alpha = 0.15f)
-                )
+                    Color.White.copy(alpha = 0.92f),
+                    spec.primaryColor.copy(alpha = 0.28f),
+                    spec.primaryColor.copy(alpha = 0.12f)
+                ),
+                start = Offset.Zero,
+                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
             )
         }
     }
 
-    val iconSize = (size.value * 0.50f).dp
+    val iconSize = (size.value * 0.52f).dp
     val badgeShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
-    // 🌟 柔和弥散光晕微晕场，轻柔自然
-    val shadowElevation = remember(size) { ((size.value * 0.10f).coerceIn(2f, 4.5f)).dp }
+    // 柔和弥散光晕微晕场，轻柔自然
+    val shadowElevation = remember(size) { ((size.value * 0.08f).coerceIn(1.5f, 4.0f)).dp }
 
-    Box(
-        modifier = modifier
-            .size(size)
-            .shadow(
-                elevation = shadowElevation,
-                shape = badgeShape,
-                ambientColor = spec.primaryColor.copy(alpha = if (isDark) 0.18f else 0.12f),
-                spotColor = spec.primaryColor.copy(alpha = if (isDark) 0.30f else 0.18f)
+    // 徽章微晶渲染实体
+    val badgeBoxContent: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .shadow(
+                    elevation = shadowElevation,
+                    shape = badgeShape,
+                    ambientColor = spec.primaryColor.copy(alpha = if (isDark) 0.16f else 0.10f),
+                    spotColor = spec.primaryColor.copy(alpha = if (isDark) 0.26f else 0.15f)
+                )
+                .clip(badgeShape)
+                .background(badgeBrush)
+                .border(
+                    width = 0.75.dp,
+                    brush = specularBorderBrush,
+                    shape = badgeShape
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = spec.icon,
+                contentDescription = category,
+                tint = spec.primaryColor,
+                modifier = Modifier.size(iconSize)
             )
-            .clip(badgeShape)
-            .background(badgeBrush)
-            .border(
-                width = 0.75.dp,
-                brush = specularBorderBrush,
-                shape = badgeShape
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        when (spec) {
-            is LanguageVisualSpec.VectorIcon -> {
-                Icon(
-                    imageVector = spec.icon,
-                    contentDescription = category,
-                    tint = spec.primaryColor,
-                    modifier = Modifier.size(iconSize)
-                )
-            }
-            is LanguageVisualSpec.GlyphText -> {
-                val glyphLen = spec.glyph.length
-                val dynamicFontSize = when {
-                    glyphLen >= 3 -> (size.value * 0.30f).sp
-                    glyphLen == 2 -> (size.value * 0.35f).sp
-                    else -> (size.value * 0.38f).sp
-                }
-                Text(
-                    text = spec.glyph,
-                    color = spec.textColor ?: spec.primaryColor,
-                    fontSize = dynamicFontSize,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
-                    letterSpacing = (-0.5).sp
-                )
-            }
+        }
+    }
+
+    // 若具备点击交互，外层注入 44dp 触控安全热区并挂载 Q 弹微压动效；展示态保持绝对零负载静态以保证 LTPO 1Hz 降频
+    if (onClick != null) {
+        Box(
+            modifier = modifier
+                .sizeIn(minWidth = 44.dp, minHeight = 44.dp)
+                .bouncyClickable(
+                    hapticStyle = hapticStyle,
+                    scaleDown = 0.94f,
+                    onClick = onClick
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            badgeBoxContent()
+        }
+    } else {
+        Box(
+            modifier = modifier,
+            contentAlignment = Alignment.Center
+        ) {
+            badgeBoxContent()
         }
     }
 }

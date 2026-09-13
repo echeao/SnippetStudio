@@ -134,7 +134,12 @@ import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathBuilder
+import androidx.compose.ui.unit.dp
 
 /**
  * 成对图标封装结构 (IconPair)
@@ -289,5 +294,697 @@ object AppIcons {
         val Info = Icons.Outlined.Info
         val History = Icons.Outlined.History
         val Conflict = Icons.AutoMirrored.Outlined.AltRoute
+    }
+
+    /**
+     * 编程语言官方标准精细矢量图标注册中心 (Language)
+     *
+     * 设计与工程标准：
+     * 1. 采用纯 Jetpack Compose 原生 ImageVector 编译期构建，零静态 XML 资源 I/O，冷启动瞬间加载；
+     * 2. 高保真还原官方品牌几何轮廓（Python 双蛇咬尾莫比乌斯环、Kotlin 几何折角折纸、Rust 机械齿轮等）；
+     * 3. 去除外层重复包裹边框，以纯粹主体符号居中，完美与微晶底座形成立体互补；
+     * 4. 严格杜绝重绘循环中的分配，全量以顶层单例常驻，保障 120Hz LTPO 极致平滑。
+     */
+    object Language {
+
+        private fun languageIcon(
+            name: String,
+            builder: ImageVector.Builder.() -> Unit
+        ): ImageVector {
+            val vectorBuilder = ImageVector.Builder(
+                name = "Language.$name",
+                defaultWidth = 24.dp,
+                defaultHeight = 24.dp,
+                viewportWidth = 24f,
+                viewportHeight = 24f
+            )
+            vectorBuilder.builder()
+            return vectorBuilder.build()
+        }
+
+        private fun ImageVector.Builder.solidPath(
+            pathFillType: PathFillType = PathFillType.NonZero,
+            pathBuilder: PathBuilder.() -> Unit
+        ): ImageVector.Builder {
+            val nodes = PathBuilder().apply(pathBuilder).nodes
+            return addPath(
+                pathData = nodes,
+                pathFillType = pathFillType,
+                fill = SolidColor(Color.White)
+            )
+        }
+
+        /**
+         * Kotlin 官方几何折叠角标矢量
+         */
+        val Kotlin: ImageVector = languageIcon("Kotlin") {
+            // 左上角等腰直角三角形
+            solidPath {
+                moveTo(3f, 3f)
+                horizontalLineTo(11.5f)
+                lineTo(3f, 11.5f)
+                close()
+            }
+            // 中部穿透型平行四边形斜折带
+            solidPath {
+                moveTo(4.5f, 21f)
+                lineTo(21f, 4.5f)
+                verticalLineTo(11.5f)
+                lineTo(11.5f, 21f)
+                close()
+            }
+            // 右下角直角折角块
+            solidPath {
+                moveTo(13.5f, 21f)
+                lineTo(21f, 13.5f)
+                verticalLineTo(21f)
+                close()
+            }
+        }
+
+        /**
+         * Python 官方莫比乌斯双蛇咬尾经典矢量（含上下双蛇身与精致眼睛镂空）
+         */
+        val Python: ImageVector = languageIcon("Python") {
+            // 上半身蛇体与眼睛（EvenOdd 自动挖空眼睛）
+            solidPath(pathFillType = PathFillType.EvenOdd) {
+                moveTo(11.92f, 2.5f)
+                curveTo(8.75f, 2.5f, 6.75f, 3.88f, 6.75f, 5.75f)
+                verticalLineTo(7.25f)
+                horizontalLineTo(12.5f)
+                verticalLineTo(8.75f)
+                horizontalLineTo(4.75f)
+                curveTo(3.25f, 8.75f, 2.0f, 9.88f, 2.0f, 11.75f)
+                curveTo(2.0f, 13.62f, 3.0f, 14.75f, 4.75f, 14.75f)
+                horizontalLineTo(6.0f)
+                verticalLineTo(13.25f)
+                curveTo(6.0f, 11.62f, 7.38f, 10.25f, 9.0f, 10.25f)
+                horizontalLineTo(14.75f)
+                curveTo(16.12f, 10.25f, 17.25f, 9.12f, 17.25f, 7.75f)
+                verticalLineTo(5.75f)
+                curveTo(17.25f, 3.88f, 15.12f, 2.5f, 11.92f, 2.5f)
+                close()
+                // 上蛇眼睛
+                moveTo(9.25f, 4.5f)
+                curveTo(9.66f, 4.5f, 10.0f, 4.84f, 10.0f, 5.25f)
+                curveTo(10.0f, 5.66f, 9.66f, 6.0f, 9.25f, 6.0f)
+                curveTo(8.84f, 6.0f, 8.5f, 5.66f, 8.5f, 5.25f)
+                curveTo(8.5f, 4.84f, 8.84f, 4.5f, 9.25f, 4.5f)
+                close()
+            }
+            // 下半身蛇体与眼睛（180° 中心对称反转）
+            solidPath(pathFillType = PathFillType.EvenOdd) {
+                moveTo(12.08f, 21.5f)
+                curveTo(15.25f, 21.5f, 17.25f, 20.12f, 17.25f, 18.25f)
+                verticalLineTo(16.75f)
+                horizontalLineTo(11.5f)
+                verticalLineTo(15.25f)
+                horizontalLineTo(19.25f)
+                curveTo(20.75f, 15.25f, 22.0f, 14.12f, 22.0f, 12.25f)
+                curveTo(22.0f, 10.38f, 21.0f, 9.25f, 19.25f, 9.25f)
+                horizontalLineTo(18.0f)
+                verticalLineTo(10.75f)
+                curveTo(18.0f, 12.38f, 16.62f, 13.75f, 15.0f, 13.75f)
+                horizontalLineTo(9.25f)
+                curveTo(7.88f, 13.75f, 6.75f, 14.88f, 6.75f, 16.25f)
+                verticalLineTo(18.25f)
+                curveTo(6.75f, 20.12f, 8.88f, 21.5f, 12.08f, 21.5f)
+                close()
+                // 下蛇眼睛
+                moveTo(14.75f, 19.5f)
+                curveTo(14.34f, 19.5f, 14.0f, 19.16f, 14.0f, 18.75f)
+                curveTo(14.0f, 18.34f, 14.34f, 18.0f, 14.75f, 18.0f)
+                curveTo(15.16f, 18.0f, 15.5f, 18.34f, 15.5f, 18.75f)
+                curveTo(15.5f, 19.16f, 15.16f, 19.5f, 14.75f, 19.5f)
+                close()
+            }
+        }
+
+        /**
+         * JavaScript 官方粗几何品牌字标矢量 (JS)
+         */
+        val JavaScript: ImageVector = languageIcon("JavaScript") {
+            // 字母 J 几何钩
+            solidPath {
+                moveTo(10.5f, 8.5f)
+                verticalLineTo(15.5f)
+                curveTo(10.5f, 17.2f, 9.3f, 18.2f, 7.5f, 18.2f)
+                curveTo(5.8f, 18.2f, 4.8f, 17.2f, 4.5f, 15.8f)
+                lineTo(6.5f, 15.3f)
+                curveTo(6.7f, 16.1f, 7.1f, 16.5f, 7.6f, 16.5f)
+                curveTo(8.3f, 16.5f, 8.7f, 15.9f, 8.7f, 15.2f)
+                verticalLineTo(8.5f)
+                horizontalLineTo(10.5f)
+                close()
+            }
+            // 字母 S 现代双波流线
+            solidPath {
+                moveTo(18.8f, 10.6f)
+                lineTo(17.1f, 11.3f)
+                curveTo(16.7f, 10.5f, 16.0f, 10.1f, 15.0f, 10.1f)
+                curveTo(13.9f, 10.1f, 13.2f, 10.6f, 13.2f, 11.4f)
+                curveTo(13.2f, 12.1f, 13.7f, 12.5f, 14.8f, 12.9f)
+                lineTo(15.7f, 13.3f)
+                curveTo(17.4f, 14.0f, 18.4f, 14.8f, 18.4f, 16.2f)
+                curveTo(18.4f, 17.8f, 17.0f, 18.8f, 15.0f, 18.8f)
+                curveTo(13.3f, 18.8f, 12.1f, 17.9f, 11.6f, 16.4f)
+                lineTo(13.3f, 15.7f)
+                curveTo(13.7f, 16.7f, 14.3f, 17.2f, 15.1f, 17.2f)
+                curveTo(16.0f, 17.2f, 16.6f, 16.7f, 16.6f, 16.0f)
+                curveTo(16.6f, 15.3f, 16.1f, 14.9f, 15.0f, 14.4f)
+                lineTo(14.1f, 14.0f)
+                curveTo(12.7f, 13.4f, 11.5f, 12.6f, 11.5f, 11.2f)
+                curveTo(11.5f, 9.8f, 12.8f, 8.5f, 14.9f, 8.5f)
+                curveTo(16.6f, 8.5f, 18.0f, 9.3f, 18.8f, 10.6f)
+                close()
+            }
+        }
+
+        /**
+         * TypeScript 官方品牌字标矢量 (TS)
+         */
+        val TypeScript: ImageVector = languageIcon("TypeScript") {
+            // 字母 T
+            solidPath {
+                moveTo(4.5f, 8.5f)
+                horizontalLineTo(11.5f)
+                verticalLineTo(10.2f)
+                horizontalLineTo(8.9f)
+                verticalLineTo(18.5f)
+                horizontalLineTo(7.1f)
+                verticalLineTo(10.2f)
+                horizontalLineTo(4.5f)
+                verticalLineTo(8.5f)
+                close()
+            }
+            // 字母 S
+            solidPath {
+                moveTo(19.2f, 10.6f)
+                lineTo(17.5f, 11.3f)
+                curveTo(17.1f, 10.5f, 16.4f, 10.1f, 15.4f, 10.1f)
+                curveTo(14.3f, 10.1f, 13.6f, 10.6f, 13.6f, 11.4f)
+                curveTo(13.6f, 12.1f, 14.1f, 12.5f, 15.2f, 12.9f)
+                lineTo(16.1f, 13.3f)
+                curveTo(17.8f, 14.0f, 18.8f, 14.8f, 18.8f, 16.2f)
+                curveTo(18.8f, 17.8f, 17.4f, 18.8f, 15.4f, 18.8f)
+                curveTo(13.7f, 18.8f, 12.5f, 17.9f, 12.0f, 16.4f)
+                lineTo(13.7f, 15.7f)
+                curveTo(14.1f, 16.7f, 14.7f, 17.2f, 15.5f, 17.2f)
+                curveTo(16.4f, 17.2f, 17.0f, 16.7f, 17.0f, 16.0f)
+                curveTo(17.0f, 15.3f, 16.5f, 14.9f, 15.4f, 14.4f)
+                lineTo(14.5f, 14.0f)
+                curveTo(13.1f, 13.4f, 11.9f, 12.6f, 11.9f, 11.2f)
+                curveTo(11.9f, 9.8f, 13.2f, 8.5f, 15.3f, 8.5f)
+                curveTo(17.0f, 8.5f, 18.4f, 9.3f, 19.2f, 10.6f)
+                close()
+            }
+        }
+
+        /**
+         * HTML5 官方五角力量盾牌与几何光带矢量
+         */
+        val Html: ImageVector = languageIcon("Html") {
+            solidPath(pathFillType = PathFillType.EvenOdd) {
+                // 盾牌外轮廓
+                moveTo(4.0f, 3.0f)
+                lineTo(5.6f, 20.0f)
+                lineTo(12.0f, 21.8f)
+                lineTo(18.4f, 20.0f)
+                lineTo(20.0f, 3.0f)
+                horizontalLineTo(4.0f)
+                close()
+                // 内部镂空 HTML5 经典“5”字几何体
+                moveTo(7.3f, 6.5f)
+                horizontalLineTo(16.7f)
+                lineTo(16.3f, 10.0f)
+                horizontalLineTo(10.8f)
+                lineTo(11.0f, 12.0f)
+                horizontalLineTo(16.0f)
+                lineTo(15.5f, 16.8f)
+                lineTo(12.0f, 17.8f)
+                lineTo(8.5f, 16.8f)
+                lineTo(8.3f, 14.5f)
+                horizontalLineTo(10.3f)
+                lineTo(10.4f, 15.3f)
+                lineTo(12.0f, 15.8f)
+                lineTo(13.6f, 15.3f)
+                lineTo(13.8f, 13.6f)
+                horizontalLineTo(7.6f)
+                close()
+            }
+        }
+
+        /**
+         * CSS3 官方五角几何盾牌与光带矢量
+         */
+        val Css: ImageVector = languageIcon("Css") {
+            solidPath(pathFillType = PathFillType.EvenOdd) {
+                // 盾牌外轮廓
+                moveTo(4.0f, 3.0f)
+                lineTo(5.6f, 20.0f)
+                lineTo(12.0f, 21.8f)
+                lineTo(18.4f, 20.0f)
+                lineTo(20.0f, 3.0f)
+                horizontalLineTo(4.0f)
+                close()
+                // 内部镂空 CSS3 经典“3”字几何体
+                moveTo(7.3f, 6.5f)
+                horizontalLineTo(16.7f)
+                lineTo(16.2f, 10.0f)
+                horizontalLineTo(12.8f)
+                lineTo(13.0f, 11.5f)
+                horizontalLineTo(16.0f)
+                lineTo(15.5f, 16.8f)
+                lineTo(12.0f, 17.8f)
+                lineTo(8.5f, 16.8f)
+                lineTo(8.3f, 14.5f)
+                horizontalLineTo(10.3f)
+                lineTo(10.4f, 15.3f)
+                lineTo(12.0f, 15.8f)
+                lineTo(13.6f, 15.3f)
+                lineTo(13.8f, 13.2f)
+                horizontalLineTo(10.5f)
+                lineTo(10.3f, 10.0f)
+                horizontalLineTo(14.0f)
+                lineTo(14.2f, 8.2f)
+                horizontalLineTo(7.1f)
+                close()
+            }
+        }
+
+        /**
+         * Java 经典咖啡杯、圆环把手与双螺旋腾腾热气矢量
+         */
+        val Java: ImageVector = languageIcon("Java") {
+            // 杯身与右侧手柄
+            solidPath {
+                moveTo(4.0f, 10.0f)
+                horizontalLineTo(16.0f)
+                curveTo(16.0f, 14.5f, 13.5f, 17.5f, 8.5f, 17.5f)
+                curveTo(5.5f, 17.5f, 4.0f, 15.0f, 4.0f, 10.0f)
+                close()
+                // 杯把手
+                moveTo(16.0f, 11.0f)
+                horizontalLineTo(17.5f)
+                curveTo(18.8f, 11.0f, 19.8f, 12.0f, 19.8f, 13.3f)
+                curveTo(19.8f, 14.6f, 18.8f, 15.6f, 17.5f, 15.6f)
+                horizontalLineTo(16.0f)
+                verticalLineTo(14.2f)
+                horizontalLineTo(17.5f)
+                curveTo(18.0f, 14.2f, 18.4f, 13.8f, 18.4f, 13.3f)
+                curveTo(18.4f, 12.8f, 18.0f, 12.4f, 17.5f, 12.4f)
+                horizontalLineTo(16.0f)
+                close()
+            }
+            // 底部平稳承托碟
+            solidPath {
+                moveTo(3.0f, 19.0f)
+                horizontalLineTo(17.0f)
+                curveTo(17.0f, 19.8f, 16.0f, 20.5f, 10.0f, 20.5f)
+                curveTo(4.0f, 20.5f, 3.0f, 19.8f, 3.0f, 19.0f)
+                close()
+            }
+            // 左螺旋腾腾热气
+            solidPath {
+                moveTo(7.5f, 3.5f)
+                curveTo(6.5f, 4.8f, 8.5f, 6.2f, 7.5f, 8.0f)
+                horizontalLineTo(8.7f)
+                curveTo(9.9f, 6.0f, 7.7f, 4.8f, 8.7f, 3.5f)
+                close()
+            }
+            // 右螺旋腾腾热气
+            solidPath {
+                moveTo(11.5f, 2.5f)
+                curveTo(10.5f, 4.0f, 12.5f, 5.8f, 11.5f, 8.0f)
+                horizontalLineTo(12.7f)
+                curveTo(13.9f, 5.5f, 11.7f, 4.0f, 12.7f, 2.5f)
+                close()
+            }
+        }
+
+        /**
+         * Rust 官方硬核精密机械齿轮与螯爪骨架矢量
+         */
+        val Rust: ImageVector = languageIcon("Rust") {
+            // 8 齿精密齿轮轮廓与内环同心孔（EvenOdd 自动挖空内环）
+            solidPath(pathFillType = PathFillType.EvenOdd) {
+                moveTo(10.5f, 2.0f)
+                horizontalLineTo(13.5f)
+                lineTo(13.9f, 4.1f)
+                curveTo(14.8f, 4.4f, 15.6f, 4.9f, 16.3f, 5.5f)
+                lineTo(18.2f, 4.4f)
+                lineTo(20.3f, 6.5f)
+                lineTo(19.2f, 8.4f)
+                curveTo(19.8f, 9.1f, 20.3f, 9.9f, 20.6f, 10.8f)
+                lineTo(22.7f, 11.2f)
+                verticalLineTo(14.2f)
+                lineTo(20.6f, 14.6f)
+                curveTo(20.3f, 15.5f, 19.8f, 16.3f, 19.2f, 17.0f)
+                lineTo(20.3f, 18.9f)
+                lineTo(18.2f, 21.0f)
+                lineTo(16.3f, 19.9f)
+                curveTo(15.6f, 20.5f, 14.8f, 21.0f, 13.9f, 21.3f)
+                lineTo(13.5f, 23.4f)
+                horizontalLineTo(10.5f)
+                lineTo(10.1f, 21.3f)
+                curveTo(9.2f, 21.0f, 8.4f, 20.5f, 7.7f, 19.9f)
+                lineTo(5.8f, 21.0f)
+                lineTo(3.7f, 18.9f)
+                lineTo(4.8f, 17.0f)
+                curveTo(4.2f, 16.3f, 3.7f, 15.5f, 3.4f, 14.6f)
+                lineTo(1.3f, 14.2f)
+                verticalLineTo(11.2f)
+                lineTo(3.4f, 10.8f)
+                curveTo(3.7f, 9.9f, 4.2f, 9.1f, 4.8f, 8.4f)
+                lineTo(3.7f, 6.5f)
+                lineTo(5.8f, 4.4f)
+                lineTo(7.7f, 5.5f)
+                curveTo(8.4f, 4.9f, 9.2f, 4.4f, 10.1f, 4.1f)
+                close()
+                // 内部同心圆孔洞
+                moveTo(12.0f, 6.5f)
+                curveTo(8.96f, 6.5f, 6.5f, 8.96f, 6.5f, 12.0f)
+                curveTo(6.5f, 15.04f, 8.96f, 17.5f, 12.0f, 17.5f)
+                curveTo(15.04f, 17.5f, 17.5f, 15.04f, 17.5f, 12.0f)
+                curveTo(17.5f, 8.96f, 15.04f, 6.5f, 12.0f, 6.5f)
+                close()
+            }
+            // 中央核心极客 R 骨架
+            solidPath {
+                moveTo(9.5f, 9.0f)
+                horizontalLineTo(13.0f)
+                curveTo(14.1f, 9.0f, 14.9f, 9.7f, 14.9f, 10.7f)
+                curveTo(14.9f, 11.5f, 14.3f, 12.2f, 13.4f, 12.4f)
+                lineTo(15.2f, 15.5f)
+                horizontalLineTo(13.4f)
+                lineTo(11.8f, 12.7f)
+                horizontalLineTo(11.1f)
+                verticalLineTo(15.5f)
+                horizontalLineTo(9.5f)
+                close()
+                // R 上半部分内孔
+                moveTo(11.1f, 10.3f)
+                verticalLineTo(11.5f)
+                horizontalLineTo(12.8f)
+                curveTo(13.2f, 11.5f, 13.5f, 11.2f, 13.5f, 10.9f)
+                curveTo(13.5f, 10.6f, 13.2f, 10.3f, 12.8f, 10.3f)
+                close()
+            }
+        }
+
+        /**
+         * Go 官方现代动感 Go 字母与三条飞驰速度流线矢量
+         */
+        val Go: ImageVector = languageIcon("Go") {
+            // 三条飞驰动感水平速度线
+            solidPath {
+                moveTo(2.0f, 8.2f); horizontalLineTo(7.5f); verticalLineTo(9.6f); horizontalLineTo(2.0f); close()
+                moveTo(3.0f, 11.3f); horizontalLineTo(9.0f); verticalLineTo(12.7f); horizontalLineTo(3.0f); close()
+                moveTo(1.5f, 14.4f); horizontalLineTo(6.5f); verticalLineTo(15.8f); horizontalLineTo(1.5f); close()
+            }
+            // 经典高辨识度 Go 连体字母
+            solidPath {
+                // 字母 G
+                moveTo(14.8f, 9.0f)
+                lineTo(13.4f, 10.3f)
+                curveTo(12.8f, 9.6f, 11.9f, 9.2f, 10.9f, 9.2f)
+                curveTo(9.1f, 9.2f, 7.8f, 10.6f, 7.8f, 12.5f)
+                curveTo(7.8f, 14.4f, 9.1f, 15.8f, 10.9f, 15.8f)
+                curveTo(12.2f, 15.8f, 13.2f, 15.0f, 13.5f, 13.9f)
+                horizontalLineTo(11.0f)
+                verticalLineTo(12.5f)
+                horizontalLineTo(15.0f)
+                verticalLineTo(14.5f)
+                curveTo(14.4f, 16.3f, 12.8f, 17.5f, 10.9f, 17.5f)
+                curveTo(8.0f, 17.5f, 6.0f, 15.3f, 6.0f, 12.5f)
+                curveTo(6.0f, 9.7f, 8.0f, 7.5f, 10.9f, 7.5f)
+                curveTo(12.5f, 7.5f, 13.9f, 8.1f, 14.8f, 9.0f)
+                close()
+                // 字母 o
+                moveTo(18.5f, 10.2f)
+                curveTo(20.5f, 10.2f, 22.0f, 11.6f, 22.0f, 13.8f)
+                curveTo(22.0f, 16.0f, 20.5f, 17.4f, 18.5f, 17.4f)
+                curveTo(16.5f, 17.4f, 15.0f, 16.0f, 15.0f, 13.8f)
+                curveTo(15.0f, 11.6f, 16.5f, 10.2f, 18.5f, 10.2f)
+                close()
+                // 字母 o 内孔
+                moveTo(18.5f, 11.8f)
+                curveTo(17.4f, 11.8f, 16.7f, 12.6f, 16.7f, 13.8f)
+                curveTo(16.7f, 15.0f, 17.4f, 15.8f, 18.5f, 15.8f)
+                curveTo(19.6f, 15.8f, 20.3f, 15.0f, 20.3f, 13.8f)
+                curveTo(20.3f, 12.6f, 19.6f, 11.8f, 18.5f, 11.8f)
+                close()
+            }
+        }
+
+        /**
+         * SQL 关系型数据库三层圆柱立体堆叠容器矢量
+         */
+        val Sql: ImageVector = languageIcon("Sql") {
+            solidPath {
+                // 顶层完整椭圆顶面
+                moveTo(12.0f, 3.0f)
+                curveTo(17.0f, 3.0f, 20.5f, 4.3f, 20.5f, 6.0f)
+                curveTo(20.5f, 7.7f, 17.0f, 9.0f, 12.0f, 9.0f)
+                curveTo(7.0f, 9.0f, 3.5f, 7.7f, 3.5f, 6.0f)
+                curveTo(3.5f, 4.3f, 7.0f, 3.0f, 12.0f, 3.0f)
+                close()
+                // 中层立体圆柱弧面
+                moveTo(20.5f, 8.0f)
+                verticalLineTo(11.5f)
+                curveTo(20.5f, 13.2f, 17.0f, 14.5f, 12.0f, 14.5f)
+                curveTo(7.0f, 14.5f, 3.5f, 13.2f, 3.5f, 11.5f)
+                verticalLineTo(8.0f)
+                curveTo(5.2f, 9.5f, 8.3f, 10.3f, 12.0f, 10.3f)
+                curveTo(15.7f, 10.3f, 18.8f, 9.5f, 20.5f, 8.0f)
+                close()
+                // 底层立体圆柱弧面
+                moveTo(20.5f, 13.5f)
+                verticalLineTo(17.0f)
+                curveTo(20.5f, 18.7f, 17.0f, 20.0f, 12.0f, 20.0f)
+                curveTo(7.0f, 20.0f, 3.5f, 18.7f, 3.5f, 17.0f)
+                verticalLineTo(13.5f)
+                curveTo(5.2f, 15.0f, 8.3f, 15.8f, 12.0f, 15.8f)
+                curveTo(15.7f, 15.8f, 18.8f, 15.0f, 20.5f, 13.5f)
+                close()
+            }
+        }
+
+        /**
+         * JSON 标准大括号与双数据节点链路矢量
+         */
+        val Json: ImageVector = languageIcon("Json") {
+            // 左花括号 {
+            solidPath {
+                moveTo(8.5f, 4.0f)
+                curveTo(6.5f, 4.0f, 6.0f, 5.5f, 6.0f, 7.0f)
+                verticalLineTo(10.0f)
+                curveTo(6.0f, 11.5f, 4.5f, 12.0f, 3.5f, 12.0f)
+                curveTo(4.5f, 12.0f, 6.0f, 12.5f, 6.0f, 14.0f)
+                verticalLineTo(17.0f)
+                curveTo(6.0f, 18.5f, 6.5f, 20.0f, 8.5f, 20.0f)
+                verticalLineTo(18.2f)
+                curveTo(7.6f, 18.2f, 7.5f, 17.5f, 7.5f, 16.5f)
+                verticalLineTo(13.5f)
+                curveTo(7.5f, 12.2f, 6.5f, 11.2f, 5.2f, 11.0f)
+                curveTo(6.5f, 10.8f, 7.5f, 9.8f, 7.5f, 8.5f)
+                verticalLineTo(5.5f)
+                curveTo(7.5f, 4.5f, 7.6f, 4.0f, 8.5f, 4.0f)
+                close()
+            }
+            // 右花括号 }
+            solidPath {
+                moveTo(15.5f, 4.0f)
+                curveTo(17.5f, 4.0f, 18.0f, 5.5f, 18.0f, 7.0f)
+                verticalLineTo(10.0f)
+                curveTo(18.0f, 11.5f, 19.5f, 12.0f, 20.5f, 12.0f)
+                curveTo(19.5f, 12.0f, 18.0f, 12.5f, 18.0f, 14.0f)
+                verticalLineTo(17.0f)
+                curveTo(18.0f, 18.5f, 17.5f, 20.0f, 15.5f, 20.0f)
+                verticalLineTo(18.2f)
+                curveTo(16.4f, 18.2f, 16.5f, 17.5f, 16.5f, 16.5f)
+                verticalLineTo(13.5f)
+                curveTo(16.5f, 12.2f, 17.5f, 11.2f, 18.8f, 11.0f)
+                curveTo(17.5f, 10.8f, 16.5f, 9.8f, 16.5f, 8.5f)
+                verticalLineTo(5.5f)
+                curveTo(16.5f, 4.5f, 16.4f, 4.0f, 15.5f, 4.0f)
+                close()
+            }
+            // 中央上下两个冒号/数据节点
+            solidPath {
+                moveTo(12.0f, 9.0f)
+                curveTo(12.7f, 9.0f, 13.2f, 9.5f, 13.2f, 10.2f)
+                curveTo(13.2f, 10.9f, 12.7f, 11.4f, 12.0f, 11.4f)
+                curveTo(11.3f, 11.4f, 10.8f, 10.9f, 10.8f, 10.2f)
+                curveTo(10.8f, 9.5f, 11.3f, 9.0f, 12.0f, 9.0f)
+                close()
+                moveTo(12.0f, 12.6f)
+                curveTo(12.7f, 12.6f, 13.2f, 13.1f, 13.2f, 13.8f)
+                curveTo(13.2f, 14.5f, 12.7f, 15.0f, 12.0f, 15.0f)
+                curveTo(11.3f, 15.0f, 10.8f, 14.5f, 10.8f, 13.8f)
+                curveTo(10.8f, 13.1f, 11.3f, 12.6f, 12.0f, 12.6f)
+                close()
+            }
+        }
+
+        /**
+         * Shell 终端命令行指示符与输入光标矢量 (>_)
+         */
+        val Shell: ImageVector = languageIcon("Shell") {
+            // 尖角提示符 >
+            solidPath {
+                moveTo(4.0f, 6.0f)
+                lineTo(11.0f, 12.0f)
+                lineTo(4.0f, 18.0f)
+                lineTo(5.5f, 19.5f)
+                lineTo(14.0f, 12.0f)
+                lineTo(5.5f, 4.5f)
+                close()
+            }
+            // 光标下划线 _
+            solidPath {
+                moveTo(13.0f, 17.5f)
+                horizontalLineTo(20.0f)
+                verticalLineTo(19.5f)
+                horizontalLineTo(13.0f)
+                close()
+            }
+        }
+
+        /**
+         * Markdown 官方 The Markdown Mark 标志矢量 (M + ↓)
+         */
+        val Markdown: ImageVector = languageIcon("Markdown") {
+            // 外层圆角边框
+            solidPath {
+                moveTo(3.0f, 5.0f)
+                curveTo(1.9f, 5.0f, 1.0f, 5.9f, 1.0f, 7.0f)
+                verticalLineTo(17.0f)
+                curveTo(1.0f, 18.1f, 1.9f, 19.0f, 3.0f, 19.0f)
+                horizontalLineTo(21.0f)
+                curveTo(22.1f, 19.0f, 23.0f, 18.1f, 23.0f, 17.0f)
+                verticalLineTo(7.0f)
+                curveTo(23.0f, 5.9f, 22.1f, 5.0f, 21.0f, 5.0f)
+                horizontalLineTo(3.0f)
+                close()
+                moveTo(3.0f, 6.8f)
+                horizontalLineTo(21.0f)
+                curveTo(21.1f, 6.8f, 21.2f, 6.9f, 21.2f, 7.0f)
+                verticalLineTo(17.0f)
+                curveTo(21.2f, 17.1f, 21.1f, 17.2f, 21.0f, 17.2f)
+                horizontalLineTo(3.0f)
+                curveTo(2.9f, 17.2f, 2.8f, 17.1f, 2.8f, 17.0f)
+                verticalLineTo(7.0f)
+                curveTo(2.8f, 6.9f, 2.9f, 6.8f, 3.0f, 6.8f)
+                close()
+            }
+            // 内部字母 M
+            solidPath {
+                moveTo(4.5f, 9.0f)
+                horizontalLineTo(6.2f)
+                lineTo(8.2f, 12.2f)
+                lineTo(10.2f, 9.0f)
+                horizontalLineTo(11.9f)
+                verticalLineTo(15.0f)
+                horizontalLineTo(10.4f)
+                verticalLineTo(11.6f)
+                lineTo(8.8f, 14.0f)
+                horizontalLineTo(7.6f)
+                lineTo(6.0f, 11.6f)
+                verticalLineTo(15.0f)
+                horizontalLineTo(4.5f)
+                close()
+            }
+            // 内部下箭头 ↓
+            solidPath {
+                moveTo(16.2f, 9.0f)
+                horizontalLineTo(17.8f)
+                verticalLineTo(12.5f)
+                horizontalLineTo(19.8f)
+                lineTo(17.0f, 15.5f)
+                lineTo(14.2f, 12.5f)
+                horizontalLineTo(16.2f)
+                close()
+            }
+        }
+
+        /**
+         * Prompt AI 灵感双星芒火花矢量 (Sparkles)
+         */
+        val Prompt: ImageVector = languageIcon("Prompt") {
+            // 主四角星火花
+            solidPath {
+                moveTo(13.5f, 2.0f)
+                curveTo(13.5f, 6.5f, 17.5f, 10.5f, 22.0f, 10.5f)
+                curveTo(17.5f, 10.5f, 13.5f, 14.5f, 13.5f, 19.0f)
+                curveTo(13.5f, 14.5f, 9.5f, 10.5f, 5.0f, 10.5f)
+                curveTo(9.5f, 10.5f, 13.5f, 6.5f, 13.5f, 2.0f)
+                close()
+            }
+            // 次四角星火花
+            solidPath {
+                moveTo(6.0f, 13.5f)
+                curveTo(6.0f, 16.0f, 8.5f, 18.0f, 11.0f, 18.0f)
+                curveTo(8.5f, 18.0f, 6.0f, 20.0f, 6.0f, 22.5f)
+                curveTo(6.0f, 20.0f, 3.5f, 18.0f, 1.0f, 18.0f)
+                curveTo(3.5f, 18.0f, 6.0f, 16.0f, 6.0f, 13.5f)
+                close()
+            }
+        }
+
+        /**
+         * 未知/其它语言通用兜底矢量 (精致折角代码文档与尖括号标签 </>)
+         */
+        val Unknown: ImageVector = languageIcon("Unknown") {
+            // 折角代码文档外框
+            solidPath(pathFillType = PathFillType.EvenOdd) {
+                moveTo(5.0f, 3.0f)
+                horizontalLineTo(14.5f)
+                lineTo(19.0f, 7.5f)
+                verticalLineTo(21.0f)
+                horizontalLineTo(5.0f)
+                close()
+                // 内部镂空
+                moveTo(6.8f, 4.8f)
+                verticalLineTo(19.2f)
+                horizontalLineTo(17.2f)
+                verticalLineTo(8.5f)
+                horizontalLineTo(13.5f)
+                verticalLineTo(4.8f)
+                close()
+            }
+            // 折角小三角形
+            solidPath {
+                moveTo(14.5f, 3.5f)
+                lineTo(18.5f, 7.5f)
+                horizontalLineTo(14.5f)
+                close()
+            }
+            // 内部尖括号 </>
+            solidPath {
+                // <
+                moveTo(10.0f, 11.0f)
+                lineTo(8.0f, 13.0f)
+                lineTo(10.0f, 15.0f)
+                lineTo(9.0f, 16.0f)
+                lineTo(6.0f, 13.0f)
+                lineTo(9.0f, 10.0f)
+                close()
+                // /
+                moveTo(11.0f, 16.5f)
+                lineTo(13.0f, 9.5f)
+                lineTo(14.0f, 9.5f)
+                lineTo(12.0f, 16.5f)
+                close()
+                // >
+                moveTo(14.0f, 11.0f)
+                lineTo(16.0f, 13.0f)
+                lineTo(14.0f, 15.0f)
+                lineTo(15.0f, 16.0f)
+                lineTo(18.0f, 13.0f)
+                lineTo(15.0f, 10.0f)
+                close()
+            }
+        }
     }
 }
