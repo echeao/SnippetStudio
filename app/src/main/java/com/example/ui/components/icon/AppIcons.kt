@@ -77,6 +77,7 @@ import androidx.compose.material.icons.filled.SwitchRight
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.TableRows
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -130,6 +131,7 @@ import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.TableRows
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Vibration
 import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -282,6 +284,7 @@ object AppIcons {
         val DarkMode = IconPair(Icons.Filled.DarkMode, Icons.Outlined.DarkMode)
         val AutoMode = IconPair(Icons.Filled.BrightnessAuto, Icons.Outlined.BrightnessAuto)
         val Unlink = IconPair(Icons.Filled.LinkOff, Icons.Outlined.LinkOff)
+        val Vibration = IconPair(Icons.Filled.Vibration, Icons.Outlined.Vibration)
     }
 
     /**

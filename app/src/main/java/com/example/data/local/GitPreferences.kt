@@ -46,6 +46,18 @@ class GitPreferences(context: Context) {
     private val _isLocalFolderEnabledFlow = MutableStateFlow(prefs.getBoolean("is_local_folder_enabled", false))
     val isLocalFolderEnabledFlow: StateFlow<Boolean> = _isLocalFolderEnabledFlow.asStateFlow()
 
+    private val _isHapticEnabledFlow = MutableStateFlow(loadIsHapticEnabled())
+    val isHapticEnabledFlow: StateFlow<Boolean> = _isHapticEnabledFlow.asStateFlow()
+
+    init {
+        // 启动时将本地持久化的触觉开关偏好同步至仿生触觉引擎全局总闸
+        com.example.ui.util.AppHapticFeedback.isGlobalHapticsEnabled = loadIsHapticEnabled()
+    }
+
+    private fun loadIsHapticEnabled(): Boolean {
+        return prefs.getBoolean("app_haptic_feedback_enabled", true)
+    }
+
     private fun loadFolderLayoutMode(): FolderLayoutMode {
         val modeStr = prefs.getString("files_folder_layout_mode", FolderLayoutMode.MODERN.name)
         return try {
@@ -183,6 +195,17 @@ class GitPreferences(context: Context) {
     fun setLocalFolderEnabled(enabled: Boolean) {
         prefs.edit().putBoolean("is_local_folder_enabled", enabled).apply()
         _isLocalFolderEnabledFlow.value = enabled
+    }
+
+    /**
+     * 保存仿生触觉反馈总开关偏好并实时同步硬件中枢
+     *
+     * @param enabled true 开启 CyberEngine 仿生线性马达振动，false 全局物理静默
+     */
+    fun saveIsHapticEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("app_haptic_feedback_enabled", enabled).apply()
+        _isHapticEnabledFlow.value = enabled
+        com.example.ui.util.AppHapticFeedback.isGlobalHapticsEnabled = enabled
     }
 
     fun clearLocalFolder() {

@@ -25,6 +25,16 @@ class AppHapticFeedback(
     private val context: Context,
     private val composeHaptics: androidx.compose.ui.hapticfeedback.HapticFeedback
 ) {
+    companion object {
+        /**
+         * 全局仿生触觉总闸开关（默认开启）
+         * 贯穿 Xiaomi 17 底层马达与 Compose Fallback 通道，与本地持久化偏好强实时同步。
+         * 若置为 false，全应用内所有触觉原语（按键微动、阻尼、刻度、成功/错误脉冲）均实现零开销物理静音。
+         */
+        @Volatile
+        var isGlobalHapticsEnabled: Boolean = true
+    }
+
     /**
      * 硬件振动器单例服务（API 31+ 优先走 VibratorManager）
      */
@@ -71,6 +81,7 @@ class AppHapticFeedback(
      */
     @Suppress("DEPRECATION")
     private fun playEffect(effect: VibrationEffect) {
+        if (!isGlobalHapticsEnabled) return
         val v = vibrator ?: return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -117,6 +128,7 @@ class AppHapticFeedback(
      * 适用于：底部 Dock 切换、分类标签滑动卡扣、刻度选择
      */
     fun selectionTick() {
+        if (!isGlobalHapticsEnabled) return
         if (shouldThrottle(minIntervalMs = 24L)) return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && isPrimitiveSupported) {
@@ -151,6 +163,7 @@ class AppHapticFeedback(
      * 适用于：光标在代码行间移动、搜索框一键清除、滑过次级操作按钮
      */
     fun subtle() {
+        if (!isGlobalHapticsEnabled) return
         if (shouldThrottle(minIntervalMs = 28L)) return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && isPrimitiveSupported) {
@@ -183,6 +196,7 @@ class AppHapticFeedback(
      * 适用于：普通胶囊按钮点击、卡片轻按
      */
     fun lightImpact() {
+        if (!isGlobalHapticsEnabled) return
         if (shouldThrottle(minIntervalMs = 32L)) return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
@@ -208,6 +222,7 @@ class AppHapticFeedback(
      * 适用于：点亮星标收藏 (Star)、开关切换 (Switch)、点击核心代码卡片
      */
     fun mediumImpact() {
+        if (!isGlobalHapticsEnabled) return
         if (shouldThrottle(minIntervalMs = 36L)) return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
@@ -238,6 +253,7 @@ class AppHapticFeedback(
      * 适用于：删除代码片段、清空数据资产、断开账户绑定
      */
     fun heavy() {
+        if (!isGlobalHapticsEnabled) return
         if (shouldThrottle(minIntervalMs = 50L)) return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
@@ -266,6 +282,7 @@ class AppHapticFeedback(
      * 当手指触碰到控件表面并按下的瞬态，发射轻柔微压感（类似手指压下弹簧前段）
      */
     fun pressDown() {
+        if (!isGlobalHapticsEnabled) return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && isPrimitiveSupported) {
                 val composition = VibrationEffect.startComposition()
@@ -292,6 +309,7 @@ class AppHapticFeedback(
      * 当用户手指松开或触发确认点击瞬间，发射清脆回弹微动声波，完整复刻机械按键的爽脆闭环
      */
     fun releaseUp() {
+        if (!isGlobalHapticsEnabled) return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
                 val composition = VibrationEffect.startComposition()
@@ -320,6 +338,7 @@ class AppHapticFeedback(
      * 适用于：Git 同步成功、代码片段保存成功、复制到剪贴板成功
      */
     fun success() {
+        if (!isGlobalHapticsEnabled) return
         if (shouldThrottle(minIntervalMs = 120L)) return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
@@ -345,6 +364,7 @@ class AppHapticFeedback(
      * 适用于：未保存退出警告、危险操作提示
      */
     fun warning() {
+        if (!isGlobalHapticsEnabled) return
         if (shouldThrottle(minIntervalMs = 100L)) return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
@@ -371,6 +391,7 @@ class AppHapticFeedback(
      * 适用于：Git 鉴权失败、语法校验报错、写入磁盘失败
      */
     fun error() {
+        if (!isGlobalHapticsEnabled) return
         if (shouldThrottle(minIntervalMs = 150L)) return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
@@ -402,6 +423,7 @@ class AppHapticFeedback(
      * 让手指真实感受到弹簧内部金属晶格被拉扯时越来越紧的物理张力感！
      */
     fun dragFriction(stretchRatio: Float) {
+        if (!isGlobalHapticsEnabled) return
         if (shouldThrottle(minIntervalMs = 38L)) return
         val clampedRatio = stretchRatio.coerceIn(0f, 1f)
         val amplitude = 0.25f + clampedRatio * 0.40f // 动态映射 0.25f -> 0.65f
@@ -431,6 +453,7 @@ class AppHapticFeedback(
      * 适用于：连续滚动刻度、滑动吸附、切换模板轮播
      */
     fun spin() {
+        if (!isGlobalHapticsEnabled) return
         if (shouldThrottle(minIntervalMs = 28L)) return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && isPrimitiveSupported) {
@@ -456,6 +479,7 @@ class AppHapticFeedback(
      * 适用于：底部微晶抽屉展开、浮层上拉、FAB 新建面板升起
      */
     fun quickRise() {
+        if (!isGlobalHapticsEnabled) return
         if (shouldThrottle(minIntervalMs = 60L)) return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
@@ -480,6 +504,7 @@ class AppHapticFeedback(
      * [checked] = true 为开：触发微阻尼上升卡入；false 为关：触发微回弹滑落
      */
     fun switchToggle(checked: Boolean) {
+        if (!isGlobalHapticsEnabled) return
         if (shouldThrottle(minIntervalMs = 40L)) return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
@@ -505,18 +530,21 @@ class AppHapticFeedback(
     // =========================================================================
 
     private fun runFallbackTick() {
+        if (!isGlobalHapticsEnabled) return
         try {
             composeHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         } catch (_: Throwable) {}
     }
 
     private fun runFallbackConfirm() {
+        if (!isGlobalHapticsEnabled) return
         try {
             composeHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
         } catch (_: Throwable) {}
     }
 
     private fun runFallbackHeavy() {
+        if (!isGlobalHapticsEnabled) return
         try {
             composeHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
         } catch (_: Throwable) {}

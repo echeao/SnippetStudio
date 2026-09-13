@@ -74,6 +74,7 @@ class SnippetRepository(
     val localFolderUriFlow: Flow<String?> = gitPreferences.localFolderUriFlow
     val localFolderNameFlow: Flow<String?> = gitPreferences.localFolderNameFlow
     val isLocalFolderEnabledFlow: Flow<Boolean> = gitPreferences.isLocalFolderEnabledFlow
+    val isHapticEnabledFlow: Flow<Boolean> = gitPreferences.isHapticEnabledFlow
 
     fun setCompactView(isCompact: Boolean) {
         gitPreferences.saveIsCompactView(isCompact)
@@ -85,6 +86,10 @@ class SnippetRepository(
 
     fun setModernFolderStyle(style: ModernFolderStyle) {
         gitPreferences.saveModernFolderStyle(style)
+    }
+
+    fun setHapticEnabled(enabled: Boolean) {
+        gitPreferences.saveIsHapticEnabled(enabled)
     }
 
     /**

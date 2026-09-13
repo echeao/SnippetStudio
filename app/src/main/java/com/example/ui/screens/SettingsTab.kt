@@ -132,6 +132,7 @@ fun SettingsTab(
     onScanLocalFolder: () -> Unit = {},
     onUnlinkLocalFolder: () -> Unit = {},
     onExportAllToLocalFolder: () -> Unit = {},
+    onToggleHapticFeedback: () -> Unit = {},
     onClearAllData: () -> Unit,
     onToast: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -416,7 +417,41 @@ fun SettingsTab(
         }
 
         // ==========================================
-        // 分组二：本地代码仓库总线 (Local Vault)
+        // 分组二：交互与触觉 (Haptics & Motion)
+        // ==========================================
+        item {
+            SettingSectionHeader(title = "交互与触觉")
+
+            SettingGroupCard(
+                isDarkTheme = isDarkTheme,
+                modifier = Modifier.testTag("card_haptic_settings")
+            ) {
+                // 系统仿生触觉反馈总开关
+                SettingSwitchRow(
+                    title = "系统仿生触觉反馈",
+                    subtitle = if (uiState.isHapticFeedbackEnabled) {
+                        "已启用 Xiaomi 17 线性马达高拟真物理微动与按键阻尼"
+                    } else {
+                        "已关闭所有按键微动、滚动刻度与手势触感"
+                    },
+                    icon = AppIcons.Settings.Vibration.outlined,
+                    iconTint = BrandPurple,
+                    checked = uiState.isHapticFeedbackEnabled,
+                    enabled = true,
+                    onCheckedChange = {
+                        if (!uiState.isHapticFeedbackEnabled) {
+                            // 若当前为关闭即将开启，触发一次实体机械吸合触感
+                            haptics.switchToggle(checked = true)
+                        }
+                        onToggleHapticFeedback()
+                    },
+                    modifier = Modifier.testTag("switch_haptic_feedback")
+                )
+            }
+        }
+
+        // ==========================================
+        // 分组三：本地代码仓库总线 (Local Vault)
         // ==========================================
         item {
             SettingSectionHeader(title = "本地代码总线")
@@ -538,7 +573,7 @@ fun SettingsTab(
         }
 
         // ==========================================
-        // 分组三：数据资产与导出 (Data Assets)
+        // 分组四：数据资产与导出 (Data Assets)
         // ==========================================
         item {
             SettingSectionHeader(title = "数据资产")
@@ -562,7 +597,7 @@ fun SettingsTab(
         }
 
         // ==========================================
-        // 分组四：危险操作专属舱 (Danger Zone Glass)
+        // 分组五：危险操作专属舱 (Danger Zone Glass)
         // ==========================================
         item {
             SettingSectionHeader(title = "危险专区 (安全隔离)")

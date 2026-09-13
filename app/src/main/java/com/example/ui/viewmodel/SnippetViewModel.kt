@@ -89,7 +89,8 @@ data class SnippetUiState(
     val folderToDelete: String? = null,
     val conflictSnippet: SnippetEntity? = null,
     val snapshotHistorySnippet: SnippetEntity? = null,
-    val currentSnapshots: List<com.example.data.model.SnippetSnapshotEntity> = emptyList()
+    val currentSnapshots: List<com.example.data.model.SnippetSnapshotEntity> = emptyList(),
+    val isHapticFeedbackEnabled: Boolean = true
 )
 
 /**
@@ -222,7 +223,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         val modernFolderStyle: ModernFolderStyle = ModernFolderStyle.ACCORDION,
         val localFolderUri: String? = null,
         val localFolderName: String? = null,
-        val isLocalFolderEnabled: Boolean = false
+        val isLocalFolderEnabled: Boolean = false,
+        val isHapticEnabled: Boolean = true
     )
 
     private val preferencesStateFlow: StateFlow<PreferencesState> = combine(
@@ -235,7 +237,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         repository.modernFolderStyleFlow,
         repository.localFolderUriFlow,
         repository.localFolderNameFlow,
-        repository.isLocalFolderEnabledFlow
+        repository.isLocalFolderEnabledFlow,
+        repository.isHapticEnabledFlow
     ) { args: Array<Any?> ->
         PreferencesState(
             gitConfig = args[0] as GitConfig,
@@ -247,7 +250,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             modernFolderStyle = args[6] as ModernFolderStyle,
             localFolderUri = args[7] as? String,
             localFolderName = args[8] as? String,
-            isLocalFolderEnabled = args[9] as Boolean
+            isLocalFolderEnabled = args[9] as Boolean,
+            isHapticEnabled = args[10] as Boolean
         )
     }.distinctUntilChanged().stateIn(
         scope = viewModelScope,
@@ -411,7 +415,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             folderToDelete = modals.folderToDelete,
             conflictSnippet = modals.conflictSnippet,
             snapshotHistorySnippet = modals.snapshotHistorySnippet,
-            currentSnapshots = modals.currentSnapshots
+            currentSnapshots = modals.currentSnapshots,
+            isHapticFeedbackEnabled = prefs.isHapticEnabled
         )
     }.stateIn(
         scope = viewModelScope,
@@ -1325,6 +1330,26 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             val nextMode = if (isCurrentDark) AppThemeMode.LIGHT else AppThemeMode.DARK
             repository.updateAppThemeMode(nextMode)
             showToast(if (nextMode == AppThemeMode.DARK) "已切换为暗夜深色模式" else "已切换为明亮白昼模式")
+        }
+    }
+
+    /**
+     * 切换仿生触觉反馈总开关
+     */
+    fun toggleHapticFeedback() {
+        val nextState = !uiState.value.isHapticFeedbackEnabled
+        setHapticFeedbackEnabled(nextState)
+    }
+
+    /**
+     * 显式设置仿生触觉反馈状态
+     *
+     * @param enabled true 开启 CyberEngine 仿生线性马达振动，false 全局物理静默
+     */
+    fun setHapticFeedbackEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setHapticEnabled(enabled)
+            showToast(if (enabled) "仿生触觉反馈已开启" else "仿生触觉反馈已关闭")
         }
     }
 

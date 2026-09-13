@@ -377,6 +377,9 @@ fun MainAppScreen(
                             haptics.confirm()
                             viewModel.exportAllToLocalFolder()
                         },
+                        onToggleHapticFeedback = {
+                            viewModel.toggleHapticFeedback()
+                        },
                         onClearAllData = {
                             haptics.heavy()
                             viewModel.clearAllData()
