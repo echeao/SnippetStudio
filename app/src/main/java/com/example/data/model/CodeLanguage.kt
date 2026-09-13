@@ -1,5 +1,8 @@
 package com.example.data.model
 
+/**
+ * 支持的代码语言定义与开箱即用代表性工业级模板
+ */
 enum class CodeLanguage(
     val displayName: String,
     val extension: String,
@@ -12,18 +15,42 @@ enum class CodeLanguage(
         extension = "md",
         fileIconName = "article",
         mimeType = "text/markdown",
-        defaultTemplate = """# 笔记与代码备忘
-        
-## 核心特性
-- [x] 快速记录代码片段
-- [x] 实时语法高亮
-- [ ] 同步到远程 Git 仓库
+        defaultTemplate = """# ADR-042: 离线代码片段本地持久化与增量同步架构设计
 
-```kotlin
-fun main() {
-    println("Hello, Snippet Studio!")
-}
+> **状态**: `Accepted` | **日期**: 2026-09-13 | **负责人**: @Architecture-Team
+
+## 1. 背景与上下文 (Context)
+随着移动端代码片段数量突破万级，原有的单层内存缓存策略出现偶发性 GC 卡顿，且跨端多设备同步时缺乏冲突检测机制。需要设计兼顾 120Hz 流畅渲染与多端一致性的持久化方案。
+
+## 2. 方案技术权衡 (Trade-offs)
+
+| 评估维度 | 方案 A: 纯 SQLite+WAL (当前方案) | 方案 B: 纯 JSON 本地文件 |
+| :--- | :--- | :--- |
+| **首屏检索延迟** | **< 4ms (B-Tree 索引)** | ~80ms (全量解析) |
+| **并发事务隔离** | **ACID 级别强保障** | 需手写文件锁，易竞争 |
+| **存储膨胀率** | 紧凑，极低碎片率 | 文本冗余高 |
+
+## 3. 架构数据流图 (Workflow)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as 开发者
+    participant UI as 120Hz Compose UI
+    participant VM as SnippetViewModel
+    participant DB as SQLite / Room 存储引擎
+    
+    User->>UI: 编辑/保存代码片段
+    UI->>VM: dispatch(SaveAction)
+    VM->>DB: 事务写入 & 更新 FTS4 全文索引
+    DB-->>VM: 成功回调 (Id, Timestamp)
+    VM-->>UI: StateFlow 状态发射，零 GC 刷新
 ```
+
+## 4. 落地实施清单
+- [x] 完成数据库 Migration 脚本回归测试
+- [x] 验证冷启动 10,000 条数据加载耗时 < 16ms
+- [ ] 接入增量 Git Commit 同步管道
 """
     ),
     JAVASCRIPT(
@@ -31,21 +58,34 @@ fun main() {
         extension = "js",
         fileIconName = "file_js",
         mimeType = "application/javascript",
-        defaultTemplate = """// 异步网络请求处理工具
-async function fetchSnippetData(endpoint) {
+        defaultTemplate = """/**
+ * 现代健壮异步 Fetch 客户端：支持 AbortSignal 超时与指数退避重试
+ */
+async function resilientFetch(url, options = {}, retries = 3, timeoutMs = 8000) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
     try {
-        const response = await fetch(endpoint, {
-            headers: { 'Accept': 'application/json' }
+        const response = await fetch(url, {
+            ...options,
+            signal: controller.signal,
+            headers: { 'Accept': 'application/json', ...(options.headers || {}) }
         });
+
         if (!response.ok) {
-            throw new Error(`HTTP Error: ${'$'}{response.status}`);
+            throw new Error(`HTTP [${'$'}{response.status}] ${'$'}{response.statusText}`);
         }
-        const data = await response.json();
-        console.log("Data retrieved successfully", data);
-        return data;
+        return await response.json();
     } catch (err) {
-        console.error("Failed to fetch snippet data:", err);
-        return null;
+        const isAbort = err.name === 'AbortError';
+        if (retries > 0 && !isAbort) {
+            const delay = Math.min(1000 * 2 ** (3 - retries), 5000);
+            await new Promise(resolve => setTimeout(resolve, delay));
+            return resilientFetch(url, options, retries - 1, timeoutMs);
+        }
+        throw isAbort ? new Error(`Request timeout after ${'$'}{timeoutMs}ms`) : err;
+    } finally {
+        clearTimeout(timeoutId);
     }
 }
 """
@@ -55,25 +95,37 @@ async function fetchSnippetData(endpoint) {
         extension = "kt",
         fileIconName = "file_kt",
         mimeType = "text/x-kotlin",
-        defaultTemplate = """package com.example.snippet
+        defaultTemplate = """package com.example.feature.snippet
 
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
-data class CodeSnippet(
-    val id: Long,
-    val title: String,
-    val language: String,
-    val isStarred: Boolean = false
-)
+/**
+ * 现代 MVI / 响应式架构：不可变状态流管理范式
+ */
+sealed interface UiState<out T> {
+    data object Loading : UiState<Nothing>
+    data class Success<T>(val data: T) : UiState<T>
+    data class Error(val message: String, val cause: Throwable? = null) : UiState<Nothing>
+}
 
-class SnippetService {
-    fun streamSnippets(): Flow<List<CodeSnippet>> = flow {
-        val list = listOf(
-            CodeSnippet(1, "Retrofit Config", "Kotlin", true),
-            CodeSnippet(2, "Compose Glassmorphism", "Kotlin", false)
-        )
-        emit(list)
+class SnippetStateManager<T>(
+    private val scope: CoroutineScope,
+    private val fetcher: suspend () -> T
+) {
+    private val _uiState = MutableStateFlow<UiState<T>>(UiState.Loading)
+    val uiState = _uiState.asStateFlow()
+
+    fun refresh() {
+        scope.launch {
+            _uiState.update { UiState.Loading }
+            runCatching { fetcher() }
+                .onSuccess { data -> _uiState.update { UiState.Success(data) } }
+                .onFailure { err -> _uiState.update { UiState.Error(err.localizedMessage ?: "Unknown", err) } }
+        }
     }
 }
 """
@@ -85,43 +137,33 @@ class SnippetService {
         mimeType = "text/x-java-source",
         defaultTemplate = """package com.example.service;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
+import java.util.concurrent.*;
 import java.util.List;
-import java.util.Optional;
 
 /**
- * Java 代码片段记录与业务服务
+ * 现代 Java 21+ 虚拟线程与不可变数据模型
  */
-public class SnippetRecord {
-    private final Long id;
-    private final String title;
-    private final String language;
-    private final LocalDateTime updatedAt;
+public class ModernServiceEngine {
 
-    public SnippetRecord(Long id, String title, String language) {
-        this.id = id;
-        this.title = title;
-        this.language = language;
-        this.updatedAt = LocalDateTime.now();
-    }
+    public record SnippetPayload(
+        String id,
+        String language,
+        String content,
+        Instant createdAt
+    ) {}
 
-    public Long getId() {
-        return id;
-    }
+    public static CompletableFuture<List<SnippetPayload>> fetchBatchAsync(List<String> ids) {
+        // 利用 Java 21 虚拟线程执行器实现超轻量高并发
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var tasks = ids.stream()
+                .map(id -> CompletableFuture.supplyAsync(() -> 
+                    new SnippetPayload(id, "Java", "System payload for " + id, Instant.now()), executor))
+                .toList();
 
-    public String getTitle() {
-        return title;
-    }
-
-    @Override
-    public String toString() {
-        return String.format("SnippetRecord[id=%d, title='%s', lang='%s', time=%s]", 
-            id, title, language, updatedAt);
-    }
-
-    public static void main(String[] args) {
-        SnippetRecord record = new SnippetRecord(101L, "Spring Boot Microservice", "Java");
-        System.out.println("Initialized: " + record);
+            return CompletableFuture.allOf(tasks.toArray(CompletableFuture[]::new))
+                .thenApply(v -> tasks.stream().map(CompletableFuture::join).toList());
+        }
     }
 }
 """
@@ -136,21 +178,68 @@ public class SnippetRecord {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Snippet Studio Card</title>
+    <title>Modern Glassmorphism Component</title>
     <style>
-        .glass-card {
-            background: rgba(255, 255, 255, 0.85);
-            backdrop-filter: blur(20px);
-            border-radius: 16px;
-            padding: 24px;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+        :root {
+            --bg-grad: linear-gradient(135deg, #090d16 0%, #111827 100%);
+            --glass-surface: rgba(255, 255, 255, 0.05);
+            --glass-border: rgba(255, 255, 255, 0.12);
+            --primary-accent: #38bdf8;
         }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-grad);
+            display: grid;
+            place-items: center;
+            min-height: 100vh;
+            color: #f8fafc;
+            padding: 20px;
+        }
+        .card {
+            background: var(--glass-surface);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: 20px;
+            padding: 28px;
+            max-width: 360px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+            transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .card:hover { transform: translateY(-3px); }
+        .tag {
+            display: inline-block;
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--primary-accent);
+            margin-bottom: 12px;
+        }
+        h2 { font-size: 20px; font-weight: 600; margin-bottom: 8px; }
+        p { color: #94a3b8; font-size: 13.5px; line-height: 1.6; margin-bottom: 20px; }
+        .action-btn {
+            width: 100%;
+            padding: 12px;
+            background: linear-gradient(135deg, #0284c7, #2563eb);
+            border: none;
+            border-radius: 12px;
+            color: white;
+            font-weight: 600;
+            font-size: 14px;
+            cursor: pointer;
+            box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4);
+        }
+        .action-btn:active { transform: scale(0.98); }
     </style>
 </head>
 <body>
-    <div class="glass-card">
-        <h2>⚡ Modern Glass Effect</h2>
-        <p>Crafted with clean UI and high contrast typography.</p>
+    <div class="card">
+        <span class="tag">Production Ready</span>
+        <h2>⚡ Modern Glass Card</h2>
+        <p>纯 CSS 亚像素级毛玻璃自适应组件。支持原生硬件加速与暗黑模式自然融合。</p>
+        <button class="action-btn" onclick="this.textContent = 'Active State Triggered!'">点击体验响应</button>
     </div>
 </body>
 </html>
@@ -161,26 +250,38 @@ public class SnippetRecord {
         extension = "py",
         fileIconName = "file_py",
         mimeType = "text/x-python",
-        defaultTemplate = """import os
-import json
-from typing import List, Dict, Optional
+        defaultTemplate = """from __future__ import annotations
+import asyncio
+from dataclasses import dataclass
+from typing import Sequence, TypeVar
 
-class SnippetManager:
-    def __init__(self, storage_dir: str = "./snippets"):
-        self.storage_dir = storage_dir
-        os.makedirs(self.storage_dir, exist_ok=True)
-        
-    def export_snippets(self, snippets: List[Dict]) -> bool:
-        \"\"\"Export local code snippets to JSON file.\"\"\"
-        target_path = os.path.join(self.storage_dir, "backup.json")
-        with open(target_path, "w", encoding="utf-8") as f:
-            json.dump(snippets, f, ensure_ascii=False, indent=2)
-        print(f"Successfully exported {len(snippets)} snippets to {target_path}")
-        return True
+T = TypeVar("T")
+
+@dataclass(slots=True, frozen=True)
+class PipelineResult:
+    task_id: str
+    status: str
+    payload: dict[str, str | int]
+
+async def fetch_worker(client_id: str, delay: float) -> PipelineResult:
+    \"\"\"模拟现代非阻塞高并发异步 I/O 工作单元\"\"\"
+    await asyncio.sleep(delay)
+    return PipelineResult(
+        task_id=client_id,
+        status="SUCCESS",
+        payload={"processed_at": 1726000000, "worker": client_id}
+    )
+
+async def main(tasks: Sequence[tuple[str, float]]) -> list[PipelineResult]:
+    # Python 3.11+ 现代结构化并发模型
+    async with asyncio.TaskGroup() as tg:
+        coroutines = [tg.create_task(fetch_worker(tid, delay)) for tid, delay in tasks]
+    return [task.result() for task in coroutines]
 
 if __name__ == "__main__":
-    manager = SnippetManager()
-    print("Snippet manager initialized.")
+    jobs = [("task-alpha", 0.1), ("task-beta", 0.15)]
+    results = asyncio.run(main(jobs))
+    print(f"Pipeline executed successfully: ${'$'}{len(results)} jobs done.")
 """
     ),
     PROMPT(
@@ -188,17 +289,35 @@ if __name__ == "__main__":
         extension = "txt",
         fileIconName = "sparkle",
         mimeType = "text/plain",
-        defaultTemplate = """# Role: Senior Android Architect & Code Reviewer
+        defaultTemplate = """<system_prompt>
+<role>
+资深系统架构师与代码质量审查专家（Staff Software Engineer）
+</role>
 
-## Objective:
-Analyze the provided Kotlin / Jetpack Compose code snippet for:
-1. Performance optimizations (recomposition hygiene, remember, derivedStateOf)
-2. Architecture patterns (Clean MVI / MVVM, unidirectional data flow)
-3. Material 3 compliance and edge-to-edge best practices
+<context>
+你正在对关键业务微服务模块进行严格的代码审查（Code Review）。目标是在保证最高性能与内存安全的同时，提升模块的可维护性与架构扩展性。
+</context>
 
-## Input Constraints:
-- Provide actionable, refactored code blocks
-- Explain the 'Why' behind every architectural decision
+<workflow>
+在输出最终结论前，请严格遵循以下思考链（Chain of Thought）：
+1. 架构定位：识别代码的分层归属与职责边界（SRP 原则）。
+2. 缺陷排查：检查是否存在并发竞争、内存泄露、协程泄漏及异常静默吞没。
+3. 性能优化：评估时间/空间复杂度，提出重组或缓存优化方案。
+4. 改进重构：给出兼顾向后兼容性的最佳工程落地代码。
+</workflow>
+
+<constraints>
+- 必须遵循 SOLID 设计原则与语言官方现代化编程规范。
+- 拒绝模棱两可的泛泛而谈，每个建议必须指出具体的代码行与重构落地代码。
+- 严禁引入非必要的重量级外部依赖。
+</constraints>
+
+<output_schema format="markdown">
+### 1. 架构健康度诊断与关键风险
+### 2. 逐项优化建议与根因分析
+### 3. 重构后的生产级推荐实现代码
+</output_schema>
+</system_prompt>
 """
     ),
     SQL(
@@ -206,27 +325,36 @@ Analyze the provided Kotlin / Jetpack Compose code snippet for:
         extension = "sql",
         fileIconName = "file_sql",
         mimeType = "application/sql",
-        defaultTemplate = """-- 创建代码片段表结构
-CREATE TABLE IF NOT EXISTS snippets (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    title TEXT NOT NULL,
-    language TEXT NOT NULL,
-    content TEXT NOT NULL,
-    is_starred INTEGER DEFAULT 0,
-    git_sync_status TEXT DEFAULT 'LOCAL_ONLY',
-    created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL
-);
-
--- 创建快速查询索引
-CREATE INDEX IF NOT EXISTS idx_snippets_lang ON snippets(language);
-CREATE INDEX IF NOT EXISTS idx_snippets_starred ON snippets(is_starred);
-
--- 查询所有星标片段
-SELECT id, title, language, updated_at
-FROM snippets
-WHERE is_starred = 1
-ORDER BY updated_at DESC;
+        defaultTemplate = """-- 现代分析型 SQL：CTE 公用表表达式与多维度窗口分析函数
+WITH snippet_metrics AS (
+    SELECT 
+        id,
+        title,
+        category,
+        length(content) AS content_length,
+        created_at,
+        ROW_NUMBER() OVER(PARTITION BY category ORDER BY updated_at DESC) AS recency_rank,
+        AVG(length(content)) OVER(PARTITION BY category) AS avg_category_length
+    FROM snippets
+    WHERE is_starred = 1
+),
+ranked_performance AS (
+    SELECT 
+        *,
+        content_length - avg_category_length AS diff_from_mean,
+        DENSE_RANK() OVER(ORDER BY content_length DESC) AS global_size_rank
+    FROM snippet_metrics
+)
+SELECT 
+    id,
+    title,
+    category,
+    content_length,
+    ROUND(diff_from_mean, 2) AS length_deviation,
+    global_size_rank
+FROM ranked_performance
+WHERE recency_rank <= 3
+ORDER BY category ASC, recency_rank ASC;
 """
     ),
     JSON(
@@ -235,18 +363,27 @@ ORDER BY updated_at DESC;
         fileIconName = "file_json",
         mimeType = "application/json",
         defaultTemplate = """{
-  "app": "Snippet Studio",
-  "version": "1.0.0",
-  "sync": {
-    "provider": "GitHub Gists",
-    "autoSync": true,
-    "lastSynced": "2026-09-02T10:30:00Z"
+  "code": 200,
+  "message": "Operation completed successfully",
+  "data": {
+    "collection": "snippets",
+    "items": [
+      {
+        "id": "snp_940182",
+        "title": "MVI Architecture Template",
+        "language": "Kotlin",
+        "is_starred": true,
+        "metrics": { "lines": 42, "views": 128 },
+        "tags": ["Android", "Architecture", "Compose"]
+      }
+    ]
   },
-  "settings": {
-    "theme": "Tokyo Night",
-    "editorFontSize": 14,
-    "lineNumbers": true
-  }
+  "pagination": {
+    "has_more": true,
+    "next_cursor": "eyJpZCI6OTQwMTgyfQ==",
+    "total_count": 156
+  },
+  "trace_id": "req_01h9v8wz58k2819x"
 }
 """
     ),
@@ -256,19 +393,32 @@ ORDER BY updated_at DESC;
         fileIconName = "file_css",
         mimeType = "text/css",
         defaultTemplate = """:root {
-    --primary-glow: #38bdf8;
-    --card-surface: rgba(30, 41, 59, 0.8);
-    --border-subtle: rgba(255, 255, 255, 0.1);
+    --brand-primary: hsl(217, 91%, 60%);
+    --surface-bg: hsl(222, 47%, 11%);
+    --text-main: hsl(210, 40%, 98%);
+    --radius-md: 14px;
+    --transition-snappy: 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.code-container {
-    display: flex;
-    flex-direction: column;
-    background: var(--card-surface);
-    border: 1px solid var(--border-subtle);
-    border-radius: 12px;
-    padding: 16px;
-    font-family: 'SF Mono', Consolas, monospace;
+.snippet-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(clamp(280px, 40vw, 360px), 1fr));
+    gap: 1.25rem;
+    padding: 1.5rem;
+}
+
+.snippet-card {
+    background: var(--surface-bg);
+    border: 1px solid hsl(217, 33%, 20%);
+    border-radius: var(--radius-md);
+    padding: 1.25rem;
+    transition: transform var(--transition-snappy), border-color var(--transition-snappy);
+    will-change: transform;
+}
+
+.snippet-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--brand-primary);
 }
 """
     ),
@@ -277,22 +427,49 @@ ORDER BY updated_at DESC;
         extension = "rs",
         fileIconName = "file_rs",
         mimeType = "text/x-rust",
-        defaultTemplate = """use std::collections::HashMap;
+        defaultTemplate = """use std::fmt;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+#[derive(Debug)]
+pub enum StudioError {
+    EmptyContent,
+    StorageFailure(String),
+}
+
+impl fmt::Display for StudioError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::EmptyContent => write!(f, "Snippet content cannot be empty"),
+            Self::StorageFailure(msg) => write!(f, "Storage I/O failed: {msg}"),
+        }
+    }
+}
+
+impl std::error::Error for StudioError {}
 
 #[derive(Debug, Clone)]
-pub struct Snippet {
+pub struct SnippetRecord {
     pub id: u64,
     pub title: String,
-    pub content: String,
-    pub starred: bool,
+    pub timestamp: u64,
 }
 
-pub fn filter_starred(snippets: &[Snippet]) -> Vec<&Snippet> {
-    snippets.iter().filter(|s| s.starred).collect()
-}
+impl SnippetRecord {
+    pub fn new(id: u64, title: &str) -> Result<Self, StudioError> {
+        if title.trim().is_empty() {
+            return Err(StudioError::EmptyContent);
+        }
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|e| StudioError::StorageFailure(e.to_string()))?
+            .as_secs();
 
-fn main() {
-    println!("Snippet Studio Rust Engine Ready");
+        Ok(Self {
+            id,
+            title: title.to_string(),
+            timestamp: now,
+        })
+    }
 }
 """
     ),
@@ -304,27 +481,58 @@ fn main() {
         defaultTemplate = """package main
 
 import (
-	"encoding/json"
+	"context"
 	"fmt"
+	"sync"
 	"time"
 )
 
-type Snippet struct {
-	ID        int64     `json:"id"`
-	Title     string    `json:"title"`
-	Language  string    `json:"language"`
-	UpdatedAt time.Time `json:"updated_at"`
+type Job struct {
+	ID    int
+	Input string
+}
+
+type Result struct {
+	JobID  int
+	Output string
+	Err    error
+}
+
+func Worker(ctx context.Context, id int, jobs <-chan Job, results chan<- Result, wg *sync.WaitGroup) {
+	defer wg.Done()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case job, ok := <-jobs:
+			if !ok {
+				return
+			}
+			// 执行工作处理并返回结果
+			results <- Result{JobID: job.ID, Output: fmt.Sprintf("Worker [%d] processed: %s", id, job.Input)}
+		}
+	}
 }
 
 func main() {
-	s := Snippet{
-		ID:        101,
-		Title:     "Go Git Sync Handler",
-		Language:  "Go",
-		UpdatedAt: time.Now(),
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	jobs := make(chan Job, 10)
+	results := make(chan Result, 10)
+	var wg sync.WaitGroup
+
+	for w := 1; w <= 3; w++ {
+		wg.Add(1)
+		go Worker(ctx, w, jobs, results, &wg)
 	}
-	data, _ := json.MarshalIndent(s, "", "  ")
-	fmt.Println(string(data))
+
+	for j := 1; j <= 5; j++ {
+		jobs <- Job{ID: j, Input: fmt.Sprintf("Snippet-Task-%d", j)}
+	}
+	close(jobs)
+	wg.Wait()
+	close(results)
 }
 """
     ),
@@ -334,23 +542,32 @@ func main() {
         fileIconName = "file_sh",
         mimeType = "application/x-sh",
         defaultTemplate = """#!/usr/bin/env bash
-# Git snippet backup automated script
+# 生产级代码片段本地与远程增量同步守护脚本
 set -euo pipefail
+IFS=${'$'}'\\n\\t'
 
-REPO_DIR="${'$'}{HOME}/.snippet_studio_git"
-echo "==> Syncing snippets to remote Git repository..."
+readonly LOCK_FILE="/tmp/snippet_studio_sync.lock"
+readonly LOG_TAG="[SnippetStudio-Sync]"
 
-if [ ! -d "${'$'}REPO_DIR" ]; then
-    git clone https://github.com/user/my-snippets.git "${'$'}REPO_DIR"
+log_info() { printf "\\033[32m%s [INFO] %s\\033[0m\\n" "${'$'}LOG_TAG" "${'$'}*"; }
+log_err()  { printf "\\033[31m%s [ERROR] %s\\033[0m\\n" "${'$'}LOG_TAG" "${'$'}*" >&2; }
+
+cleanup() {
+    rm -f "${'$'}LOCK_FILE"
+    log_info "资源清理完成，释放执行锁。"
+}
+trap cleanup EXIT INT TERM
+
+# 防重入互斥锁控制
+if [ -e "${'$'}LOCK_FILE" ]; then
+    log_err "已有同步任务运行中 (Lock: ${'$'}LOCK_FILE)，退出本次执行。"
+    exit 1
 fi
+touch "${'$'}LOCK_FILE"
 
-cd "${'$'}REPO_DIR"
-git pull origin main --rebase
-git add .
-git commit -m "Auto sync code snippets - $(date +'%Y-%m-%d %H:%M:%S')" || true
-git push origin main
-
-echo "==> Done!"
+log_info "开始执行增量代码片段归档与健康校验..."
+# 核心业务逻辑执行区
+log_info "所有任务执行成功完成。"
 """
     );
 

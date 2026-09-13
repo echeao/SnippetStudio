@@ -84,7 +84,7 @@ abstract class AppDatabase : RoomDatabase() {
                 SnippetTemplateEntity(
                     id = 1L,
                     title = "Kotlin",
-                    description = "Android & 协程代码",
+                    description = "Android 架构 & 状态协程",
                     languageName = "Kotlin",
                     templateContent = CodeLanguage.KOTLIN.defaultTemplate,
                     iconKey = "code",
@@ -95,7 +95,7 @@ abstract class AppDatabase : RoomDatabase() {
                 SnippetTemplateEntity(
                     id = 2L,
                     title = "Python",
-                    description = "脚本与数据分析",
+                    description = "现代异步管道 & 类型系统",
                     languageName = "Python",
                     templateContent = CodeLanguage.PYTHON.defaultTemplate,
                     iconKey = "terminal",
@@ -106,7 +106,7 @@ abstract class AppDatabase : RoomDatabase() {
                 SnippetTemplateEntity(
                     id = 3L,
                     title = "JavaScript",
-                    description = "全栈与业务函数",
+                    description = "现代异步并发与网络控制",
                     languageName = "JavaScript",
                     templateContent = CodeLanguage.JAVASCRIPT.defaultTemplate,
                     iconKey = "javascript",
@@ -117,7 +117,7 @@ abstract class AppDatabase : RoomDatabase() {
                 SnippetTemplateEntity(
                     id = 4L,
                     title = "Prompt",
-                    description = "AI 专家通用提示词",
+                    description = "AI 专家结构化思维链",
                     languageName = "Prompt",
                     templateContent = CodeLanguage.PROMPT.defaultTemplate,
                     iconKey = "prompt",
@@ -128,7 +128,7 @@ abstract class AppDatabase : RoomDatabase() {
                 SnippetTemplateEntity(
                     id = 5L,
                     title = "Markdown",
-                    description = "技术文档与日志",
+                    description = "技术设计与架构决策 ADR",
                     languageName = "Markdown",
                     templateContent = CodeLanguage.MARKDOWN.defaultTemplate,
                     iconKey = "article",
@@ -139,7 +139,7 @@ abstract class AppDatabase : RoomDatabase() {
                 SnippetTemplateEntity(
                     id = 6L,
                     title = "HTML/Web",
-                    description = "前端结构与组件",
+                    description = "毛玻璃美学与交互组件",
                     languageName = "HTML",
                     templateContent = CodeLanguage.HTML.defaultTemplate,
                     iconKey = "web",
@@ -190,6 +190,28 @@ abstract class AppDatabase : RoomDatabase() {
                                     val duplicates = list.drop(1)
                                     for (dup in duplicates) {
                                         templateDao.deleteTemplateById(dup.id)
+                                    }
+                                }
+                            }
+
+                            // 🌟 智能平滑同步机制：
+                            // 若内置出厂模板（isPreset = true）仍存在，自动平滑升级其描述与内容为最新工业级代表性片段
+                            // 绝不影响用户的任何自定义模板（isPreset = false）
+                            val defaultPresets = getDefaultPresetTemplates().associateBy { it.id }
+                            for (existing in presetTemplates) {
+                                val latestDefault = defaultPresets[existing.id]
+                                if (latestDefault != null) {
+                                    // 仅当描述或模板内容有演进更新时执行更新，避免无谓的 IO 写入开销
+                                    if (existing.description != latestDefault.description ||
+                                        existing.templateContent != latestDefault.templateContent
+                                    ) {
+                                        templateDao.updateTemplate(
+                                            existing.copy(
+                                                title = latestDefault.title,
+                                                description = latestDefault.description,
+                                                templateContent = latestDefault.templateContent
+                                            )
+                                        )
                                     }
                                 }
                             }
