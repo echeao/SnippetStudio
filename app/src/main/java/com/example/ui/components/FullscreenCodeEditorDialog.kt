@@ -130,7 +130,9 @@ fun FullscreenCodeEditorDialog(
     var isStarred by remember(snippet) { mutableStateOf(snippet?.isStarred ?: false) }
     var tags by remember(snippet) { mutableStateOf(snippet?.tags ?: "") }
 
-    // 🌟 退出自动保存函数：若存在变动或新建内容则自动落盘并排队触发静默推送备份，绝不丢数据
+    val initialTitle = remember(snippet) { snippet?.title ?: "" }
+
+    // 🌟 退出自动保存函数：若存在变动或新建有效内容则自动落盘并排队触发静默推送备份，绝不丢数据
     val handleExitWithAutoSave: () -> Unit = {
         val isExistingSnippet = snippet != null && snippet.id > 0L
         val hasChangesOnExisting = isExistingSnippet && (
@@ -139,7 +141,11 @@ fun FullscreenCodeEditorDialog(
             selectedCategory != snippet.category ||
             tags != snippet.tags
         )
-        val hasContentOnNew = !isExistingSnippet && (content.isNotBlank() || title.isNotBlank())
+        // 🌟 核心防空文件策略：新建片段时，只有在用户输入了非空正文、或用户主动修改了标题时才视为有效内容并保存；
+        // 若正文全空且标题仍为系统自动赋予的初始默认占位标题（或空白），则判定为取消新建，直接关闭退出，绝不留底生成空文件！
+        val hasExplicitTitleChange = title.isNotBlank() && title.trim() != initialTitle.trim()
+        val hasMeaningfulContent = content.isNotBlank()
+        val hasContentOnNew = !isExistingSnippet && (hasMeaningfulContent || hasExplicitTitleChange)
 
         if (hasChangesOnExisting) {
             haptics.tick()
