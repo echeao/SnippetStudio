@@ -645,7 +645,8 @@ fun StorageStatusBadge(
     storageSource: String,
     gitSyncStatus: String,
     localFileName: String? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val haptics = rememberAppHaptics()
@@ -674,8 +675,12 @@ fun StorageStatusBadge(
         modifier = modifier
             .clip(RoundedCornerShape(6.dp))
             .clickable {
-                haptics.subtle()
-                Toast.makeText(context, tooltipText, Toast.LENGTH_SHORT).show()
+                if (onClick != null) {
+                    onClick()
+                } else {
+                    haptics.subtle()
+                    Toast.makeText(context, tooltipText, Toast.LENGTH_SHORT).show()
+                }
             }
     ) {
         Row(
@@ -750,15 +755,20 @@ fun StorageStatusBadge(
 }
 
 /**
- * 针对 SnippetEntity 的便捷重载
+ * 针对 SnippetEntity 的便捷重载（支持透传自定义点击下钻）
  */
 @Composable
-fun StorageStatusBadge(snippet: SnippetEntity, modifier: Modifier = Modifier) {
+fun StorageStatusBadge(
+    snippet: SnippetEntity,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
+) {
     StorageStatusBadge(
         storageSource = snippet.storageSource,
         gitSyncStatus = snippet.gitSyncStatus,
         localFileName = snippet.localFileName,
-        modifier = modifier
+        modifier = modifier,
+        onClick = onClick
     )
 }
 

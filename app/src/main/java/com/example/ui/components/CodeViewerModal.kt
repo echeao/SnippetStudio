@@ -180,7 +180,8 @@ fun CodeViewerModal(
                 .padding(horizontal = 14.dp)
                 .padding(bottom = 8.dp)
         ) {
-            // Clean Top Bar: [Close] [Language] [Badge] ---- [Wrap] [Fullscreen] [Star] [Copy] [Edit] [More]
+            // 极简顶栏布局：[Language] [StorageStatusBadge] ---------------- [Fullscreen] [Edit] [More]
+            // 遵循 Apple Design 层级收敛与 HyperOS 呼吸感规范，彻底消除 40dp 溢出裁切缺陷
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -188,32 +189,11 @@ fun CodeViewerModal(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Left: Close button + Language pill + Git badge
+                // 左侧：语言分类微晶胶囊 + 存储/同步状态微晶徽标（支持点击直达历史时光机）
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    FilledTonalIconButton(
-                        onClick = {
-                            haptics.tick()
-                            onDismiss()
-                        },
-                        shape = CircleShape,
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
-                        modifier = Modifier
-                            .size(34.dp)
-                            .bouncyPress(scaleDown = 0.88f)
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.Action.Close,
-                            contentDescription = "关闭",
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
-
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = getLanguageColor(snippet.category).copy(alpha = 0.12f),
@@ -231,20 +211,25 @@ fun CodeViewerModal(
                         )
                     }
 
-                    // 存储来源与 Git 同步状态极简微图标徽标 (形态 B - 纯色彩矢量微图标)
-                    StorageStatusBadge(snippet = snippet)
+                    // 存储来源与 Git 同步状态极简微图标徽标（点击直达历史时光机，形成左侧快捷感知下钻通道）
+                    StorageStatusBadge(
+                        snippet = snippet,
+                        onClick = {
+                            if (onOpenSnapshotHistory != null) {
+                                haptics.tick()
+                                onOpenSnapshotHistory(snippet)
+                            } else {
+                                haptics.subtle()
+                            }
+                        }
+                    )
                 }
 
-                // Right Actions
+                // 右侧核心操作组（聚焦全屏沉浸、主编辑行动与收拢菜单，保留充裕留白与零误触）
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    // 🌟 遵循 Apple Design 层级收敛原则 (Simplicity & Hierarchy)：
-                    // 彻底根绝 8 个按钮横向硬塞的逼仄杂乱，顶栏右侧仅保留最关键高频的 3 个操作组：
-                    // [全屏阅读] + [收藏] + [主编辑胶囊] + [更多 ⋯ 菜单]
-                    // 次要操作（折行切换、复制代码等）收纳进更多菜单，给予界面从容呼吸感与单手防误触余量
-
                     // 1. 全屏沉浸阅读
                     IconButton(
                         onClick = {
@@ -264,43 +249,7 @@ fun CodeViewerModal(
                         )
                     }
 
-                    // 2. 快速复制全文/代码
-                    IconButton(
-                        onClick = {
-                            haptics.confirm()
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            val clip = ClipData.newPlainText(if (isMarkdownSnippet) "Markdown Text" else "Code", snippet.content)
-                            clipboard.setPrimaryClip(clip)
-                            onToast(if (isMarkdownSnippet && isPreviewActive) "Markdown 全文已复制" else "代码已复制到剪贴板")
-                        },
-                        modifier = Modifier
-                            .size(34.dp)
-                            .bouncyPress(scaleDown = 0.86f)
-                            .testTag("viewer_quick_copy_btn")
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.Action.Copy.outlined,
-                            contentDescription = if (isMarkdownSnippet && isPreviewActive) "复制 Markdown 全文" else "复制代码",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.5.dp)
-                        )
-                    }
-
-                    // 3. 收藏切换
-                    AnimatedStateIcon(
-                        isActive = snippet.isStarred,
-                        activeIcon = AppIcons.Action.Star.filled,
-                        inactiveIcon = AppIcons.Action.Star.outlined,
-                        activeTint = BrandAmber,
-                        inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        contentDescription = "收藏",
-                        iconSize = 20.dp,
-                        onClick = {
-                            onToggleStar(snippet.id)
-                        }
-                    )
-
-                    // 3.5. 若存在冲突，优先呈现醒目冲突裁决按钮
+                    // 1.5 若存在冲突，优先呈现醒目冲突裁决按钮
                     if (snippet.gitSyncStatus == "CONFLICT") {
                         FilledTonalButton(
                             onClick = {
@@ -327,7 +276,7 @@ fun CodeViewerModal(
                         }
                     }
 
-                    // 4. 核心主编辑按钮（Apple 质感胶囊）
+                    // 2. 核心主编辑按钮（Apple 质感胶囊）
                     FilledTonalButton(
                         onClick = {
                             haptics.confirm()
@@ -354,7 +303,7 @@ fun CodeViewerModal(
                         Text("编辑", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                     }
 
-                    // 5. 优雅收拢的更多操作菜单（包含复制、折行等辅助功能）
+                    // 3. 优雅收拢的更多操作菜单（包含复制、收藏、历史时光机、折行、外部打开等）
                     Box {
                         IconButton(
                             onClick = {
@@ -378,6 +327,169 @@ fun CodeViewerModal(
                             expanded = isMenuExpanded,
                             onDismissRequest = { isMenuExpanded = false }
                         ) {
+                            // 1. 复制操作
+                            DropdownMenuItem(
+                                text = { Text(if (isMarkdownSnippet && isPreviewActive) "复制 Markdown 文本" else "复制代码") },
+                                leadingIcon = {
+                                    Icon(AppIcons.Action.Copy.outlined, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                },
+                                onClick = {
+                                    isMenuExpanded = false
+                                    haptics.confirm()
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    val clip = ClipData.newPlainText(if (isMarkdownSnippet) "Markdown Text" else "code", currentContent)
+                                    clipboard.setPrimaryClip(clip)
+                                    onToast(if (isMarkdownSnippet && isPreviewActive) "Markdown 全文已复制" else "代码已复制到剪贴板")
+                                },
+                                modifier = Modifier.testTag("viewer_copy_btn")
+                            )
+
+                            // 2. 标为收藏 / 取消收藏
+                            DropdownMenuItem(
+                                text = { Text(if (snippet.isStarred) "取消收藏" else "标为收藏") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (snippet.isStarred) AppIcons.Action.Star.filled else AppIcons.Action.Star.outlined,
+                                        contentDescription = null,
+                                        tint = if (snippet.isStarred) BrandAmber else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                },
+                                onClick = {
+                                    isMenuExpanded = false
+                                    haptics.tick()
+                                    onToggleStar(snippet.id)
+                                    onToast(if (snippet.isStarred) "已取消收藏" else "已添加到收藏")
+                                },
+                                modifier = Modifier.testTag("viewer_menu_toggle_star")
+                            )
+
+                            // 3. 本地历史快照时光机（最近 2 次备份）
+                            if (onOpenSnapshotHistory != null) {
+                                DropdownMenuItem(
+                                    text = { Text("历史快照时光机 (最近2次)") },
+                                    leadingIcon = {
+                                        Icon(AppIcons.State.History, contentDescription = null, tint = BrandBlue)
+                                    },
+                                    onClick = {
+                                        isMenuExpanded = false
+                                        haptics.tick()
+                                        onOpenSnapshotHistory(snippet)
+                                    },
+                                    modifier = Modifier.testTag("viewer_menu_snapshot_history")
+                                )
+                            }
+
+                            // 4. 裁决版本冲突 (Git Diff)
+                            if (snippet.gitSyncStatus == "CONFLICT" && onOpenConflict != null) {
+                                DropdownMenuItem(
+                                    text = { Text("裁决版本冲突 (Git Diff)") },
+                                    leadingIcon = {
+                                        Icon(AppIcons.State.Warning, contentDescription = null, tint = BrandAmber)
+                                    },
+                                    onClick = {
+                                        isMenuExpanded = false
+                                        haptics.confirm()
+                                        onOpenConflict(snippet)
+                                    }
+                                )
+                            }
+
+                            // 5. 代码自动折行 / 单行展示切换
+                            if (!isPreviewActive) {
+                                DropdownMenuItem(
+                                    text = { Text(if (isWordWrap) "单行展示 (横向滚动)" else "自动折行") },
+                                    leadingIcon = {
+                                        Icon(AppIcons.Editor.WrapText, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    },
+                                    onClick = {
+                                        isMenuExpanded = false
+                                        haptics.tick()
+                                        isWordWrap = !isWordWrap
+                                        onToast(if (isWordWrap) "已开启代码自动折行" else "已开启长行横向滚动")
+                                    },
+                                    modifier = Modifier.testTag("viewer_word_wrap_btn")
+                                )
+                            }
+
+                            // 6. 重命名标题
+                            if (onRename != null) {
+                                DropdownMenuItem(
+                                    text = { Text("重命名标题") },
+                                    leadingIcon = {
+                                        Icon(AppIcons.Action.Rename.outlined, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    },
+                                    onClick = {
+                                        isMenuExpanded = false
+                                        haptics.tick()
+                                        onRename(snippet)
+                                    },
+                                    modifier = Modifier.testTag("viewer_menu_rename")
+                                )
+                            }
+
+                            // 7. 同步至 Git
+                            DropdownMenuItem(
+                                text = { Text("同步至 Git") },
+                                leadingIcon = {
+                                    Icon(AppIcons.Cloud.CloudSync.outlined, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                },
+                                onClick = {
+                                    isMenuExpanded = false
+                                    onSyncGit(snippet)
+                                },
+                                modifier = Modifier.testTag("viewer_sync_git")
+                            )
+
+                            // 8. 落盘至手机本地文件夹
+                            if (snippet.storageSource != "LOCAL_DISK" && onExportLocalFolder != null) {
+                                DropdownMenuItem(
+                                    text = { Text("落盘至手机文件夹") },
+                                    leadingIcon = {
+                                        Icon(AppIcons.Action.Export.outlined, contentDescription = null, tint = BrandEmerald)
+                                    },
+                                    onClick = {
+                                        isMenuExpanded = false
+                                        haptics.confirm()
+                                        onExportLocalFolder(snippet)
+                                    },
+                                    modifier = Modifier.testTag("viewer_export_local_folder")
+                                )
+                            }
+
+                            // 9. 系统分享
+                            DropdownMenuItem(
+                                text = { Text("系统分享") },
+                                leadingIcon = {
+                                    Icon(AppIcons.Action.Share.outlined, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                },
+                                onClick = {
+                                    isMenuExpanded = false
+                                    val sendIntent = Intent().apply {
+                                        action = Intent.ACTION_SEND
+                                        putExtra(Intent.EXTRA_TITLE, snippet.title)
+                                        putExtra(Intent.EXTRA_TEXT, snippet.content)
+                                        type = "text/plain"
+                                    }
+                                    context.startActivity(Intent.createChooser(sendIntent, "分享代码片段"))
+                                }
+                            )
+
+                            // 10. 在浏览器中查看 Git
+                            if (!snippet.gitHtmlUrl.isNullOrBlank()) {
+                                DropdownMenuItem(
+                                    text = { Text("在浏览器中查看 Git") },
+                                    leadingIcon = {
+                                        Icon(AppIcons.Action.JumpExternal, contentDescription = null, tint = BrandBlue)
+                                    },
+                                    onClick = {
+                                        isMenuExpanded = false
+                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(snippet.gitHtmlUrl))
+                                        context.startActivity(intent)
+                                    }
+                                )
+                            }
+
+                            // 11. Markdown / 网页预览增强组
                             if (isPreviewSupported && isPreviewActive) {
                                 DropdownMenuItem(
                                     text = { Text(if (isMarkdownSnippet) "刷新 Markdown 预览" else "刷新网页预览") },
@@ -460,139 +572,6 @@ fun CodeViewerModal(
                                         modifier = Modifier.testTag("viewer_btn_toggle_desktop_mode")
                                     )
                                 }
-                            }
-
-                            DropdownMenuItem(
-                                text = { Text(if (isMarkdownSnippet && isPreviewActive) "复制 Markdown 文本" else "复制代码") },
-                                leadingIcon = {
-                                    Icon(AppIcons.Action.Copy.outlined, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                },
-                                onClick = {
-                                    isMenuExpanded = false
-                                    haptics.confirm()
-                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    val clip = ClipData.newPlainText(if (isMarkdownSnippet) "Markdown Text" else "code", currentContent)
-                                    clipboard.setPrimaryClip(clip)
-                                    onToast(if (isMarkdownSnippet && isPreviewActive) "Markdown 全文已复制" else "代码已复制到剪贴板")
-                                },
-                                modifier = Modifier.testTag("viewer_copy_btn")
-                            )
-
-                            if (onRename != null) {
-                                DropdownMenuItem(
-                                    text = { Text("重命名标题") },
-                                    leadingIcon = {
-                                        Icon(AppIcons.Action.Rename.outlined, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                    },
-                                    onClick = {
-                                        isMenuExpanded = false
-                                        haptics.tick()
-                                        onRename(snippet)
-                                    },
-                                    modifier = Modifier.testTag("viewer_menu_rename")
-                                )
-                            }
-
-                            if (!isPreviewActive) {
-                                DropdownMenuItem(
-                                    text = { Text(if (isWordWrap) "单行展示 (横向滚动)" else "自动折行") },
-                                    leadingIcon = {
-                                        Icon(AppIcons.Editor.WrapText, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    },
-                                    onClick = {
-                                        isMenuExpanded = false
-                                        haptics.tick()
-                                        isWordWrap = !isWordWrap
-                                        onToast(if (isWordWrap) "已开启代码自动折行" else "已开启长行横向滚动")
-                                    },
-                                    modifier = Modifier.testTag("viewer_word_wrap_btn")
-                                )
-                            }
-
-                            if (onOpenSnapshotHistory != null) {
-                                DropdownMenuItem(
-                                    text = { Text("历史快照时光机 (最近2次)") },
-                                    leadingIcon = {
-                                        Icon(AppIcons.State.History, contentDescription = null, tint = BrandBlue)
-                                    },
-                                    onClick = {
-                                        isMenuExpanded = false
-                                        haptics.tick()
-                                        onOpenSnapshotHistory(snippet)
-                                    }
-                                )
-                            }
-
-                            if (snippet.gitSyncStatus == "CONFLICT" && onOpenConflict != null) {
-                                DropdownMenuItem(
-                                    text = { Text("裁决版本冲突 (Git Diff)") },
-                                    leadingIcon = {
-                                        Icon(AppIcons.State.Warning, contentDescription = null, tint = BrandAmber)
-                                    },
-                                    onClick = {
-                                        isMenuExpanded = false
-                                        haptics.confirm()
-                                        onOpenConflict(snippet)
-                                    }
-                                )
-                            }
-
-                            DropdownMenuItem(
-                                text = { Text("同步至 Git") },
-                                leadingIcon = {
-                                    Icon(AppIcons.Cloud.CloudSync.outlined, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                },
-                                onClick = {
-                                    isMenuExpanded = false
-                                    onSyncGit(snippet)
-                                },
-                                modifier = Modifier.testTag("viewer_sync_git")
-                            )
-
-                            if (snippet.storageSource != "LOCAL_DISK" && onExportLocalFolder != null) {
-                                DropdownMenuItem(
-                                    text = { Text("落盘至手机文件夹") },
-                                    leadingIcon = {
-                                        Icon(AppIcons.Action.Export.outlined, contentDescription = null, tint = BrandEmerald)
-                                    },
-                                    onClick = {
-                                        isMenuExpanded = false
-                                        haptics.confirm()
-                                        onExportLocalFolder(snippet)
-                                    },
-                                    modifier = Modifier.testTag("viewer_export_local_folder")
-                                )
-                            }
-
-                            DropdownMenuItem(
-                                text = { Text("系统分享") },
-                                leadingIcon = {
-                                    Icon(AppIcons.Action.Share.outlined, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                },
-                                onClick = {
-                                    isMenuExpanded = false
-                                    val sendIntent = Intent().apply {
-                                        action = Intent.ACTION_SEND
-                                        putExtra(Intent.EXTRA_TITLE, snippet.title)
-                                        putExtra(Intent.EXTRA_TEXT, snippet.content)
-                                        type = "text/plain"
-                                    }
-                                    context.startActivity(Intent.createChooser(sendIntent, "分享代码片段"))
-                                }
-                            )
-
-                            if (!snippet.gitHtmlUrl.isNullOrBlank()) {
-                                DropdownMenuItem(
-                                    text = { Text("在浏览器中查看 Git") },
-                                    leadingIcon = {
-                                        Icon(AppIcons.Action.JumpExternal, contentDescription = null, tint = BrandBlue)
-                                    },
-                                    onClick = {
-                                        isMenuExpanded = false
-                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(snippet.gitHtmlUrl))
-                                        context.startActivity(intent)
-                                    }
-                                )
                             }
                         }
                     }
