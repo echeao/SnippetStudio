@@ -378,7 +378,18 @@ fun SnippetCard(
                             if (isMenuOpen) {
                                 DropdownMenu(
                                     expanded = isMenuOpen,
-                                    onDismissRequest = { isMenuOpen = false }
+                                    onDismissRequest = { isMenuOpen = false },
+                                    shape = RoundedCornerShape(20.dp),
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    tonalElevation = 6.dp,
+                                    shadowElevation = 10.dp,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .border(
+                                            0.8.dp,
+                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                            RoundedCornerShape(20.dp)
+                                        )
                                 ) {
                                     DropdownMenuItem(
                                         text = {
@@ -386,10 +397,10 @@ fun SnippetCard(
                                                 Icon(
                                                     imageVector = AppIcons.Action.Edit.outlined,
                                                     contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     modifier = Modifier.size(16.dp)
                                                 )
-                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Spacer(modifier = Modifier.width(10.dp))
                                                 Text("查看 / 编辑代码", fontSize = 13.5.sp)
                                             }
                                         },
@@ -406,10 +417,10 @@ fun SnippetCard(
                                                     Icon(
                                                         imageVector = AppIcons.Action.Rename.outlined,
                                                         contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                         modifier = Modifier.size(16.dp)
                                                     )
-                                                    Spacer(modifier = Modifier.width(8.dp))
+                                                    Spacer(modifier = Modifier.width(10.dp))
                                                     Text("重命名标题", fontSize = 13.5.sp)
                                                 }
                                             },
@@ -429,10 +440,10 @@ fun SnippetCard(
                                                     Icon(
                                                         imageVector = AppIcons.Cloud.CloudSync.outlined,
                                                         contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                         modifier = Modifier.size(16.dp)
                                                     )
-                                                    Spacer(modifier = Modifier.width(8.dp))
+                                                    Spacer(modifier = Modifier.width(10.dp))
                                                     Text("同步至 Git", fontSize = 13.5.sp)
                                                 }
                                             },
@@ -453,7 +464,7 @@ fun SnippetCard(
                                                         tint = BrandEmerald,
                                                         modifier = Modifier.size(16.dp)
                                                     )
-                                                    Spacer(modifier = Modifier.width(8.dp))
+                                                    Spacer(modifier = Modifier.width(10.dp))
                                                     Text("落盘至手机文件夹", fontSize = 13.5.sp)
                                                 }
                                             },
@@ -472,10 +483,10 @@ fun SnippetCard(
                                                     Icon(
                                                         imageVector = AppIcons.Settings.Folder.outlined,
                                                         contentDescription = null,
-                                                        tint = BrandBlue,
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                         modifier = Modifier.size(16.dp)
                                                     )
-                                                    Spacer(modifier = Modifier.width(8.dp))
+                                                    Spacer(modifier = Modifier.width(10.dp))
                                                     Text("移动至文件夹...", fontSize = 13.5.sp)
                                                 }
                                             },
@@ -497,7 +508,7 @@ fun SnippetCard(
                                                     tint = BrandRose,
                                                     modifier = Modifier.size(16.dp)
                                                 )
-                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Spacer(modifier = Modifier.width(10.dp))
                                                 Text("删除代码片段", fontSize = 13.5.sp, color = BrandRose, fontWeight = FontWeight.SemiBold)
                                             }
                                         },
@@ -591,31 +602,11 @@ fun SnippetCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    // Category pill with refined micro-border
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = langColor.copy(alpha = 0.12f),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            langColor.copy(alpha = 0.25f)
-                        )
-                    ) {
-                        Text(
-                            text = snippet.category,
-                            style = CodeTypography.tagMonospace,
-                            color = langColor,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-
-                    // 存储来源与 Git 同步状态极简微图标徽标 (形态 B - 纯色彩矢量微图标)
-                    StorageStatusBadge(snippet = snippet)
-                }
+                // 语言与存储状态一体化双段微晶胶囊 [ Markdown │ 📁 ☁ ]（100% 视觉语言对齐）
+                UnifiedLanguageStatusCapsule(
+                    category = snippet.category,
+                    snippet = snippet
+                )
 
                 Text(
                     text = "${snippet.lineCount} 行 · ${snippet.byteCount} B",
@@ -683,72 +674,188 @@ fun StorageStatusBadge(
                 }
             }
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        StorageStatusMicroIcons(
+            storageSource = storageSource,
+            gitSyncStatus = gitSyncStatus,
             modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.5.dp)
-        ) {
-            if (isDisk) {
+        )
+    }
+}
+
+/**
+ * 纯状态微矢量图标组（用于徽标与双段一体化胶囊复用）
+ */
+@Composable
+fun StorageStatusMicroIcons(
+    storageSource: String,
+    gitSyncStatus: String,
+    modifier: Modifier = Modifier
+) {
+    val isDisk = storageSource == "LOCAL_DISK"
+    val isConflict = gitSyncStatus == "CONFLICT"
+    val isSynced = gitSyncStatus == "SYNCED"
+    val isModified = gitSyncStatus == "MODIFIED" || gitSyncStatus == "LOCAL_ONLY"
+    val isError = gitSyncStatus == "ERROR"
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        modifier = modifier
+    ) {
+        if (isDisk) {
+            Icon(
+                imageVector = AppIcons.Settings.Folder.outlined,
+                contentDescription = null,
+                tint = BrandBlue,
+                modifier = Modifier.size(11.5.dp)
+            )
+        }
+
+        when {
+            isConflict -> {
                 Icon(
-                    imageVector = AppIcons.Settings.Folder.outlined,
+                    imageVector = AppIcons.State.Warning,
                     contentDescription = null,
-                    tint = BrandBlue,
+                    tint = BrandAmber,
                     modifier = Modifier.size(11.5.dp)
                 )
             }
-
-            when {
-                isConflict -> {
+            isSynced -> {
+                Icon(
+                    imageVector = AppIcons.Cloud.Done.outlined,
+                    contentDescription = null,
+                    tint = BrandEmerald,
+                    modifier = Modifier.size(11.5.dp)
+                )
+            }
+            isModified -> {
+                if (isDisk) {
                     Icon(
-                        imageVector = AppIcons.State.Warning,
+                        imageVector = AppIcons.Cloud.Sync.outlined,
                         contentDescription = null,
                         tint = BrandAmber,
                         modifier = Modifier.size(11.5.dp)
                     )
-                }
-                isSynced -> {
+                } else {
                     Icon(
-                        imageVector = AppIcons.Cloud.Done.outlined,
+                        imageVector = AppIcons.Settings.Storage.outlined,
                         contentDescription = null,
-                        tint = BrandEmerald,
+                        tint = Color(0xFF64748B),
                         modifier = Modifier.size(11.5.dp)
                     )
                 }
-                isModified -> {
-                    if (isDisk) {
-                        Icon(
-                            imageVector = AppIcons.Cloud.Sync.outlined,
-                            contentDescription = null,
-                            tint = BrandAmber,
-                            modifier = Modifier.size(11.5.dp)
-                        )
-                    } else {
-                        Icon(
-                            imageVector = AppIcons.Settings.Storage.outlined,
-                            contentDescription = null,
-                            tint = Color(0xFF64748B),
-                            modifier = Modifier.size(11.5.dp)
-                        )
-                    }
-                }
-                isError -> {
+            }
+            isError -> {
+                Icon(
+                    imageVector = AppIcons.Cloud.Error.outlined,
+                    contentDescription = null,
+                    tint = BrandRose,
+                    modifier = Modifier.size(11.5.dp)
+                )
+            }
+            else -> {
+                if (!isDisk) {
                     Icon(
-                        imageVector = AppIcons.Cloud.Error.outlined,
+                        imageVector = AppIcons.Settings.Storage.outlined,
                         contentDescription = null,
-                        tint = BrandRose,
+                        tint = Color(0xFF64748B),
                         modifier = Modifier.size(11.5.dp)
                     )
                 }
-                else -> {
-                    if (!isDisk) {
-                        Icon(
-                            imageVector = AppIcons.Settings.Storage.outlined,
-                            contentDescription = null,
-                            tint = Color(0xFF64748B),
-                            modifier = Modifier.size(11.5.dp)
-                        )
+            }
+        }
+    }
+}
+
+/**
+ * 针对 SnippetEntity 的纯状态微图标便捷重载
+ */
+@Composable
+fun StorageStatusMicroIcons(snippet: SnippetEntity, modifier: Modifier = Modifier) {
+    StorageStatusMicroIcons(
+        storageSource = snippet.storageSource,
+        gitSyncStatus = snippet.gitSyncStatus,
+        modifier = modifier
+    )
+}
+
+/**
+ * 语言与存储状态一体化双段微晶胶囊 (UnifiedLanguageStatusCapsule)
+ * 遵循 Apple / HyperOS 秩序美学：高度锁定为 28dp、圆角 10dp
+ * 左段展示语言微晶徽标，中段为 0.8dp 半透明微弱分割线，右段展示存储/Git状态微图标并支持点击下钻
+ */
+@Composable
+fun UnifiedLanguageStatusCapsule(
+    category: String,
+    snippet: SnippetEntity,
+    modifier: Modifier = Modifier,
+    onStatusClick: (() -> Unit)? = null
+) {
+    val context = LocalContext.current
+    val haptics = rememberAppHaptics()
+    val langColor = getLanguageColor(category)
+
+    val isDisk = snippet.storageSource == "LOCAL_DISK"
+    val isConflict = snippet.gitSyncStatus == "CONFLICT"
+    val isSynced = snippet.gitSyncStatus == "SYNCED"
+    val isModified = snippet.gitSyncStatus == "MODIFIED" || snippet.gitSyncStatus == "LOCAL_ONLY"
+    val isError = snippet.gitSyncStatus == "ERROR"
+    val nameInfo = if (!snippet.localFileName.isNullOrBlank()) " (${snippet.localFileName})" else ""
+
+    val tooltipText = when {
+        isConflict -> "⚠️ 检测到版本冲突，已安全拦截覆盖 (点击查看与裁决)"
+        isDisk && isSynced -> "三端协同已对齐 (手机存储$nameInfo · Git云端已备份)"
+        isDisk && isModified -> "手机存储已落盘$nameInfo (待推送至Git云端)"
+        isDisk && isError -> "手机存储已落盘$nameInfo (Git推送失败需重试)"
+        !isDisk && isSynced -> "Git 已同步 (云端一致 · 暂存于App内部)"
+        !isDisk && isError -> "Git 同步失败 (暂存于App内部)"
+        else -> "本地数据库存储 (未同步至云端)"
+    }
+
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = langColor.copy(alpha = 0.10f),
+        border = androidx.compose.foundation.BorderStroke(0.8.dp, langColor.copy(alpha = 0.25f)),
+        modifier = modifier.height(28.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxHeight()
+        ) {
+            // 1. 左半段：语言类别文本
+            Text(
+                text = category,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = langColor,
+                modifier = Modifier.padding(horizontal = 8.dp)
+            )
+
+            // 2. 中段：微晶细分割线
+            Box(
+                modifier = Modifier
+                    .width(0.8.dp)
+                    .height(13.dp)
+                    .background(langColor.copy(alpha = 0.22f))
+            )
+
+            // 3. 右半段：存储与 Git 状态微图标（可点击下钻）
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .clickable {
+                        if (onStatusClick != null) {
+                            haptics.tick()
+                            onStatusClick()
+                        } else {
+                            haptics.subtle()
+                            Toast.makeText(context, tooltipText, Toast.LENGTH_SHORT).show()
+                        }
                     }
-                }
+                    .padding(horizontal = 7.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                StorageStatusMicroIcons(snippet = snippet)
             }
         }
     }

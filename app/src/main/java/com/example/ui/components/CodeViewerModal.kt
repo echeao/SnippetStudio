@@ -180,8 +180,8 @@ fun CodeViewerModal(
                 .padding(horizontal = 14.dp)
                 .padding(bottom = 8.dp)
         ) {
-            // 极简顶栏布局：[Language] [StorageStatusBadge] ---------------- [Fullscreen] [Edit] [More]
-            // 遵循 Apple Design 层级收敛与 HyperOS 呼吸感规范，彻底消除 40dp 溢出裁切缺陷
+            // 极简顶栏布局：[UnifiedLanguageStatusCapsule] ---------------- [○ ⛶] [⬭ 编辑] [○ ⋮]
+            // 遵循 Apple Design 秩序美学与 HyperOS 微晶质感：左右对称，基线严密对齐，纯粹留白呼吸感
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -189,63 +189,49 @@ fun CodeViewerModal(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // 左侧：语言分类微晶胶囊 + 存储/同步状态微晶徽标（支持点击直达历史时光机）
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = getLanguageColor(snippet.category).copy(alpha = 0.12f),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            getLanguageColor(snippet.category).copy(alpha = 0.25f)
-                        )
-                    ) {
-                        Text(
-                            text = snippet.category,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = getLanguageColor(snippet.category),
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                        )
-                    }
-
-                    // 存储来源与 Git 同步状态极简微图标徽标（点击直达历史时光机，形成左侧快捷感知下钻通道）
-                    StorageStatusBadge(
-                        snippet = snippet,
-                        onClick = {
-                            if (onOpenSnapshotHistory != null) {
-                                haptics.tick()
-                                onOpenSnapshotHistory(snippet)
-                            } else {
-                                haptics.subtle()
-                            }
+                // 左侧：语言与存储状态一体化双段微晶胶囊（统一锁定 28dp 高度、10dp 圆角，点击右段直达历史时光机）
+                UnifiedLanguageStatusCapsule(
+                    category = snippet.category,
+                    snippet = snippet,
+                    onStatusClick = {
+                        if (onOpenSnapshotHistory != null) {
+                            haptics.tick()
+                            onOpenSnapshotHistory(snippet)
+                        } else {
+                            haptics.subtle()
                         }
-                    )
-                }
+                    }
+                )
 
-                // 右侧核心操作组（聚焦全屏沉浸、主编辑行动与收拢菜单，保留充裕留白与零误触）
+                // 右侧核心操作组：统一 34dp 高度对称微晶基座 [○ ⛶ 全屏] + [⬭ ✎ 编辑] + [○ ⋮ 更多]
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // 1. 全屏沉浸阅读
-                    IconButton(
-                        onClick = {
-                            haptics.quickRise()
-                            isFullscreenOpen = true
-                        },
+                    // 1. 全屏沉浸阅读（34dp 圆形微晶底座）
+                    Box(
                         modifier = Modifier
                             .size(34.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f))
+                            .border(
+                                0.6.dp,
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                                CircleShape
+                            )
+                            .clickable {
+                                haptics.quickRise()
+                                isFullscreenOpen = true
+                            }
                             .bouncyPress(scaleDown = 0.86f)
-                            .testTag("viewer_quick_fullscreen_btn")
+                            .testTag("viewer_quick_fullscreen_btn"),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = AppIcons.Editor.Fullscreen.outlined,
                             contentDescription = "全屏沉浸阅读",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(17.dp)
                         )
                     }
 
@@ -276,7 +262,7 @@ fun CodeViewerModal(
                         }
                     }
 
-                    // 2. 核心主编辑按钮（Apple 质感胶囊）
+                    // 2. 核心主编辑按钮（34dp 黄金高度 Apple 质感微晶胶囊）
                     FilledTonalButton(
                         onClick = {
                             haptics.confirm()
@@ -285,8 +271,12 @@ fun CodeViewerModal(
                         },
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                        border = androidx.compose.foundation.BorderStroke(
+                            0.6.dp,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
                         ),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 11.dp, vertical = 0.dp),
                         modifier = Modifier
@@ -303,29 +293,48 @@ fun CodeViewerModal(
                         Text("编辑", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                     }
 
-                    // 3. 优雅收拢的更多操作菜单（包含复制、收藏、历史时光机、折行、外部打开等）
+                    // 3. 优雅收拢的更多操作菜单（34dp 圆形微晶底座，与全屏按钮左右对仗呼应）
                     Box {
-                        IconButton(
-                            onClick = {
-                                haptics.subtle()
-                                isMenuExpanded = true
-                            },
+                        Box(
                             modifier = Modifier
                                 .size(34.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f))
+                                .border(
+                                    0.6.dp,
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                                    CircleShape
+                                )
+                                .clickable {
+                                    haptics.subtle()
+                                    isMenuExpanded = true
+                                }
                                 .bouncyPress(scaleDown = 0.86f)
-                                .testTag("viewer_more_menu_btn")
+                                .testTag("viewer_more_menu_btn"),
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = AppIcons.Action.More.outlined,
                                 contentDescription = "更多操作",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(19.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
 
                         DropdownMenu(
                             expanded = isMenuExpanded,
-                            onDismissRequest = { isMenuExpanded = false }
+                            onDismissRequest = { isMenuExpanded = false },
+                            shape = RoundedCornerShape(20.dp),
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 6.dp,
+                            shadowElevation = 10.dp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .border(
+                                    0.8.dp,
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                    RoundedCornerShape(20.dp)
+                                )
                         ) {
                             // 1. 复制操作
                             DropdownMenuItem(
