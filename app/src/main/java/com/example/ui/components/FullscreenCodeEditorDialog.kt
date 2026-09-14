@@ -723,7 +723,18 @@ fun FullscreenCodeEditorDialog(
                             htmlContent = content,
                             contentType = if (isMarkdownSnippet) PreviewContentType.MARKDOWN else PreviewContentType.HTML,
                             previewBg = if (themeType == CodeThemeType.CLEAN_LIGHT) PreviewBackground.LIGHT else PreviewBackground.OLED_BLACK,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.fillMaxSize(),
+                            onTaskToggle = { lineIndex, isChecked ->
+                                val updated = com.example.ui.markdown.MarkdownTaskHelper.toggleTaskAtLine(
+                                    content = content,
+                                    targetLineIndex = lineIndex,
+                                    isChecked = isChecked
+                                )
+                                if (updated != content) {
+                                    content = updated
+                                    editorRef?.setText(updated)
+                                }
+                            }
                         )
                     } else {
                         val codeLang = remember(selectedCategory) {
@@ -864,6 +875,10 @@ fun FullscreenCodeEditorDialog(
             initialIsPreview = isPreviewSupported,
             onDismiss = { isFullscreenPreviewOpen = false },
             onEdit = { isFullscreenPreviewOpen = false },
+            onSave = { _, _, _, updated, _, _ ->
+                content = updated
+                editorRef?.setText(updated)
+            },
             onToggleStar = { isStarred = !isStarred },
             onSyncGit = { },
             onToast = { }

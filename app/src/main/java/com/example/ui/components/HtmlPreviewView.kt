@@ -95,7 +95,8 @@ const val DESKTOP_VIEWPORT_WIDTH = 1280
 class PreviewJsBridge(
     private val context: Context,
     var haptics: AppHapticFeedback? = null,
-    var onToast: ((String) -> Unit)? = null
+    var onToast: ((String) -> Unit)? = null,
+    var onTaskToggle: ((lineIndex: Int, isChecked: Boolean) -> Unit)? = null
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -125,6 +126,13 @@ class PreviewJsBridge(
                 else -> haptics?.tick()
             }
         } catch (_: Throwable) {}
+    }
+
+    @JavascriptInterface
+    fun onTaskCheckboxToggle(lineIndex: Int, isChecked: Boolean) {
+        mainHandler.post {
+            onTaskToggle?.invoke(lineIndex, isChecked)
+        }
     }
 }
 
@@ -282,7 +290,8 @@ fun HtmlPreviewView(
     hasBorder: Boolean = true,
     onToast: ((String) -> Unit)? = null,
     onScrollChange: ((scrollY: Int, oldScrollY: Int) -> Unit)? = null,
-    onWebViewReady: ((WebView) -> Unit)? = null
+    onWebViewReady: ((WebView) -> Unit)? = null,
+    onTaskToggle: ((lineIndex: Int, isChecked: Boolean) -> Unit)? = null
 ) {
     var isLoading by remember { mutableStateOf(true) }
     var lastError by remember { mutableStateOf<String?>(null) }
@@ -292,11 +301,35 @@ fun HtmlPreviewView(
     var internalDesktopMode by remember(isDesktopMode) { mutableStateOf(isDesktopMode) }
     val effectiveDesktopMode = if (onDesktopModeChange != null) isDesktopMode else internalDesktopMode
 
+    // 🌟 Obsidian 级任务勾选无感防重载缓存：记录由 WebView 内部点击生成的最新源码，
+    // 当外部数据库与状态更新将相同内容传回时跳过 loadDataWithBaseURL，保证滚动位置不跳动且 120Hz 丝滑操作
+    var lastInternalToggledContent by remember { mutableStateOf<String?>(null) }
+
     val context = LocalContext.current
     val haptics = rememberAppHaptics()
-    val jsBridge = remember { PreviewJsBridge(context.applicationContext, haptics, onToast) }
+    val jsBridge = remember {
+        PreviewJsBridge(
+            context = context.applicationContext,
+            haptics = haptics,
+            onToast = onToast,
+            onTaskToggle = { lineIndex, isChecked ->
+                if (contentType == PreviewContentType.MARKDOWN) {
+                    val updated = com.example.ui.markdown.MarkdownTaskHelper.toggleTaskAtLine(htmlContent, lineIndex, isChecked)
+                    lastInternalToggledContent = updated
+                }
+                onTaskToggle?.invoke(lineIndex, isChecked)
+            }
+        )
+    }
     jsBridge.haptics = haptics
     jsBridge.onToast = onToast
+    jsBridge.onTaskToggle = { lineIndex, isChecked ->
+        if (contentType == PreviewContentType.MARKDOWN) {
+            val updated = com.example.ui.markdown.MarkdownTaskHelper.toggleTaskAtLine(htmlContent, lineIndex, isChecked)
+            lastInternalToggledContent = updated
+        }
+        onTaskToggle?.invoke(lineIndex, isChecked)
+    }
 
     val toggleDesktopMode: (Boolean) -> Unit = { targetMode ->
         haptics.tick()
@@ -328,6 +361,14 @@ fun HtmlPreviewView(
     // 当内容、刷新计数或桌面模式切换时重新加载数据
     LaunchedEffect(processedHtml, reloadTrigger, effectiveDesktopMode) {
         webViewRef?.let { webView ->
+            // 若当前内容变更正是来源于复选框在当前 WebView 内部点击生成的更新，则跳过重载，
+            // 前端 JS DOM 已经原地执行了视觉划线与勾选动画，无需整页刷新，保证 120Hz 丝滑且滚动条不跳跃
+            if (htmlContent == lastInternalToggledContent) {
+                lastInternalToggledContent = null
+                return@LaunchedEffect
+            }
+            lastInternalToggledContent = null
+
             isLoading = true
             lastError = null
             // 实时动态应用 PC 桌面端 / 移动端 User-Agent 与全景缩放排版
@@ -487,6 +528,13 @@ fun HtmlPreviewView(
                 (webView as? NestedScrollWebView)?.onScrollListener = onScrollChange
                 jsBridge.onToast = onToast
                 jsBridge.haptics = haptics
+                jsBridge.onTaskToggle = { lineIndex, isChecked ->
+                    if (contentType == PreviewContentType.MARKDOWN) {
+                        val updated = com.example.ui.markdown.MarkdownTaskHelper.toggleTaskAtLine(htmlContent, lineIndex, isChecked)
+                        lastInternalToggledContent = updated
+                    }
+                    onTaskToggle?.invoke(lineIndex, isChecked)
+                }
                 val targetUa = if (effectiveDesktopMode) DESKTOP_USER_AGENT else null
                 if (webView.settings.userAgentString != targetUa) {
                     webView.settings.userAgentString = targetUa

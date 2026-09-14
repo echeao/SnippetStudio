@@ -409,7 +409,26 @@ fun FullscreenViewerModal(
                                 .padding(
                                     bottom = if (isEditingMode) 0.dp else 16.dp
                                 ),
-                            onToast = onToast
+                            onToast = onToast,
+                            onTaskToggle = { lineIndex, isChecked ->
+                                val updated = com.example.ui.markdown.MarkdownTaskHelper.toggleTaskAtLine(
+                                    content = currentContent,
+                                    targetLineIndex = lineIndex,
+                                    isChecked = isChecked
+                                )
+                                if (updated != currentContent) {
+                                    currentContent = updated
+                                    editorInstance?.setText(updated)
+                                    onSave?.invoke(
+                                        snippet.id,
+                                        snippet.title,
+                                        snippet.category,
+                                        updated,
+                                        snippet.isStarred,
+                                        snippet.tags
+                                    )
+                                }
+                            }
                         )
                     } else {
                         val codeLang = remember(snippet.category) {

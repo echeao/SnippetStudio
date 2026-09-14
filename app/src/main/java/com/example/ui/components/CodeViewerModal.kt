@@ -120,6 +120,11 @@ fun CodeViewerModal(
 
     val isPreviewSupported = isHtmlSnippet || isMarkdownSnippet
 
+    // 🌟 响应式当前内容状态：支持 Markdown 预览交互时原地更新内容并向数据库/磁盘即时落盘
+    var currentContent by remember(snippet.id, snippet.content) {
+        mutableStateOf(snippet.content)
+    }
+
     var isPreviewActive by remember(snippet.id) {
         mutableStateOf(isPreviewSupported)
     }
@@ -327,7 +332,7 @@ fun CodeViewerModal(
                         onClick = {
                             haptics.confirm()
                             onDismiss()
-                            onEdit(snippet)
+                            onEdit(snippet.copy(content = currentContent))
                         },
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.filledTonalButtonColors(
@@ -466,7 +471,7 @@ fun CodeViewerModal(
                                     isMenuExpanded = false
                                     haptics.confirm()
                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    val clip = ClipData.newPlainText(if (isMarkdownSnippet) "Markdown Text" else "code", snippet.content)
+                                    val clip = ClipData.newPlainText(if (isMarkdownSnippet) "Markdown Text" else "code", currentContent)
                                     clipboard.setPrimaryClip(clip)
                                     onToast(if (isMarkdownSnippet && isPreviewActive) "Markdown 全文已复制" else "代码已复制到剪贴板")
                                 },
@@ -739,7 +744,7 @@ fun CodeViewerModal(
             // Content Area: HTML/Markdown Preview or Syntax Highlighted Code
             if (isPreviewSupported && isPreviewActive) {
                 HtmlPreviewView(
-                    htmlContent = snippet.content,
+                    htmlContent = currentContent,
                     previewBg = previewBg,
                     contentType = if (isMarkdownSnippet) PreviewContentType.MARKDOWN else PreviewContentType.HTML,
                     isDesktopMode = isDesktopMode,
@@ -748,7 +753,25 @@ fun CodeViewerModal(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    onToast = onToast
+                    onToast = onToast,
+                    onTaskToggle = { lineIndex, isChecked ->
+                        val updated = com.example.ui.markdown.MarkdownTaskHelper.toggleTaskAtLine(
+                            content = currentContent,
+                            targetLineIndex = lineIndex,
+                            isChecked = isChecked
+                        )
+                        if (updated != currentContent) {
+                            currentContent = updated
+                            onSave?.invoke(
+                                snippet.id,
+                                snippet.title,
+                                snippet.category,
+                                updated,
+                                snippet.isStarred,
+                                snippet.tags
+                            )
+                        }
+                    }
                 )
             } else {
                 // Sora-Editor VSCode-grade Code Viewer
@@ -756,7 +779,7 @@ fun CodeViewerModal(
                     com.example.data.model.CodeLanguage.fromDisplayName(snippet.category)
                 }
                 SoraCodeEditorView(
-                    content = snippet.content,
+                    content = currentContent,
                     language = codeLang,
                     themeType = themeType,
                     codeFont = codeFont,

@@ -139,14 +139,26 @@ object MarkdownTemplate {
             list-style-type: none;
             margin-left: -20px;
             display: flex;
-            align-items: center;
-            gap: 6px;
+            align-items: flex-start;
+            gap: 8px;
+            padding: 2px 0;
         }
         li.task-list-item input[type="checkbox"] {
-            margin: 0;
+            margin: 3px 0 0 0;
             accent-color: #0284C7;
-            width: 15px;
-            height: 15px;
+            width: 17px;
+            height: 17px;
+            cursor: pointer;
+            flex-shrink: 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .task-text {
+            flex: 1;
+            transition: opacity 0.2s ease, text-decoration 0.2s ease;
+        }
+        .task-text.task-done {
+            text-decoration: line-through;
+            opacity: 0.55;
         }
         
         /* 代码与代码块 */
@@ -392,6 +404,28 @@ object MarkdownTemplate {
                 }, 2000);
             };
 
+            // Obsidian 级任务列表交互调度器：即时响应视觉划线、线性马达触感与源码同步
+            window.handleTaskCheckboxToggle = function(cb, lineIndex) {
+                if (!cb) return;
+                const isChecked = cb.checked;
+                const textSpan = cb.nextElementSibling;
+                if (textSpan) {
+                    if (isChecked) {
+                        textSpan.classList.add('task-done');
+                    } else {
+                        textSpan.classList.remove('task-done');
+                    }
+                }
+                if (window.AndroidBridge) {
+                    if (typeof window.AndroidBridge.triggerHaptic === 'function') {
+                        window.AndroidBridge.triggerHaptic(isChecked ? "confirm" : "tick");
+                    }
+                    if (typeof window.AndroidBridge.onTaskCheckboxToggle === 'function') {
+                        window.AndroidBridge.onTaskCheckboxToggle(lineIndex, isChecked);
+                    }
+                }
+            };
+
             function fallbackCopy(text) {
                 try {
                     const textarea = document.createElement('textarea');
@@ -615,8 +649,8 @@ object MarkdownTemplate {
                         continue;
                     }
 
-                    // 6. 任务列表 - [ ] 或 - [x]
-                    let taskMatch = trimmed.match(/^[-*+]\s+\[([ xX])\]\s+(.*)$/);
+                    // 6. 任务列表 - [ ] 或 - [x]（支持交互式勾选、划线联动与源码行号回传）
+                    let taskMatch = trimmed.match(/^[-*+]\s+\[([ xX])\]\s*(.*)$/);
                     if (taskMatch) {
                         if (!inList || listType !== 'ul') {
                             if (inList) html.push('</' + listType + '>');
@@ -625,7 +659,10 @@ object MarkdownTemplate {
                             html.push('<ul class="task-list">');
                         }
                         let isChecked = taskMatch[1].toLowerCase() === 'x';
-                        html.push('<li class="task-list-item"><input type="checkbox" disabled ' + (isChecked ? 'checked' : '') + ' /><span>' + formatInline(taskMatch[2]) + '</span></li>');
+                        html.push('<li class="task-list-item">' +
+                            '<input type="checkbox" class="task-checkbox" ' + (isChecked ? 'checked' : '') + ' onchange="window.handleTaskCheckboxToggle(this, ' + i + ')" />' +
+                            '<span class="task-text ' + (isChecked ? 'task-done' : '') + '">' + formatInline(taskMatch[2]) + '</span>' +
+                        '</li>');
                         continue;
                     }
 
