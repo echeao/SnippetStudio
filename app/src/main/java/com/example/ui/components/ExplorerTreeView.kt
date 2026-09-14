@@ -40,6 +40,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -166,6 +169,22 @@ fun ExplorerTreeView(
     val isScrolling = listState.isScrollInProgress
     var isSortMenuOpen by remember { mutableStateOf(false) }
     var isLayoutMenuOpen by remember { mutableStateOf(false) }
+
+    // 🌟 核心性能与体验调优：解决树形视图搜索框受异步防抖流冲刷导致的光标跳开头与退格卡顿
+    // 本地维护 TextFieldValue 驱动 IME 与即时交互，保证 Selection 光标完全受用户指尖与输入法控制
+    var searchTextFieldValue by remember {
+        mutableStateOf(TextFieldValue(text = uiState.searchQuery, selection = TextRange(uiState.searchQuery.length)))
+    }
+
+    // 当外部代码或重置事件改变搜索词时进行防御性同步
+    LaunchedEffect(uiState.searchQuery) {
+        if (uiState.searchQuery != searchTextFieldValue.text) {
+            searchTextFieldValue = TextFieldValue(
+                text = uiState.searchQuery,
+                selection = TextRange(uiState.searchQuery.length)
+            )
+        }
+    }
 
     // 过滤选项列表
     val filterOptions = remember {
@@ -529,7 +548,7 @@ fun ExplorerTreeView(
                     Icon(
                         imageVector = AppIcons.Action.Search,
                         contentDescription = "搜索",
-                        tint = if (uiState.searchQuery.isNotEmpty()) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                        tint = if (searchTextFieldValue.text.isNotEmpty()) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(
                             alpha = 0.7f
                         ),
                         modifier = Modifier.size(20.dp)
@@ -538,8 +557,14 @@ fun ExplorerTreeView(
                     Spacer(modifier = Modifier.width(10.dp))
 
                     BasicTextField(
-                        value = uiState.searchQuery,
-                        onValueChange = onSearchChange,
+                        value = searchTextFieldValue,
+                        onValueChange = { newValue ->
+                            searchTextFieldValue = newValue
+                            // 仅在纯文本内容发生真实变更时向 ViewModel 派发防抖搜索，光标变动不触发数据重算
+                            if (newValue.text != uiState.searchQuery) {
+                                onSearchChange(newValue.text)
+                            }
+                        },
                         textStyle = TextStyle(
                             fontSize = 13.5.sp,
                             color = MaterialTheme.colorScheme.onSurface
@@ -548,7 +573,7 @@ fun ExplorerTreeView(
                         cursorBrush = SolidColor(BrandBlue),
                         decorationBox = { innerTextField ->
                             Box(modifier = Modifier.fillMaxWidth()) {
-                                if (uiState.searchQuery.isEmpty()) {
+                                if (searchTextFieldValue.text.isEmpty()) {
                                     Text(
                                         text = "按标题、关键字或语法快速检索...",
                                         fontSize = 13.sp,
@@ -563,10 +588,11 @@ fun ExplorerTreeView(
                             .testTag("input_tree_search")
                     )
 
-                    AnimatedVisibility(visible = uiState.searchQuery.isNotEmpty()) {
+                    AnimatedVisibility(visible = searchTextFieldValue.text.isNotEmpty()) {
                         IconButton(
                             onClick = {
                                 haptics.subtle()
+                                searchTextFieldValue = TextFieldValue("")
                                 onSearchChange("")
                             },
                             modifier = Modifier

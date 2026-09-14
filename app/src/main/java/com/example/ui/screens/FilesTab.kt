@@ -49,6 +49,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -135,6 +137,23 @@ fun FilesTab(
     val context = LocalContext.current
     val haptics = rememberAppHaptics()
     var isSortMenuOpen by remember { mutableStateOf(false) }
+
+    // 🌟 核心性能与体验调优：解决 Compose 异步防抖流导致的搜索框光标跳到开头与退格卡顿
+    // 本地维护 TextFieldValue 直接驱动 IME 与输入框渲染，保证光标选择区（Selection）完全由用户手指与输入法即时接管；
+    // 避免打字与删除时受 ViewModel 端 100ms debounce 防抖流水线异步状态回冲刷而丢焦跳字。
+    var searchTextFieldValue by remember {
+        mutableStateOf(TextFieldValue(text = uiState.searchQuery, selection = TextRange(uiState.searchQuery.length)))
+    }
+
+    // 当外部主动重设搜索词（如分类切换清空、外部还原等）且与当前本地文本不一致时执行防御性同步
+    LaunchedEffect(uiState.searchQuery) {
+        if (uiState.searchQuery != searchTextFieldValue.text) {
+            searchTextFieldValue = TextFieldValue(
+                text = uiState.searchQuery,
+                selection = TextRange(uiState.searchQuery.length)
+            )
+        }
+    }
 
     val filterOptions = remember {
         listOf(
@@ -560,7 +579,7 @@ fun FilesTab(
                     Icon(
                         imageVector = AppIcons.Action.Search,
                         contentDescription = "搜索",
-                        tint = if (uiState.searchQuery.isNotEmpty()) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                        tint = if (searchTextFieldValue.text.isNotEmpty()) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(
                             alpha = 0.7f
                         ),
                         modifier = Modifier.size(20.dp)
@@ -569,8 +588,14 @@ fun FilesTab(
                     Spacer(modifier = Modifier.width(10.dp))
 
                     BasicTextField(
-                        value = uiState.searchQuery,
-                        onValueChange = onSearchChange,
+                        value = searchTextFieldValue,
+                        onValueChange = { newValue ->
+                            searchTextFieldValue = newValue
+                            // 仅在纯文本内容发生真实变更时向 ViewModel 派发防抖搜索，光标变动不触发数据重算
+                            if (newValue.text != uiState.searchQuery) {
+                                onSearchChange(newValue.text)
+                            }
+                        },
                         textStyle = TextStyle(
                             fontSize = 13.5.sp,
                             color = MaterialTheme.colorScheme.onSurface
@@ -579,7 +604,7 @@ fun FilesTab(
                         cursorBrush = SolidColor(BrandBlue),
                         decorationBox = { innerTextField ->
                             Box(modifier = Modifier.fillMaxWidth()) {
-                                if (uiState.searchQuery.isEmpty()) {
+                                if (searchTextFieldValue.text.isEmpty()) {
                                     Text(
                                         text = "按标题、关键字或语法快速检索...",
                                         fontSize = 13.sp,
@@ -594,10 +619,11 @@ fun FilesTab(
                             .testTag("input_main_search")
                     )
 
-                    AnimatedVisibility(visible = uiState.searchQuery.isNotEmpty()) {
+                    AnimatedVisibility(visible = searchTextFieldValue.text.isNotEmpty()) {
                         IconButton(
                             onClick = {
                                 haptics.subtle()
+                                searchTextFieldValue = TextFieldValue("")
                                 onSearchChange("")
                             },
                             modifier = Modifier.size(24.dp).testTag("btn_clear_search")
