@@ -376,7 +376,7 @@ fun HtmlPreviewView(
             webView.settings.useWideViewPort = true
             webView.settings.loadWithOverviewMode = true
             webView.loadDataWithBaseURL(
-                "https://snippetstudio.local/",
+                "file:///android_asset/",
                 processedHtml,
                 "text/html",
                 "UTF-8",
@@ -437,6 +437,7 @@ fun HtmlPreviewView(
                         userAgentString = if (effectiveDesktopMode) DESKTOP_USER_AGENT else null
                         mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                         allowContentAccess = true
+                        allowFileAccess = true
                     }
 
                     webChromeClient = object : WebChromeClient() {
@@ -516,7 +517,7 @@ fun HtmlPreviewView(
                     addJavascriptInterface(jsBridge, "AndroidBridge")
                     onWebViewReady?.invoke(this)
                     loadDataWithBaseURL(
-                        "https://snippetstudio.local/",
+                        "file:///android_asset/",
                         processedHtml,
                         "text/html",
                         "UTF-8",

@@ -24,6 +24,8 @@ object MarkdownTemplate {
     fun renderHtml(markdown: String, bg: PreviewBackground): String {
         val trimmed = markdown.trim()
         val isEmpty = trimmed.isEmpty()
+        // 🌟 核心性能优化：按需注入 Mermaid 离线引擎，无图表代码块时 0 额外开销保持毫秒级极速渲染
+        val hasMermaid = !isEmpty && markdown.contains("```mermaid", ignoreCase = true)
 
         val backgroundColor = when (bg) {
             PreviewBackground.LIGHT -> "#FFFFFF"
@@ -78,6 +80,7 @@ object MarkdownTemplate {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    ${if (hasMermaid) """<script src="file:///android_asset/js/mermaid.min.js"></script>""" else ""}
     <style>
         *, *::before, *::after {
             box-sizing: border-box;
@@ -343,6 +346,52 @@ object MarkdownTemplate {
             font-size: 12.5px;
             opacity: 0.8;
         }
+        
+        ${if (hasMermaid) """
+        /* 🌟 Mermaid 流程图与时序图离线自适应排版容器 */
+        .mermaid-block-wrapper {
+            margin: 16px 0;
+            border: 1px solid $borderColor;
+            border-radius: 12px;
+            background-color: $codeBgColor;
+            overflow: hidden;
+        }
+        .mermaid-diagram-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 12px;
+            background: ${if (bg == PreviewBackground.LIGHT) "rgba(0,0,0,0.03)" else "rgba(255,255,255,0.04)"};
+            border-bottom: 1px solid $borderColor;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .mermaid-label {
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+            color: #0284C7;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .mermaid-diagram-container {
+            padding: 16px;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            display: flex;
+            justify-content: center;
+        }
+        .mermaid {
+            width: 100%;
+            text-align: center;
+        }
+        .mermaid svg {
+            max-width: 100%;
+            height: auto;
+        }
+        """ else ""}
     </style>
 </head>
 <body>
@@ -551,7 +600,6 @@ object MarkdownTemplate {
                     let idx = window.__codeSnippets.length;
                     window.__codeSnippets.push(codeText);
 
-                    let highlighted = highlightCode(codeText, lang);
                     let langTag = lang ? '<span class="code-lang-tag">' + escapeHtml(lang) + '</span>' : '';
                     let copyBtn = '<button type="button" class="code-copy-btn" onclick="window.copyCodeBlock(this, ' + idx + ')" aria-label="复制代码块">' +
                         '<svg class="copy-icon" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
@@ -563,6 +611,26 @@ object MarkdownTemplate {
                         '</svg>' +
                         '<span class="copy-text">复制</span>' +
                     '</button>';
+
+                    ${if (hasMermaid) """
+                    // 针对 Mermaid 图表代码块：输出离线可渲染的图表画卷容器
+                    if ((lang || '').toLowerCase() === 'mermaid') {
+                        return '<div class="mermaid-block-wrapper">' +
+                            '<div class="mermaid-diagram-header">' +
+                                '<span class="mermaid-label">' +
+                                    '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>' +
+                                    'Mermaid 图表' +
+                                '</span>' +
+                                copyBtn +
+                            '</div>' +
+                            '<div class="mermaid-diagram-container">' +
+                                '<div class="mermaid">' + escapeHtml(codeText) + '</div>' +
+                            '</div>' +
+                        '</div>';
+                    }
+                    """ else ""}
+
+                    let highlighted = highlightCode(codeText, lang);
 
                     return '<div class="code-block-wrapper">' +
                         '<div class="code-block-actions">' + langTag + copyBtn + '</div>' +
@@ -711,6 +779,33 @@ object MarkdownTemplate {
             }
 
             document.getElementById('content').innerHTML = parseMarkdown(raw);
+
+            ${if (hasMermaid) """
+            // 🌟 若检测到包含 Mermaid 离线图表，在 DOM 挂载完成后启动图表渲染
+            if (window.mermaid) {
+                try {
+                    mermaid.initialize({
+                        startOnLoad: false,
+                        theme: '${if (bg == PreviewBackground.OLED_BLACK) "dark" else if (bg == PreviewBackground.DARK) "dark" else "default"}',
+                        securityLevel: 'loose',
+                        themeVariables: {
+                            darkMode: ${bg == PreviewBackground.DARK || bg == PreviewBackground.OLED_BLACK},
+                            background: '${if (bg == PreviewBackground.OLED_BLACK) "#000000" else if (bg == PreviewBackground.DARK) "#0F172A" else "#FFFFFF"}',
+                            primaryColor: '#0284C7',
+                            lineColor: '${if (bg == PreviewBackground.LIGHT) "#0284C7" else "#38BDF8"}',
+                            edgeLabelBackground: '${if (bg == PreviewBackground.OLED_BLACK) "#121212" else if (bg == PreviewBackground.DARK) "#1E293B" else "#F6F8FA"}'
+                        }
+                    });
+                    mermaid.run({
+                        nodes: document.querySelectorAll('.mermaid')
+                    }).catch(function(err) {
+                        console.warn('Mermaid render error', err);
+                    });
+                } catch(err) {
+                    console.warn('Mermaid init error', err);
+                }
+            }
+            """ else ""}
         })();
     </script>
     """ else ""}
