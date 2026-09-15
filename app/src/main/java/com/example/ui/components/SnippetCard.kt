@@ -545,39 +545,39 @@ fun SnippetCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 114.dp)
+                    .heightIn(max = 118.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(previewBoxBg)
                     .border(previewBoxBorder, RoundedCornerShape(14.dp))
-                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.Top
                 ) {
-                    // Left gutter: Line numbers (🌟 极简单多行 Text 集中渲染，削减 80% 文本测量排版节点)
+                    // Left gutter: Line numbers (🌟 优化行号透明度与间距，消除与正文注释粘连)
                     Text(
                         text = lineNumbersText,
                         style = CodeTypography.lineNumber,
-                        color = themeColors.comment.copy(alpha = 0.5f),
+                        color = themeColors.comment.copy(alpha = 0.38f),
                         textAlign = TextAlign.End,
-                        modifier = Modifier.padding(end = 8.dp)
+                        modifier = Modifier.padding(end = 10.dp)
                     )
 
-                    // Divider line
+                    // Divider line (🌟 柔化分割线透明度，细腻不抢戏)
                     Box(
                         modifier = Modifier
                             .width(1.dp)
                             .height((previewLines.size * 18).dp)
-                            .background(themeColors.lineNumbers.copy(alpha = 0.3f))
+                            .background(themeColors.lineNumbers.copy(alpha = 0.18f))
                     )
 
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
 
-                    // Right: Code Content
+                    // Right: Code Content (🌟 统一 18sp 行高与等宽字体渲染)
                     Text(
                         text = highlightedPreview,
-                        style = CodeTypography.getCodePreviewStyle(codeFont),
+                        style = CodeTypography.getCodePreviewStyle(codeFont).copy(lineHeight = 18.sp),
                         maxLines = 5,
                         overflow = TextOverflow.Clip,
                         modifier = Modifier.weight(1f)

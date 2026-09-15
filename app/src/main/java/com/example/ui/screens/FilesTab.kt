@@ -333,42 +333,15 @@ fun FilesTab(
                         letterSpacing = (-0.5).sp
                     )
                     Spacer(modifier = Modifier.height(3.dp))
-                    val folderStyleLabel = if (uiState.modernFolderStyle == ModernFolderStyle.ACCORDION) "手风琴" else "画廊"
-                    val viewModeLabel = if (uiState.isCompactView) "紧凑" else "详细"
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Text(
-                            text = "共 ${uiState.snippets.size} 个片段",
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Surface(
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
-                            shape = RoundedCornerShape(4.dp)
-                        ) {
-                            Text(
-                                text = folderStyleLabel,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                            )
-                        }
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                            shape = RoundedCornerShape(4.dp)
-                        ) {
-                            Text(
-                                text = viewModeLabel,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                            )
-                        }
-                    }
+                    // 🌟 视觉减负：去除副标题旁冗余的调试性小标签，只保留优雅的统计信息，恢复大标题呼吸感
+                    val folderCount = remember(uiState.allFolders) { uiState.allFolders.size }
+                    Text(
+                        text = "共 ${uiState.snippets.size} 个片段 · $folderCount 个目录",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                        letterSpacing = 0.15.sp
+                    )
                 }
 
                 Row(
@@ -722,14 +695,15 @@ fun FilesTab(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    // 🌟 统一操作胶囊基底与边框，避免多重色块在操作行杂乱冲突
+                    val actionCapsuleBg = if (isDarkTheme) Color(0x18FFFFFF) else Color(0x70F1F5F9)
+                    val actionCapsuleBorder = if (isDarkTheme) Color(0x20FFFFFF) else Color(0xFFCBD5E1)
+
                     // 🌟 新建代码小胶囊
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = BrandEmerald.copy(alpha = if (isDarkTheme) 0.16f else 0.10f),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            BrandEmerald.copy(alpha = 0.35f)
-                        ),
+                        color = actionCapsuleBg,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, actionCapsuleBorder),
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
                             .bouncyClickable(
@@ -754,7 +728,7 @@ fun FilesTab(
                                 text = "新建代码",
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = BrandEmerald
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
@@ -762,11 +736,8 @@ fun FilesTab(
                     // 🌟 新建文件夹小胶囊
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = BrandBlue.copy(alpha = if (isDarkTheme) 0.16f else 0.10f),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            BrandBlue.copy(alpha = 0.35f)
-                        ),
+                        color = actionCapsuleBg,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, actionCapsuleBorder),
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
                             .bouncyClickable(
@@ -791,7 +762,7 @@ fun FilesTab(
                                 text = "新建文件夹",
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = BrandBlue
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
@@ -1067,6 +1038,12 @@ fun FilesTab(
                                         stiffness = Spring.StiffnessMediumLow
                                     )
                                 )
+                                // 🌟 方案三：父子层级视觉强化（非根目录展开项赋予 8dp 微缩进，确立明确的从属关系）
+                                val containmentModifier = if (folderKey.isNotEmpty()) {
+                                    Modifier.padding(start = 8.dp)
+                                } else {
+                                    Modifier
+                                }
                                 SnippetCardItem(
                                     snippet = snippet,
                                     uiState = uiState,
@@ -1081,7 +1058,7 @@ fun FilesTab(
                                     onExportSnippetToLocalFolder = onExportSnippetToLocalFolder,
                                     onRenameSnippet = onRenameSnippet,
                                     onMoveSnippetToFolder = onMoveSnippetToFolder,
-                                    modifier = itemAnimationModifier
+                                    modifier = itemAnimationModifier.then(containmentModifier)
                                 )
                             }
                         }

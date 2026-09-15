@@ -647,27 +647,29 @@ fun CompactSnippetCard(
                             }
 
                             if (snippet.normalizedFolderPath.isNotBlank()) {
+                                val folderBg = if (isDark) Color(0x18FFFFFF) else Color(0xFFF1F5F9)
+                                val folderColor = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
-                                    color = BrandBlue.copy(alpha = if (isDark) 0.18f else 0.10f),
+                                    color = folderBg,
                                     modifier = Modifier.clip(RoundedCornerShape(6.dp))
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                        modifier = Modifier.padding(horizontal = 4.5.dp, vertical = 1.dp)
                                     ) {
                                         Icon(
                                             imageVector = AppIcons.Settings.Folder.outlined,
                                             contentDescription = null,
-                                            tint = BrandBlue,
-                                            modifier = Modifier.size(9.dp)
+                                            tint = folderColor,
+                                            modifier = Modifier.size(9.5.dp)
                                         )
-                                        Spacer(modifier = Modifier.width(2.5.dp))
+                                        Spacer(modifier = Modifier.width(3.dp))
                                         Text(
                                             text = snippet.normalizedFolderPath,
                                             fontSize = 9.5.sp,
                                             fontWeight = FontWeight.Medium,
-                                            color = BrandBlue,
+                                            color = folderColor,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )

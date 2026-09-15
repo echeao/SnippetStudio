@@ -201,17 +201,19 @@ fun FolderAccordionHeader(
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                // 片段计数胶囊
+                // 🌟 视觉降噪：片段计数胶囊采用统一中性冷灰阶，消除展开时的过饱和刺眼蓝色，让位给核心层级信息
+                val countBadgeBg = if (isDark) Color(0x18FFFFFF) else Color(0xFFF1F5F9)
+                val countBadgeText = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (isExpanded) BrandBlue.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                    shape = RoundedCornerShape(8.dp),
+                    color = countBadgeBg
                 ) {
                     Text(
                         text = "$snippetCount 项",
-                        fontSize = 11.sp,
+                        fontSize = 10.5.sp,
                         fontWeight = FontWeight.Medium,
-                        color = if (isExpanded) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                        color = countBadgeText,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.5.dp)
                     )
                 }
             }
