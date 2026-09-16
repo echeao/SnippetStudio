@@ -709,16 +709,41 @@ fun FilesTab(
                             allFoldersList.isNotEmpty() && allFoldersList.all { uiState.expandedFolders.contains(it) }
                         }
 
-                        // 一键展开全部 / 折叠全部微晶胶囊
+                        // 🌟 左侧：小节标题与分组计数（与画廊分类风格对齐，彻底消除孤立悬空感）
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "目录分组",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = if (isDarkTheme) androidx.compose.ui.graphics.Color(0x18FFFFFF) else androidx.compose.ui.graphics.Color(0xFFF1F5F9)
+                            ) {
+                                Text(
+                                    text = "${allFoldersList.size}",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+
+                        // 🌟 右侧：一键展开/收起微晶药丸胶囊（两端对齐，实色防撕裂，轻巧精致）
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (isDarkTheme) androidx.compose.ui.graphics.Color(0x18FFFFFF) else androidx.compose.ui.graphics.Color(0x70F1F5F9),
+                            shape = RoundedCornerShape(13.dp),
+                            color = if (isDarkTheme) Color(0xFF161E2E) else Color.White,
                             border = androidx.compose.foundation.BorderStroke(
-                                1.dp,
-                                if (isDarkTheme) androidx.compose.ui.graphics.Color(0x20FFFFFF) else androidx.compose.ui.graphics.Color(0xFFCBD5E1)
+                                0.8.dp,
+                                if (isDarkTheme) Color(0x22FFFFFF) else BrandBlue.copy(alpha = 0.14f)
                             ),
+                            shadowElevation = if (isDarkTheme) 0.dp else 1.dp,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
                                 .bouncyClickable(
                                     scaleDown = 0.92f,
                                     hapticStyle = HapticStyle.TICK,
@@ -737,20 +762,20 @@ fun FilesTab(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                             ) {
                                 Icon(
                                     imageVector = if (isAllExpanded) AppIcons.Action.ArrowUp else AppIcons.Action.ArrowDown,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(14.dp)
+                                    tint = if (isAllExpanded) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(13.5.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = if (isAllExpanded) "收起全部" else "展开全部",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isAllExpanded) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -994,24 +1019,18 @@ fun FilesTab(
                 foldersWithSnippets.forEach { (folderKey, groupSnippets) ->
                     val isExpanded = uiState.expandedFolders.contains(folderKey)
 
-                    // 文件夹手风琴标头卡片 (吸顶 + 实色背景防穿帮)
+                    // 文件夹手风琴标头卡片 (自然悬浮透光，彻底消灭直角背景穿帮)
                     stickyHeader(key = "accordion_header_$folderKey", contentType = "accordion_header") {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(MaterialTheme.colorScheme.background)
-                                .padding(vertical = 2.dp)
-                        ) {
-                            FolderAccordionHeader(
-                                folderName = folderKey,
-                                snippetCount = groupSnippets.size,
-                                isExpanded = isExpanded,
-                                isDark = isDarkTheme,
-                                onToggleExpand = { onToggleFolderExpansion(folderKey) },
-                                onRename = if (folderKey.isNotEmpty()) { { onRenameFolder(folderKey) } } else null,
-                                onDelete = if (folderKey.isNotEmpty()) { { onDeleteFolder(folderKey) } } else null
-                            )
-                        }
+                        FolderAccordionHeader(
+                            folderName = folderKey,
+                            snippetCount = groupSnippets.size,
+                            isExpanded = isExpanded,
+                            isDark = isDarkTheme,
+                            onToggleExpand = { onToggleFolderExpansion(folderKey) },
+                            onRename = if (folderKey.isNotEmpty()) { { onRenameFolder(folderKey) } } else null,
+                            onDelete = if (folderKey.isNotEmpty()) { { onDeleteFolder(folderKey) } } else null,
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        )
                     }
 
                     // 展开的代码片段列表

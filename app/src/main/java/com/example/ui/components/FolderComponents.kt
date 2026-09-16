@@ -12,6 +12,8 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.ripple
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -94,51 +96,6 @@ fun FolderAccordionHeader(
         label = "chevron_rotate"
     )
 
-    val surfaceBrush = remember(isDark) {
-        if (isDark) {
-            Brush.linearGradient(
-                colors = listOf(
-                    Color(0xE0131B2A),
-                    Color(0xD00A0F1A)
-                )
-            )
-        } else {
-            Brush.linearGradient(
-                colors = listOf(
-                    Color(0xFFFFFFFF),
-                    Color(0xFFF1F5F9)
-                )
-            )
-        }
-    }
-
-    val borderBrush = remember(isDark, isExpanded) {
-        if (isExpanded) {
-            Brush.linearGradient(
-                colors = listOf(
-                    BrandBlue.copy(alpha = 0.55f),
-                    BrandPurple.copy(alpha = 0.35f)
-                )
-            )
-        } else {
-            if (isDark) {
-                Brush.linearGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.16f),
-                        Color.White.copy(alpha = 0.04f)
-                    )
-                )
-            } else {
-                Brush.linearGradient(
-                    colors = listOf(
-                        Color(0xFFE2E8F0),
-                        Color(0xFFCBD5E1)
-                    )
-                )
-            }
-        }
-    }
-
     val isRootUnfiled = folderName.isBlank()
     val displayTitle = if (isRootUnfiled) "根目录 (未归档)" else folderName
 
@@ -155,6 +112,12 @@ fun FolderAccordionHeader(
             .bouncyClickable(
                 scaleDown = 0.97f,
                 hapticStyle = HapticStyle.TICK,
+                onLongClick = if (!isRootUnfiled && (onRename != null || onDelete != null)) {
+                    {
+                        haptics.confirm()
+                        isMenuOpen = true
+                    }
+                } else null,
                 onClick = onToggleExpand
             )
     ) {
@@ -220,22 +183,33 @@ fun FolderAccordionHeader(
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                // 菜单按钮（仅对非根目录提供重命名/解散）
+                // 🌟 菜单按钮：独立 28dp 微晶圆形操作岛，并与展开箭头拉开 10dp 黄金物理防误触隔离
                 if (!isRootUnfiled && (onRename != null || onDelete != null)) {
-                    Box {
-                        IconButton(
-                            onClick = {
-                                haptics.tick()
-                                isMenuOpen = true
-                            },
-                            modifier = Modifier.size(32.dp)
+                    Box(contentAlignment = Alignment.Center) {
+                        Surface(
+                            shape = CircleShape,
+                            color = if (isDark) Color(0x18FFFFFF) else Color(0x0E000000),
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .bouncyPress(scaleDown = 0.85f)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = ripple(bounded = true, radius = 14.dp),
+                                    onClick = {
+                                        haptics.tick()
+                                        isMenuOpen = true
+                                    }
+                                )
                         ) {
-                            Icon(
-                                imageVector = AppIcons.Action.More.outlined,
-                                contentDescription = "文件夹选项",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = AppIcons.Action.More.outlined,
+                                    contentDescription = "文件夹选项",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
                         }
 
                         DropdownMenu(
@@ -268,19 +242,24 @@ fun FolderAccordionHeader(
                             }
                         }
                     }
+
+                    Spacer(modifier = Modifier.width(10.dp))
                 }
 
-                Spacer(modifier = Modifier.width(4.dp))
-
-                // 旋转展开指示箭头
-                Icon(
-                    imageVector = AppIcons.Action.ArrowDown,
-                    contentDescription = if (isExpanded) "折叠" else "展开",
-                    tint = if (isExpanded) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                    modifier = Modifier
-                        .size(20.dp)
-                        .rotate(rotationAngle)
-                )
+                // 旋转展开指示箭头 (24dp 居中安全交互框)
+                Box(
+                    modifier = Modifier.size(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Action.ArrowDown,
+                        contentDescription = if (isExpanded) "折叠" else "展开",
+                        tint = if (isExpanded) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        modifier = Modifier
+                            .size(18.dp)
+                            .rotate(rotationAngle)
+                    )
+                }
             }
         }
     }
