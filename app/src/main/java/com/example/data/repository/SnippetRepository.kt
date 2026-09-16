@@ -75,6 +75,7 @@ class SnippetRepository(
     val localFolderNameFlow: Flow<String?> = gitPreferences.localFolderNameFlow
     val isLocalFolderEnabledFlow: Flow<Boolean> = gitPreferences.isLocalFolderEnabledFlow
     val isHapticEnabledFlow: Flow<Boolean> = gitPreferences.isHapticEnabledFlow
+    val isWordWrapFlow: Flow<Boolean> = gitPreferences.isWordWrapFlow
 
     fun setCompactView(isCompact: Boolean) {
         gitPreferences.saveIsCompactView(isCompact)
@@ -90,6 +91,10 @@ class SnippetRepository(
 
     fun setHapticEnabled(enabled: Boolean) {
         gitPreferences.saveIsHapticEnabled(enabled)
+    }
+
+    fun setWordWrap(enabled: Boolean) {
+        gitPreferences.saveIsWordWrap(enabled)
     }
 
     /**

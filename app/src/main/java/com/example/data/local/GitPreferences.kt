@@ -49,6 +49,9 @@ class GitPreferences(context: Context) {
     private val _isHapticEnabledFlow = MutableStateFlow(loadIsHapticEnabled())
     val isHapticEnabledFlow: StateFlow<Boolean> = _isHapticEnabledFlow.asStateFlow()
 
+    private val _isWordWrapFlow = MutableStateFlow(loadIsWordWrap())
+    val isWordWrapFlow: StateFlow<Boolean> = _isWordWrapFlow.asStateFlow()
+
     init {
         // 启动时将本地持久化的触觉开关偏好同步至仿生触觉引擎全局总闸
         com.example.ui.util.AppHapticFeedback.isGlobalHapticsEnabled = loadIsHapticEnabled()
@@ -56,6 +59,10 @@ class GitPreferences(context: Context) {
 
     private fun loadIsHapticEnabled(): Boolean {
         return prefs.getBoolean("app_haptic_feedback_enabled", true)
+    }
+
+    private fun loadIsWordWrap(): Boolean {
+        return prefs.getBoolean("code_editor_word_wrap", false)
     }
 
     private fun loadFolderLayoutMode(): FolderLayoutMode {
@@ -206,6 +213,16 @@ class GitPreferences(context: Context) {
         prefs.edit().putBoolean("app_haptic_feedback_enabled", enabled).apply()
         _isHapticEnabledFlow.value = enabled
         com.example.ui.util.AppHapticFeedback.isGlobalHapticsEnabled = enabled
+    }
+
+    /**
+     * 保存代码编辑器与查看器的自动折行状态偏好
+     *
+     * @param enabled true 开启自动软折行，false 单行横向滚动
+     */
+    fun saveIsWordWrap(enabled: Boolean) {
+        prefs.edit().putBoolean("code_editor_word_wrap", enabled).apply()
+        _isWordWrapFlow.value = enabled
     }
 
     fun clearLocalFolder() {

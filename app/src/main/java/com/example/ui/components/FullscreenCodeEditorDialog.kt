@@ -115,12 +115,15 @@ fun FullscreenCodeEditorDialog(
     themeType: CodeThemeType,
     codeFont: CodeFontType = CodeFontType.SYSTEM_MONOSPACE,
     localFolderName: String? = null,
+    isWordWrap: Boolean = false,
+    onToggleWordWrap: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onOpenSnapshotHistory: ((SnippetEntity) -> Unit)? = null,
     onSave: (id: Long, title: String, category: String, content: String, isStarred: Boolean, tags: String) -> Unit
 ) {
     val context = LocalContext.current
     val haptics = rememberAppHaptics()
+    val preferences = remember { com.example.data.local.GitPreferences(context) }
     val keyboardController = LocalSoftwareKeyboardController.current
     val themeColors = remember(themeType) { CodeThemes.getTheme(themeType) }
 
@@ -159,7 +162,6 @@ fun FullscreenCodeEditorDialog(
         }
     }
 
-    var isWordWrap by remember { mutableStateOf(false) }
     var isEditorPreviewMode by remember(selectedCategory) { mutableStateOf(false) }
     var isFullscreenPreviewOpen by remember { mutableStateOf(false) }
     var editorRef by remember { mutableStateOf<CodeEditor?>(null) }
@@ -330,10 +332,15 @@ fun FullscreenCodeEditorDialog(
                         IconButton(
                             onClick = {
                                 haptics.tick()
-                                isWordWrap = !isWordWrap
+                                val next = !isWordWrap
+                                if (onToggleWordWrap != null) {
+                                    onToggleWordWrap()
+                                } else {
+                                    preferences.saveIsWordWrap(next)
+                                }
                                 Toast.makeText(
                                     context,
-                                    if (isWordWrap) "已开启自动折行" else "已开启横向滚动",
+                                    if (next) "已开启自动折行" else "已开启横向滚动",
                                     Toast.LENGTH_SHORT
                                 ).show()
                             },
@@ -873,6 +880,8 @@ fun FullscreenCodeEditorDialog(
             snippet = previewSnippet,
             initialThemeType = themeType,
             initialIsPreview = isPreviewSupported,
+            isWordWrap = isWordWrap,
+            onToggleWordWrap = onToggleWordWrap,
             onDismiss = { isFullscreenPreviewOpen = false },
             onEdit = { isFullscreenPreviewOpen = false },
             onSave = { _, _, _, updated, _, _ ->

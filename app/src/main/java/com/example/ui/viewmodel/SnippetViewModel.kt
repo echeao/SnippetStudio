@@ -90,7 +90,8 @@ data class SnippetUiState(
     val conflictSnippet: SnippetEntity? = null,
     val snapshotHistorySnippet: SnippetEntity? = null,
     val currentSnapshots: List<com.example.data.model.SnippetSnapshotEntity> = emptyList(),
-    val isHapticFeedbackEnabled: Boolean = true
+    val isHapticFeedbackEnabled: Boolean = true,
+    val isWordWrap: Boolean = false
 )
 
 /**
@@ -224,7 +225,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         val localFolderUri: String? = null,
         val localFolderName: String? = null,
         val isLocalFolderEnabled: Boolean = false,
-        val isHapticEnabled: Boolean = true
+        val isHapticEnabled: Boolean = true,
+        val isWordWrap: Boolean = false
     )
 
     private val preferencesStateFlow: StateFlow<PreferencesState> = combine(
@@ -238,7 +240,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         repository.localFolderUriFlow,
         repository.localFolderNameFlow,
         repository.isLocalFolderEnabledFlow,
-        repository.isHapticEnabledFlow
+        repository.isHapticEnabledFlow,
+        repository.isWordWrapFlow
     ) { args: Array<Any?> ->
         PreferencesState(
             gitConfig = args[0] as GitConfig,
@@ -251,7 +254,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             localFolderUri = args[7] as? String,
             localFolderName = args[8] as? String,
             isLocalFolderEnabled = args[9] as Boolean,
-            isHapticEnabled = args[10] as Boolean
+            isHapticEnabled = args[10] as Boolean,
+            isWordWrap = args[11] as Boolean
         )
     }.distinctUntilChanged().stateIn(
         scope = viewModelScope,
@@ -416,7 +420,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             conflictSnippet = modals.conflictSnippet,
             snapshotHistorySnippet = modals.snapshotHistorySnippet,
             currentSnapshots = modals.currentSnapshots,
-            isHapticFeedbackEnabled = prefs.isHapticEnabled
+            isHapticFeedbackEnabled = prefs.isHapticEnabled,
+            isWordWrap = prefs.isWordWrap
         )
     }.stateIn(
         scope = viewModelScope,
@@ -1350,6 +1355,24 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.setHapticEnabled(enabled)
             showToast(if (enabled) "仿生触觉反馈已开启" else "仿生触觉反馈已关闭")
+        }
+    }
+
+    /**
+     * 切换代码自动折行偏好并持久化
+     */
+    fun toggleWordWrap() {
+        val next = !uiState.value.isWordWrap
+        setWordWrap(next)
+    }
+
+    /**
+     * 设置代码自动折行偏好并持久化
+     */
+    fun setWordWrap(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setWordWrap(enabled)
+            showToast(if (enabled) "已开启自动折行" else "已切换横向滚动")
         }
     }
 

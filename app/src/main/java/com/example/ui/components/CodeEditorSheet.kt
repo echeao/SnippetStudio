@@ -14,6 +14,8 @@ fun CodeEditorSheet(
     themeType: CodeThemeType,
     codeFont: CodeFontType = CodeFontType.SYSTEM_MONOSPACE,
     localFolderName: String? = null,
+    isWordWrap: Boolean = false,
+    onToggleWordWrap: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onOpenSnapshotHistory: ((SnippetEntity) -> Unit)? = null,
     onSave: (id: Long, title: String, category: String, content: String, isStarred: Boolean, tags: String) -> Unit
@@ -23,6 +25,8 @@ fun CodeEditorSheet(
         themeType = themeType,
         codeFont = codeFont,
         localFolderName = localFolderName,
+        isWordWrap = isWordWrap,
+        onToggleWordWrap = onToggleWordWrap,
         onDismiss = onDismiss,
         onOpenSnapshotHistory = onOpenSnapshotHistory,
         onSave = onSave

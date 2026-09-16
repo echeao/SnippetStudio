@@ -106,26 +106,6 @@ fun DashboardTab(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // 白昼/暗夜模式快速切换
-                    FilledIconButton(
-                        onClick = onToggleThemeMode,
-                        shape = CircleShape,
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
-                        modifier = Modifier
-                            .size(40.dp)
-                            .bouncyPress(scaleDown = 0.88f)
-                            .testTag("btn_theme_toggle_dashboard")
-                    ) {
-                        Icon(
-                            imageVector = if (isDarkTheme) AppIcons.Settings.LightMode.outlined else AppIcons.Settings.DarkMode.outlined,
-                            contentDescription = if (isDarkTheme) "切换为白昼模式" else "切换为暗夜模式",
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-
                     // 全量 Git 同步按钮
                     FilledIconButton(
                         onClick = onSyncAll,

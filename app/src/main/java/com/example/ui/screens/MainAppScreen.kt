@@ -483,6 +483,8 @@ fun MainAppScreen(
                 themeType = uiState.currentTheme,
                 codeFont = uiState.codeFont,
                 localFolderName = if (uiState.isLocalFolderEnabled) uiState.localFolderName else null,
+                isWordWrap = uiState.isWordWrap,
+                onToggleWordWrap = { viewModel.toggleWordWrap() },
                 onDismiss = { viewModel.closeEditor() },
                 onOpenSnapshotHistory = { snippet ->
                     viewModel.openSnapshotHistory(snippet)
@@ -506,6 +508,8 @@ fun MainAppScreen(
                 snippet = uiState.viewingSnippet,
                 themeType = uiState.currentTheme,
                 codeFont = uiState.codeFont,
+                isWordWrap = uiState.isWordWrap,
+                onToggleWordWrap = { viewModel.toggleWordWrap() },
                 onDismiss = { viewModel.closeViewer() },
                 onEdit = { snippet ->
                     viewModel.openEditEditor(snippet)

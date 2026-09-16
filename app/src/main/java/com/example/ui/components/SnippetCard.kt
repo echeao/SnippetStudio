@@ -73,6 +73,7 @@ import com.example.ui.theme.BrandEmerald
 import com.example.ui.theme.BrandRose
 import com.example.ui.theme.CodeTypography
 import com.example.ui.util.HapticStyle
+import com.example.ui.util.formatFileSize
 import com.example.ui.util.bouncyClickable
 import com.example.ui.util.bouncyPress
 import com.example.ui.util.rememberAppHaptics
@@ -152,6 +153,7 @@ fun SnippetCard(
     onExportLocalFolder: (() -> Unit)? = null,
     onRename: (() -> Unit)? = null,
     onMoveToFolder: (() -> Unit)? = null,
+    showFolderTag: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -276,13 +278,16 @@ fun SnippetCard(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = snippet.title,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                lineHeight = 20.sp,
+                                letterSpacing = (-0.2).sp
+                            ),
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Spacer(modifier = Modifier.height(2.dp))
+                        Spacer(modifier = Modifier.height(3.dp))
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -293,104 +298,52 @@ fun SnippetCard(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
 
-                            if (snippet.normalizedFolderPath.isNotBlank()) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = BrandBlue.copy(alpha = if (isDark) 0.18f else 0.10f),
-                                    modifier = Modifier.clip(RoundedCornerShape(6.dp))
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = AppIcons.Settings.Folder.outlined,
-                                            contentDescription = null,
-                                            tint = BrandBlue,
-                                            modifier = Modifier.size(10.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(3.dp))
-                                        Text(
-                                            text = snippet.normalizedFolderPath,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = BrandBlue,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
+                            if (showFolderTag && snippet.normalizedFolderPath.isNotBlank()) {
+                                FolderTagBadge(
+                                    folderPath = snippet.normalizedFolderPath,
+                                    isDark = isDark
+                                )
                             }
                         }
                     }
                 }
 
-                // 🌟 高阶微晶悬浮操作胶囊带 (Action Capsule Dock)
-                // 将复制、收藏、更多操作统一收纳于圆角胶囊托底内，消除裸露松散感，与图一微晶胶囊动作带及图三浮岛风格呼应
-                Surface(
-                    shape = RoundedCornerShape(11.dp),
-                    color = if (isDark) Color(0x28FFFFFF) else Color(0x70F1F5F9),
-                    border = androidx.compose.foundation.BorderStroke(
-                        0.75.dp,
-                        if (isDark) Color(0x18FFFFFF) else Color(0xFFE2E8F0)
-                    ),
-                    modifier = Modifier.padding(start = 6.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(1.dp),
-                        modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
+                // 🌟 顶部右侧仅保留单个轻量微晶「更多...」菜单按钮（彻底为左侧标题腾出 75dp+ 空间，杜绝截断）
+                Box(modifier = Modifier.padding(start = 4.dp)) {
+                    IconButton(
+                        onClick = {
+                            haptics.tick()
+                            isMenuOpen = true
+                        },
+                        modifier = Modifier
+                            .size(32.dp)
+                            .bouncyPress(scaleDown = 0.85f)
+                            .testTag("card_more_${snippet.id}")
                     ) {
-                        // 1. 复制按钮 (一键安全高频操作，局部隔离重组)
-                        SnippetCopyButton(
-                            content = snippet.content,
-                            snippetId = snippet.id,
-                            onCopy = onCopy
+                        Icon(
+                            imageVector = AppIcons.Action.More.outlined,
+                            contentDescription = "更多操作",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
                         )
+                    }
 
-                        // 2. 收藏按钮 (局部隔离重组与颜色动画)
-                        SnippetStarButton(
-                            isStarred = snippet.isStarred,
-                            snippetId = snippet.id,
-                            onToggleStar = onToggleStar
-                        )
-
-                        // 3. 更多管理菜单 (将删除等破坏性/次级操作收纳，彻底杜绝小米17高刷滑动时的手滑误删)
-                        Box {
-                            IconButton(
-                                onClick = {
-                                    haptics.tick()
-                                    isMenuOpen = true
-                                },
-                                modifier = Modifier
-                                    .size(30.dp)
-                                    .bouncyPress(scaleDown = 0.85f)
-                                    .testTag("card_more_${snippet.id}")
-                            ) {
-                                Icon(
-                                    imageVector = AppIcons.Action.More.outlined,
-                                    contentDescription = "更多操作",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(17.dp)
+                    if (isMenuOpen) {
+                        DropdownMenu(
+                            expanded = isMenuOpen,
+                            onDismissRequest = { isMenuOpen = false },
+                            shape = RoundedCornerShape(20.dp),
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 6.dp,
+                            shadowElevation = 10.dp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .border(
+                                    0.8.dp,
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                    RoundedCornerShape(20.dp)
                                 )
-                            }
-
-                            if (isMenuOpen) {
-                                DropdownMenu(
-                                    expanded = isMenuOpen,
-                                    onDismissRequest = { isMenuOpen = false },
-                                    shape = RoundedCornerShape(20.dp),
-                                    containerColor = MaterialTheme.colorScheme.surface,
-                                    tonalElevation = 6.dp,
-                                    shadowElevation = 10.dp,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(20.dp))
-                                        .border(
-                                            0.8.dp,
-                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                                            RoundedCornerShape(20.dp)
-                                        )
-                                ) {
+                        ) {
                                     DropdownMenuItem(
                                         text = {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -523,8 +476,6 @@ fun SnippetCard(
                             }
                         }
                     }
-                }
-            }
 
             Spacer(modifier = Modifier.height(10.dp))
 
@@ -596,23 +547,59 @@ fun SnippetCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 底部元数据药丸栏 (Category pill, Git status, lines/bytes)
+            // 底部元数据与操作栏 (左侧存储状态+规格，右侧一键复制+快捷收藏)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // 语言与存储状态一体化双段微晶胶囊 [ Markdown │ 📁 ☁ ]（100% 视觉语言对齐）
-                UnifiedLanguageStatusCapsule(
-                    category = snippet.category,
-                    snippet = snippet
-                )
+                // 🌟 底部左侧：存储来源状态徽标 + 极简代码规格 (彻底消除重复语言文字)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    StorageStatusBadge(
+                        storageSource = snippet.storageSource,
+                        gitSyncStatus = snippet.gitSyncStatus,
+                        localFileName = snippet.localFileName
+                    )
 
-                Text(
-                    text = "${snippet.lineCount} 行 · ${snippet.byteCount} B",
-                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
-                )
+                    Text(
+                        text = "${snippet.lineCount} 行 · ${formatFileSize(snippet.byteCount)}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                        fontSize = 11.sp
+                    )
+                }
+
+                // 🌟 底部右侧：下沉的快捷操作微晶悬浮带 (复制 + 收藏)
+                // 大拇指自然触达黄金落点，操作极其轻松，且让顶部标题横向宽度彻底释放 75dp+
+                Surface(
+                    shape = RoundedCornerShape(11.dp),
+                    color = if (isDark) Color(0x22FFFFFF) else Color(0x70F1F5F9),
+                    border = androidx.compose.foundation.BorderStroke(
+                        0.75.dp,
+                        if (isDark) Color(0x18FFFFFF) else Color(0xFFE2E8F0)
+                    )
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.padding(horizontal = 3.dp, vertical = 2.dp)
+                    ) {
+                        SnippetCopyButton(
+                            content = snippet.content,
+                            snippetId = snippet.id,
+                            onCopy = onCopy
+                        )
+
+                        SnippetStarButton(
+                            isStarred = snippet.isStarred,
+                            snippetId = snippet.id,
+                            onToggleStar = onToggleStar
+                        )
+                    }
+                }
             }
         }
     }

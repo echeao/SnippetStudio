@@ -1,6 +1,11 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,6 +17,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.asPaddingValues
@@ -100,11 +106,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.text.style.TextAlign
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FilesTab(
     uiState: SnippetUiState,
     isDarkTheme: Boolean,
-    onToggleThemeMode: () -> Unit,
+    onToggleThemeMode: () -> Unit = {},
     onToggleViewMode: () -> Unit = {},
     onToggleModernFolderStyle: () -> Unit = {},
     onToggleFolderExpansion: (String) -> Unit = {},
@@ -137,6 +144,10 @@ fun FilesTab(
     val context = LocalContext.current
     val haptics = rememberAppHaptics()
     var isSortMenuOpen by remember { mutableStateOf(false) }
+
+    // 🌟 顶部工具栏展开收纳状态机（默认折叠释放首屏 100+dp 垂直空间，按需平滑展开）
+    var isSearchExpanded by remember { mutableStateOf(false) }
+    var isFilterExpanded by remember { mutableStateOf(false) }
 
     // 🌟 核心性能与体验调优：解决 Compose 异步防抖流导致的搜索框光标跳到开头与退格卡顿
     // 本地维护 TextFieldValue 直接驱动 IME 与输入框渲染，保证光标选择区（Selection）完全由用户手指与输入法即时接管；
@@ -304,79 +315,175 @@ fun FilesTab(
 
     LazyColumn(
         state = listState,
-        modifier = modifier.fillMaxSize().testTag("screen_files"),
+        modifier = modifier
+            .fillMaxSize()
+            .padding(top = statusBarTop)
+            .testTag("screen_files"),
         contentPadding = PaddingValues(
             start = 18.dp,
             end = 18.dp,
-            top = statusBarTop + 24.dp,
+            top = 16.dp,
             bottom = effectiveListBottomPadding
         ),
         verticalArrangement = Arrangement.spacedBy(if (uiState.isCompactView) 8.dp else 14.dp)
     ) {
-        // Header
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 6.dp)
-                ) {
-                    Text(
-                        text = "文件仓库",
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        letterSpacing = (-0.5).sp
-                    )
-                    Spacer(modifier = Modifier.height(3.dp))
-                    // 🌟 视觉减负：去除副标题旁冗余的调试性小标签，只保留优雅的统计信息，恢复大标题呼吸感
-                    val folderCount = remember(uiState.allFolders) { uiState.allFolders.size }
-                    Text(
-                        text = "共 ${uiState.snippets.size} 个片段 · $folderCount 个目录",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                        letterSpacing = 0.15.sp
-                    )
-                }
-
+        // 🌟 1. 顶部 Header (大标题 + 4 黄金操作按钮 + 受控内嵌搜索输入岛)
+        item(key = "files_header_section") {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // 文件夹排布样式切换按钮 (手风琴列表 vs 双层画廊卡片 vs 极客资源树)
-                    var isLayoutStyleMenuOpen by remember { mutableStateOf(false) }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    ) {
+                        Text(
+                            text = "文件仓库",
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            letterSpacing = (-0.5).sp
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        // 🌟 视觉减负：只保留优雅统计信息，为右侧留足空间
+                        val folderCount = remember(uiState.allFolders) { uiState.allFolders.size }
+                        Text(
+                            text = "共 ${uiState.snippets.size} 个片段 · $folderCount 个目录",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                            letterSpacing = 0.15.sp
+                        )
+                    }
+
+                    // 🌟 顶部精简为 4 核心操作按钮 (36dp, 间距 5dp)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // 1. 搜索显隐切换按钮（按需平滑展开）
+                        val isSearchActive = isSearchExpanded || searchTextFieldValue.text.isNotEmpty()
+                        FilledIconButton(
+                            onClick = {
+                                haptics.tick()
+                                isSearchExpanded = !isSearchExpanded
+                            },
+                            shape = CircleShape,
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = if (isSearchActive) BrandBlue.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = if (isSearchActive) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant
+                            ),
+                            modifier = Modifier
+                                .size(36.dp)
+                                .bouncyPress(scaleDown = 0.88f)
+                                .testTag("btn_toggle_search")
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Action.Search,
+                                contentDescription = "搜索",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        // 2. 筛选标签显隐切换按钮（带微晶绿激活指示点）
+                        val isFilterTagSelected = uiState.selectedFilterTag != "all"
+                        val isFilterActive = isFilterExpanded || isFilterTagSelected
+                        Box {
+                            FilledIconButton(
+                                onClick = {
+                                    haptics.tick()
+                                    isFilterExpanded = !isFilterExpanded
+                                },
+                                shape = CircleShape,
+                                colors = IconButtonDefaults.filledIconButtonColors(
+                                    containerColor = if (isFilterActive) BrandBlue.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
+                                    contentColor = if (isFilterActive) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant
+                                ),
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .bouncyPress(scaleDown = 0.88f)
+                                    .testTag("btn_toggle_filter")
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Action.Filter.outlined,
+                                contentDescription = "筛选",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        if (isFilterTagSelected) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = (-2).dp, y = 2.dp)
+                                    .clip(CircleShape)
+                                    .background(BrandEmerald)
+                            )
+                        }
+                    }
+
+                    // 3. 新建文件夹快捷按钮
+                    FilledIconButton(
+                        onClick = {
+                            haptics.confirm()
+                            onCreateFolder()
+                        },
+                        shape = CircleShape,
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = BrandBlue
+                        ),
+                        modifier = Modifier
+                            .size(36.dp)
+                            .bouncyPress(scaleDown = 0.88f)
+                            .testTag("btn_create_folder_appbar")
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Action.CreateFolder.outlined,
+                            contentDescription = "新建文件夹",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+
+                    // 4. 显示与排序综合菜单按钮 (集成：排布模式 + 视图密度 + 排序方式)
+                    var isDisplayOptionsMenuOpen by remember { mutableStateOf(false) }
                     Box {
                         FilledIconButton(
                             onClick = {
                                 haptics.quickRise()
-                                isLayoutStyleMenuOpen = true
+                                isDisplayOptionsMenuOpen = true
                             },
                             shape = CircleShape,
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                contentColor = BrandBlue
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                             ),
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(36.dp)
                                 .bouncyPress(scaleDown = 0.88f)
-                                .testTag("btn_toggle_modern_folder_style")
+                                .testTag("btn_display_options")
                         ) {
                             Icon(
-                                imageVector = if (uiState.modernFolderStyle == ModernFolderStyle.ACCORDION) AppIcons.Nav.Files.outlined else AppIcons.Nav.Dashboard.outlined,
-                                contentDescription = "切换文件夹排布模式",
-                                modifier = Modifier.size(19.dp)
+                                imageVector = AppIcons.Action.ViewAgenda.outlined,
+                                contentDescription = "显示与排序设置",
+                                modifier = Modifier.size(18.dp)
                             )
                         }
 
                         DropdownMenu(
-                            expanded = isLayoutStyleMenuOpen,
-                            onDismissRequest = { isLayoutStyleMenuOpen = false }
+                            expanded = isDisplayOptionsMenuOpen,
+                            onDismissRequest = { isDisplayOptionsMenuOpen = false }
                         ) {
+                            Text(
+                                text = "排布样式",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                            )
                             DropdownMenuItem(
                                 text = {
                                     Text(
@@ -390,7 +497,7 @@ fun FilesTab(
                                 },
                                 onClick = {
                                     haptics.confirm()
-                                    isLayoutStyleMenuOpen = false
+                                    isDisplayOptionsMenuOpen = false
                                     onSetFolderLayoutMode(FolderLayoutMode.MODERN)
                                     onSetModernFolderStyle(ModernFolderStyle.ACCORDION)
                                 }
@@ -408,7 +515,7 @@ fun FilesTab(
                                 },
                                 onClick = {
                                     haptics.confirm()
-                                    isLayoutStyleMenuOpen = false
+                                    isDisplayOptionsMenuOpen = false
                                     onSetFolderLayoutMode(FolderLayoutMode.MODERN)
                                     onSetModernFolderStyle(ModernFolderStyle.GALLERY)
                                 }
@@ -426,64 +533,50 @@ fun FilesTab(
                                 },
                                 onClick = {
                                     haptics.confirm()
-                                    isLayoutStyleMenuOpen = false
+                                    isDisplayOptionsMenuOpen = false
                                     onSetFolderLayoutMode(FolderLayoutMode.CLASSIC_TREE)
                                 }
                             )
-                        }
-                    }
 
-                    // 视图模式切换按钮 (卡片详细视图 vs 紧凑极速视图，换装专属ViewAgenda/TableRows图标)
-                    FilledIconButton(
-                        onClick = {
-                            haptics.tick()
-                            onToggleViewMode()
-                        },
-                        shape = CircleShape,
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = if (uiState.isCompactView) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
-                        modifier = Modifier
-                            .size(38.dp)
-                            .bouncyPress(scaleDown = 0.88f)
-                            .testTag("btn_toggle_view_mode")
-                    ) {
-                        Icon(
-                            imageVector = if (uiState.isCompactView) AppIcons.Action.TableRows.outlined else AppIcons.Action.ViewAgenda.outlined,
-                            contentDescription = if (uiState.isCompactView) "切换为卡片详细视图" else "切换为紧凑极速视图",
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
+                            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)))
 
-                    // Sort button with dropdown
-                    Box {
-                        FilledIconButton(
-                            onClick = {
-                                haptics.quickRise()
-                                isSortMenuOpen = true
-                            },
-                            shape = CircleShape,
-                            colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                            ),
-                            modifier = Modifier
-                                .size(38.dp)
-                                .bouncyPress(scaleDown = 0.88f)
-                                .testTag("btn_toggle_sort")
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.Action.Sort,
-                                contentDescription = "排序",
-                                modifier = Modifier.size(19.dp)
+                            Text(
+                                text = "卡片密度",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                             )
-                        }
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = if (uiState.isCompactView) "切换为卡片详细视图" else "切换为紧凑极速视图",
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (uiState.isCompactView) AppIcons.Action.ViewAgenda.outlined else AppIcons.Action.TableRows.outlined,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                onClick = {
+                                    haptics.tick()
+                                    isDisplayOptionsMenuOpen = false
+                                    onToggleViewMode()
+                                }
+                            )
 
-                        DropdownMenu(
-                            expanded = isSortMenuOpen,
-                            onDismissRequest = { isSortMenuOpen = false }
-                        ) {
+                            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)))
+
+                            Text(
+                                text = "排序方式",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                            )
                             SortOption.entries.forEach { option ->
                                 DropdownMenuItem(
                                     text = {
@@ -493,148 +586,130 @@ fun FilesTab(
                                             color = if (uiState.sortOption == option) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                         )
                                     },
+                                    leadingIcon = {
+                                        Icon(AppIcons.Action.Sort, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    },
                                     onClick = {
                                         haptics.confirm()
                                         onSortSelect(option)
-                                        isSortMenuOpen = false
+                                        isDisplayOptionsMenuOpen = false
                                     }
                                 )
                             }
                         }
                     }
-
-                    // Day/Night Mode Switch Button
-                    FilledIconButton(
-                        onClick = {
-                            haptics.confirm()
-                            onToggleThemeMode()
-                        },
-                        shape = CircleShape,
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
-                        modifier = Modifier
-                            .size(38.dp)
-                            .bouncyPress(scaleDown = 0.88f)
-                            .testTag("btn_theme_toggle_files")
-                    ) {
-                        Icon(
-                            imageVector = if (isDarkTheme) AppIcons.Settings.LightMode.outlined else AppIcons.Settings.DarkMode.outlined,
-                            contentDescription = if (isDarkTheme) "切换为白昼模式" else "切换为暗夜模式",
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
                 }
             }
-        }
 
-        // 🌟 2. 悬浮微浮雕搜索岛 (接入全应用统一触感卡片表面系统，消灭脏灰生硬描边)
-        item {
-            Surface(
-                shape = CardShapeSmall,
-                color = androidx.compose.ui.graphics.Color.Transparent,
-                shadowElevation = 0.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .tactileCardSurface(
-                        isDark = isDarkTheme,
-                        shape = CardShapeSmall,
-                        elevation = 3.dp
-                    )
+            // 🌟 搜索输入岛 (内嵌于 Header item，折叠时高度归 0 且绝对无多余 spacedBy 间距)
+            AnimatedVisibility(
+                visible = isSearchExpanded || searchTextFieldValue.text.isNotEmpty(),
+                enter = expandVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
+                exit = shrinkVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + fadeOut(),
+                modifier = Modifier.padding(top = 10.dp)
             ) {
-                Row(
+                Surface(
+                    shape = CardShapeSmall,
+                    color = androidx.compose.ui.graphics.Color.Transparent,
+                    shadowElevation = 0.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .tactileCardSurface(
+                            isDark = isDarkTheme,
+                            shape = CardShapeSmall,
+                            elevation = 3.dp
+                        )
                 ) {
-                    Icon(
-                        imageVector = AppIcons.Action.Search,
-                        contentDescription = "搜索",
-                        tint = if (searchTextFieldValue.text.isNotEmpty()) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                            alpha = 0.7f
-                        ),
-                        modifier = Modifier.size(20.dp)
-                    )
-
-                    Spacer(modifier = Modifier.width(10.dp))
-
-                    BasicTextField(
-                        value = searchTextFieldValue,
-                        onValueChange = { newValue ->
-                            searchTextFieldValue = newValue
-                            // 仅在纯文本内容发生真实变更时向 ViewModel 派发防抖搜索，光标变动不触发数据重算
-                            if (newValue.text != uiState.searchQuery) {
-                                onSearchChange(newValue.text)
-                            }
-                        },
-                        textStyle = TextStyle(
-                            fontSize = 13.5.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        ),
-                        singleLine = true,
-                        cursorBrush = SolidColor(BrandBlue),
-                        decorationBox = { innerTextField ->
-                            Box(modifier = Modifier.fillMaxWidth()) {
-                                if (searchTextFieldValue.text.isEmpty()) {
-                                    Text(
-                                        text = "按标题、关键字或语法快速检索...",
-                                        fontSize = 13.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-                                    )
-                                }
-                                innerTextField()
-                            }
-                        },
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .testTag("input_main_search")
-                    )
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Action.Search,
+                            contentDescription = "搜索",
+                            tint = if (searchTextFieldValue.text.isNotEmpty()) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                alpha = 0.7f
+                            ),
+                            modifier = Modifier.size(20.dp)
+                        )
 
-                    AnimatedVisibility(visible = searchTextFieldValue.text.isNotEmpty()) {
-                        IconButton(
-                            onClick = {
-                                haptics.subtle()
-                                searchTextFieldValue = TextFieldValue("")
-                                onSearchChange("")
+                        Spacer(modifier = Modifier.width(10.dp))
+
+                        BasicTextField(
+                            value = searchTextFieldValue,
+                            onValueChange = { newValue ->
+                                searchTextFieldValue = newValue
+                                if (newValue.text != uiState.searchQuery) {
+                                    onSearchChange(newValue.text)
+                                }
                             },
-                            modifier = Modifier.size(24.dp).testTag("btn_clear_search")
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.Action.Clear,
-                                contentDescription = "清除",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            textStyle = TextStyle(
+                                fontSize = 13.5.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            ),
+                            singleLine = true,
+                            cursorBrush = SolidColor(BrandBlue),
+                            decorationBox = { innerTextField ->
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    if (searchTextFieldValue.text.isEmpty()) {
+                                        Text(
+                                            text = "按标题、关键字或语法快速检索...",
+                                            fontSize = 13.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                        )
+                                    }
+                                    innerTextField()
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("input_main_search")
+                        )
+
+                        AnimatedVisibility(visible = searchTextFieldValue.text.isNotEmpty()) {
+                            IconButton(
+                                onClick = {
+                                    haptics.subtle()
+                                    searchTextFieldValue = TextFieldValue("")
+                                    onSearchChange("")
+                                },
+                                modifier = Modifier.size(24.dp).testTag("btn_clear_search")
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.Action.Clear,
+                                    contentDescription = "清除",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+    }
 
-        // 🌟 2.5 现代化文件夹导航控制条 (Folder Navigation Island)
+        // 🌟 2. 文件夹导航控制条 + 筛选标签栏 (合并在同一个 item 内，彻底消灭折叠时的额外空白)
         item(key = "modern_folder_island") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 2.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (uiState.modernFolderStyle == ModernFolderStyle.ACCORDION) {
-                    val allFoldersList = remember(uiState.allFolders) {
-                        uiState.allFolders + ""
-                    }
-                    val isAllExpanded = remember(uiState.expandedFolders, allFoldersList) {
-                        allFoldersList.isNotEmpty() && allFoldersList.all { uiState.expandedFolders.contains(it) }
-                    }
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (uiState.modernFolderStyle == ModernFolderStyle.ACCORDION) {
+                        val allFoldersList = remember(uiState.allFolders) {
+                            uiState.allFolders + ""
+                        }
+                        val isAllExpanded = remember(uiState.expandedFolders, allFoldersList) {
+                            allFoldersList.isNotEmpty() && allFoldersList.all { uiState.expandedFolders.contains(it) }
+                        }
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        // 一键展开全部 / 折叠全部胶囊
+                        // 一键展开全部 / 折叠全部微晶胶囊
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = if (isDarkTheme) androidx.compose.ui.graphics.Color(0x18FFFFFF) else androidx.compose.ui.graphics.Color(0x70F1F5F9),
@@ -679,157 +754,84 @@ fun FilesTab(
                                 )
                             }
                         }
+                    } else {
+                        // 画廊模式下的标题指示
+                        Text(
+                            text = if (uiState.galleryCurrentPath == null) "画廊分类 (${uiState.allFolders.size})" else "当前下钻目录",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                } else {
-                    // 画廊模式下的标题指示
-                    Text(
-                        text = if (uiState.galleryCurrentPath == null) "画廊分类 (${uiState.allFolders.size})" else "当前下钻目录",
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
 
-                // 右侧操作胶囊组：新建代码 + 新建文件夹
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                // 🌟 筛选标签栏 (内嵌于控制条 item 下方，折叠时 0 高度且绝无空隙残余)
+                AnimatedVisibility(
+                    visible = isFilterExpanded || uiState.selectedFilterTag != "all",
+                    enter = expandVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
+                    exit = shrinkVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + fadeOut(),
+                    modifier = Modifier.padding(top = 8.dp)
                 ) {
-                    // 🌟 统一操作胶囊基底与边框，避免多重色块在操作行杂乱冲突
-                    val actionCapsuleBg = if (isDarkTheme) Color(0x18FFFFFF) else Color(0x70F1F5F9)
-                    val actionCapsuleBorder = if (isDarkTheme) Color(0x20FFFFFF) else Color(0xFFCBD5E1)
-
-                    // 🌟 新建代码小胶囊
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = actionCapsuleBg,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, actionCapsuleBorder),
+                    Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .bouncyClickable(
-                                scaleDown = 0.92f,
-                                hapticStyle = HapticStyle.TICK,
-                                onClick = onNewSnippetClick
-                            )
-                            .testTag("btn_modern_new_snippet")
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.Action.Add,
-                                contentDescription = null,
-                                tint = BrandEmerald,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "新建代码",
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-
-                    // 🌟 新建文件夹小胶囊
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = actionCapsuleBg,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, actionCapsuleBorder),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .bouncyClickable(
-                                scaleDown = 0.92f,
-                                hapticStyle = HapticStyle.TICK,
-                                onClick = onCreateFolder
-                            )
-                            .testTag("btn_create_folder")
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.Action.CreateFolder.outlined,
-                                contentDescription = "新建文件夹",
-                                tint = BrandBlue,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "新建文件夹",
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 🌟 3. 马卡龙温润微凸药丸胶囊 (CardShapePill 满药丸圆角，纯白微浮雕与漫反射阴影)
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                filterOptions.forEach { (tagKey, tagLabel) ->
-                    val isSelected = uiState.selectedFilterTag.equals(tagKey, ignoreCase = true)
-                    val tagBgColor = if (isSelected) {
-                        if (isDarkTheme) Color(0xFF312E81).copy(alpha = 0.7f) else Color(0xFF4F46E5)
-                    } else {
-                        if (isDarkTheme) Color(0x14FFFFFF) else Color.White
-                    }
-                    val tagTextColor = if (isSelected) {
-                        if (isDarkTheme) Color(0xFFA5B4FC) else Color.White
-                    } else {
-                        if (isDarkTheme) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF475569)
-                    }
-
-                    val chipModifier = Modifier
-                        .then(
-                            if (isSelected) {
-                                Modifier.shadow(
-                                    elevation = if (isDarkTheme) 0.dp else 4.dp,
-                                    shape = CardShapePill,
-                                    ambientColor = Color(0x334F46E5),
-                                    spotColor = Color(0x204F46E5)
-                                )
+                        filterOptions.forEach { (tagKey, tagLabel) ->
+                            val isSelected = uiState.selectedFilterTag.equals(tagKey, ignoreCase = true)
+                            val tagBgColor = if (isSelected) {
+                                if (isDarkTheme) Color(0xFF312E81).copy(alpha = 0.7f) else Color(0xFF4F46E5)
                             } else {
-                                Modifier.shadow(
-                                    elevation = if (isDarkTheme) 0.dp else 2.dp,
-                                    shape = CardShapePill,
-                                    ambientColor = SoftAmbientShadowWarm,
-                                    spotColor = SoftSpotShadowWarm
+                                if (isDarkTheme) Color(0x14FFFFFF) else Color.White
+                            }
+                            val tagTextColor = if (isSelected) {
+                                if (isDarkTheme) Color(0xFFA5B4FC) else Color.White
+                            } else {
+                                if (isDarkTheme) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF475569)
+                            }
+
+                            val chipModifier = Modifier
+                                .then(
+                                    if (isSelected) {
+                                        Modifier.shadow(
+                                            elevation = if (isDarkTheme) 0.dp else 4.dp,
+                                            shape = CardShapePill,
+                                            ambientColor = Color(0x334F46E5),
+                                            spotColor = Color(0x204F46E5)
+                                        )
+                                    } else {
+                                        Modifier.shadow(
+                                            elevation = if (isDarkTheme) 0.dp else 2.dp,
+                                            shape = CardShapePill,
+                                            ambientColor = SoftAmbientShadowWarm,
+                                            spotColor = SoftSpotShadowWarm
+                                        )
+                                    }
+                                )
+                                .clip(CardShapePill)
+                                .bouncyClickable(
+                                    scaleDown = 0.93f,
+                                    hapticStyle = HapticStyle.TICK,
+                                    onClick = { onFilterSelect(tagKey) }
+                                )
+                                .testTag("filter_pill_$tagKey")
+
+                            Surface(
+                                shape = CardShapePill,
+                                color = tagBgColor,
+                                shadowElevation = 0.dp,
+                                modifier = chipModifier
+                            ) {
+                                Text(
+                                    text = tagLabel,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = tagTextColor,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                                 )
                             }
-                        )
-                        .clip(CardShapePill)
-                        .bouncyClickable(
-                            scaleDown = 0.93f,
-                            hapticStyle = HapticStyle.TICK,
-                            onClick = { onFilterSelect(tagKey) }
-                        )
-                        .testTag("filter_pill_$tagKey")
-
-                    Surface(
-                        shape = CardShapePill,
-                        color = tagBgColor,
-                        shadowElevation = 0.dp,
-                        modifier = chipModifier
-                    ) {
-                        Text(
-                            text = tagLabel,
-                            fontSize = 12.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = tagTextColor,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                        )
+                        }
                     }
                 }
             }
@@ -992,17 +994,24 @@ fun FilesTab(
                 foldersWithSnippets.forEach { (folderKey, groupSnippets) ->
                     val isExpanded = uiState.expandedFolders.contains(folderKey)
 
-                    // 文件夹手风琴标头卡片
-                    item(key = "accordion_header_$folderKey", contentType = "accordion_header") {
-                        FolderAccordionHeader(
-                            folderName = folderKey,
-                            snippetCount = groupSnippets.size,
-                            isExpanded = isExpanded,
-                            isDark = isDarkTheme,
-                            onToggleExpand = { onToggleFolderExpansion(folderKey) },
-                            onRename = if (folderKey.isNotEmpty()) { { onRenameFolder(folderKey) } } else null,
-                            onDelete = if (folderKey.isNotEmpty()) { { onDeleteFolder(folderKey) } } else null
-                        )
+                    // 文件夹手风琴标头卡片 (吸顶 + 实色背景防穿帮)
+                    stickyHeader(key = "accordion_header_$folderKey", contentType = "accordion_header") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(MaterialTheme.colorScheme.background)
+                                .padding(vertical = 2.dp)
+                        ) {
+                            FolderAccordionHeader(
+                                folderName = folderKey,
+                                snippetCount = groupSnippets.size,
+                                isExpanded = isExpanded,
+                                isDark = isDarkTheme,
+                                onToggleExpand = { onToggleFolderExpansion(folderKey) },
+                                onRename = if (folderKey.isNotEmpty()) { { onRenameFolder(folderKey) } } else null,
+                                onDelete = if (folderKey.isNotEmpty()) { { onDeleteFolder(folderKey) } } else null
+                            )
+                        }
                     }
 
                     // 展开的代码片段列表
@@ -1141,15 +1150,19 @@ fun FilesTab(
                     // 下钻进入指定子目录视图
                     val activePath = uiState.galleryCurrentPath ?: ""
 
-                    // 动态微晶面包屑条
-                    item(key = "gallery_sub_breadcrumb") {
-                        FolderBreadcrumbBar(
-                            currentPath = activePath,
-                            isDark = isDarkTheme,
-                            onNavigateUp = onNavigateUpGalleryFolder,
-                            onRenameCurrentFolder = { onRenameFolder(activePath) },
-                            onDeleteCurrentFolder = { onDeleteFolder(activePath) }
-                        )
+                    // 动态微晶面包屑条 (吸顶 + 实色背景防穿帮)
+                    stickyHeader(key = "gallery_sub_breadcrumb", contentType = "gallery_sub_breadcrumb") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
+                        ) {
+                            FolderBreadcrumbBar(
+                                currentPath = activePath,
+                                isDark = isDarkTheme,
+                                onNavigateUp = onNavigateUpGalleryFolder
+                            )
+                        }
                     }
 
                     if (subSnippets.isEmpty()) {
@@ -1275,6 +1288,11 @@ private fun SnippetCardItem(
     onMoveSnippetToFolder: (SnippetEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isAccordion = uiState.folderLayoutMode == FolderLayoutMode.MODERN && uiState.modernFolderStyle == ModernFolderStyle.ACCORDION
+    val isGalleryDrillDown = uiState.folderLayoutMode == FolderLayoutMode.MODERN && uiState.modernFolderStyle == ModernFolderStyle.GALLERY && uiState.galleryCurrentPath != null
+    // 🌟 视觉降噪：手风琴折叠展开态或画廊下钻进入具体文件夹时（且非跨目录搜索），卡片已具备明确的目录归属上下文，无需在每张卡片上重复打标
+    val shouldShowFolderTag = !((isAccordion || isGalleryDrillDown) && uiState.searchQuery.isBlank())
+
     if (uiState.isCompactView) {
         CompactSnippetCard(
             snippet = snippet,
@@ -1287,6 +1305,7 @@ private fun SnippetCardItem(
             onMoveToFolder = { onMoveSnippetToFolder(snippet) },
             isRevealed = isRevealed,
             onExpandedChanged = onRevealChange,
+            showFolderTag = shouldShowFolderTag,
             modifier = modifier
         )
     } else {
@@ -1301,6 +1320,7 @@ private fun SnippetCardItem(
             onExportLocalFolder = { onExportSnippetToLocalFolder(snippet) },
             onRename = { onRenameSnippet(snippet) },
             onMoveToFolder = { onMoveSnippetToFolder(snippet) },
+            showFolderTag = shouldShowFolderTag,
             modifier = modifier
         )
     }

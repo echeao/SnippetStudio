@@ -95,6 +95,7 @@ fun CompactSnippetCard(
     onMoveToFolder: (() -> Unit)? = null,
     isRevealed: Boolean = false,
     onExpandedChanged: (Boolean) -> Unit = {},
+    showFolderTag: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -620,62 +621,16 @@ fun CompactSnippetCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            modifier = Modifier.weight(1f, fill = false)
-                        ) {
-                            // Category Mini Pill (纯粹语言微晶药丸，不显示行数)
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = langColor.copy(alpha = 0.12f),
-                                border = androidx.compose.foundation.BorderStroke(
-                                    0.75.dp,
-                                    langColor.copy(alpha = 0.22f)
-                                )
-                            ) {
-                                Text(
-                                    text = snippet.category,
-                                    style = CodeTypography.tagMonospace.copy(fontSize = 10.sp),
-                                    color = langColor,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                )
-                            }
-
-                            if (snippet.normalizedFolderPath.isNotBlank()) {
-                                val folderBg = if (isDark) Color(0x18FFFFFF) else Color(0xFFF1F5F9)
-                                val folderColor = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = folderBg,
-                                    modifier = Modifier.clip(RoundedCornerShape(6.dp))
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(horizontal = 4.5.dp, vertical = 1.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = AppIcons.Settings.Folder.outlined,
-                                            contentDescription = null,
-                                            tint = folderColor,
-                                            modifier = Modifier.size(9.5.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(3.dp))
-                                        Text(
-                                            text = snippet.normalizedFolderPath,
-                                            fontSize = 9.5.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = folderColor,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
+                        // 🌟 视觉减负：左侧已有 36dp 专属 LanguageBadge，此处彻底移除重复的语言文本胶囊；
+                        // 仅保留全应用统一微晶 FolderTagBadge，空间彻底释放给文件夹路径与时间戳
+                        if (showFolderTag && snippet.normalizedFolderPath.isNotBlank()) {
+                            FolderTagBadge(
+                                folderPath = snippet.normalizedFolderPath,
+                                isDark = isDark,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                        } else {
+                            Spacer(modifier = Modifier.width(1.dp))
                         }
 
                         // 右侧：状态徽标在前 + 智能精简相对时间在最右侧

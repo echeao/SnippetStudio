@@ -144,6 +144,8 @@ fun FullscreenViewerModal(
     initialThemeType: CodeThemeType,
     initialIsPreview: Boolean = false,
     initialIsDesktopMode: Boolean = false,
+    isWordWrap: Boolean = false,
+    onToggleWordWrap: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onEdit: (SnippetEntity) -> Unit = {},
     onSave: ((id: Long, title: String, category: String, content: String, isStarred: Boolean, tags: String) -> Unit)? = null,
@@ -153,6 +155,7 @@ fun FullscreenViewerModal(
 ) {
     val context = LocalContext.current
     val haptics = rememberAppHaptics()
+    val preferences = remember { com.example.data.local.GitPreferences(context) }
     val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val themeColors = remember(initialThemeType) { CodeThemes.getTheme(initialThemeType) }
 
@@ -183,7 +186,6 @@ fun FullscreenViewerModal(
         mutableStateOf(initialIsDesktopMode)
     }
 
-    var isWordWrap by remember { mutableStateOf(false) }
     val isDarkTheme = MaterialTheme.colorScheme.surface.let {
         (it.red * 0.299f + it.green * 0.587f + it.blue * 0.114f) < 0.5f
     }
@@ -595,8 +597,13 @@ fun FullscreenViewerModal(
                 },
                 onToggleWordWrap = {
                     haptics.tick()
-                    isWordWrap = !isWordWrap
-                    showModalToast(if (isWordWrap) "已开启自动折行" else "已切换横向滚动")
+                    val next = !isWordWrap
+                    if (onToggleWordWrap != null) {
+                        onToggleWordWrap()
+                    } else {
+                        preferences.saveIsWordWrap(next)
+                    }
+                    showModalToast(if (next) "已开启自动折行" else "已切换横向滚动")
                 },
                 onTogglePreview = {
                     haptics.tick()

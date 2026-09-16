@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
@@ -457,17 +458,19 @@ fun FolderGalleryCard(
 }
 
 /**
- * 方案 B：画廊下钻导航面包屑条 (Breadcrumb Bar)
+ * 方案 A：画廊下钻导航微晶自适应药丸胶囊 (Floating Breadcrumb Pill)
  *
- * 带有物理 BackHandler 拦截支持，下钻后提供平滑退回根目录的单手体验
+ * 设计特性：
+ * 1. 紧凑灵动药丸胶囊形态 (wrapContentWidth + 18dp 全圆角)，宽度紧随路径自适应；
+ * 2. 彻底消灭通栏横向大面积空旷感，呈现出悬浮动态微晶标签的高级质感；
+ * 3. 全胶囊整体接入 bouncyClickable 物理弹簧阻尼与卡扣触感，手指任意轻触均可回退上一级；
+ * 4. 注册硬件与手势 BackHandler 拦截，提供沉浸式物理返回支持。
  */
 @Composable
 fun FolderBreadcrumbBar(
     currentPath: String,
     isDark: Boolean,
     onNavigateUp: () -> Unit,
-    onRenameCurrentFolder: (() -> Unit)? = null,
-    onDeleteCurrentFolder: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     // 注册硬件/手势返回键拦截：处于下钻状态时按返回键退回上一级
@@ -475,115 +478,121 @@ fun FolderBreadcrumbBar(
         onNavigateUp()
     }
 
-    val surfaceBrush = remember(isDark) {
-        if (isDark) {
-            Brush.horizontalGradient(
-                colors = listOf(
-                    Color(0x2838BDF8),
-                    Color(0x18818CF8)
-                )
-            )
-        } else {
-            Brush.horizontalGradient(
-                colors = listOf(
-                    Color(0xFFEFF6FF),
-                    Color(0xFFEEF2FF)
-                )
-            )
-        }
-    }
+    val surfaceColor = if (isDark) Color(0xF5131A28) else Color(0xFAFFFFFF)
+    val borderColor = if (isDark) Color.White.copy(alpha = 0.12f) else BrandBlue.copy(alpha = 0.14f)
+    val shape = RoundedCornerShape(18.dp)
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = Color.Transparent,
+        shape = shape,
+        color = surfaceColor,
+        shadowElevation = if (isDark) 0.dp else 2.dp,
         modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(surfaceBrush)
+            .wrapContentWidth()
+            .clip(shape)
             .border(
-                1.dp,
-                BrandBlue.copy(alpha = 0.35f),
-                RoundedCornerShape(14.dp)
+                0.8.dp,
+                borderColor,
+                shape
+            )
+            .bouncyClickable(
+                scaleDown = 0.94f,
+                hapticStyle = HapticStyle.TICK,
+                onClick = onNavigateUp
             )
     ) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .padding(start = 5.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            // 返回根目录按钮
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            // 微晶返回箭头指示徽标
+            Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .bouncyClickable(
-                        scaleDown = 0.92f,
-                        hapticStyle = HapticStyle.TICK,
-                        onClick = onNavigateUp
-                    )
-                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                    .size(24.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(BrandBlue.copy(alpha = if (isDark) 0.20f else 0.08f)),
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = AppIcons.Action.Back,
-                    contentDescription = "返回根目录",
+                    contentDescription = "返回上一级",
                     tint = BrandBlue,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = "文件仓库",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = BrandBlue
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = "/",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = currentPath,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    modifier = Modifier.size(13.5.dp)
                 )
             }
 
-            // 针对当前文件夹的重命名与删除快捷操作
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (onRenameCurrentFolder != null) {
-                    IconButton(
-                        onClick = onRenameCurrentFolder,
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.Action.Rename.outlined,
-                            contentDescription = "重命名",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-                }
-                if (onDeleteCurrentFolder != null) {
-                    IconButton(
-                        onClick = onDeleteCurrentFolder,
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.Action.Delete.outlined,
-                            contentDescription = "解散",
-                            tint = BrandRose,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-                }
-            }
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Text(
+                text = "文件仓库",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = BrandBlue
+            )
+
+            Spacer(modifier = Modifier.width(5.dp))
+
+            Text(
+                text = "/",
+                fontSize = 11.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+            )
+
+            Spacer(modifier = Modifier.width(5.dp))
+
+            Text(
+                text = currentPath,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/**
+ * 全应用统一的微型微晶所属文件夹徽标 (FolderTagBadge - Micro Edition)
+ * 采用 5dp 微圆角、8.5dp 超微图标与 9sp 紧凑字号，辅以极淡透光羽化基底，
+ * 与左侧日期形成优雅副级信息排布，彻底消除抢占视线的厚重色块感。
+ */
+@Composable
+fun FolderTagBadge(
+    folderPath: String,
+    isDark: Boolean,
+    modifier: Modifier = Modifier
+) {
+    if (folderPath.isBlank()) return
+    val badgeBg = if (isDark) Color(0x1238BDF8) else Color(0x0C0284C7)
+    val badgeBorder = if (isDark) Color(0x2038BDF8) else Color(0x160284C7)
+    val badgeTint = if (isDark) Color(0xFF93C5FD) else Color(0xFF0369A1)
+
+    Surface(
+        shape = RoundedCornerShape(5.dp),
+        color = badgeBg,
+        border = androidx.compose.foundation.BorderStroke(0.5.dp, badgeBorder),
+        modifier = modifier.clip(RoundedCornerShape(5.dp))
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+        ) {
+            Icon(
+                imageVector = AppIcons.Settings.Folder.outlined,
+                contentDescription = null,
+                tint = badgeTint.copy(alpha = 0.85f),
+                modifier = Modifier.size(8.5.dp)
+            )
+            Spacer(modifier = Modifier.width(2.5.dp))
+            Text(
+                text = folderPath,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Normal,
+                color = badgeTint,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

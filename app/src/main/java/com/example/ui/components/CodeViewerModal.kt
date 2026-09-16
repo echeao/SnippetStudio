@@ -37,6 +37,7 @@ import com.example.ui.components.icon.AppIcons
 import com.example.ui.components.icon.AnimatedStateIcon
 import java.io.File
 import java.io.FileOutputStream
+import com.example.ui.util.formatFileSize
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -90,6 +91,8 @@ fun CodeViewerModal(
     snippet: SnippetEntity?,
     themeType: CodeThemeType,
     codeFont: CodeFontType = CodeFontType.SYSTEM_MONOSPACE,
+    isWordWrap: Boolean = false,
+    onToggleWordWrap: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onEdit: (SnippetEntity) -> Unit,
     onSave: ((id: Long, title: String, category: String, content: String, isStarred: Boolean, tags: String) -> Unit)? = null,
@@ -104,6 +107,7 @@ fun CodeViewerModal(
     if (snippet == null) return
 
     val context = LocalContext.current
+    val preferences = remember { com.example.data.local.GitPreferences(context) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val themeColors = remember(themeType) { CodeThemes.getTheme(themeType) }
 
@@ -146,8 +150,6 @@ fun CodeViewerModal(
     var isFullscreenOpen by remember(snippet.id) {
         mutableStateOf(false)
     }
-
-    var isWordWrap by remember { mutableStateOf(false) }
 
     var isMenuExpanded by remember { mutableStateOf(false) }
     val haptics = rememberAppHaptics()
@@ -413,8 +415,12 @@ fun CodeViewerModal(
                                     onClick = {
                                         isMenuExpanded = false
                                         haptics.tick()
-                                        isWordWrap = !isWordWrap
-                                        onToast(if (isWordWrap) "已开启代码自动折行" else "已开启长行横向滚动")
+                                        if (onToggleWordWrap != null) {
+                                            onToggleWordWrap()
+                                        } else {
+                                            preferences.saveIsWordWrap(!isWordWrap)
+                                        }
+                                        onToast(if (!isWordWrap) "已开启代码自动折行" else "已开启长行横向滚动")
                                     },
                                     modifier = Modifier.testTag("viewer_word_wrap_btn")
                                 )
@@ -645,7 +651,7 @@ fun CodeViewerModal(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "$formattedDate · ${snippet.lineCount} 行 · ${snippet.characterCount} 字符 · ${snippet.byteCount} B",
+                    text = "$formattedDate · ${snippet.lineCount} 行 · ${snippet.characterCount} 字符 · ${formatFileSize(snippet.byteCount)}",
                     fontSize = 11.5.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -788,6 +794,8 @@ fun CodeViewerModal(
             initialThemeType = themeType,
             initialIsPreview = isPreviewActive,
             initialIsDesktopMode = isDesktopMode,
+            isWordWrap = isWordWrap,
+            onToggleWordWrap = onToggleWordWrap,
             onDismiss = { isFullscreenOpen = false },
             onEdit = { snip ->
                 isFullscreenOpen = false
