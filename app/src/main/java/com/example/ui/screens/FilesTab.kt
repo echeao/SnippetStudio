@@ -361,7 +361,8 @@ fun FilesTab(
                     }
                 }
 
-                // 🌟 顶部 4 黄金操作按钮 (36dp, 间距 5dp)
+                // 🌟 顶部 4 黄金操作按钮 (34dp 黄金比例，间距 5dp，高奢微晶圆角)
+                val defaultBtnBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -375,18 +376,18 @@ fun FilesTab(
                         },
                         shape = CircleShape,
                         colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = if (isSearchActive) BrandBlue.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
+                            containerColor = if (isSearchActive) BrandBlue.copy(alpha = 0.16f) else defaultBtnBg,
                             contentColor = if (isSearchActive) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant
                         ),
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(34.dp)
                             .bouncyPress(scaleDown = 0.88f)
                             .testTag("btn_toggle_search")
                     ) {
                         Icon(
                             imageVector = AppIcons.Action.Search,
                             contentDescription = "搜索",
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.5.dp)
                         )
                     }
 
@@ -401,26 +402,26 @@ fun FilesTab(
                             },
                             shape = CircleShape,
                             colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = if (isFilterActive) BrandBlue.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
+                                containerColor = if (isFilterActive) BrandBlue.copy(alpha = 0.16f) else defaultBtnBg,
                                 contentColor = if (isFilterActive) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant
                             ),
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(34.dp)
                                 .bouncyPress(scaleDown = 0.88f)
                                 .testTag("btn_toggle_filter")
                         ) {
                             Icon(
                                 imageVector = AppIcons.Action.Filter.outlined,
                                 contentDescription = "筛选",
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(16.5.dp)
                             )
                         }
                         if (isFilterTagSelected) {
                             Box(
                                 modifier = Modifier
-                                    .size(7.dp)
+                                    .size(6.dp)
                                     .align(Alignment.TopEnd)
-                                    .offset(x = (-2).dp, y = 2.dp)
+                                    .offset(x = (-1.5).dp, y = 1.5.dp)
                                     .clip(CircleShape)
                                     .background(BrandEmerald)
                             )
@@ -435,18 +436,18 @@ fun FilesTab(
                         },
                         shape = CircleShape,
                         colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            containerColor = defaultBtnBg,
                             contentColor = BrandBlue
                         ),
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(34.dp)
                             .bouncyPress(scaleDown = 0.88f)
                             .testTag("btn_create_folder_appbar")
                     ) {
                         Icon(
                             imageVector = AppIcons.Action.CreateFolder.outlined,
                             contentDescription = "新建文件夹",
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.5.dp)
                         )
                     }
 
@@ -459,18 +460,18 @@ fun FilesTab(
                             },
                             shape = CircleShape,
                             colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                containerColor = defaultBtnBg,
                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                             ),
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(34.dp)
                                 .bouncyPress(scaleDown = 0.88f)
                                 .testTag("btn_display_options")
                         ) {
                             Icon(
                                 imageVector = AppIcons.Action.ViewAgenda.outlined,
                                 contentDescription = "显示与排序设置",
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(16.5.dp)
                             )
                         }
                     }

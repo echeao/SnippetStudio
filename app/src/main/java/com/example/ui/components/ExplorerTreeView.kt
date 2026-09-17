@@ -980,8 +980,9 @@ private fun TreeFolderRow(
         label = "tree_chevron_rotation"
     )
 
+    // 🌟 展开态背景高奢微晶轻量化（消除卡片套卡片的臃肿堆叠感）
     val rowBackground = if (folderNode.isExpanded) {
-        BrandBlue.copy(alpha = if (isDark) 0.12f else 0.06f)
+        BrandBlue.copy(alpha = if (isDark) 0.08f else 0.035f)
     } else {
         Color.Transparent
     }
@@ -1053,11 +1054,11 @@ private fun TreeFolderRow(
                 modifier = Modifier.weight(1f)
             )
 
-            // 片段计数小胶囊
+            // 片段计数微晶超椭圆小胶囊
             if (folderNode.snippetCount > 0) {
                 Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = BrandBlue.copy(alpha = if (isDark) 0.18f else 0.10f),
+                    shape = RoundedCornerShape(10.dp),
+                    color = BrandBlue.copy(alpha = if (isDark) 0.14f else 0.08f),
                     modifier = Modifier.padding(horizontal = 4.dp)
                 ) {
                     Text(
@@ -1160,19 +1161,6 @@ private fun TreeSnippetRow(
     val snippet = snippetNode.snippet
     var isMenuOpen by remember { mutableStateOf(false) }
 
-    val langColor = remember(snippet.category) {
-        when (snippet.category.lowercase()) {
-            "kotlin" -> BrandPurple
-            "javascript", "typescript" -> BrandAmber
-            "python" -> BrandBlue
-            "html", "markdown" -> BrandRose
-            "css" -> BrandCyan
-            "java" -> BrandAmber
-            "sql" -> BrandEmerald
-            else -> BrandCyan
-        }
-    }
-
     // 🌟 智能检测是否因代码内容/标签命中检索关键字（解决图1搜“好”但看不到理由的认知困惑）
     val isContentMatch = remember(searchQuery, snippet) {
         val q = searchQuery.trim()
@@ -1215,12 +1203,14 @@ private fun TreeSnippetRow(
 
             Spacer(modifier = Modifier.width(10.dp))
 
-            // 🌟 代码片段标题（释放更多横向净宽）
+            // 🌟 代码片段标题（彻底释放横向净宽，紧凑字距与舒适字重，拒绝逼仄挤压）
             Text(
                 text = snippet.title.ifBlank { "未命名代码片段" },
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Medium,
+                fontSize = 13.8.sp,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
+                lineHeight = 18.sp,
+                letterSpacing = (-0.15).sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
@@ -1244,23 +1234,7 @@ private fun TreeSnippetRow(
                 }
             }
 
-            // 语法标签微晶小胶囊
-            Surface(
-                shape = RoundedCornerShape(4.dp),
-                color = langColor.copy(alpha = if (isDark) 0.16f else 0.08f),
-                modifier = Modifier.padding(horizontal = 3.dp)
-            ) {
-                Text(
-                    text = snippet.category.lowercase(),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = langColor,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.5.dp)
-                )
-            }
-
-            // 星标收藏
+            // 星标收藏（克制化未选中视觉噪音，强化层级舒适感）
             IconButton(
                 onClick = {
                     haptics.tick()
@@ -1271,7 +1245,7 @@ private fun TreeSnippetRow(
                 Icon(
                     imageVector = if (snippet.isStarred) AppIcons.Action.Star.filled else AppIcons.Action.Star.outlined,
                     contentDescription = "星标收藏",
-                    tint = if (snippet.isStarred) BrandAmber else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                    tint = if (snippet.isStarred) BrandAmber else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
                     modifier = Modifier.size(15.dp)
                 )
             }
@@ -1359,10 +1333,11 @@ private fun TreeIndentGuides(
 ) {
     if (depth <= 0) return
 
+    // 🌟 精密工程微晶导轨（自适应柔和对比度，如精工制图般细腻连贯，不夺视觉焦点）
     val guideLineColor = if (isDark) {
-        Color.White.copy(alpha = 0.12f)
+        Color.White.copy(alpha = 0.08f)
     } else {
-        Color(0xFFCBD5E1).copy(alpha = 0.85f)
+        Color(0xFFCBD5E1).copy(alpha = 0.45f)
     }
 
     Row(
