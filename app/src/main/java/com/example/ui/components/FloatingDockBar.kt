@@ -110,8 +110,7 @@ fun FloatingDockBar(
     }
 
     val dockContentHeight = 58.dp
-    val fabSize = 50.dp
-    val fabProtrusion = 14.dp // 向上微凸破形高度
+    val fabSize = 40.dp
 
     // 顶部平滑微圆角：呼应屏幕与卡片曲率，两侧与底部完全平铺贴实
     val dockShape = remember {
@@ -248,9 +247,56 @@ fun FloatingDockBar(
                             )
                         }
 
-                        // Slot 2: 留空槽位（留给突出浮岛 FAB）
+                        // Slot 2: 方案 A 齐平内嵌高奢微晶新建按键（绝对水平居中对齐，零破形凸起，重塑纯净秩序）
                         DockSlot(slotWidth = slotWidth, height = dockContentHeight) {
-                            Spacer(modifier = Modifier.size(fabSize))
+                            val fabBgBrush = remember(isDark) {
+                                if (isDark) {
+                                    Brush.linearGradient(
+                                        colors = listOf(BrandBlue, Color(0xFF4F46E5)),
+                                        start = androidx.compose.ui.geometry.Offset.Zero,
+                                        end = androidx.compose.ui.geometry.Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+                                    )
+                                } else {
+                                    Brush.linearGradient(
+                                        colors = listOf(BrandBlue, Color(0xFF4338CA)),
+                                        start = androidx.compose.ui.geometry.Offset.Zero,
+                                        end = androidx.compose.ui.geometry.Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+                                    )
+                                }
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .size(fabSize)
+                                    .shadow(
+                                        elevation = if (isDark) 0.dp else 4.dp,
+                                        shape = CircleShape,
+                                        spotColor = BrandBlue.copy(alpha = 0.35f),
+                                        ambientColor = SoftAmbientShadowWarm
+                                    )
+                                    .clip(CircleShape)
+                                    .background(fabBgBrush)
+                                    .border(
+                                        width = 0.8.dp,
+                                        color = if (isDark) Color(0x33FFFFFF) else Color(0x40FFFFFF),
+                                        shape = CircleShape
+                                    )
+                                    .bouncyClickable(
+                                        scaleDown = 0.90f,
+                                        hapticStyle = HapticStyle.DUAL_PHASE,
+                                        onLongClick = onAddLongClick,
+                                        onClick = onAddClick
+                                    )
+                                    .testTag("fab_create_snippet"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.Nav.Create,
+                                    contentDescription = "新建代码片段",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
 
                         // Tab 2: Git Sync
@@ -281,65 +327,6 @@ fun FloatingDockBar(
 
                 // 底部系统手势指示条留白区（确保 Android 系统手势小白条自然沉浸其中）
                 Spacer(modifier = Modifier.height(navBarBottom))
-            }
-        }
-
-        // 🌟 2. 核心快捷新建 FAB 悬浮微凸灵动岛（向上微凸 14dp 破形而出，破除呆板，成为视觉高光焦点）
-        val fabGlowBrush = remember {
-            Brush.radialGradient(
-                listOf(
-                    Color(0x384F46E5),
-                    Color.Transparent
-                )
-            )
-        }
-        val fabBgBrush = remember {
-            Brush.linearGradient(
-                colors = listOf(Color(0xFF4F46E5), Color(0xFF6366F1))
-            )
-        }
-
-        val fabBottomOffset = navBarBottom + (dockContentHeight - fabSize) / 2 + fabProtrusion
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = fabBottomOffset),
-            contentAlignment = Alignment.Center
-        ) {
-            // Xiaomi 17 HyperOS 柔光场
-            Box(
-                modifier = Modifier
-                    .size(58.dp)
-                    .clip(CircleShape)
-                    .background(fabGlowBrush)
-            )
-
-            Box(
-                modifier = Modifier
-                    .size(fabSize)
-                    .shadow(
-                        elevation = 10.dp,
-                        shape = CircleShape,
-                        spotColor = Color(0x454F46E5),
-                        ambientColor = SoftAmbientShadowWarm
-                    )
-                    .clip(CircleShape)
-                    .background(fabBgBrush)
-                    .bouncyClickable(
-                        scaleDown = 0.90f,
-                        hapticStyle = HapticStyle.DUAL_PHASE, // 🌟 Apple 实体按键双段微动：按下微下沉，抬手清脆卡扣回弹
-                        onLongClick = onAddLongClick,
-                        onClick = onAddClick
-                    )
-                    .testTag("fab_create_snippet"),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = AppIcons.Nav.Create,
-                    contentDescription = "新建代码片段",
-                    tint = Color.White,
-                    modifier = Modifier.size(24.dp)
-                )
             }
         }
     }
