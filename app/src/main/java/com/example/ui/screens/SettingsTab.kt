@@ -901,7 +901,7 @@ fun SettingsTab(
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        text = "现代化多视图模式",
+                                        text = "现代化层叠画廊",
                                         fontSize = 14.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface
@@ -922,7 +922,7 @@ fun SettingsTab(
                                 }
                                 Spacer(modifier = Modifier.height(3.dp))
                                 Text(
-                                    text = "支持微晶手风琴折叠与双层画廊大卡片，流体物理阻尼动效，适合触屏单手滑动",
+                                    text = "双列微晶大卡片网格与面包屑沉浸下钻，零视觉过载，专为移动端单手浏览调优",
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     lineHeight = 16.sp

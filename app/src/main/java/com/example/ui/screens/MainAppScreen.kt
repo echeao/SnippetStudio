@@ -433,22 +433,22 @@ fun MainAppScreen(
             Brush.verticalGradient(
                 colors = listOf(
                     Color.Transparent,
-                    scrimBaseColor.copy(alpha = 0.25f),
-                    scrimBaseColor.copy(alpha = 0.70f),
-                    scrimBaseColor.copy(alpha = 0.95f),
+                    scrimBaseColor.copy(alpha = 0.45f),
+                    scrimBaseColor.copy(alpha = 0.85f),
+                    scrimBaseColor,
                     scrimBaseColor
                 )
             )
         }
 
-        // 🌟 2. 底部超轻量空气感羽化渐变遮罩 (Bottom Atmospheric Gradient Scrim)
-        // 高度 (navBarBottom + 82.dp) 严格限定在 Dock 栏微晶轮廓内，既根绝底栏下部缝隙卡片露底“被腰斩”的穿模瑕疵，
-        // 又杜绝在 Dock 栏腹部上方出现横向生硬色块，实现 100% 物理级沉浸融合
+        // 🌟 2. 底部空气感羽化渐变遮罩 (Bottom Atmospheric Gradient Scrim)
+        // 高度 (navBarBottom + 116.dp) 覆盖 Dock 栏及其上方 20dp 安全过渡带，
+        // 彻底根除长列表滚动至底栏下部缝隙时的露底腰斩瑕疵，实现系统级流体自然消融
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(navBarBottom + 82.dp)
+                .height(navBarBottom + 116.dp)
                 .background(bottomScrimBrush)
         )
 

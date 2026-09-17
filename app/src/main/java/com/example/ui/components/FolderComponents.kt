@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -128,11 +129,12 @@ fun FolderAccordionHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            // 🌟 左侧：文件夹图标 + 满血横向弹性标题（释出右侧空间，消灭中长标题截断）
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).padding(end = 10.dp)
             ) {
-                // 文件夹图标 (展开态与收起态平滑切换)
+                // 文件夹图标 (展开态与收起态平滑切换，轻量背景色)
                 Surface(
                     shape = CircleShape,
                     color = BrandBlue.copy(alpha = if (isExpanded) 0.22f else 0.12f),
@@ -150,22 +152,25 @@ fun FolderAccordionHeader(
 
                 Spacer(modifier = Modifier.width(12.dp))
 
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = displayTitle,
-                            fontSize = 14.sp,
-                            fontWeight = if (isExpanded) FontWeight.Bold else FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+                // 文件夹名称 (获得 100% 满血横向宽度，长短文本自适应，极具呼吸感)
+                Text(
+                    text = displayTitle,
+                    fontSize = 14.sp,
+                    fontWeight = if (isExpanded) FontWeight.Bold else FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+            }
 
-                Spacer(modifier = Modifier.width(8.dp))
-
-                // 🌟 视觉降噪：片段计数胶囊采用统一中性冷灰阶，消除展开时的过饱和刺眼蓝色，让位给核心层级信息
+            // 🌟 右侧：统一双元组 [片段计数胶囊] + [旋转展开指示箭头]
+            // 彻底消除三点按钮在不同卡片间的宽度差异，实现全列表计数胶囊绝对垂直对齐
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.End
+            ) {
+                // 片段计数胶囊 (冷灰微晶胶囊，无论是否展开均规整居右)
                 val countBadgeBg = if (isDark) Color(0x18FFFFFF) else Color(0xFFF1F5F9)
                 val countBadgeText = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
                 Surface(
@@ -177,41 +182,28 @@ fun FolderAccordionHeader(
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Medium,
                         color = countBadgeText,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.5.dp)
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp)
                     )
                 }
-            }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // 🌟 菜单按钮：独立 28dp 微晶圆形操作岛，并与展开箭头拉开 10dp 黄金物理防误触隔离
-                if (!isRootUnfiled && (onRename != null || onDelete != null)) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Surface(
-                            shape = CircleShape,
-                            color = if (isDark) Color(0x18FFFFFF) else Color(0x0E000000),
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .bouncyPress(scaleDown = 0.85f)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = ripple(bounded = true, radius = 14.dp),
-                                    onClick = {
-                                        haptics.tick()
-                                        isMenuOpen = true
-                                    }
-                                )
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = AppIcons.Action.More.outlined,
-                                    contentDescription = "文件夹选项",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                        }
+                Spacer(modifier = Modifier.width(8.dp))
 
+                // 旋转展开指示箭头 (24dp 居中安全交互框，走 Modifier.graphicsLayer 纯硬件加速)
+                Box(
+                    modifier = Modifier.size(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Action.ArrowDown,
+                        contentDescription = if (isExpanded) "折叠" else "展开",
+                        tint = if (isExpanded) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        modifier = Modifier
+                            .size(18.dp)
+                            .graphicsLayer { rotationZ = rotationAngle }
+                    )
+
+                    // 🌟 长按弹出的专属管理菜单（支持重命名与解散）
+                    if (!isRootUnfiled && (onRename != null || onDelete != null)) {
                         DropdownMenu(
                             expanded = isMenuOpen,
                             onDismissRequest = { isMenuOpen = false }
@@ -242,23 +234,6 @@ fun FolderAccordionHeader(
                             }
                         }
                     }
-
-                    Spacer(modifier = Modifier.width(10.dp))
-                }
-
-                // 旋转展开指示箭头 (24dp 居中安全交互框)
-                Box(
-                    modifier = Modifier.size(24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = AppIcons.Action.ArrowDown,
-                        contentDescription = if (isExpanded) "折叠" else "展开",
-                        tint = if (isExpanded) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                        modifier = Modifier
-                            .size(18.dp)
-                            .rotate(rotationAngle)
-                    )
                 }
             }
         }

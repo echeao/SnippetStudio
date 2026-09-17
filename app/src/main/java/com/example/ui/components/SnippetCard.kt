@@ -881,7 +881,7 @@ fun GitSyncBadge(status: String, modifier: Modifier = Modifier) {
 
 /**
  * 局部隔离的复制按钮组件
- * 采用 AnimatedStateIcon 驱动 120Hz 硬件图层平滑切换与 CyberEngine 触觉卡扣
+ * 采用 MorphCopyButton 实现千问原型级别的原地平滑蜕变与 120Hz 触觉反馈
  */
 @Composable
 private fun SnippetCopyButton(
@@ -890,46 +890,17 @@ private fun SnippetCopyButton(
     onCopy: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    val haptics = rememberAppHaptics()
-    var hasCopied by remember { mutableStateOf(false) }
-
-    LaunchedEffect(hasCopied) {
-        if (hasCopied) {
-            delay(1600)
-            hasCopied = false
-        }
-    }
-
-    IconButton(
-        onClick = {
-            hasCopied = true
-            haptics.success()
-            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            val clip = ClipData.newPlainText("code", content)
-            clipboard.setPrimaryClip(clip)
-            onCopy()
-        },
+    MorphCopyButton(
+        content = content,
+        snippetId = snippetId,
+        onCopy = onCopy,
         modifier = modifier
-            .size(30.dp)
-            .bouncyPress(scaleDown = 0.85f)
-            .testTag("card_copy_$snippetId")
-    ) {
-        AnimatedStateIcon(
-            targetState = hasCopied,
-            activeIcon = AppIcons.Action.Check,
-            idleIcon = AppIcons.Action.Copy.outlined,
-            activeTint = BrandEmerald,
-            idleTint = MaterialTheme.colorScheme.onSurfaceVariant,
-            iconSize = 15.dp,
-            contentDescription = if (hasCopied) "已复制" else "复制"
-        )
-    }
+    )
 }
 
 /**
  * 局部隔离的收藏切换按钮组件
- * 采用 AnimatedStateIcon 驱动 120Hz 弹簧微弹与金黄高光切换
+ * 采用 BurstStarButton 实现 120Hz Pop 弹跳与 Canvas 琥珀金波纹环扩散爆发动效
  */
 @Composable
 private fun SnippetStarButton(
@@ -938,31 +909,12 @@ private fun SnippetStarButton(
     onToggleStar: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val haptics = rememberAppHaptics()
-    IconButton(
-        onClick = {
-            // 🌟 Xiaomi 17 情感化非对称触感：点亮收藏发射坚实卡扣，取消收藏降级为柔和轻震
-            if (!isStarred) {
-                haptics.confirm()
-            } else {
-                haptics.subtle()
-            }
-            onToggleStar()
-        },
+    BurstStarButton(
+        isStarred = isStarred,
+        snippetId = snippetId,
+        onToggleStar = onToggleStar,
         modifier = modifier
-            .size(30.dp)
-            .bouncyPress(scaleDown = 0.85f)
-            .testTag("card_star_$snippetId")
-    ) {
-        AnimatedStateIcon(
-            targetState = isStarred,
-            activeIcon = AppIcons.Action.Star.filled,
-            idleIcon = AppIcons.Action.Star.outlined,
-            activeTint = BrandAmber,
-            idleTint = MaterialTheme.colorScheme.onSurfaceVariant,
-            iconSize = 16.5.dp,
-            contentDescription = "收藏"
-        )
-    }
+    )
 }
+
 

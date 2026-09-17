@@ -162,6 +162,7 @@ fun ExplorerTreeView(
     onSortSelect: (SortOption) -> Unit = {},
     onExpandAllFolders: (List<String>) -> Unit = {},
     onCollapseAllFolders: () -> Unit = {},
+    showHeader: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -332,264 +333,262 @@ fun ExplorerTreeView(
             .testTag("explorer_tree_view")
     ) {
         // =========================================================
-        // 1. 统一大标题 Header（【修复 P0 挤压 Bug】弹性宽度 + 彻底杜绝月亮按钮被裁切）
+        // 1. 统一大标题 Header 与搜索岛 (受 showHeader 统一调度)
         // =========================================================
-        item(key = "tree_main_header") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 10.dp)
-                ) {
-                    Text(
-                        text = "文件仓库",
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        letterSpacing = (-0.5).sp
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "$snippetCountSummary · 资源树 · $folderCountLabel",
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = LocalTextStyle.current.withTabularNumbers(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
+        if (showHeader) {
+            item(key = "tree_main_header") {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // 🌟 按钮 1：布局模式选择器（换装专属树形图标 + 下拉菜单，消除双三横线撞车）
-                    Box {
-                        FilledIconButton(
-                            onClick = { isLayoutMenuOpen = true },
-                            shape = CircleShape,
-                            colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                contentColor = BrandBlue
-                            ),
-                            modifier = Modifier
-                                .size(40.dp)
-                                .bouncyPress(scaleDown = 0.88f)
-                                .testTag("btn_tree_toggle_layout_mode")
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.Action.CreateFolder.outlined,
-                                contentDescription = "切换文件夹排布模式",
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-
-                        DropdownMenu(
-                            expanded = isLayoutMenuOpen,
-                            onDismissRequest = { isLayoutMenuOpen = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = "手风琴折叠列表",
-                                        fontWeight = FontWeight.Normal,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        AppIcons.Action.TableRows.outlined,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                },
-                                onClick = {
-                                    isLayoutMenuOpen = false
-                                    onSetFolderLayoutMode(FolderLayoutMode.MODERN)
-                                    onSetModernFolderStyle(ModernFolderStyle.ACCORDION)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = "双层画廊大卡片",
-                                        fontWeight = FontWeight.Normal,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        AppIcons.Nav.Dashboard.outlined,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                },
-                                onClick = {
-                                    isLayoutMenuOpen = false
-                                    onSetFolderLayoutMode(FolderLayoutMode.MODERN)
-                                    onSetModernFolderStyle(ModernFolderStyle.GALLERY)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = "极客资源管理器树",
-                                        fontWeight = FontWeight.Bold,
-                                        color = BrandBlue
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        AppIcons.Action.CreateFolder.outlined,
-                                        contentDescription = null,
-                                        tint = BrandBlue,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                },
-                                onClick = {
-                                    isLayoutMenuOpen = false
-                                }
-                            )
-                        }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 10.dp)
+                    ) {
+                        Text(
+                            text = "文件仓库",
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            letterSpacing = (-0.5).sp
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "$snippetCountSummary · 资源树 · $folderCountLabel",
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = LocalTextStyle.current.withTabularNumbers(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
 
-                    // 🌟 排序菜单按钮
-                    Box {
-                        FilledIconButton(
-                            onClick = { isSortMenuOpen = true },
-                            shape = CircleShape,
-                            colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                            ),
-                            modifier = Modifier
-                                .size(40.dp)
-                                .bouncyPress(scaleDown = 0.88f)
-                                .testTag("btn_tree_toggle_sort")
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.Action.Sort,
-                                contentDescription = "排序",
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // 🌟 按钮 1：布局模式选择器（换装专属树形图标 + 下拉菜单，消除双三横线撞车）
+                        Box {
+                            FilledIconButton(
+                                onClick = { isLayoutMenuOpen = true },
+                                shape = CircleShape,
+                                colors = IconButtonDefaults.filledIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    contentColor = BrandBlue
+                                ),
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .bouncyPress(scaleDown = 0.88f)
+                                    .testTag("btn_tree_toggle_layout_mode")
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.Action.CreateFolder.outlined,
+                                    contentDescription = "切换文件夹排布模式",
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
 
-                        DropdownMenu(
-                            expanded = isSortMenuOpen,
-                            onDismissRequest = { isSortMenuOpen = false }
-                        ) {
-                            SortOption.entries.forEach { option ->
+                            DropdownMenu(
+                                expanded = isLayoutMenuOpen,
+                                onDismissRequest = { isLayoutMenuOpen = false }
+                            ) {
                                 DropdownMenuItem(
                                     text = {
                                         Text(
-                                            text = option.displayName,
-                                            fontWeight = if (uiState.sortOption == option) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (uiState.sortOption == option) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                            text = "手风琴折叠列表",
+                                            fontWeight = FontWeight.Normal,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            AppIcons.Action.TableRows.outlined,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     },
                                     onClick = {
-                                        onSortSelect(option)
-                                        isSortMenuOpen = false
+                                        isLayoutMenuOpen = false
+                                        onSetFolderLayoutMode(FolderLayoutMode.MODERN)
+                                        onSetModernFolderStyle(ModernFolderStyle.ACCORDION)
                                     }
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = "双层画廊大卡片",
+                                            fontWeight = FontWeight.Normal,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            AppIcons.Nav.Dashboard.outlined,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        isLayoutMenuOpen = false
+                                        onSetFolderLayoutMode(FolderLayoutMode.MODERN)
+                                        onSetModernFolderStyle(ModernFolderStyle.GALLERY)
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = "极客资源管理器树",
+                                            fontWeight = FontWeight.Bold,
+                                            color = BrandBlue
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            AppIcons.Action.CreateFolder.outlined,
+                                            contentDescription = null,
+                                            tint = BrandBlue,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        isLayoutMenuOpen = false
+                                    }
+                                )
+                            }
+                        }
+
+                        // 🌟 排序菜单按钮
+                        Box {
+                            FilledIconButton(
+                                onClick = { isSortMenuOpen = true },
+                                shape = CircleShape,
+                                colors = IconButtonDefaults.filledIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                ),
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .bouncyPress(scaleDown = 0.88f)
+                                    .testTag("btn_tree_toggle_sort")
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.Action.Sort,
+                                    contentDescription = "排序",
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+
+                            DropdownMenu(
+                                expanded = isSortMenuOpen,
+                                onDismissRequest = { isSortMenuOpen = false }
+                            ) {
+                                SortOption.entries.forEach { option ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = option.displayName,
+                                                fontWeight = if (uiState.sortOption == option) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (uiState.sortOption == option) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        },
+                                        onClick = {
+                                            onSortSelect(option)
+                                            isSortMenuOpen = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. 晨曦白瓷触感搜索岛
+            item(key = "tree_search_island") {
+                Surface(
+                    shape = CardShapeSmall,
+                    color = Color.Transparent,
+                    shadowElevation = 0.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .tactileCardSurface(
+                            isDark = isDarkTheme,
+                            shape = CardShapeSmall,
+                            elevation = 3.dp
+                        )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Action.Search,
+                            contentDescription = "搜索",
+                            tint = if (searchTextFieldValue.text.isNotEmpty()) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                alpha = 0.7f
+                            ),
+                            modifier = Modifier.size(20.dp)
+                        )
+
+                        Spacer(modifier = Modifier.width(10.dp))
+
+                        BasicTextField(
+                            value = searchTextFieldValue,
+                            onValueChange = { newValue ->
+                                searchTextFieldValue = newValue
+                                if (newValue.text != uiState.searchQuery) {
+                                    onSearchChange(newValue.text)
+                                }
+                            },
+                            textStyle = TextStyle(
+                                fontSize = 13.5.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            ),
+                            singleLine = true,
+                            cursorBrush = SolidColor(BrandBlue),
+                            decorationBox = { innerTextField ->
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    if (searchTextFieldValue.text.isEmpty()) {
+                                        Text(
+                                            text = "按标题、关键字或语法快速检索...",
+                                            fontSize = 13.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                        )
+                                    }
+                                    innerTextField()
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("input_tree_search")
+                        )
+
+                        AnimatedVisibility(visible = searchTextFieldValue.text.isNotEmpty()) {
+                            IconButton(
+                                onClick = {
+                                    haptics.subtle()
+                                    searchTextFieldValue = TextFieldValue("")
+                                    onSearchChange("")
+                                },
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .testTag("btn_tree_clear_search")
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.Action.Clear,
+                                    contentDescription = "清除",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
                     }
                 }
             }
-        }
-
-        // =========================================================
-        // 2. 晨曦白瓷触感搜索岛
-        // =========================================================
-        item(key = "tree_search_island") {
-            Surface(
-                shape = CardShapeSmall,
-                color = Color.Transparent,
-                shadowElevation = 0.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .tactileCardSurface(
-                        isDark = isDarkTheme,
-                        shape = CardShapeSmall,
-                        elevation = 3.dp
-                    )
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = AppIcons.Action.Search,
-                        contentDescription = "搜索",
-                        tint = if (searchTextFieldValue.text.isNotEmpty()) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                            alpha = 0.7f
-                        ),
-                        modifier = Modifier.size(20.dp)
-                    )
-
-                    Spacer(modifier = Modifier.width(10.dp))
-
-                    BasicTextField(
-                        value = searchTextFieldValue,
-                        onValueChange = { newValue ->
-                            searchTextFieldValue = newValue
-                            // 仅在纯文本内容发生真实变更时向 ViewModel 派发防抖搜索，光标变动不触发数据重算
-                            if (newValue.text != uiState.searchQuery) {
-                                onSearchChange(newValue.text)
-                            }
-                        },
-                        textStyle = TextStyle(
-                            fontSize = 13.5.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        ),
-                        singleLine = true,
-                        cursorBrush = SolidColor(BrandBlue),
-                        decorationBox = { innerTextField ->
-                            Box(modifier = Modifier.fillMaxWidth()) {
-                                if (searchTextFieldValue.text.isEmpty()) {
-                                    Text(
-                                        text = "按标题、关键字或语法快速检索...",
-                                        fontSize = 13.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-                                    )
-                                }
-                                innerTextField()
-                            }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("input_tree_search")
-                    )
-
-                    AnimatedVisibility(visible = searchTextFieldValue.text.isNotEmpty()) {
-                        IconButton(
-                            onClick = {
-                                haptics.subtle()
-                                searchTextFieldValue = TextFieldValue("")
-                                onSearchChange("")
-                            },
-                            modifier = Modifier
-                                .size(24.dp)
-                                .testTag("btn_tree_clear_search")
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.Action.Clear,
-                                contentDescription = "清除",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
 
         // =========================================================
         // 3. 【修复 Bug 4 & 5 & 8】控制胶囊条（拔除生硬灰边，接入原子化展开/折叠）
@@ -818,6 +817,7 @@ fun ExplorerTreeView(
                     }
                 }
             }
+        }
         }
 
         // =========================================================
