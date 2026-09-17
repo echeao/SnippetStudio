@@ -412,13 +412,14 @@ fun FolderGalleryCard(
 }
 
 /**
- * 方案 A：画廊下钻导航微晶自适应药丸胶囊 (Floating Breadcrumb Pill)
+ * 方案 A 高奢精雕版：画廊下钻导航微晶自适应水滴药丸胶囊 (Floating Breadcrumb Pill - Scheme A Refined)
  *
- * 设计特性：
- * 1. 紧凑灵动药丸胶囊形态 (wrapContentWidth + 18dp 全圆角)，宽度紧随路径自适应；
- * 2. 彻底消灭通栏横向大面积空旷感，呈现出悬浮动态微晶标签的高级质感；
- * 3. 全胶囊整体接入 bouncyClickable 物理弹簧阻尼与卡扣触感，手指任意轻触均可回退上一级；
- * 4. 注册硬件与手势 BackHandler 拦截，提供沉浸式物理返回支持。
+ * 核心美学与几何同心重构：
+ * 1. 【几何同心圆包裹】：左侧返回按钮升级为 24dp 纯正圆 (CircleShape)，外壳为 17dp 全圆角胶囊 (高 34dp)，
+ *    左侧 padding = 5dp，内圆中心与外圆弧半径严格重合在 17dp 黄金同心轴线上，彻底消除“外圆内方”的几何拼接冲突；
+ * 2. 【消灭生硬蓝线框】：替换单色 0.8dp 蓝线框，采用 45° 迎光微晶高光切线描边，结合 2dp 温润卡片轻量浮动底座；
+ * 3. 【黄金呼吸比例】：左侧 5dp，中间 8dp，右侧 14dp，重心稳健居中；
+ * 4. 【文字层级优雅秩序】：父级采用次级微晶蓝，斜杠轻盈通透，当前聚焦子目录高显加粗，主次层级自然呼吸。
  */
 @Composable
 fun FolderBreadcrumbBar(
@@ -432,9 +433,28 @@ fun FolderBreadcrumbBar(
         onNavigateUp()
     }
 
-    val surfaceColor = if (isDark) Color(0xF5131A28) else Color(0xFAFFFFFF)
-    val borderColor = if (isDark) Color.White.copy(alpha = 0.12f) else BrandBlue.copy(alpha = 0.14f)
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(17.dp)
+    val surfaceColor = if (isDark) Color(0xF2101622) else Color(0xFDFEFFFF)
+
+    // 🌟 迎光微晶高光切线描边画刷 (告别生硬单色线框，呈现出微晶宝石般的通透光泽)
+    val borderBrush = remember(isDark) {
+        if (isDark) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.20f),
+                    Color.White.copy(alpha = 0.05f)
+                )
+            )
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.White,
+                    BrandBlue.copy(alpha = 0.15f),
+                    Color.Black.copy(alpha = 0.04f)
+                )
+            )
+        }
+    }
 
     Surface(
         shape = shape,
@@ -444,27 +464,27 @@ fun FolderBreadcrumbBar(
             .wrapContentWidth()
             .clip(shape)
             .border(
-                0.8.dp,
-                borderColor,
-                shape
+                width = 0.75.dp,
+                brush = borderBrush,
+                shape = shape
             )
             .bouncyClickable(
-                scaleDown = 0.94f,
+                scaleDown = 0.95f,
                 hapticStyle = HapticStyle.TICK,
                 onClick = onNavigateUp
             )
     ) {
         Row(
             modifier = Modifier
-                .padding(start = 5.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+                .padding(start = 5.dp, end = 14.dp, top = 5.dp, bottom = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 微晶返回箭头指示徽标
+            // 🌟 24dp 纯正圆微晶返回指示徽标 (与外层 17dp 胶囊弧线极致同心包络)
             Box(
                 modifier = Modifier
                     .size(24.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(BrandBlue.copy(alpha = if (isDark) 0.20f else 0.08f)),
+                    .clip(CircleShape)
+                    .background(BrandBlue.copy(alpha = if (isDark) 0.18f else 0.08f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -477,26 +497,30 @@ fun FolderBreadcrumbBar(
 
             Spacer(modifier = Modifier.width(8.dp))
 
+            // 父级目录：文件仓库 (优雅微晶蓝次级信息)
             Text(
                 text = "文件仓库",
                 fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = BrandBlue
+                fontWeight = FontWeight.Medium,
+                color = if (isDark) BrandBlue.copy(alpha = 0.85f) else BrandBlue,
+                letterSpacing = (-0.1).sp
             )
 
             Spacer(modifier = Modifier.width(5.dp))
 
+            // 纤细半透分隔斜杠
             Text(
                 text = "/",
-                fontSize = 11.5.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
             )
 
             Spacer(modifier = Modifier.width(5.dp))
 
+            // 当前子目录名 (高显加粗主级信息)
             Text(
                 text = currentPath,
-                fontSize = 12.sp,
+                fontSize = 12.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
