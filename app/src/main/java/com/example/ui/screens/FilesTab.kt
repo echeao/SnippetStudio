@@ -692,35 +692,75 @@ fun FilesTab(
             }
         }
 
-        // 🌟 2. 吸顶控制条 (SegmentedControlBar + 智能胶囊 + SyncGlowTrack)
+        // 🌟 2. 仓库分段控制条 (SegmentedControlBar + 智能胶囊 + SyncGlowTrack)
+        // 遵循沉浸式设计：移除不透明实色 Surface 容器，采用通透布局彻底消除白色横条视觉断层，使全局流光自然贯穿
         val allFoldersList = remember(uiState.allFolders) { uiState.allFolders + "" }
         val isAllExpanded = remember(uiState.expandedFolders, allFoldersList) {
             allFoldersList.isNotEmpty() && allFoldersList.all { uiState.expandedFolders.contains(it) }
         }
 
-        Surface(
-            color = if (isDarkTheme) Color(0xFF07090E) else Color(0xFFF8FAFC),
-            shadowElevation = 0.dp,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 7.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // 左侧：外露式双态分段滑块（画廊 ⇋ 树形）
-                    SegmentedControlBar(
-                        currentMode = currentSegmentMode,
-                        onModeSelected = handleSegmentSelect,
-                        isDark = isDarkTheme,
-                        modifier = Modifier.width(136.dp)
-                    )
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // 左侧：外露式双态分段滑块（画廊 ⇋ 树形）
+                SegmentedControlBar(
+                    currentMode = currentSegmentMode,
+                    onModeSelected = handleSegmentSelect,
+                    isDark = isDarkTheme,
+                    modifier = Modifier.width(136.dp)
+                )
 
-                    // 右侧：依据当前模式展示匹配的操作胶囊
-                    if (currentSegmentMode == RepositorySegmentMode.TREE) {
+                // 右侧：依据当前模式展示匹配的操作胶囊
+                if (currentSegmentMode == RepositorySegmentMode.TREE) {
+                    Surface(
+                        shape = RoundedCornerShape(13.dp),
+                        color = if (isDarkTheme) Color(0xFF161E2E) else Color.White,
+                        border = androidx.compose.foundation.BorderStroke(
+                            0.8.dp,
+                            if (isDarkTheme) Color(0x22FFFFFF) else BrandBlue.copy(alpha = 0.14f)
+                        ),
+                        shadowElevation = if (isDarkTheme) 0.dp else 1.dp,
+                        modifier = Modifier
+                            .bouncyClickable(
+                                scaleDown = 0.92f,
+                                hapticStyle = HapticStyle.TICK,
+                                onClick = {
+                                    if (isAllExpanded) {
+                                        onCollapseAllFolders()
+                                    } else {
+                                        onExpandAllFolders(allFoldersList)
+                                    }
+                                }
+                            )
+                            .testTag("btn_tree_quick_expand_all")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isAllExpanded) AppIcons.Action.ArrowUp else AppIcons.Action.ArrowDown,
+                                contentDescription = null,
+                                tint = if (isAllExpanded) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(13.5.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (isAllExpanded) "收起全部" else "展开全部",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isAllExpanded) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                } else {
+                    // 画廊模式
+                    if (uiState.galleryCurrentPath != null) {
                         Surface(
                             shape = RoundedCornerShape(13.dp),
                             color = if (isDarkTheme) Color(0xFF161E2E) else Color.White,
@@ -733,90 +773,45 @@ fun FilesTab(
                                 .bouncyClickable(
                                     scaleDown = 0.92f,
                                     hapticStyle = HapticStyle.TICK,
-                                    onClick = {
-                                        if (isAllExpanded) {
-                                            onCollapseAllFolders()
-                                        } else {
-                                            onExpandAllFolders(allFoldersList)
-                                        }
-                                    }
+                                    onClick = onNavigateUpGalleryFolder
                                 )
-                                .testTag("btn_tree_quick_expand_all")
+                                .testTag("btn_gallery_navigate_up")
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                             ) {
                                 Icon(
-                                    imageVector = if (isAllExpanded) AppIcons.Action.ArrowUp else AppIcons.Action.ArrowDown,
+                                    imageVector = AppIcons.Action.ArrowUp,
                                     contentDescription = null,
-                                    tint = if (isAllExpanded) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = BrandBlue,
                                     modifier = Modifier.size(13.5.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = if (isAllExpanded) "收起全部" else "展开全部",
+                                    text = "返回画廊",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (isAllExpanded) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = BrandBlue
                                 )
                             }
                         }
                     } else {
-                        // 画廊模式
-                        if (uiState.galleryCurrentPath != null) {
-                            Surface(
-                                shape = RoundedCornerShape(13.dp),
-                                color = if (isDarkTheme) Color(0xFF161E2E) else Color.White,
-                                border = androidx.compose.foundation.BorderStroke(
-                                    0.8.dp,
-                                    if (isDarkTheme) Color(0x22FFFFFF) else BrandBlue.copy(alpha = 0.14f)
-                                ),
-                                shadowElevation = if (isDarkTheme) 0.dp else 1.dp,
-                                modifier = Modifier
-                                    .bouncyClickable(
-                                        scaleDown = 0.92f,
-                                        hapticStyle = HapticStyle.TICK,
-                                        onClick = onNavigateUpGalleryFolder
-                                    )
-                                    .testTag("btn_gallery_navigate_up")
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = AppIcons.Action.ArrowUp,
-                                        contentDescription = null,
-                                        tint = BrandBlue,
-                                        modifier = Modifier.size(13.5.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = "返回画廊",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = BrandBlue
-                                    )
-                                }
-                            }
-                        } else {
-                            Text(
-                                text = "分类 (${uiState.allFolders.size})",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
-                            )
-                        }
+                        Text(
+                            text = "分类 (${uiState.allFolders.size})",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                        )
                     }
                 }
-
-                // 底沿 2dp 微光同步流
-                SyncGlowTrack(
-                    isSyncing = uiState.isLoading,
-                    modifier = Modifier.fillMaxWidth()
-                )
             }
+
+            // 底沿 2dp 微光同步流
+            SyncGlowTrack(
+                isSyncing = uiState.isLoading,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
 
         // 🌟 3. 内容展示分支 (TREE 走极客树形视图，其余走 LazyColumn)

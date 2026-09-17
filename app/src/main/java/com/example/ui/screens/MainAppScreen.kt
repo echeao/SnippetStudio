@@ -428,31 +428,7 @@ fun MainAppScreen(
                 .background(topScrimBrush)
         )
 
-        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        val bottomScrimBrush = remember(scrimBaseColor) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color.Transparent,
-                    scrimBaseColor.copy(alpha = 0.45f),
-                    scrimBaseColor.copy(alpha = 0.85f),
-                    scrimBaseColor,
-                    scrimBaseColor
-                )
-            )
-        }
-
-        // 🌟 2. 底部空气感羽化渐变遮罩 (Bottom Atmospheric Gradient Scrim)
-        // 高度 (navBarBottom + 116.dp) 覆盖 Dock 栏及其上方 20dp 安全过渡带，
-        // 彻底根除长列表滚动至底栏下部缝隙时的露底腰斩瑕疵，实现系统级流体自然消融
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(navBarBottom + 116.dp)
-                .background(bottomScrimBrush)
-        )
-
-        // Floating Bottom Dock Bar (with 4 tabs + center FAB)
+        // 🌟 2. 底部沉浸式通宽操作底栏（自承载实体遮蔽与手势条安全区，彻底消除物理底部生硬白色堆垫）
         FloatingDockBar(
             activeTab = uiState.activeTab,
             onTabSelected = { tab ->
