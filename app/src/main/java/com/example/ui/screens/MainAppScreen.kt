@@ -23,6 +23,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -69,8 +75,11 @@ fun MainAppScreen(
     val uiState by viewModel.uiState.collectAsState()
     val haptics = rememberAppHaptics()
 
-    // Xiaomi 17 OLED 极致纯黑深度省电与广色域光场
-    val backgroundBrush = if (isDarkTheme) com.example.ui.theme.OledDarkBackgroundGradient else LightBackgroundGradient
+    // 🌟 Xiaomi 17 OLED 极致纯黑深度省电与环境流光氛围动态联动
+    val currentAtmosphere = uiState.atmosphereTheme
+    val backgroundBrush = remember(currentAtmosphere, isDarkTheme) {
+        currentAtmosphere.getBackgroundBrush(isDarkTheme)
+    }
 
     // 真正沉浸式全屏画卷 (True Full-Bleed Edge-to-Edge)
     // 状态栏与手势条全通透，背景与流光氛围直接穿透屏幕边界
@@ -85,42 +94,84 @@ fun MainAppScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .drawWithCache {
-                    // 🌟 晨曦弥散流光与暗夜 P3 广色域自适应光场
-                    val topOrbColor = if (isDarkTheme) P3NeonCyan.copy(alpha = 0.10f) else Color(0x38C084FC) // 浅色薄紫流光
-                    val bottomOrbColor = if (isDarkTheme) P3ElectricBlue.copy(alpha = 0.09f) else Color(0x28F9A8D4) // 浅色暖杏流光
+                    val topOrbColor = currentAtmosphere.getTopOrbColor(isDarkTheme)
+                    val bottomOrbColor = currentAtmosphere.getBottomOrbColor(isDarkTheme)
+                    val hasOrbs = topOrbColor != Color.Transparent || bottomOrbColor != Color.Transparent
 
-                    val topCenter = Offset(size.width * 0.9f, size.height * 0.08f)
-                    val topRadius = size.width * 0.75f
-                    val topBrush = Brush.radialGradient(
-                        colors = listOf(topOrbColor, Color.Transparent),
-                        center = topCenter,
-                        radius = topRadius
-                    )
-
-                    val bottomCenter = Offset(size.width * 0.1f, size.height * 0.92f)
-                    val bottomRadius = size.width * 0.8f
-                    val bottomBrush = Brush.radialGradient(
-                        colors = listOf(bottomOrbColor, Color.Transparent),
-                        center = bottomCenter,
-                        radius = bottomRadius
-                    )
-
-                    onDrawBehind {
-                        // 顶部右上角柔光（渗透入透明状态栏与看板卡片）
-                        drawCircle(
-                            brush = topBrush,
-                            radius = topRadius,
-                            center = topCenter
+                    if (!hasOrbs) {
+                        // 纯粹极客模式彻底跳过微光绘制，达成 100% OLED 像素完全关断
+                        onDrawBehind { }
+                    } else {
+                        val topCenter = Offset(size.width * 0.9f, size.height * 0.08f)
+                        val topRadius = size.width * 0.75f
+                        val topBrush = Brush.radialGradient(
+                            colors = listOf(topOrbColor, Color.Transparent),
+                            center = topCenter,
+                            radius = topRadius
                         )
 
-                        // 底部左下角柔光（渗透入悬浮微水晶磨砂 Dock 与导航栏）
-                        drawCircle(
-                            brush = bottomBrush,
-                            radius = bottomRadius,
-                            center = bottomCenter
+                        val bottomCenter = Offset(size.width * 0.1f, size.height * 0.92f)
+                        val bottomRadius = size.width * 0.8f
+                        val bottomBrush = Brush.radialGradient(
+                            colors = listOf(bottomOrbColor, Color.Transparent),
+                            center = bottomCenter,
+                            radius = bottomRadius
                         )
+
+                        onDrawBehind {
+                            // 顶部右上角柔光（渗透入透明状态栏与看板卡片）
+                            drawCircle(
+                                brush = topBrush,
+                                radius = topRadius,
+                                center = topCenter
+                            )
+
+                            // 底部左下角柔光（渗透入悬浮微水晶磨砂 Dock 与导航栏）
+                            drawCircle(
+                                brush = bottomBrush,
+                                radius = bottomRadius,
+                                center = bottomCenter
+                            )
+                        }
                     }
                 }
+        )
+
+        // 🌟 方案 C 核心：全应用主列表状态提升 (State Hoisting)
+        // 既用于保全切 Tab 时的滚动位置，又为顶部状态栏提供精准毫秒级的无误差滚动进度监听
+        val dashboardListState = rememberLazyListState()
+        val filesListState = rememberLazyListState()
+        val gitSyncListState = rememberLazyListState()
+        val settingsListState = rememberLazyListState()
+
+        val currentListState = when (uiState.activeTab) {
+            0 -> dashboardListState
+            1 -> filesListState
+            2 -> gitSyncListState
+            3 -> settingsListState
+            else -> dashboardListState
+        }
+
+        // 🌟 顶部状态栏自适应流光微晕驱动器 (静止在顶部时 100% 纯净通透透明，随列表向上滚动平滑浮现)
+        val topScrimProgress by remember(currentListState) {
+            derivedStateOf {
+                if (currentListState.firstVisibleItemIndex > 0) {
+                    1f
+                } else {
+                    // 当首项处于视口顶端时，随手指向上拉动 0~36dp 线性过渡至 1f
+                    (currentListState.firstVisibleItemScrollOffset / 100f).coerceIn(0f, 1f)
+                }
+            }
+        }
+
+        // 遵循 Xiaomi 17 屏幕 120Hz LTPO 临界阻尼规范，手势回弹与滑动皆如丝般平滑
+        val animatedScrimAlpha by animateFloatAsState(
+            targetValue = topScrimProgress,
+            animationSpec = spring(
+                dampingRatio = 1.0f,
+                stiffness = Spring.StiffnessMediumLow
+            ),
+            label = "top_scrim_alpha_spring"
         )
 
         // Main Tab Content - 具物理弹性阻尼的方向性感应横向过场动画
@@ -158,6 +209,7 @@ fun MainAppScreen(
                     0 -> DashboardTab(
                         uiState = uiState,
                         isDarkTheme = isDarkTheme,
+                        listState = dashboardListState,
                         onToggleThemeMode = {
                             haptics.confirm()
                             viewModel.toggleAppThemeMode(isDarkTheme)
@@ -190,6 +242,7 @@ fun MainAppScreen(
                     1 -> FilesTab(
                         uiState = uiState,
                         isDarkTheme = isDarkTheme,
+                        listState = filesListState,
                         onToggleThemeMode = {
                             haptics.confirm()
                             viewModel.toggleAppThemeMode(isDarkTheme)
@@ -308,6 +361,7 @@ fun MainAppScreen(
                     2 -> GitSyncTab(
                         uiState = uiState,
                         isDarkTheme = isDarkTheme,
+                        listState = gitSyncListState,
                         onTestAuth = { token ->
                             haptics.confirm()
                             viewModel.testGitAuth(token)
@@ -360,6 +414,7 @@ fun MainAppScreen(
                     3 -> SettingsTab(
                         uiState = uiState,
                         isDarkTheme = isDarkTheme,
+                        listState = settingsListState,
                         onToggleThemeMode = {
                             haptics.confirm()
                             viewModel.toggleAppThemeMode(isDarkTheme)
@@ -367,6 +422,10 @@ fun MainAppScreen(
                         onSetAppThemeMode = { mode ->
                             haptics.confirm()
                             viewModel.setAppThemeMode(mode)
+                        },
+                        onSetAtmosphereTheme = { theme ->
+                            haptics.confirm()
+                            viewModel.setAtmosphereTheme(theme)
                         },
                         onUpdateTheme = { theme ->
                             haptics.tick()
@@ -403,30 +462,38 @@ fun MainAppScreen(
             }
         }
 
-        // 全面屏顶底对称空气感遮罩体系（精准契合 Xiaomi 17 OLED 黑色阶）
-        val scrimBaseColor = if (isDarkTheme) Color(0xFF060910) else Color(0xFFF6F8FA)
+        // 🌟 方案 C：顶部状态栏智能空气感流光微晕体系
+        // 彻底根除违和白斑：静态下 alpha = 0f 彻底不渲染，环境流光 100% 纯粹通顶；
+        // 仅在列表向上滚动内容即将越过状态栏时，以背景协同原色平滑淡入，柔和保护系统图标
+        val scrimBaseColor = if (isDarkTheme) {
+            Color(0xFF000000) // Xiaomi 17 OLED 极致纯黑关断像素
+        } else {
+            MaterialTheme.colorScheme.background // 深度协同白昼流光背景自然调性，0 脏泥白斑
+        }
         val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
         val topScrimBrush = remember(scrimBaseColor) {
             Brush.verticalGradient(
                 colors = listOf(
-                    scrimBaseColor,
-                    scrimBaseColor.copy(alpha = 0.95f),
-                    scrimBaseColor.copy(alpha = 0.70f),
+                    scrimBaseColor.copy(alpha = 0.88f),
+                    scrimBaseColor.copy(alpha = 0.50f),
                     Color.Transparent
                 )
             )
         }
 
-        // 🌟 1. 顶部状态栏沉浸羽化渐变遮罩 (Top Atmospheric Gradient Scrim)
-        // 彻底根绝长列表向上滚动时内容穿透至状态栏系统图标（时间、电量、5G信号）下方发生叠印
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .height(statusBarTop + 24.dp)
-                .background(topScrimBrush)
-        )
+        if (animatedScrimAlpha > 0.005f) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(statusBarTop + 14.dp)
+                    .graphicsLayer {
+                        alpha = animatedScrimAlpha
+                    }
+                    .background(topScrimBrush)
+            )
+        }
 
         // 🌟 2. 底部沉浸式通宽操作底栏（自承载实体遮蔽与手势条安全区，彻底消除物理底部生硬白色堆垫）
         FloatingDockBar(

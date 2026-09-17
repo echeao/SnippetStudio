@@ -7,6 +7,7 @@ import com.example.data.local.SnippetDao
 import com.example.data.local.SnippetTemplateDao
 import com.example.data.local.SyncHistoryDao
 import com.example.data.model.AppThemeMode
+import com.example.data.model.AtmosphereTheme
 import com.example.data.model.CodeFontType
 import com.example.data.model.CodeLanguage
 import com.example.data.model.CodeThemeType
@@ -66,6 +67,7 @@ class SnippetRepository(
     val themeFlow: Flow<CodeThemeType> = gitPreferences.themeFlow
     val codeFontFlow: Flow<CodeFontType> = gitPreferences.codeFontFlow
     val appThemeModeFlow: Flow<AppThemeMode> = gitPreferences.appThemeModeFlow
+    val atmosphereThemeFlow: Flow<AtmosphereTheme> = gitPreferences.atmosphereThemeFlow
     val syncHistory: Flow<List<SyncHistoryEntity>> = syncHistoryDao.getRecentHistory()
     val allTemplates: Flow<List<SnippetTemplateEntity>> = templateDao.getAllTemplates()
     val isCompactViewFlow: Flow<Boolean> = gitPreferences.isCompactViewFlow
@@ -948,6 +950,10 @@ class SnippetRepository(
 
     suspend fun updateAppThemeMode(mode: AppThemeMode) = withContext(Dispatchers.IO) {
         gitPreferences.saveAppThemeMode(mode)
+    }
+
+    suspend fun updateAtmosphereTheme(theme: AtmosphereTheme) = withContext(Dispatchers.IO) {
+        gitPreferences.saveAtmosphereTheme(theme)
     }
 
     suspend fun testGitConnection(token: String): Result<GitConfig> = withContext(Dispatchers.IO) {

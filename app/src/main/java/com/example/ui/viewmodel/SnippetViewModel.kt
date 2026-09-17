@@ -8,6 +8,7 @@ import com.example.data.local.AppDatabase
 import com.example.data.local.GitPreferences
 import com.example.data.local.LocalDiskStorageService
 import com.example.data.model.AppThemeMode
+import com.example.data.model.AtmosphereTheme
 import com.example.data.model.CodeFontType
 import com.example.data.model.CodeLanguage
 import com.example.data.model.CodeThemeType
@@ -56,6 +57,7 @@ data class SnippetUiState(
     val currentTheme: CodeThemeType = CodeThemeType.TOKYO_NIGHT,
     val codeFont: CodeFontType = CodeFontType.SYSTEM_MONOSPACE,
     val appThemeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val atmosphereTheme: AtmosphereTheme = AtmosphereTheme.DAWN,
     val syncHistory: List<SyncHistoryEntity> = emptyList(),
     val activeTab: Int = 0,
     val searchQuery: String = "",
@@ -219,6 +221,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         val currentTheme: CodeThemeType = CodeThemeType.TOKYO_NIGHT,
         val codeFont: CodeFontType = CodeFontType.SYSTEM_MONOSPACE,
         val appThemeMode: AppThemeMode = AppThemeMode.SYSTEM,
+        val atmosphereTheme: AtmosphereTheme = AtmosphereTheme.DAWN,
         val isCompactView: Boolean = false,
         val folderLayoutMode: FolderLayoutMode = FolderLayoutMode.MODERN,
         val modernFolderStyle: ModernFolderStyle = ModernFolderStyle.ACCORDION,
@@ -234,6 +237,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         repository.themeFlow,
         repository.codeFontFlow,
         repository.appThemeModeFlow,
+        repository.atmosphereThemeFlow,
         repository.isCompactViewFlow,
         repository.folderLayoutModeFlow,
         repository.modernFolderStyleFlow,
@@ -248,14 +252,15 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             currentTheme = args[1] as CodeThemeType,
             codeFont = args[2] as CodeFontType,
             appThemeMode = args[3] as AppThemeMode,
-            isCompactView = args[4] as Boolean,
-            folderLayoutMode = args[5] as FolderLayoutMode,
-            modernFolderStyle = args[6] as ModernFolderStyle,
-            localFolderUri = args[7] as? String,
-            localFolderName = args[8] as? String,
-            isLocalFolderEnabled = args[9] as Boolean,
-            isHapticEnabled = args[10] as Boolean,
-            isWordWrap = args[11] as Boolean
+            atmosphereTheme = args[4] as AtmosphereTheme,
+            isCompactView = args[5] as Boolean,
+            folderLayoutMode = args[6] as FolderLayoutMode,
+            modernFolderStyle = args[7] as ModernFolderStyle,
+            localFolderUri = args[8] as? String,
+            localFolderName = args[9] as? String,
+            isLocalFolderEnabled = args[10] as Boolean,
+            isHapticEnabled = args[11] as Boolean,
+            isWordWrap = args[12] as Boolean
         )
     }.distinctUntilChanged().stateIn(
         scope = viewModelScope,
@@ -387,6 +392,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             currentTheme = prefs.currentTheme,
             codeFont = prefs.codeFont,
             appThemeMode = prefs.appThemeMode,
+            atmosphereTheme = prefs.atmosphereTheme,
             syncHistory = syncHistory,
             activeTab = activeTab,
             searchQuery = _searchQuery.value,
@@ -1327,6 +1333,13 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
                 AppThemeMode.DARK -> "已切换为暗夜深色模式"
             }
             showToast(msg)
+        }
+    }
+
+    fun setAtmosphereTheme(theme: AtmosphereTheme) {
+        viewModelScope.launch {
+            repository.updateAtmosphereTheme(theme)
+            showToast("已应用「${theme.displayName}」环境流光")
         }
     }
 

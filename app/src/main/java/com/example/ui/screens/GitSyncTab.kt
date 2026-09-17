@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -130,7 +132,8 @@ fun GitSyncTab(
     onScanLocalFolder: () -> Unit = {},
     onUnlinkLocalFolder: () -> Unit = {},
     onExportAllToLocalFolder: () -> Unit = {},
-    onToast: (String) -> Unit = {}
+    onToast: (String) -> Unit = {},
+    listState: LazyListState = rememberLazyListState()
 ) {
     val context = LocalContext.current
     val haptics = rememberAppHaptics()
@@ -315,6 +318,7 @@ fun GitSyncTab(
     val isConnected = uiState.gitConfig.isAuthenticated
 
     LazyColumn(
+        state = listState,
         modifier = modifier
             .fillMaxSize()
             .testTag("screen_git_sync"),

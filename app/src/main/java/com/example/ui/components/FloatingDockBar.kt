@@ -162,7 +162,7 @@ fun FloatingDockBar(
                 ) {
                     val totalWidth = maxWidth
                     val slotWidth = totalWidth / 5
-                    val itemSize = 46.dp
+                    val itemSize = 42.dp
 
                     // 映射当前 Tab 到 5 个槽位中的对应索引 (0, 1, [FAB=2], 3, 4)
                     val targetSlotIndex = when (activeTab) {
@@ -190,20 +190,13 @@ fun FloatingDockBar(
                     )
 
                     val primaryColor = MaterialTheme.colorScheme.primary
-                    val pillRadialBrush = remember(primaryColor) {
+                    // 🌟 底栏微调预检升级：消灭生硬大蓝圈，采用超轻柔透光微晕，极简克制不抢戏
+                    val pillRadialBrush = remember(primaryColor, isDark) {
                         Brush.radialGradient(
                             colors = listOf(
-                                primaryColor.copy(alpha = 0.22f),
-                                primaryColor.copy(alpha = 0.05f),
+                                primaryColor.copy(alpha = if (isDark) 0.16f else 0.09f),
+                                primaryColor.copy(alpha = if (isDark) 0.04f else 0.02f),
                                 Color.Transparent
-                            )
-                        )
-                    }
-                    val pillBorderBrush = remember(primaryColor) {
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                primaryColor.copy(alpha = 0.45f),
-                                primaryColor.copy(alpha = 0.12f)
                             )
                         )
                     }
@@ -215,19 +208,14 @@ fun FloatingDockBar(
                             .graphicsLayer {
                                 val currentX = animatedPillOffsetState.value
                                 val remainingDist = kotlin.math.abs(targetOffsetPx - currentX)
-                                val stretchX = (1f + (remainingDist / 380f)).coerceIn(1f, 1.12f)
-                                val squishY = (1f - (remainingDist / 760f)).coerceIn(0.94f, 1f)
+                                val stretchX = (1f + (remainingDist / 380f)).coerceIn(1f, 1.10f)
+                                val squishY = (1f - (remainingDist / 760f)).coerceIn(0.95f, 1f)
                                 translationX = currentX
                                 scaleX = stretchX
                                 scaleY = squishY
                             }
                             .clip(CircleShape)
                             .background(pillRadialBrush)
-                            .border(
-                                width = 1.dp,
-                                brush = pillBorderBrush,
-                                shape = CircleShape
-                            )
                     )
 
                     // 5 个槽位交互项 (中间 Slot 2 留空给微凸加号按钮)

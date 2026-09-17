@@ -27,6 +27,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
@@ -51,6 +57,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import android.app.Activity
 import android.os.Build
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -114,7 +121,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.text.style.TextAlign
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun FilesTab(
     uiState: SnippetUiState,
@@ -147,11 +154,12 @@ fun FilesTab(
     onSetModernFolderStyle: (ModernFolderStyle) -> Unit = {},
     onExpandAllFolders: (List<String>) -> Unit = {},
     onCollapseAllFolders: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState()
 ) {
     val context = LocalContext.current
     val haptics = rememberAppHaptics()
-    var isSortMenuOpen by remember { mutableStateOf(false) }
+    var isDisplayOptionsMenuOpen by remember { mutableStateOf(false) }
 
     // 🌟 顶部工具栏展开收纳状态机（默认折叠释放首屏 100+dp 垂直空间，按需平滑展开）
     var isSearchExpanded by remember { mutableStateOf(false) }
@@ -200,7 +208,6 @@ fun FilesTab(
     val effectiveTreeBottomPadding = maxOf(navBarBottom + 140.dp, imeBottom + 16.dp)
     val effectiveListBottomPadding = maxOf(navBarBottom + 112.dp, imeBottom + 16.dp)
 
-    val listState = rememberLazyListState()
     val isScrolling = listState.isScrollInProgress
 
     // 🌟 紧凑卡片左滑操作抽屉状态管理（单开互斥机制与滚动防误触保护）
@@ -444,7 +451,6 @@ fun FilesTab(
                     }
 
                     // 4. 显示与排序综合菜单按钮 (专注卡片密度与排序方式)
-                    var isDisplayOptionsMenuOpen by remember { mutableStateOf(false) }
                     Box {
                         FilledIconButton(
                             onClick = {
@@ -466,68 +472,6 @@ fun FilesTab(
                                 contentDescription = "显示与排序设置",
                                 modifier = Modifier.size(18.dp)
                             )
-                        }
-
-                        DropdownMenu(
-                            expanded = isDisplayOptionsMenuOpen,
-                            onDismissRequest = { isDisplayOptionsMenuOpen = false }
-                        ) {
-                            Text(
-                                text = "卡片密度",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = if (uiState.isCompactView) "切换为卡片详细视图" else "切换为紧凑极速视图",
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = if (uiState.isCompactView) AppIcons.Action.ViewAgenda.outlined else AppIcons.Action.TableRows.outlined,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                },
-                                onClick = {
-                                    haptics.tick()
-                                    isDisplayOptionsMenuOpen = false
-                                    onToggleViewMode()
-                                }
-                            )
-
-                            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)))
-
-                            Text(
-                                text = "排序方式",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                            )
-                            SortOption.entries.forEach { option ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = option.displayName,
-                                            fontWeight = if (uiState.sortOption == option) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (uiState.sortOption == option) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(AppIcons.Action.Sort, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    },
-                                    onClick = {
-                                        haptics.confirm()
-                                        onSortSelect(option)
-                                        isDisplayOptionsMenuOpen = false
-                                    }
-                                )
-                            }
                         }
                     }
                 }
@@ -1202,6 +1146,22 @@ fun FilesTab(
         }
     }
 }
+
+    // 🌟 方案 1：视图密度与排序偏好专属高奢半屏底纸 (FilesDisplayOptionsSheet)
+    // 彻底告别原生 DropdownMenu 的粗糙直角与冗长堆叠，升维为 HyperOS & iOS 级别高奢浮岛抽屉
+    if (isDisplayOptionsMenuOpen) {
+        FilesDisplayOptionsSheet(
+            isCompactView = uiState.isCompactView,
+            currentSort = uiState.sortOption,
+            onToggleViewMode = onToggleViewMode,
+            onSortSelect = { option ->
+                onSortSelect(option)
+                isDisplayOptionsMenuOpen = false
+            },
+            onDismissRequest = { isDisplayOptionsMenuOpen = false },
+            isDarkTheme = isDarkTheme
+        )
+    }
 }
 
 
@@ -1323,6 +1283,327 @@ private fun FolderFilterPill(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+    }
+}
+
+/**
+ * 文件仓库视图与排序偏好高奢半屏底纸 (FilesDisplayOptionsSheet)
+ * 严格遵循 Xiaomi 17 屏幕几何与 LTPO 触感规范：
+ * 1. 28dp 超椭圆连续顶部大圆角，底部自然平整沉底对接系统手势安全区；
+ * 2. 分组一【卡片呈现密度】：详细画廊卡片 vs 极速紧凑行表 双态大胶囊直观切换；
+ * 3. 分组二【排序规则列表】：4 大语义化独立选项卡片（时钟、字母、代码、星标），配备精准选中高光打勾与确认震感。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FilesDisplayOptionsSheet(
+    isCompactView: Boolean,
+    currentSort: SortOption,
+    onToggleViewMode: () -> Unit,
+    onSortSelect: (SortOption) -> Unit,
+    onDismissRequest: () -> Unit,
+    isDarkTheme: Boolean
+) {
+    val haptics = rememberAppHaptics()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val configuration = LocalConfiguration.current
+    val screenHeight = configuration.screenHeightDp.dp
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 2.dp,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp, bottom = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 38.dp, height = 4.5.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
+                )
+            }
+        },
+        scrimColor = if (isDarkTheme) Color.Black.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.35f)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = screenHeight * 0.78f)
+                .padding(horizontal = 20.dp)
+                .padding(bottom = navBarBottom + 20.dp)
+        ) {
+            // 标题栏
+            Text(
+                text = "视图与排序偏好",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                letterSpacing = (-0.3).sp
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = "自定义文件仓库卡片呈现形式与片段排序次序",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+            )
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // ==========================================
+            // 分组一：卡片呈现密度 (View Density)
+            // ==========================================
+            Text(
+                text = "呈现密度",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                letterSpacing = 0.5.sp
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // 1. 详细卡片视图 (Card Density)
+                val isDetailedSelected = !isCompactView
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (isDetailedSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                    border = androidx.compose.foundation.BorderStroke(
+                        width = if (isDetailedSelected) 1.5.dp else 1.dp,
+                        color = if (isDetailedSelected) BrandBlue else MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .bouncyClickable(
+                            scaleDown = 0.96f,
+                            hapticStyle = HapticStyle.TICK,
+                            onClick = {
+                                if (isCompactView) onToggleViewMode()
+                            }
+                        )
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Action.ViewAgenda.outlined,
+                                contentDescription = null,
+                                tint = if (isDetailedSelected) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            if (isDetailedSelected) {
+                                Icon(
+                                    imageVector = AppIcons.Action.Check,
+                                    contentDescription = "已选择",
+                                    tint = BrandBlue,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "详细卡片",
+                            fontSize = 13.5.sp,
+                            fontWeight = if (isDetailedSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isDetailedSelected) BrandBlue else MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "语法高亮与多维信息",
+                            fontSize = 10.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                        )
+                    }
+                }
+
+                // 2. 紧凑行表视图 (Compact Density)
+                val isCompactSelected = isCompactView
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (isCompactSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                    border = androidx.compose.foundation.BorderStroke(
+                        width = if (isCompactSelected) 1.5.dp else 1.dp,
+                        color = if (isCompactSelected) BrandBlue else MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .bouncyClickable(
+                            scaleDown = 0.96f,
+                            hapticStyle = HapticStyle.TICK,
+                            onClick = {
+                                if (!isCompactView) onToggleViewMode()
+                            }
+                        )
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Action.TableRows.outlined,
+                                contentDescription = null,
+                                tint = if (isCompactSelected) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            if (isCompactSelected) {
+                                Icon(
+                                    imageVector = AppIcons.Action.Check,
+                                    contentDescription = "已选择",
+                                    tint = BrandBlue,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "紧凑行表",
+                            fontSize = 13.5.sp,
+                            fontWeight = if (isCompactSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isCompactSelected) BrandBlue else MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "纯净单行高效检索",
+                            fontSize = 10.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // ==========================================
+            // 分组二：排序规则列表 (Sorting Rules)
+            // ==========================================
+            Text(
+                text = "排序规则",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                letterSpacing = 0.5.sp
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            val sortItems = listOf(
+                Triple(SortOption.RECENT, AppIcons.State.History, "最新编辑或同步的代码片段优先置顶"),
+                Triple(SortOption.TITLE, AppIcons.Action.Sort, "按代码片段标题字母 A - Z 顺序排序"),
+                Triple(SortOption.LANGUAGE, AppIcons.Editor.Code.outlined, "按语法语言类型（Kotlin、Python等）聚类"),
+                Triple(SortOption.STARRED_FIRST, AppIcons.Action.Star.filled, "★ 已收藏星标的核心代码片段置顶")
+            )
+
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                sortItems.forEach { (option, icon, desc) ->
+                    val isSelected = currentSort == option
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            if (isSelected) BrandBlue else MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .bouncyClickable(
+                                scaleDown = 0.98f,
+                                hapticStyle = HapticStyle.CONFIRM,
+                                onClick = { onSortSelect(option) }
+                            )
+                            .testTag("sort_option_${option.name.lowercase()}")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (isSelected) BrandBlue.copy(alpha = 0.15f)
+                                            else MaterialTheme.colorScheme.surfaceVariant
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = null,
+                                        tint = if (isSelected) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.width(12.dp))
+
+                                Column {
+                                    Text(
+                                        text = option.displayName,
+                                        fontSize = 14.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) BrandBlue else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Spacer(modifier = Modifier.height(1.dp))
+                                    Text(
+                                        text = desc,
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                                    )
+                                }
+                            }
+
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = AppIcons.Action.Check,
+                                    contentDescription = "已选择",
+                                    tint = BrandBlue,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

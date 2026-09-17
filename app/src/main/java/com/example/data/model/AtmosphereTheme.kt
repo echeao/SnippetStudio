@@ -1,0 +1,197 @@
+package com.example.data.model
+
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+
+/**
+ * 🌟 应用全景环境流光氛围主题预设 (AtmosphereTheme)
+ *
+ * 融合 Xiaomi 17 全等深 120Hz LTPO 屏幕特性与 HyperOS 悬浮美学：
+ * 1. 严格控制微光 Alpha 阈值在 0.06f ~ 0.22f 黄金微光区间，保障卡片可读性与 WCAG 对比度；
+ * 2. 双态（Light / Dark）互锁映射，深浅模式无缝自适应；
+ * 3. 包含专为 OLED 打造的 PURE_BLACK 纯粹极客模式（100% 像素关断，极致节能）。
+ */
+enum class AtmosphereTheme(
+    val displayName: String,
+    val description: String,
+    val previewPrimary: Color,
+    val previewSecondary: Color
+) {
+    /**
+     * 晨曦薄暮（默认） - 紫粉淡雅晨光，温润通透
+     */
+    DAWN(
+        displayName = "晨曦薄暮",
+        description = "紫粉淡雅晨光，温润通透",
+        previewPrimary = Color(0xFFC084FC),
+        previewSecondary = Color(0xFFF472B6)
+    ),
+
+    /**
+     * 赛博深潜 - 冰川湖蓝与霓虹青，极客科技未来感
+     */
+    CYBER(
+        displayName = "赛博深潜",
+        description = "冰川湖蓝与霓虹青，科技深邃",
+        previewPrimary = Color(0xFF06B6D4),
+        previewSecondary = Color(0xFF3B82F6)
+    ),
+
+    /**
+     * 纯粹极客 - 100% 绝对纯黑，零杂色光晕，极致省电
+     */
+    PURE_BLACK(
+        displayName = "纯粹极客",
+        description = "绝对纯黑像素关断，极致省电",
+        previewPrimary = Color(0xFF0F172A),
+        previewSecondary = Color(0xFF334155)
+    ),
+
+    /**
+     * 落日暖杏 - 珊瑚金橙与柔粉晚霞，温润柔和防蓝光
+     */
+    SUNSET(
+        displayName = "落日暖杏",
+        description = "珊瑚金橙与柔粉晚霞，温润护眼",
+        previewPrimary = Color(0xFFFB923C),
+        previewSecondary = Color(0xFFF43F5E)
+    ),
+
+    /**
+     * 林泉碧翠 - 清新薄荷与幽深冷翠，长时间注视舒缓放松
+     */
+    FOREST(
+        displayName = "林泉碧翠",
+        description = "薄荷冷翠与幽深松针，清新舒缓",
+        previewPrimary = Color(0xFF10B981),
+        previewSecondary = Color(0xFF059669)
+    );
+
+    /**
+     * 全景基底渐变画刷
+     */
+    fun getBackgroundBrush(isDark: Boolean): Brush {
+        return if (isDark) {
+            when (this) {
+                DAWN -> Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFF060910),
+                        Color(0xFF000000),
+                        Color(0xFF000000)
+                    )
+                )
+                CYBER -> Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFF030D18),
+                        Color(0xFF01060D),
+                        Color(0xFF000000)
+                    )
+                )
+                PURE_BLACK -> Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFF000000),
+                        Color(0xFF000000)
+                    )
+                )
+                SUNSET -> Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFF120B09),
+                        Color(0xFF070403),
+                        Color(0xFF000000)
+                    )
+                )
+                FOREST -> Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFF040F0A),
+                        Color(0xFF020704),
+                        Color(0xFF000000)
+                    )
+                )
+            }
+        } else {
+            when (this) {
+                DAWN -> Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFFF3EFFC), // 顶部淡薰衣草薄紫晨光
+                        Color(0xFFF9F7F4), // 中部奶霜微白
+                        Color(0xFFFDF3EA)  // 底部浅杏晨阳暖白
+                    )
+                )
+                CYBER -> Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFFEFF8FB), // 顶部淡天青微冰蓝
+                        Color(0xFFF6FAF9), // 中部通透微白
+                        Color(0xFFE9F5F6)  // 底部浅海盐青
+                    )
+                )
+                PURE_BLACK -> Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFFF8FAFC),
+                        Color(0xFFF1F5F9),
+                        Color(0xFFE2E8F0)
+                    )
+                )
+                SUNSET -> Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFFFDF3EB), // 顶部柔暖橙
+                        Color(0xFFFAF7F2), // 中部白瓷
+                        Color(0xFFFDF0ED)  // 底部淡柔杏
+                    )
+                )
+                FOREST -> Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFFEFF8F2), // 顶部极浅林泉绿
+                        Color(0xFFF7FAF8), // 中部透亮白
+                        Color(0xFFEAF5EE)  // 底部薄荷竹青
+                    )
+                )
+            }
+        }
+    }
+
+    /**
+     * 顶部右上角环境光晕颜色
+     */
+    fun getTopOrbColor(isDark: Boolean): Color {
+        return if (isDark) {
+            when (this) {
+                DAWN -> Color(0xFF00E5FF).copy(alpha = 0.10f) // P3 霓虹青
+                CYBER -> Color(0xFF06B6D4).copy(alpha = 0.12f) // 赛博电光青
+                PURE_BLACK -> Color.Transparent // 纯黑彻底关断
+                SUNSET -> Color(0xFFEA580C).copy(alpha = 0.11f) // 火珀暗橙
+                FOREST -> Color(0xFF10B981).copy(alpha = 0.10f) // 冷翠微光
+            }
+        } else {
+            when (this) {
+                DAWN -> Color(0x38C084FC) // 浅色薄紫
+                CYBER -> Color(0x3238BDF8) // 浅色天蓝
+                PURE_BLACK -> Color.Transparent
+                SUNSET -> Color(0x35FB923C) // 珊瑚暖橙
+                FOREST -> Color(0x3034D399) // 林泉翡翠
+            }
+        }
+    }
+
+    /**
+     * 底部左下角环境光晕颜色
+     */
+    fun getBottomOrbColor(isDark: Boolean): Color {
+        return if (isDark) {
+            when (this) {
+                DAWN -> Color(0xFF2979FF).copy(alpha = 0.09f) // 电光蓝
+                CYBER -> Color(0xFF0284C7).copy(alpha = 0.10f) // 深海冷蓝
+                PURE_BLACK -> Color.Transparent // 纯黑彻底关断
+                SUNSET -> Color(0xFFE11D48).copy(alpha = 0.09f) // 晚霞微红
+                FOREST -> Color(0xFF059669).copy(alpha = 0.08f) // 幽深松绿
+            }
+        } else {
+            when (this) {
+                DAWN -> Color(0x28F9A8D4) // 浅色暖杏
+                CYBER -> Color(0x262DD4BF) // 浅色薄荷青
+                PURE_BLACK -> Color.Transparent
+                SUNSET -> Color(0x28F43F5E) // 柔玫瑰粉
+                FOREST -> Color(0x26A7F3D0) // 晨露浅苔
+            }
+        }
+    }
+}

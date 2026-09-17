@@ -3,6 +3,7 @@ package com.example.data.local
 import android.content.Context
 import android.content.SharedPreferences
 import com.example.data.model.AppThemeMode
+import com.example.data.model.AtmosphereTheme
 import com.example.data.model.CodeFontType
 import com.example.data.model.CodeThemeType
 import com.example.data.model.FolderLayoutMode
@@ -27,6 +28,9 @@ class GitPreferences(context: Context) {
 
     private val _appThemeModeFlow = MutableStateFlow(loadAppThemeMode())
     val appThemeModeFlow: StateFlow<AppThemeMode> = _appThemeModeFlow.asStateFlow()
+
+    private val _atmosphereThemeFlow = MutableStateFlow(loadAtmosphereTheme())
+    val atmosphereThemeFlow: StateFlow<AtmosphereTheme> = _atmosphereThemeFlow.asStateFlow()
 
     private val _isCompactViewFlow = MutableStateFlow(loadIsCompactView())
     val isCompactViewFlow: StateFlow<Boolean> = _isCompactViewFlow.asStateFlow()
@@ -93,6 +97,15 @@ class GitPreferences(context: Context) {
             AppThemeMode.valueOf(modeStr ?: AppThemeMode.SYSTEM.name)
         } catch (e: Exception) {
             AppThemeMode.SYSTEM
+        }
+    }
+
+    private fun loadAtmosphereTheme(): AtmosphereTheme {
+        val themeStr = prefs.getString("app_atmosphere_theme_setting", AtmosphereTheme.DAWN.name)
+        return try {
+            AtmosphereTheme.valueOf(themeStr ?: AtmosphereTheme.DAWN.name)
+        } catch (e: Exception) {
+            AtmosphereTheme.DAWN
         }
     }
 
@@ -171,6 +184,11 @@ class GitPreferences(context: Context) {
     fun saveAppThemeMode(mode: AppThemeMode) {
         prefs.edit().putString("app_night_mode_setting", mode.name).apply()
         _appThemeModeFlow.value = mode
+    }
+
+    fun saveAtmosphereTheme(theme: AtmosphereTheme) {
+        prefs.edit().putString("app_atmosphere_theme_setting", theme.name).apply()
+        _atmosphereThemeFlow.value = theme
     }
 
     fun saveIsCompactView(isCompact: Boolean) {

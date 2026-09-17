@@ -33,6 +33,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -57,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -65,6 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AppThemeMode
+import com.example.data.model.AtmosphereTheme
 import com.example.data.model.CodeThemeType
 import com.example.data.model.CodeThemes
 import com.example.data.model.FolderLayoutMode
@@ -111,6 +115,7 @@ import android.content.Context
  */
 private enum class SettingsActiveSheet {
     NONE,
+    ATMOSPHERE,
     THEME,
     FONT,
     FOLDER_LAYOUT,
@@ -130,6 +135,7 @@ fun SettingsTab(
     isDarkTheme: Boolean,
     onToggleThemeMode: () -> Unit,
     onSetAppThemeMode: (AppThemeMode) -> Unit,
+    onSetAtmosphereTheme: (AtmosphereTheme) -> Unit = {},
     onUpdateTheme: (CodeThemeType) -> Unit,
     onUpdateCodeFont: (CodeFontType) -> Unit = {},
     onSetFolderLayoutMode: (FolderLayoutMode) -> Unit = {},
@@ -138,7 +144,8 @@ fun SettingsTab(
     onLoadSampleSnippets: () -> Unit = {},
     onClearAllData: () -> Unit,
     onToast: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState()
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -147,6 +154,7 @@ fun SettingsTab(
     var showClearDialog by remember { mutableStateOf(false) }
     // 底部半屏弹窗统一互斥状态机（保证同一时刻至多只有一个面板处于激活状态，杜绝多弹窗并发冲突）
     var activeSheet by remember { mutableStateOf(SettingsActiveSheet.NONE) }
+    val atmosphereSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val themeSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val fontSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val folderLayoutSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -205,6 +213,7 @@ fun SettingsTab(
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     LazyColumn(
+        state = listState,
         modifier = modifier
             .fillMaxSize()
             .testTag("screen_settings"),
@@ -286,7 +295,25 @@ fun SettingsTab(
 
                 SettingDivider()
 
-                // 2. 代码高亮语法主题（单行入口，点击呼出选择弹窗）
+                // 2. 🌟 环境流光氛围（方案1：极简高级单行入口，微色标指示，呼出专属高奢半屏底纸）
+                SettingRowItem(
+                    title = "环境流光氛围",
+                    subtitle = "当前：${uiState.atmosphereTheme.displayName}",
+                    icon = AppIcons.Settings.Palette.outlined,
+                    iconTint = uiState.atmosphereTheme.previewPrimary,
+                    trailingContent = {
+                        // 氛围双色微晶流光指示小圆点
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            SwatchCircle(uiState.atmosphereTheme.previewPrimary)
+                            SwatchCircle(uiState.atmosphereTheme.previewSecondary)
+                        }
+                    },
+                    onClick = { activeSheet = SettingsActiveSheet.ATMOSPHERE }
+                )
+
+                SettingDivider()
+
+                // 3. 代码高亮语法主题（单行入口，点击呼出选择弹窗）
                 val currentColors = CodeThemes.getTheme(uiState.currentTheme)
                 SettingRowItem(
                     title = "代码高亮主题",
@@ -638,6 +665,127 @@ fun SettingsTab(
     // 采用单一活动状态机驱动，彻底解构嵌套并杜绝多弹窗并发冲突
     // ==========================================
     when (activeSheet) {
+        SettingsActiveSheet.ATMOSPHERE -> {
+            SettingsFloatingIslandSheet(
+                onDismissRequest = { activeSheet = SettingsActiveSheet.NONE },
+                sheetState = atmosphereSheetState,
+                isDarkTheme = isDarkTheme
+            ) {
+                Text(
+                    text = "环境流光氛围",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "多层环境弥散微光与柔和基底，深度协同 Xiaomi 17 原色屏阶调",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    AtmosphereTheme.entries.forEach { theme ->
+                        val isSelected = uiState.atmosphereTheme == theme
+
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .bouncyClickable(
+                                    scaleDown = 0.98f,
+                                    hapticStyle = HapticStyle.CONFIRM,
+                                    onClick = {
+                                        onSetAtmosphereTheme(theme)
+                                        activeSheet = SettingsActiveSheet.NONE
+                                    }
+                                )
+                                .testTag("atmosphere_item_${theme.name.lowercase()}")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    // 双色渐变微晶预览胶囊
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = 38.dp, height = 26.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(
+                                                Brush.linearGradient(
+                                                    listOf(theme.previewPrimary, theme.previewSecondary)
+                                                )
+                                            )
+                                            .border(
+                                                0.8.dp,
+                                                if (isDarkTheme) Color(0x33FFFFFF) else Color(0x18000000),
+                                                RoundedCornerShape(8.dp)
+                                            )
+                                    )
+
+                                    Spacer(modifier = Modifier.width(14.dp))
+
+                                    Column {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                text = theme.displayName,
+                                                fontSize = 14.5.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                            )
+                                            if (isSelected) {
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                SettingChipBadge(
+                                                    text = "当前生效",
+                                                    tint = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.height(3.dp))
+                                        Text(
+                                            text = theme.description,
+                                            fontSize = 11.5.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                                        )
+                                    }
+                                }
+
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = AppIcons.Action.Check,
+                                        contentDescription = "已生效",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         SettingsActiveSheet.THEME -> {
             SettingsFloatingIslandSheet(
                 onDismissRequest = { activeSheet = SettingsActiveSheet.NONE },
