@@ -76,7 +76,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.graphics.Brush
 import com.example.ui.components.AppSegmentedControl
-import com.example.ui.components.HardwareSpecBadge
 import com.example.ui.components.SettingChipBadge
 import com.example.ui.components.SettingDivider
 import com.example.ui.components.SettingGroupCard
@@ -490,10 +489,10 @@ fun SettingsTab(
             SettingSectionHeader(title = "数据资产与同步")
 
             SettingGroupCard(isDarkTheme = isDarkTheme) {
-                // 1. 同步与代码仓库中心导航桥接行
+                // 1. 代码仓库与同步导航项
                 SettingRowItem(
-                    title = "同步与代码仓库中心",
-                    subtitle = "GitHub 云端双向漫游 · 手机本地磁盘代码总线",
+                    title = "代码仓库与同步",
+                    subtitle = "GitHub 云端与本地磁盘同步",
                     icon = AppIcons.Nav.GitSync.outlined,
                     iconTint = BrandCyan,
                     showChevron = true,
@@ -503,15 +502,15 @@ fun SettingsTab(
 
                 SettingDivider()
 
-                // 2. 导出全部代码片段为 Markdown 文档包
+                // 2. 导出全部代码片段为 Markdown 文档
                 SettingRowItem(
-                    title = "导出全部片段 (Markdown)",
-                    subtitle = "生成离线标准 .md 文档包，支持另存与全量分享",
+                    title = "导出全部片段",
+                    subtitle = "打包为标准 .md 文档",
                     icon = AppIcons.Action.Export.outlined,
                     iconTint = BrandBlue,
                     trailingContent = {
                         SettingChipBadge(
-                            text = ".md 文档包",
+                            text = ".md",
                             tint = BrandBlue,
                             isMonospace = true
                         )
@@ -528,18 +527,13 @@ fun SettingsTab(
 
                 SettingDivider()
 
-                // 3. 载入官方精选代码片段
+                // 3. 载入官方精选示例代码
                 SettingRowItem(
-                    title = "载入官方示例代码库",
-                    subtitle = "一键预置 Kotlin、Python、TS、Java 等多语言实战样例",
+                    title = "载入官方示例",
+                    subtitle = "预置多语言常用代码样例",
                     icon = AppIcons.Cloud.Download.outlined,
                     iconTint = BrandEmerald,
-                    trailingContent = {
-                        SettingChipBadge(
-                            text = "精选样例",
-                            tint = BrandEmerald
-                        )
-                    },
+                    showChevron = true,
                     onClick = onLoadSampleSnippets,
                     modifier = Modifier.testTag("btn_load_sample_snippets")
                 )
@@ -568,71 +562,42 @@ fun SettingsTab(
         }
 
         // ==========================================
-        // 底部元信息与品牌徽标展示
+        // 底部元信息与品牌微徽标展示（精简紧凑版）
         // ==========================================
         item {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 22.dp, bottom = 16.dp),
+                    .padding(top = 18.dp, bottom = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // 🌟 全新品牌升级：HyperOS 3 级无限光轨晶体徽标
-                com.example.ui.components.AppBrandLogo(
-                    size = 56.dp,
-                    onClick = {
-                        haptics.confirm()
-                        onToast("SnippetStudio Pro · 灵感代码工坊")
-                    }
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
+                // 紧凑横向品牌标识行：将微缩晶体 Logo 与品牌名称并排同行，轻触带微回弹与触感
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(5.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    modifier = Modifier.bouncyClickable(
+                        scaleDown = 0.95f,
+                        hapticStyle = HapticStyle.CONFIRM,
+                        onClick = {
+                            haptics.confirm()
+                            onToast("SnippetStudio Pro · 灵感代码工坊")
+                        }
                     )
+                ) {
+                    com.example.ui.components.AppBrandLogo(
+                        size = 22.dp
+                    )
+
                     Text(
                         text = "Snippet Studio Pro",
                         fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
                         letterSpacing = (-0.2).sp
                     )
-                    Box(
-                        modifier = Modifier
-                            .size(5.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
-                    )
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Xiaomi 17 旗舰级硬件协同认证双药丸徽章
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    HardwareSpecBadge(
-                        text = "Snapdragon 8 Elite",
-                        indicatorColor = BrandCyan,
-                        isDarkTheme = isDarkTheme
-                    )
-                    HardwareSpecBadge(
-                        text = "CyberEngine 4D",
-                        indicatorColor = BrandPurple,
-                        isDarkTheme = isDarkTheme
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
                 // 版本号与点击快速复制设备诊断
                 Surface(
@@ -654,7 +619,7 @@ fun SettingsTab(
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                     )
                 }
             }
