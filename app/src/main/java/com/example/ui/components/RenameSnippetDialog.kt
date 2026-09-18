@@ -52,6 +52,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
+import com.example.ui.util.HyperOsSpringSpecs
+import kotlinx.coroutines.launch
 import com.example.data.model.CodeLanguage
 import com.example.data.model.SnippetEntity
 import com.example.ui.theme.BrandBlue
@@ -98,6 +103,24 @@ fun RenameSnippetDialog(
         focusRequester.requestFocus()
     }
 
+    // 🌟 Xiaomi 17 澎湃微晶弹窗物理微弹进场 (92% -> 100% 弹性展开，伴随 140ms 平滑淡入)
+    val dialogEnterScale = remember { Animatable(0.92f) }
+    val dialogEnterAlpha = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        launch {
+            dialogEnterScale.animateTo(
+                targetValue = 1.0f,
+                animationSpec = HyperOsSpringSpecs.fluidBouncy(dampingRatio = 0.78f, stiffness = 520f)
+            )
+        }
+        launch {
+            dialogEnterAlpha.animateTo(
+                targetValue = 1.0f,
+                animationSpec = tween(140)
+            )
+        }
+    }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -118,6 +141,11 @@ fun RenameSnippetDialog(
             modifier = Modifier
                 .widthIn(max = 400.dp)
                 .fillMaxWidth(0.92f)
+                .graphicsLayer {
+                    scaleX = dialogEnterScale.value
+                    scaleY = dialogEnterScale.value
+                    alpha = dialogEnterAlpha.value
+                }
                 .imePadding()
                 .testTag("dialog_rename_snippet")
         ) {

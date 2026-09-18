@@ -6,6 +6,7 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
@@ -62,6 +63,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -109,6 +111,10 @@ import io.github.rosemoe.sora.widget.CodeEditor
  * 4. 移动端自动折行 (Word Wrap) 切换：长行阅读无压力；
  * 5. 一键格式化代码排版与 HTML 实时预览集成。
  */
+import androidx.compose.runtime.rememberCoroutineScope
+import com.example.ui.util.HyperOsSpringSpecs
+import kotlinx.coroutines.launch
+
 @Composable
 fun FullscreenCodeEditorDialog(
     snippet: SnippetEntity?,
@@ -126,6 +132,35 @@ fun FullscreenCodeEditorDialog(
     val preferences = remember { com.example.data.local.GitPreferences(context) }
     val keyboardController = LocalSoftwareKeyboardController.current
     val themeColors = remember(themeType) { CodeThemes.getTheme(themeType) }
+    val coroutineScope = rememberCoroutineScope()
+
+    // 🌟 HyperOS 物理动量引擎进退场核心控制器：0f = 屏幕底部隐退状态，1f = 满屏沉浸展开就位
+    val animProgress = remember { Animatable(0f) }
+    var isDismissing by remember { mutableStateOf(false) }
+
+    // 🚀 挂载后立即激发流体进场动画（Xiaomi 17 120Hz LTPO 满帧渲染，动画结束后LTPO降频至1Hz）
+    LaunchedEffect(Unit) {
+        animProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = HyperOsSpringSpecs.WindowEnter
+        )
+    }
+
+    // 统一退场动效接管函数：先播放向下滑入消失与微缩退场，动画完成后安全执行对应业务回调，彻底告别闪退硬切
+    val dismissWithAnimation: (onEndAction: () -> Unit) -> Unit = remember(isDismissing) {
+        { onEndAction ->
+            if (!isDismissing) {
+                isDismissing = true
+                coroutineScope.launch {
+                    animProgress.animateTo(
+                        targetValue = 0f,
+                        animationSpec = HyperOsSpringSpecs.WindowExit
+                    )
+                    onEndAction()
+                }
+            }
+        }
+    }
 
     var title by remember(snippet) { mutableStateOf(snippet?.title ?: "") }
     var selectedCategory by remember(snippet) { mutableStateOf(snippet?.category ?: "Markdown") }
@@ -150,15 +185,17 @@ fun FullscreenCodeEditorDialog(
         val hasMeaningfulContent = content.isNotBlank()
         val hasContentOnNew = !isExistingSnippet && (hasMeaningfulContent || hasExplicitTitleChange)
 
-        if (hasChangesOnExisting) {
-            haptics.tick()
-            onSave(snippet!!.id, title, selectedCategory, content, isStarred, tags)
-        } else if (hasContentOnNew) {
-            haptics.confirm()
-            onSave(0L, title, selectedCategory, content, isStarred, tags)
-        } else {
-            haptics.tick()
-            onDismiss()
+        dismissWithAnimation {
+            if (hasChangesOnExisting) {
+                haptics.tick()
+                onSave(snippet!!.id, title, selectedCategory, content, isStarred, tags)
+            } else if (hasContentOnNew) {
+                haptics.confirm()
+                onSave(0L, title, selectedCategory, content, isStarred, tags)
+            } else {
+                haptics.tick()
+                onDismiss()
+            }
         }
     }
 
@@ -210,8 +247,8 @@ fun FullscreenCodeEditorDialog(
     val density = LocalDensity.current
     val isDark = (themeType != CodeThemeType.CLEAN_LIGHT)
 
-    // 拦截物理返回键与全面屏边缘手势返回（退出时自动留底保存）
-    BackHandler {
+    // 拦截物理返回键与全面屏边缘手势返回（退出时优先触发物理回落动效）
+    BackHandler(enabled = !isDismissing) {
         handleExitWithAutoSave()
     }
 
@@ -252,6 +289,16 @@ fun FullscreenCodeEditorDialog(
     Surface(
         modifier = Modifier
             .fillMaxSize()
+            .graphicsLayer {
+                // 🚀 120Hz 满帧零 GC：纯 GPU 硬件图层位移、缩放与透明度变换，不触发 Compose Measure/Layout
+                val progress = animProgress.value
+                val transY = (1f - progress) * size.height * 0.22f
+                translationY = transY
+                val s = 0.94f + 0.06f * progress
+                scaleX = s
+                scaleY = s
+                alpha = progress.coerceIn(0f, 1f)
+            }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -402,15 +449,18 @@ fun FullscreenCodeEditorDialog(
                         FilledTonalButton(
                             onClick = {
                                 haptics.success()
-                                onSave(
-                                    snippet?.id ?: 0L,
-                                    title,
-                                    selectedCategory,
-                                    content,
-                                    isStarred,
-                                    tags
-                                )
+                                dismissWithAnimation {
+                                    onSave(
+                                        snippet?.id ?: 0L,
+                                        title,
+                                        selectedCategory,
+                                        content,
+                                        isStarred,
+                                        tags
+                                    )
+                                }
                             },
+                            enabled = !isDismissing,
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.filledTonalButtonColors(
                                 containerColor = BrandBlue,

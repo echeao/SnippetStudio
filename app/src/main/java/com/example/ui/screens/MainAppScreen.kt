@@ -174,36 +174,74 @@ fun MainAppScreen(
             label = "top_scrim_alpha_spring"
         )
 
-        // Main Tab Content - 具物理弹性阻尼的方向性感应横向过场动画
-        Box(modifier = Modifier.fillMaxSize()) {
+        // 🌟 HyperOS 景深层级联动：全屏编辑器或全屏查看器激活时，底层主屏卡片轻微下沉与微缩景深
+        val isImmersiveOverlayActive = uiState.isEditorOpen || (uiState.isViewerOpen && uiState.viewingSnippet != null)
+        val mainContentScale by animateFloatAsState(
+            targetValue = if (isImmersiveOverlayActive) 0.965f else 1.0f,
+            animationSpec = spring(
+                dampingRatio = 0.88f,
+                stiffness = 420f
+            ),
+            label = "main_content_scale_depth"
+        )
+        val mainContentAlpha by animateFloatAsState(
+            targetValue = if (isImmersiveOverlayActive) 0.82f else 1.0f,
+            animationSpec = spring(
+                dampingRatio = 1.0f,
+                stiffness = 500f
+            ),
+            label = "main_content_alpha_depth"
+        )
+
+        // Main Tab Content - 具 HyperOS 自然物理弹性阻尼的方向性感应横向过场动画
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = mainContentScale
+                    scaleY = mainContentScale
+                    alpha = mainContentAlpha
+                }
+        ) {
             AnimatedContent(
                 targetState = uiState.activeTab,
                 transitionSpec = {
-                    // 遵循移动端一流交互规范与 GPU 减负铁律：
-                    // 彻底移除大面积全屏容器的 scale 缩放（消灭 GPU 双重离屏渲染与显存带宽过载）；
-                    // 采用 5% 细微方向位移 + 150ms 极速交叉淡入淡出与 StiffnessMedium 敏捷弹簧，
-                    // 确保在 120Hz 下切页瞬间到位、如丝般顺滑，LTPO 屏幕瞬时进入节能状态。
+                    // 🌟 HyperOS 原装级空间连续性与即时打断动效 (Spatial Continuity & Interruptibility)：
+                    // 1. 根据跨越的槽位步长动态拓展位移行程（相邻 Tab 6%，跨槽位自适应扩展至 10%~13%）；
+                    // 2. 严格使用临界阻尼弹簧 (dampingRatio = 1.0f) 驱动位移，彻底杜绝多余晃荡与眩晕感；
+                    // 3. 交叉淡入淡出同样使用物理弹簧，彻底根除固定时间 tween，支持在切页动画过程中随时被新点击无级打断接续。
+                    val tabDistance = kotlin.math.abs(targetState - initialState).coerceIn(1, 3)
+                    val offsetRatio = when (tabDistance) {
+                        1 -> 0.06f
+                        2 -> 0.095f
+                        else -> 0.13f
+                    }
                     val springOffsetSpec = spring<androidx.compose.ui.unit.IntOffset>(
                         dampingRatio = 1.0f,
-                        stiffness = Spring.StiffnessMedium
+                        stiffness = 480f
                     )
+                    val springFadeSpec = spring<Float>(
+                        dampingRatio = 1.0f,
+                        stiffness = 600f
+                    )
+
                     if (targetState > initialState) {
-                        (slideInHorizontally(animationSpec = springOffsetSpec) { width -> (width * 0.05f).toInt() } +
-                            fadeIn(animationSpec = tween(150)))
+                        (slideInHorizontally(animationSpec = springOffsetSpec) { width -> (width * offsetRatio).toInt() } +
+                            fadeIn(animationSpec = springFadeSpec))
                             .togetherWith(
-                                slideOutHorizontally(animationSpec = springOffsetSpec) { width -> -(width * 0.05f).toInt() } +
-                                    fadeOut(animationSpec = tween(120))
+                                slideOutHorizontally(animationSpec = springOffsetSpec) { width -> -(width * offsetRatio).toInt() } +
+                                    fadeOut(animationSpec = springFadeSpec)
                             )
                     } else {
-                        (slideInHorizontally(animationSpec = springOffsetSpec) { width -> -(width * 0.05f).toInt() } +
-                            fadeIn(animationSpec = tween(150)))
+                        (slideInHorizontally(animationSpec = springOffsetSpec) { width -> -(width * offsetRatio).toInt() } +
+                            fadeIn(animationSpec = springFadeSpec))
                             .togetherWith(
-                                slideOutHorizontally(animationSpec = springOffsetSpec) { width -> (width * 0.05f).toInt() } +
-                                    fadeOut(animationSpec = tween(120))
+                                slideOutHorizontally(animationSpec = springOffsetSpec) { width -> (width * offsetRatio).toInt() } +
+                                    fadeOut(animationSpec = springFadeSpec)
                             )
                     }
                 },
-                label = "tab_transition"
+                label = "hyperos_tab_transition"
             ) { tab ->
                 when (tab) {
                     0 -> DashboardTab(

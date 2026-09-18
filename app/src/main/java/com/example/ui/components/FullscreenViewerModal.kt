@@ -14,6 +14,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -22,6 +23,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.runtime.rememberCoroutineScope
+import com.example.ui.util.HyperOsSpringSpecs
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -216,6 +220,34 @@ fun FullscreenViewerModal(
         onToast(msg)
     }
 
+    // 🌟 Xiaomi 17 物理级视窗进退场流体动效体系 (进场轻回弹展开，退场紧致下潜)
+    val coroutineScope = rememberCoroutineScope()
+    var isExiting by remember { mutableStateOf(false) }
+    val animProgress = remember { Animatable(0f) }
+
+    LaunchedEffect(Unit) {
+        animProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = HyperOsSpringSpecs.WindowEnter
+        )
+    }
+
+    val dismissWithAnimation: () -> Unit = remember(onDismiss) {
+        {
+            if (!isExiting) {
+                isExiting = true
+                coroutineScope.launch {
+                    haptics.subtle()
+                    animProgress.animateTo(
+                        targetValue = 0f,
+                        animationSpec = HyperOsSpringSpecs.WindowExit
+                    )
+                    onDismiss()
+                }
+            }
+        }
+    }
+
     BackHandler {
         if (isIslandExpanded) {
             haptics.tick()
@@ -225,13 +257,13 @@ fun FullscreenViewerModal(
             isEditingMode = false
             showModalToast("已退出编辑模式")
         } else {
-            onDismiss()
+            dismissWithAnimation()
         }
     }
 
     Dialog(
         onDismissRequest = {
-            if (!isEditingMode) onDismiss()
+            if (!isEditingMode) dismissWithAnimation()
         },
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
@@ -365,10 +397,18 @@ fun FullscreenViewerModal(
             label = "canvas_translation_y"
         )
 
-        // 🌟 核心视口：真正 100% 满屏代码画卷 (Pure Bleed-to-Edge Canvas)
+        // 🌟 核心视口：真正 100% 满屏代码画卷 (Pure Bleed-to-Edge Canvas + GPU 物理流体展开下潜)
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .graphicsLayer {
+                    val progress = animProgress.value
+                    // Xiaomi 17 物理流体展开与下潜：进场时由 0.92f 展开至 1.0f，Y 轴由 240dp 回弹归位；退场时高阻尼顺滑下潜
+                    translationY = (1f - progress) * 240.dp.toPx()
+                    scaleX = 0.92f + 0.08f * progress
+                    scaleY = 0.92f + 0.08f * progress
+                    alpha = progress.coerceIn(0f, 1f)
+                }
                 .background(canvasBg)
                 .testTag("fullscreen_viewer_container")
         ) {
@@ -565,7 +605,7 @@ fun FullscreenViewerModal(
                 },
                 onExitFullscreen = {
                     haptics.tick()
-                    onDismiss()
+                    dismissWithAnimation()
                 },
                 onToggleEditMode = {
                     haptics.confirm()

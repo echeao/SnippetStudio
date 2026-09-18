@@ -50,6 +50,7 @@ import com.example.ui.theme.BrandCyan
 import com.example.ui.theme.SoftAmbientShadowWarm
 import com.example.ui.theme.SoftSpotShadowWarm
 import com.example.ui.util.HapticStyle
+import com.example.ui.util.HyperOsSpringSpecs
 import com.example.ui.util.bouncyClickable
 
 @Composable
@@ -176,15 +177,12 @@ fun FloatingDockBar(
                     val density = androidx.compose.ui.platform.LocalDensity.current
                     val targetOffsetPx = with(density) { targetOffset.toPx() }
 
-                    // 遵循 Apple WWDC Fluid Interfaces 铁律：
-                    // 内部指示标位移严格使用临界阻尼 (dampingRatio = 1.0f)，刚度提升至 StiffnessMedium，
-                    // 绝对无超调晃动 (Zero Overshoot)，在 120Hz+ LTPO 屏上 160ms 极速干脆吸附到位
+                    // 遵循 Xiaomi 17 & HyperOS 澎湃原装级物理动效铁律：
+                    // 游标指示标位移严格使用临界阻尼 (dampingRatio = 1.0f，刚度 500f，能效阈值 0.5px)，
+                    // 绝对零超调晃动 (Zero Overshoot)，在 120Hz LTPO 屏上如磁吸般干脆吸附到位，静止后屏幕立即 1Hz 节能降频
                     val animatedPillOffsetState = animateFloatAsState(
                         targetValue = targetOffsetPx,
-                        animationSpec = spring(
-                            dampingRatio = 1.0f,
-                            stiffness = Spring.StiffnessMedium
-                        ),
+                        animationSpec = HyperOsSpringSpecs.DockPill,
                         label = "dock_indicator_spring_px"
                     )
 
@@ -200,15 +198,18 @@ fun FloatingDockBar(
                         )
                     }
 
-                    // 极具质感的平滑滑动背景游标 (Apple Fluid Jelly Stretch + 全硬件加速图层)
+                    // 极具质感的平滑滑动背景游标 (HyperOS 流体张力水滴 + GPU 硬件加速图层)
                     Box(
                         modifier = Modifier
                             .size(itemSize)
                             .graphicsLayer {
                                 val currentX = animatedPillOffsetState.value
                                 val remainingDist = kotlin.math.abs(targetOffsetPx - currentX)
-                                val stretchX = (1f + (remainingDist / 380f)).coerceIn(1f, 1.10f)
-                                val squishY = (1f - (remainingDist / 760f)).coerceIn(0.95f, 1f)
+                                // 🌟 物理面积守恒水滴张力拉伸算法：
+                                // 在跨 Tab 滑行过程中沿运动轴延展，垂直轴依据面积守恒自然微量压缩，回弹归位即刻无缝复原
+                                val stretchFactor = (remainingDist / 320f).coerceIn(0f, 0.16f)
+                                val stretchX = 1f + stretchFactor
+                                val squishY = (1f / kotlin.math.sqrt(stretchX)).coerceIn(0.92f, 1f)
                                 translationX = currentX
                                 scaleX = stretchX
                                 scaleY = squishY
@@ -357,13 +358,13 @@ private fun DockItem(
 ) {
     val tintColor by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-        animationSpec = tween(180),
+        animationSpec = spring(dampingRatio = 1.0f, stiffness = 500f),
         label = "dock_tint"
     )
 
     val iconScale by animateFloatAsState(
-        targetValue = if (selected) 1.08f else 1.0f,
-        animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow),
+        targetValue = if (selected) 1.10f else 1.0f,
+        animationSpec = HyperOsSpringSpecs.DockIconBounce,
         label = "dock_icon_scale"
     )
 
