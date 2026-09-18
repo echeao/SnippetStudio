@@ -76,6 +76,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.graphics.Brush
 import com.example.ui.components.AppSegmentedControl
+import com.example.ui.components.HardwareSpecBadge
 import com.example.ui.components.SettingChipBadge
 import com.example.ui.components.SettingDivider
 import com.example.ui.components.SettingGroupCard
@@ -616,18 +617,18 @@ fun SettingsTab(
 
                 // Xiaomi 17 旗舰级硬件协同认证双药丸徽章
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    SettingChipBadge(
+                    HardwareSpecBadge(
                         text = "Snapdragon 8 Elite",
-                        tint = BrandCyan,
-                        isMonospace = true
+                        indicatorColor = BrandCyan,
+                        isDarkTheme = isDarkTheme
                     )
-                    SettingChipBadge(
+                    HardwareSpecBadge(
                         text = "CyberEngine 4D",
-                        tint = BrandPurple,
-                        isMonospace = true
+                        indicatorColor = BrandPurple,
+                        isDarkTheme = isDarkTheme
                     )
                 }
 

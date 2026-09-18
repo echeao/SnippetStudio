@@ -766,9 +766,9 @@ fun FilesTab(
                 isDarkTheme = isDarkTheme,
                 showHeader = false,
                 contentPadding = PaddingValues(
-                    start = 18.dp,
-                    end = 18.dp,
-                    top = 8.dp,
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 10.dp,
                     bottom = effectiveTreeBottomPadding
                 ),
                 listState = listState,

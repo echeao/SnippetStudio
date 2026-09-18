@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -183,13 +184,6 @@ fun ExplorerTreeView(
     val isScrolling = listState.isScrollInProgress
     var isSortMenuOpen by remember { mutableStateOf(false) }
     var isLayoutMenuOpen by remember { mutableStateOf(false) }
-
-    val configuration = LocalConfiguration.current
-    val screenHeight = configuration.screenHeightDp.dp
-    // 🌟 方案 A 黄金视口充满算法：扣除顶部状态栏、标题、分段器与底部悬浮 DockBar 后，计算出树形工作台的保底充满高度
-    val minCanvasHeight = remember(screenHeight, showHeader) {
-        if (showHeader) 360.dp else (screenHeight - 165.dp).coerceAtLeast(420.dp)
-    }
 
     // 🌟 核心性能与体验调优：解决树形视图搜索框受异步防抖流冲刷导致的光标跳开头与退格卡顿
     // 本地维护 TextFieldValue 驱动 IME 与即时交互，保证 Selection 光标完全受用户指尖与输入法控制
@@ -347,7 +341,7 @@ fun ExplorerTreeView(
     LazyColumn(
         state = listState,
         contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = if (showHeader) Arrangement.spacedBy(10.dp) else Arrangement.spacedBy(0.dp),
         modifier = modifier
             .fillMaxSize()
             .testTag("explorer_tree_view")
@@ -841,175 +835,86 @@ fun ExplorerTreeView(
         }
 
         // =========================================================
-        // 5. Bento 树形工作台白瓷容器 (方案 A 全高微晶自适应工作台)
+        // 5. 树形节点原生流式展开（彻底剥离大卡片外壳，横纵空间 100% 释放）
         // =========================================================
-        item(key = "tree_bento_canvas") {
-            Surface(
-                shape = CardShapeLarge,
-                color = Color.Transparent,
-                shadowElevation = 0.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = minCanvasHeight)
-                    .tactileCardSurface(
-                        isDark = isDarkTheme,
-                        shape = CardShapeLarge,
-                        elevation = 4.dp
-                    )
-            ) {
-                Column(
+        if (visibleNodes.isEmpty()) {
+            item(key = "tree_empty_state") {
+                Surface(
+                    shape = CardShapeMedium,
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = minCanvasHeight)
-                        .padding(horizontal = 12.dp, vertical = 14.dp)
+                        .padding(vertical = 36.dp, horizontal = 8.dp)
                 ) {
-                    // 🌟 容器内部指示条（【修复 Bug 7】消除文案矛盾）
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier.padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(BrandBlue)
-                            )
-                            Spacer(modifier = Modifier.width(7.dp))
-                            Text(
-                                text = "EXPLORER TREE · 资源树",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                                letterSpacing = 0.8.sp
-                            )
-                        }
-
                         Text(
-                            text = "$folderCountLabel · $totalSnippetsCount 个片段",
-                            fontSize = 11.sp,
-                            style = LocalTextStyle.current.withTabularNumbers(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                            text = "暂无匹配的树形节点",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "可尝试清除过滤标签，或点击新建按钮",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        } else {
+            itemsIndexed(
+                items = visibleNodes,
+                key = { _, node -> node.id },
+                contentType = { _, node ->
+                    when (node) {
+                        is ExplorerTreeNode.Folder -> "folder"
+                        is ExplorerTreeNode.Snippet -> "snippet"
+                        is ExplorerTreeNode.EmptyFolderPlaceholder -> "empty"
+                    }
+                }
+            ) { index, node ->
+                val nextNode = visibleNodes.getOrNull(index + 1)
+                val isLastChild = nextNode == null || nextNode.depth < node.depth
+
+                when (node) {
+                    is ExplorerTreeNode.Folder -> {
+                        TreeFolderRow(
+                            folderNode = node,
+                            isDark = isDarkTheme,
+                            isLastChild = isLastChild,
+                            onToggleExpand = { onToggleFolderExpansion(node.fullPath) },
+                            onRename = if (node.fullPath.isNotBlank()) {
+                                { onRenameFolder(node.fullPath) }
+                            } else null,
+                            onDelete = if (node.fullPath.isNotBlank()) {
+                                { onDeleteFolder(node.fullPath) }
+                            } else null
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    is ExplorerTreeNode.Snippet -> {
+                        TreeSnippetRow(
+                            snippetNode = node,
+                            isDark = isDarkTheme,
+                            searchQuery = uiState.searchQuery,
+                            isLastChild = isLastChild,
+                            onClick = { onSnippetClick(node.snippet) },
+                            onToggleStar = { onToggleStar(node.snippet.id) },
+                            onRename = { onRenameSnippet(node.snippet) },
+                            onMoveToFolder = { onMoveSnippetToFolder(node.snippet) },
+                            onDelete = { onDeleteSnippet(node.snippet) }
+                        )
+                    }
 
-                    // 空状态展示
-                    if (visibleNodes.isEmpty()) {
-                        Surface(
-                            shape = CardShapeMedium,
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 20.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(
-                                    text = "暂无匹配的树形节点",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = "可尝试清除过滤标签，或点击上方新建按钮",
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    } else {
-                        // 展平节点序列渲染
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            visibleNodes.forEachIndexed { index, node ->
-                                val nextNode = visibleNodes.getOrNull(index + 1)
-                                val isLastChild = nextNode == null || nextNode.depth < node.depth
-
-                                when (node) {
-                                    is ExplorerTreeNode.Folder -> {
-                                        TreeFolderRow(
-                                            folderNode = node,
-                                            isDark = isDarkTheme,
-                                            isLastChild = isLastChild,
-                                            onToggleExpand = { onToggleFolderExpansion(node.fullPath) },
-                                            onRename = if (node.fullPath.isNotBlank()) {
-                                                { onRenameFolder(node.fullPath) }
-                                            } else null,
-                                            onDelete = if (node.fullPath.isNotBlank()) {
-                                                { onDeleteFolder(node.fullPath) }
-                                            } else null
-                                        )
-                                    }
-
-                                    is ExplorerTreeNode.Snippet -> {
-                                        TreeSnippetRow(
-                                            snippetNode = node,
-                                            isDark = isDarkTheme,
-                                            searchQuery = uiState.searchQuery,
-                                            isLastChild = isLastChild,
-                                            onClick = { onSnippetClick(node.snippet) },
-                                            onToggleStar = { onToggleStar(node.snippet.id) },
-                                            onRename = { onRenameSnippet(node.snippet) },
-                                            onMoveToFolder = { onMoveSnippetToFolder(node.snippet) },
-                                            onDelete = { onDeleteSnippet(node.snippet) }
-                                        )
-                                    }
-
-                                    is ExplorerTreeNode.EmptyFolderPlaceholder -> {
-                                        TreeEmptyFolderRow(
-                                            node = node,
-                                            isDark = isDarkTheme
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        // 🌟 方案 A 视觉稳固推底：当条目未填满屏幕时，自动将收口微晶指示器推至工作台底座
-                        Spacer(modifier = Modifier.weight(1f, fill = false))
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        // 底部轻量微晶收口微指示（消除长屏下部的空荡断层，增强 Bento 闭合感与视觉重心平衡）
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(28.dp)
-                                    .height(0.6.dp)
-                                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "· 资源树结构就绪 ·",
-                                fontSize = 10.sp,
-                                fontFamily = FontFamily.Monospace,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                                letterSpacing = 0.6.sp
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Box(
-                                modifier = Modifier
-                                    .width(28.dp)
-                                    .height(0.6.dp)
-                                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-                            )
-                        }
+                    is ExplorerTreeNode.EmptyFolderPlaceholder -> {
+                        TreeEmptyFolderRow(
+                            node = node,
+                            isDark = isDarkTheme
+                        )
                     }
                 }
             }

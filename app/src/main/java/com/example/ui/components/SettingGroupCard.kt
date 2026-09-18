@@ -61,19 +61,25 @@ import com.example.ui.theme.tactileCardSurface
 
 /**
  * 设置页面分组小标题
- * 遵循 12~13sp 优雅灰阶加粗规范，提供明确的视觉分组
+ * 遵循 12~13sp 优雅灰阶加粗规范，提供明确清晰但内敛克制的视觉分组
+ * 白昼模式采用沉稳高级的石板灰蓝 (Slate 700)，暗夜模式采用微晶冰蓝灰，将视觉重心归还卡片本体
  */
 @Composable
 fun SettingSectionHeader(
     title: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isDarkTheme: Boolean? = null
 ) {
+    val isDark = isDarkTheme ?: (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
+    val headerColor = if (isDark) Color(0xFF94A3B8) else Color(0xFF334155)
+
     Text(
         text = title,
-        fontSize = 12.5.sp,
+        fontSize = 12.sp,
         fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(start = 6.dp, top = 16.dp, bottom = 6.dp)
+        color = headerColor,
+        letterSpacing = 0.4.sp,
+        modifier = modifier.padding(start = 6.dp, top = 18.dp, bottom = 6.dp)
     )
 }
 
@@ -185,7 +191,7 @@ fun DangerGroupCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 4.dp),
+                .padding(vertical = 6.dp),
             content = content
         )
     }
@@ -289,12 +295,12 @@ fun SettingRowItem(
             }
             if (showChevron) {
                 if (trailingContent != null) {
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                 }
                 Icon(
                     imageVector = AppIcons.Action.Forward,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.40f),
                     modifier = Modifier.size(12.dp)
                 )
             }
@@ -553,4 +559,53 @@ fun SettingChipBadge(
         }
     }
 }
+
+/**
+ * 旗舰硬件协同认证微晶微胶囊 (HardwareSpecBadge)
+ * 专为 Snapdragon 8 至尊版与 CyberEngine 等旗舰硬件认证设计
+ * 具备极细 0.6dp 微切边、低饱和磨砂背景与专属发光指示微圆点，彻底消除塑料边框感
+ */
+@Composable
+fun HardwareSpecBadge(
+    text: String,
+    indicatorColor: Color,
+    modifier: Modifier = Modifier,
+    isDarkTheme: Boolean? = null
+) {
+    val isDark = isDarkTheme ?: (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
+    val bgColor = if (isDark) Color(0x18FFFFFF) else Color(0x0C0F172A)
+    val borderColor = if (isDark) Color(0x28FFFFFF) else Color(0x1A0F172A)
+    val textColor = if (isDark) Color(0xFFCBD5E1) else Color(0xFF475569)
+
+    Surface(
+        shape = RoundedCornerShape(7.dp),
+        color = bgColor,
+        border = androidx.compose.foundation.BorderStroke(0.6.dp, borderColor),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.5.dp)
+        ) {
+            // 微晶核心指示点
+            Box(
+                modifier = Modifier
+                    .size(4.5.dp)
+                    .clip(CircleShape)
+                    .background(indicatorColor)
+            )
+            Text(
+                text = text,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                fontFamily = FontFamily.Monospace,
+                color = textColor,
+                maxLines = 1,
+                letterSpacing = (-0.1).sp
+            )
+        }
+    }
+}
+
 
