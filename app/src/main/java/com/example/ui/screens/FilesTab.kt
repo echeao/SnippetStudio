@@ -206,7 +206,7 @@ fun FilesTab(
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
     val effectiveTreeBottomPadding = maxOf(navBarBottom + 140.dp, imeBottom + 16.dp)
-    val effectiveListBottomPadding = maxOf(navBarBottom + 112.dp, imeBottom + 16.dp)
+    val effectiveListBottomPadding = maxOf(navBarBottom + 130.dp, imeBottom + 20.dp)
 
     val isScrolling = listState.isScrollInProgress
 

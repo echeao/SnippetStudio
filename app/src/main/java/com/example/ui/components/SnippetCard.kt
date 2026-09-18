@@ -329,153 +329,21 @@ fun SnippetCard(
                     }
 
                     if (isMenuOpen) {
-                        DropdownMenu(
-                            expanded = isMenuOpen,
+                        SnippetActionSheet(
+                            snippet = snippet,
                             onDismissRequest = { isMenuOpen = false },
-                            shape = RoundedCornerShape(20.dp),
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 6.dp,
-                            shadowElevation = 10.dp,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .border(
-                                    0.8.dp,
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                                    RoundedCornerShape(20.dp)
-                                )
-                        ) {
-                                    DropdownMenuItem(
-                                        text = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(
-                                                    imageVector = AppIcons.Action.Edit.outlined,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(10.dp))
-                                                Text("查看 / 编辑代码", fontSize = 13.5.sp)
-                                            }
-                                        },
-                                        onClick = {
-                                            isMenuOpen = false
-                                            onClick()
-                                        }
-                                    )
-
-                                    if (onRename != null) {
-                                        DropdownMenuItem(
-                                            text = {
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Icon(
-                                                        imageVector = AppIcons.Action.Rename.outlined,
-                                                        contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                    Spacer(modifier = Modifier.width(10.dp))
-                                                    Text("重命名标题", fontSize = 13.5.sp)
-                                                }
-                                            },
-                                            onClick = {
-                                                isMenuOpen = false
-                                                haptics.tick()
-                                                onRename()
-                                            },
-                                            modifier = Modifier.testTag("menu_rename_${snippet.id}")
-                                        )
-                                    }
-
-                                    if (onSyncGit != null) {
-                                        DropdownMenuItem(
-                                            text = {
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Icon(
-                                                        imageVector = AppIcons.Cloud.CloudSync.outlined,
-                                                        contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                    Spacer(modifier = Modifier.width(10.dp))
-                                                    Text("同步至 Git", fontSize = 13.5.sp)
-                                                }
-                                            },
-                                            onClick = {
-                                                isMenuOpen = false
-                                                onSyncGit()
-                                            }
-                                        )
-                                    }
-
-                                    if (snippet.storageSource != "LOCAL_DISK" && onExportLocalFolder != null) {
-                                        DropdownMenuItem(
-                                            text = {
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Icon(
-                                                        imageVector = AppIcons.Action.Export.outlined,
-                                                        contentDescription = null,
-                                                        tint = BrandEmerald,
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                    Spacer(modifier = Modifier.width(10.dp))
-                                                    Text("落盘至手机文件夹", fontSize = 13.5.sp)
-                                                }
-                                            },
-                                            onClick = {
-                                                isMenuOpen = false
-                                                haptics.confirm()
-                                                onExportLocalFolder()
-                                            }
-                                        )
-                                    }
-
-                                    if (onMoveToFolder != null) {
-                                        DropdownMenuItem(
-                                            text = {
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Icon(
-                                                        imageVector = AppIcons.Settings.Folder.outlined,
-                                                        contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                    Spacer(modifier = Modifier.width(10.dp))
-                                                    Text("移动至文件夹...", fontSize = 13.5.sp)
-                                                }
-                                            },
-                                            onClick = {
-                                                isMenuOpen = false
-                                                haptics.tick()
-                                                onMoveToFolder()
-                                            },
-                                            modifier = Modifier.testTag("menu_move_folder_${snippet.id}")
-                                        )
-                                    }
-
-                                    DropdownMenuItem(
-                                        text = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(
-                                                    imageVector = AppIcons.Action.Delete.outlined,
-                                                    contentDescription = null,
-                                                    tint = BrandRose,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(10.dp))
-                                                Text("删除代码片段", fontSize = 13.5.sp, color = BrandRose, fontWeight = FontWeight.SemiBold)
-                                            }
-                                        },
-                                        onClick = {
-                                            isMenuOpen = false
-                                            haptics.heavy()
-                                            onDelete()
-                                        },
-                                        modifier = Modifier.testTag("card_delete_${snippet.id}")
-                                    )
-                                }
-                            }
-                        }
+                            onCopySnippet = onCopy,
+                            onToggleStar = onToggleStar,
+                            onRename = { onRename?.invoke() },
+                            onMoveToFolder = { onMoveToFolder?.invoke() },
+                            onDelete = onDelete,
+                            onExportLocalFolder = onExportLocalFolder,
+                            onSyncGit = onSyncGit,
+                            isDarkTheme = isDark
+                        )
                     }
+                }
+            }
 
             Spacer(modifier = Modifier.height(10.dp))
 

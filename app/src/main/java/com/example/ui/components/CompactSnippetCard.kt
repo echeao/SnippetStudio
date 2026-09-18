@@ -276,203 +276,43 @@ fun CompactSnippetCard(
                         testTag = "compact_card_swipe_copy_${snippet.id}"
                     )
 
-                    // 3. 更多选项独立微晶悬浮胶囊 (淡雅浅冰蓝微晶底 + 科技钴蓝图文，挂载 DropdownMenu)
-                    Box {
-                        FloatingActionCapsule(
-                            icon = AppIcons.Action.More.outlined,
-                            label = "更多",
-                            contentDescription = "更多选项",
-                            backgroundColor = moreBg,
-                            borderColor = moreBorder,
-                            contentColor = moreContent,
-                            progress = progress,
-                            onClick = {
-                                haptics.tick()
-                                isMenuOpen = true
-                            },
-                            testTag = "compact_card_swipe_more_${snippet.id}"
-                        )
-
-                        // 挂载完整操作菜单
-                        if (isMenuOpen) {
-                            DropdownMenu(
-                                expanded = isMenuOpen,
-                                onDismissRequest = { isMenuOpen = false }
-                            ) {
-                                DropdownMenuItem(
-                                    text = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                imageVector = AppIcons.Action.Edit.outlined,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text("查看 / 编辑代码", fontSize = 13.5.sp)
-                                        }
-                                    },
-                                    onClick = {
-                                        isMenuOpen = false
-                                        coroutineScope.launch {
-                                             offsetX.animateTo(0f, animationSpec = AppleSpringSpecs.CriticallyDamped)
-                                            onExpandedChanged(false)
-                                        }
-                                        onClick()
-                                    }
-                                )
-
-                                if (onRename != null) {
-                                    DropdownMenuItem(
-                                        text = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(
-                                                    imageVector = AppIcons.Action.Rename.outlined,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text("重命名标题", fontSize = 13.5.sp)
-                                            }
-                                        },
-                                        onClick = {
-                                            isMenuOpen = false
-                                            haptics.tick()
-                                            coroutineScope.launch {
-                                                offsetX.animateTo(0f, animationSpec = AppleSpringSpecs.CriticallyDamped)
-                                                onExpandedChanged(false)
-                                            }
-                                            onRename()
-                                        },
-                                        modifier = Modifier.testTag("compact_menu_rename_${snippet.id}")
-                                    )
-                                }
-
-                                DropdownMenuItem(
-                                    text = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                imageVector = if (hasCopied) AppIcons.Action.Check else AppIcons.Action.Copy.outlined,
-                                                contentDescription = null,
-                                                tint = if (hasCopied) BrandEmerald else MaterialTheme.colorScheme.onSurface,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(if (hasCopied) "已复制" else "复制完整代码", fontSize = 13.5.sp)
-                                        }
-                                    },
-                                    onClick = {
-                                        isMenuOpen = false
-                                        hasCopied = true
-                                        haptics.success()
-                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        val clip = ClipData.newPlainText("code", snippet.content)
-                                        clipboard.setPrimaryClip(clip)
-                                        onCopy()
-                                    }
-                                )
-
-                                if (onSyncGit != null) {
-                                    DropdownMenuItem(
-                                        text = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(
-                                                    imageVector = AppIcons.Cloud.CloudSync.outlined,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text("同步至 Git", fontSize = 13.5.sp)
-                                            }
-                                        },
-                                        onClick = {
-                                            isMenuOpen = false
-                                            onSyncGit()
-                                        }
-                                    )
-                                }
-
-                                if (snippet.storageSource != "LOCAL_DISK" && onExportLocalFolder != null) {
-                                    DropdownMenuItem(
-                                        text = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(
-                                                    imageVector = AppIcons.Action.Export.outlined,
-                                                    contentDescription = null,
-                                                    tint = BrandEmerald,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text("落盘至手机文件夹", fontSize = 13.5.sp)
-                                            }
-                                        },
-                                        onClick = {
-                                            isMenuOpen = false
-                                            haptics.confirm()
-                                            onExportLocalFolder()
-                                        }
-                                    )
-                                }
-
-                                if (onMoveToFolder != null) {
-                                    DropdownMenuItem(
-                                        text = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(
-                                                    imageVector = AppIcons.Settings.Folder.outlined,
-                                                    contentDescription = null,
-                                                    tint = BrandBlue,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text("移动至文件夹...", fontSize = 13.5.sp)
-                                            }
-                                        },
-                                        onClick = {
-                                            isMenuOpen = false
-                                            haptics.tick()
-                                            coroutineScope.launch {
-                                                offsetX.animateTo(0f, animationSpec = AppleSpringSpecs.CriticallyDamped)
-                                                onExpandedChanged(false)
-                                            }
-                                            onMoveToFolder()
-                                        },
-                                        modifier = Modifier.testTag("compact_menu_move_folder_${snippet.id}")
-                                    )
-                                }
-
-                                DropdownMenuItem(
-                                    text = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                imageVector = AppIcons.Action.Delete.outlined,
-                                                contentDescription = null,
-                                                tint = BrandRose,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(
-                                                "删除代码片段",
-                                                fontSize = 13.5.sp,
-                                                color = BrandRose,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                        }
-                                    },
-                                    onClick = {
-                                        isMenuOpen = false
-                                        haptics.heavy()
-                                        onDelete()
-                                    },
-                                    modifier = Modifier.testTag("compact_card_delete_${snippet.id}")
-                                )
+                    // 3. 更多选项独立微晶悬浮胶囊 (淡雅浅冰蓝微晶底 + 科技钴蓝图文，呼出微晶动作浮岛)
+                    FloatingActionCapsule(
+                        icon = AppIcons.Action.More.outlined,
+                        label = "更多",
+                        contentDescription = "更多选项",
+                        backgroundColor = moreBg,
+                        borderColor = moreBorder,
+                        contentColor = moreContent,
+                        progress = progress,
+                        onClick = {
+                            haptics.tick()
+                            coroutineScope.launch {
+                                offsetX.animateTo(0f, animationSpec = AppleSpringSpecs.CriticallyDamped)
+                                onExpandedChanged(false)
                             }
-                        }
-                    }
+                            isMenuOpen = true
+                        },
+                        testTag = "compact_card_swipe_more_${snippet.id}"
+                    )
                 }
             }
+        }
+
+        // 挂载统一的高奢微晶动作浮岛 (彻底替代旧 DropdownMenu)
+        if (isMenuOpen) {
+            SnippetActionSheet(
+                snippet = snippet,
+                onDismissRequest = { isMenuOpen = false },
+                onCopySnippet = onCopy,
+                onToggleStar = onToggleStar,
+                onRename = { onRename?.invoke() },
+                onMoveToFolder = { onMoveToFolder?.invoke() },
+                onDelete = onDelete,
+                onExportLocalFolder = onExportLocalFolder,
+                onSyncGit = onSyncGit,
+                isDarkTheme = isDark
+            )
         }
 
         // =========================================================================
@@ -573,7 +413,7 @@ fun CompactSnippetCard(
                         }
                     },
                     onLongClick = {
-                        // 保底入口：长按直接呼出更多菜单
+                        // 触觉长按：直接唤出高奢微晶动作浮岛
                         haptics.confirm()
                         isMenuOpen = true
                     }
@@ -582,6 +422,16 @@ fun CompactSnippetCard(
             color = Color.Transparent,
             shadowElevation = 0.dp
         ) {
+            val lineCount = remember(snippet.content) {
+                if (snippet.content.isEmpty()) 1 else snippet.content.count { it == '\n' } + 1
+            }
+            val byteSize = remember(snippet.content) {
+                snippet.content.toByteArray(Charsets.UTF_8).size
+            }
+            val byteSizeLabel = remember(byteSize) {
+                if (byteSize < 1024) "$byteSize B" else "${String.format("%.1f", byteSize / 1024f)} KB"
+            }
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -600,37 +450,75 @@ fun CompactSnippetCard(
                 Column(
                     modifier = Modifier.weight(1f)
                 ) {
-                    // 标题行：独占完整横向空间，精致字距紧缩
-                    Text(
-                        text = snippet.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        lineHeight = 18.sp,
-                        letterSpacing = (-0.2).sp,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Spacer(modifier = Modifier.height(5.5.dp))
-
-                    // 底部极简元数据栏：左侧纯粹语言药丸与文件夹微晶药丸，右侧状态徽标+智能相对时间（两端对齐）
+                    // 标题行：左侧标题独占可用宽度，右侧优雅附带已收藏金星指示
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        // 🌟 视觉减负：左侧已有 36dp 专属 LanguageBadge，此处彻底移除重复的语言文本胶囊；
-                        // 仅保留全应用统一微晶 FolderTagBadge，空间彻底释放给文件夹路径与时间戳
-                        if (showFolderTag && snippet.normalizedFolderPath.isNotBlank()) {
-                            FolderTagBadge(
-                                folderPath = snippet.normalizedFolderPath,
-                                isDark = isDark,
-                                modifier = Modifier.weight(1f, fill = false)
+                        Text(
+                            text = snippet.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            lineHeight = 18.sp,
+                            letterSpacing = (-0.2).sp,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+
+                        if (snippet.isStarred) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(
+                                imageVector = AppIcons.Action.Star.filled,
+                                contentDescription = "已星标收藏",
+                                tint = BrandAmber,
+                                modifier = Modifier.size(13.dp)
                             )
-                        } else {
-                            Spacer(modifier = Modifier.width(1.dp))
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(5.5.dp))
+
+                    // 底部元数据栏：左侧【目录标签/未归档微胶囊 + 代码行数大小】，右侧【状态徽标 + 智能相对时间】
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        // 左侧：文件夹或未归档胶囊 + 行数与字节大小
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f, fill = false)
+                        ) {
+                            if (showFolderTag && snippet.normalizedFolderPath.isNotBlank()) {
+                                FolderTagBadge(
+                                    folderPath = snippet.normalizedFolderPath,
+                                    isDark = isDark
+                                )
+                            } else {
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = if (isDark) Color(0x18FFFFFF) else Color(0x0C000000)
+                                ) {
+                                    Text(
+                                        text = "未归档",
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = "${lineCount}L · $byteSizeLabel",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f)
+                            )
                         }
 
                         // 右侧：状态徽标在前 + 智能精简相对时间在最右侧

@@ -1,10 +1,14 @@
 package com.example.ui.components
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -18,9 +22,18 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -170,6 +183,13 @@ fun ExplorerTreeView(
     val isScrolling = listState.isScrollInProgress
     var isSortMenuOpen by remember { mutableStateOf(false) }
     var isLayoutMenuOpen by remember { mutableStateOf(false) }
+
+    val configuration = LocalConfiguration.current
+    val screenHeight = configuration.screenHeightDp.dp
+    // 🌟 方案 A 黄金视口充满算法：扣除顶部状态栏、标题、分段器与底部悬浮 DockBar 后，计算出树形工作台的保底充满高度
+    val minCanvasHeight = remember(screenHeight, showHeader) {
+        if (showHeader) 360.dp else (screenHeight - 165.dp).coerceAtLeast(420.dp)
+    }
 
     // 🌟 核心性能与体验调优：解决树形视图搜索框受异步防抖流冲刷导致的光标跳开头与退格卡顿
     // 本地维护 TextFieldValue 驱动 IME 与即时交互，保证 Selection 光标完全受用户指尖与输入法控制
@@ -821,7 +841,7 @@ fun ExplorerTreeView(
         }
 
         // =========================================================
-        // 5. Bento 树形工作台白瓷容器
+        // 5. Bento 树形工作台白瓷容器 (方案 A 全高微晶自适应工作台)
         // =========================================================
         item(key = "tree_bento_canvas") {
             Surface(
@@ -830,6 +850,7 @@ fun ExplorerTreeView(
                 shadowElevation = 0.dp,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = minCanvasHeight)
                     .tactileCardSurface(
                         isDark = isDarkTheme,
                         shape = CardShapeLarge,
@@ -839,6 +860,7 @@ fun ExplorerTreeView(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = minCanvasHeight)
                         .padding(horizontal = 12.dp, vertical = 14.dp)
                 ) {
                     // 🌟 容器内部指示条（【修复 Bug 7】消除文案矛盾）
@@ -910,12 +932,16 @@ fun ExplorerTreeView(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            visibleNodes.forEach { node ->
+                            visibleNodes.forEachIndexed { index, node ->
+                                val nextNode = visibleNodes.getOrNull(index + 1)
+                                val isLastChild = nextNode == null || nextNode.depth < node.depth
+
                                 when (node) {
                                     is ExplorerTreeNode.Folder -> {
                                         TreeFolderRow(
                                             folderNode = node,
                                             isDark = isDarkTheme,
+                                            isLastChild = isLastChild,
                                             onToggleExpand = { onToggleFolderExpansion(node.fullPath) },
                                             onRename = if (node.fullPath.isNotBlank()) {
                                                 { onRenameFolder(node.fullPath) }
@@ -931,6 +957,7 @@ fun ExplorerTreeView(
                                             snippetNode = node,
                                             isDark = isDarkTheme,
                                             searchQuery = uiState.searchQuery,
+                                            isLastChild = isLastChild,
                                             onClick = { onSnippetClick(node.snippet) },
                                             onToggleStar = { onToggleStar(node.snippet.id) },
                                             onRename = { onRenameSnippet(node.snippet) },
@@ -948,6 +975,41 @@ fun ExplorerTreeView(
                                 }
                             }
                         }
+
+                        // 🌟 方案 A 视觉稳固推底：当条目未填满屏幕时，自动将收口微晶指示器推至工作台底座
+                        Spacer(modifier = Modifier.weight(1f, fill = false))
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // 底部轻量微晶收口微指示（消除长屏下部的空荡断层，增强 Bento 闭合感与视觉重心平衡）
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(28.dp)
+                                    .height(0.6.dp)
+                                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "· 资源树结构就绪 ·",
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                                letterSpacing = 0.6.sp
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .width(28.dp)
+                                    .height(0.6.dp)
+                                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                            )
+                        }
                     }
                 }
             }
@@ -963,6 +1025,7 @@ fun ExplorerTreeView(
 private fun TreeFolderRow(
     folderNode: ExplorerTreeNode.Folder,
     isDark: Boolean,
+    isLastChild: Boolean = false,
     onToggleExpand: () -> Unit,
     onRename: (() -> Unit)?,
     onDelete: (() -> Unit)?,
@@ -1009,12 +1072,33 @@ private fun TreeFolderRow(
         ) {
             // 🌟 深度导轨：每层深度缩进 20dp
             if (folderNode.depth > 0) {
-                TreeIndentGuides(depth = folderNode.depth, isDark = isDark)
+                TreeIndentGuides(
+                    depth = folderNode.depth,
+                    isDark = isDark,
+                    isLeafItem = false,
+                    isLastChild = isLastChild
+                )
             }
 
-            // 折叠/展开 Chevron 箭头（宽 16dp，居中对齐在导轨主轴）
+            // 折叠/展开 Chevron 箭头（宽 20dp，居中对齐在导轨主轴；展开时自中心向下延伸主干竖线无缝贯通子项）
             Box(
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier
+                    .size(20.dp)
+                    .then(
+                        if (folderNode.isExpanded) {
+                            Modifier.drawBehind {
+                                val strokeWidthPx = 1.2.dp.toPx()
+                                val centerX = size.width / 2f
+                                val centerY = size.height / 2f
+                                drawLine(
+                                    color = if (isDark) Color.White.copy(alpha = 0.10f) else Color(0xFF94A3B8).copy(alpha = 0.38f),
+                                    start = Offset(centerX, centerY),
+                                    end = Offset(centerX, size.height),
+                                    strokeWidth = strokeWidthPx
+                                )
+                            }
+                        } else Modifier
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -1150,6 +1234,7 @@ private fun TreeSnippetRow(
     snippetNode: ExplorerTreeNode.Snippet,
     isDark: Boolean,
     searchQuery: String = "",
+    isLastChild: Boolean = false,
     onClick: () -> Unit,
     onToggleStar: () -> Unit,
     onRename: () -> Unit,
@@ -1160,6 +1245,16 @@ private fun TreeSnippetRow(
     val haptics = rememberAppHaptics()
     val snippet = snippetNode.snippet
     var isMenuOpen by remember { mutableStateOf(false) }
+
+    val lineCount = remember(snippet.content) {
+        if (snippet.content.isEmpty()) 1 else snippet.content.count { it == '\n' } + 1
+    }
+    val byteSize = remember(snippet.content) {
+        snippet.content.toByteArray(Charsets.UTF_8).size
+    }
+    val byteSizeLabel = remember(byteSize) {
+        if (byteSize < 1024) "$byteSize B" else "${String.format("%.1f", byteSize / 1024f)} KB"
+    }
 
     // 🌟 智能检测是否因代码内容/标签命中检索关键字（解决图1搜“好”但看不到理由的认知困惑）
     val isContentMatch = remember(searchQuery, snippet) {
@@ -1190,31 +1285,71 @@ private fun TreeSnippetRow(
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 🌟 连贯微晶层级导轨（每层占用 20dp，导线居中对齐在 10~12dp 轴线）
-            TreeIndentGuides(depth = snippetNode.depth, isDark = isDark)
-
-            Spacer(modifier = Modifier.width(6.dp))
-
-            // 🌟 26dp 马卡龙微晶 Squircle 语言徽标（起始位于 34dp，阶梯式优美递进）
-            LanguageBadge(
-                category = snippet.category,
-                size = 26.dp
+            // 🌟 连贯微晶层级导轨（每层占用 20dp，绘制 L 型圆角分支线与贯通主干）
+            TreeIndentGuides(
+                depth = snippetNode.depth,
+                isDark = isDark,
+                isLeafItem = true,
+                isLastChild = isLastChild
             )
 
-            Spacer(modifier = Modifier.width(10.dp))
+            // 🌟 26dp 马卡龙微晶 Squircle 语言徽标 + 灿烂金星微晶角标 (消除行末 28dp 独立按钮开销)
+            Box(contentAlignment = Alignment.TopEnd) {
+                LanguageBadge(
+                    category = snippet.category,
+                    size = 26.dp
+                )
+                if (snippet.isStarred) {
+                    Box(
+                        modifier = Modifier
+                            .offset(x = 3.dp, y = (-2).dp)
+                            .size(11.dp)
+                            .clip(CircleShape)
+                            .background(if (isDark) Color(0xFF1E1B18) else Color.White)
+                            .padding(0.5.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Action.Star.filled,
+                            contentDescription = "已收藏",
+                            tint = BrandAmber,
+                            modifier = Modifier.size(8.5.dp)
+                        )
+                    }
+                }
+            }
 
-            // 🌟 代码片段标题（彻底释放横向净宽，紧凑字距与舒适字重，拒绝逼仄挤压）
-            Text(
-                text = snippet.title.ifBlank { "未命名代码片段" },
-                fontSize = 13.8.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                lineHeight = 18.sp,
-                letterSpacing = (-0.15).sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Spacer(modifier = Modifier.width(7.dp))
+
+            // 🌟 代码片段标题与极客微元数据胶囊（等宽数字排版，标题最大可用宽大幅跃升）
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f)
-            )
+            ) {
+                Text(
+                    text = snippet.title.ifBlank { "未命名代码片段" },
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    lineHeight = 18.sp,
+                    letterSpacing = (-0.15).sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+
+                Spacer(modifier = Modifier.width(6.dp))
+
+                // 🌟 方案 1：无框通透幽灵极客字符 (Ghost Meta Text)，彻底消除笨重方块感，纤巧高级
+                Text(
+                    text = "${lineCount}L · ${byteSizeLabel.replace(" ", "")}",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.Normal,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.40f),
+                    letterSpacing = (-0.1).sp
+                )
+            }
 
             // 🌟 若属于内容检索命中，展示优雅的微提示胶囊
             if (isContentMatch) {
@@ -1229,92 +1364,46 @@ private fun TreeSnippetRow(
                         fontSize = 9.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = BrandAmber,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.5.dp)
+                        modifier = Modifier.padding(horizontal = 3.5.dp, vertical = 1.dp)
                     )
                 }
             }
 
-            // 星标收藏（克制化未选中视觉噪音，强化层级舒适感）
+            Spacer(modifier = Modifier.width(2.dp))
+
+            // 更多操作按钮：呼出悬浮微晶动作浮岛 (紧凑 24dp)
             IconButton(
                 onClick = {
                     haptics.tick()
-                    onToggleStar()
+                    isMenuOpen = true
                 },
-                modifier = Modifier.size(32.dp)
+                modifier = Modifier.size(24.dp)
             ) {
                 Icon(
-                    imageVector = if (snippet.isStarred) AppIcons.Action.Star.filled else AppIcons.Action.Star.outlined,
-                    contentDescription = "星标收藏",
-                    tint = if (snippet.isStarred) BrandAmber else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
-                    modifier = Modifier.size(15.dp)
+                    imageVector = AppIcons.Action.More.outlined,
+                    contentDescription = "代码操作",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier.size(13.5.dp)
                 )
             }
 
-            // 更多操作
-            Box(modifier = Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-                IconButton(
-                    onClick = {
-                        haptics.tick()
-                        isMenuOpen = true
+            // 挂载统一的高奢微晶动作浮岛 (彻底替代旧 DropdownMenu)
+            if (isMenuOpen) {
+                val context = LocalContext.current
+                SnippetActionSheet(
+                    snippet = snippet,
+                    onDismissRequest = { isMenuOpen = false },
+                    onCopySnippet = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        val clip = ClipData.newPlainText("code", snippet.content)
+                        clipboard.setPrimaryClip(clip)
                     },
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = AppIcons.Action.More.outlined,
-                        contentDescription = "代码操作",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                        modifier = Modifier.size(15.dp)
-                    )
-                }
-
-                DropdownMenu(
-                    expanded = isMenuOpen,
-                    onDismissRequest = { isMenuOpen = false }
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("重命名", fontSize = 13.sp) },
-                        leadingIcon = {
-                            Icon(
-                                AppIcons.Action.Rename.outlined,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        onClick = {
-                            isMenuOpen = false
-                            onRename()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("移动至文件夹", fontSize = 13.sp) },
-                        leadingIcon = {
-                            Icon(
-                                AppIcons.Settings.Folder.outlined,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        onClick = {
-                            isMenuOpen = false
-                            onMoveToFolder()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("删除代码", fontSize = 13.sp, color = BrandRose) },
-                        leadingIcon = {
-                            Icon(
-                                AppIcons.Action.Delete.outlined,
-                                contentDescription = null,
-                                tint = BrandRose,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        onClick = {
-                            isMenuOpen = false
-                            onDelete()
-                        }
-                    )
-                }
+                    onToggleStar = onToggleStar,
+                    onRename = onRename,
+                    onMoveToFolder = onMoveToFolder,
+                    onDelete = onDelete,
+                    isDarkTheme = isDark
+                )
             }
 
             Spacer(modifier = Modifier.width(2.dp))
@@ -1329,34 +1418,105 @@ private fun TreeSnippetRow(
 @Composable
 private fun TreeIndentGuides(
     depth: Int,
-    isDark: Boolean
+    isDark: Boolean,
+    isLeafItem: Boolean = true,
+    isLastChild: Boolean = false
 ) {
     if (depth <= 0) return
 
     // 🌟 精密工程微晶导轨（自适应柔和对比度，如精工制图般细腻连贯，不夺视觉焦点）
     val guideLineColor = if (isDark) {
-        Color.White.copy(alpha = 0.08f)
+        Color.White.copy(alpha = 0.10f)
     } else {
-        Color(0xFFCBD5E1).copy(alpha = 0.45f)
+        Color(0xFF94A3B8).copy(alpha = 0.38f)
     }
 
     Row(
         modifier = Modifier.fillMaxHeight(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        repeat(depth) {
+        for (i in 0 until depth) {
+            val isCurrentLevel = (i == depth - 1)
             Box(
                 modifier = Modifier
                     .width(20.dp)
-                    .fillMaxHeight(),
-                contentAlignment = Alignment.Center
+                    .fillMaxHeight()
             ) {
-                Box(
-                    modifier = Modifier
-                        .width(1.dp)
-                        .fillMaxHeight()
-                        .background(guideLineColor)
-                )
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val strokeWidthPx = 1.2.dp.toPx()
+                    val centerX = size.width / 2f
+                    val centerY = size.height / 2f
+                    val cornerRadius = 5.dp.toPx()
+
+                    if (!isCurrentLevel) {
+                        // 祖先层级：贯穿整行高度的垂直导轨主干
+                        drawLine(
+                            color = guideLineColor,
+                            start = Offset(centerX, 0f),
+                            end = Offset(centerX, size.height),
+                            strokeWidth = strokeWidthPx
+                        )
+                    } else {
+                        // 当前层级：
+                        if (isLeafItem) {
+                            if (isLastChild) {
+                                // 最后一个叶子节点：绘制 L 型柔滑圆角拐角分支线 (└──)，到底即止
+                                val path = Path().apply {
+                                    moveTo(centerX, 0f)
+                                    lineTo(centerX, (centerY - cornerRadius).coerceAtLeast(0f))
+                                    quadraticTo(centerX, centerY, centerX + cornerRadius, centerY)
+                                    lineTo(size.width, centerY)
+                                }
+                                drawPath(
+                                    path = path,
+                                    color = guideLineColor,
+                                    style = Stroke(
+                                        width = strokeWidthPx,
+                                        cap = StrokeCap.Round,
+                                        join = StrokeJoin.Round
+                                    )
+                                )
+                            } else {
+                                // 中间叶子节点：垂直主轴贯穿到底部 (├──)，分支带柔滑过渡向右引出
+                                drawLine(
+                                    color = guideLineColor,
+                                    start = Offset(centerX, 0f),
+                                    end = Offset(centerX, size.height),
+                                    strokeWidth = strokeWidthPx
+                                )
+                                val branchPath = Path().apply {
+                                    moveTo(centerX, (centerY - cornerRadius).coerceAtLeast(0f))
+                                    quadraticTo(centerX, centerY, centerX + cornerRadius, centerY)
+                                    lineTo(size.width, centerY)
+                                }
+                                drawPath(
+                                    path = branchPath,
+                                    color = guideLineColor,
+                                    style = Stroke(
+                                        width = strokeWidthPx,
+                                        cap = StrokeCap.Round,
+                                        join = StrokeJoin.Round
+                                    )
+                                )
+                            }
+                        } else {
+                            // 文件夹节点：垂直贯通与连接 Chevron 展开手柄
+                            drawLine(
+                                color = guideLineColor,
+                                start = Offset(centerX, 0f),
+                                end = Offset(centerX, if (isLastChild) centerY else size.height),
+                                strokeWidth = strokeWidthPx
+                            )
+                            drawLine(
+                                color = guideLineColor,
+                                start = Offset(centerX, centerY),
+                                end = Offset(size.width, centerY),
+                                strokeWidth = strokeWidthPx,
+                                cap = StrokeCap.Round
+                            )
+                        }
+                    }
+                }
             }
         }
     }
