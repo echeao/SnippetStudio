@@ -524,12 +524,17 @@ fun CompactSnippetCard(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier.weight(1f, fill = false)
                         ) {
-                            if (showFolderTag && snippet.normalizedFolderPath.isNotBlank()) {
-                                FolderTagBadge(
-                                    folderPath = snippet.normalizedFolderPath,
-                                    isDark = isDark
-                                )
-                            } else {
+                            // 文件夹徽标与未归档状态展示逻辑解耦：
+                            // 1. 若已有归属文件夹：当 showFolderTag 为 true 时展示文件夹胶囊；下钻子目录（showFolderTag 为 false）时自然留白降噪，绝不显示「未归档」
+                            // 2. 若真正位于根目录（normalizedFolderPath 为空）：仅在总览列表且允许显示目录标签时展示「未归档」
+                            if (snippet.normalizedFolderPath.isNotBlank()) {
+                                if (showFolderTag) {
+                                    FolderTagBadge(
+                                        folderPath = snippet.normalizedFolderPath,
+                                        isDark = isDark
+                                    )
+                                }
+                            } else if (showFolderTag) {
                                 Surface(
                                     shape = RoundedCornerShape(4.dp),
                                     color = if (isDark) Color(0x18FFFFFF) else Color(0x0C000000)
