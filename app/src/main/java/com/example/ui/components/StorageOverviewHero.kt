@@ -73,9 +73,10 @@ fun StorageOverviewHero(
     modifier: Modifier = Modifier,
     isDarkTheme: Boolean? = null
 ) {
-    // 优先采用显式传入的应用主题，同时以 MaterialTheme surface 亮度进行可靠双重兜底防主题失步
+    // 步骤一：双重主题感知裁决——优先使用显式注入，结合 MaterialTheme surface 辉度做防脱节兜底
     val isDark = isDarkTheme ?: (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
 
+    // 步骤二：拟物浮雕卡片底板包装
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -90,12 +91,13 @@ fun StorageOverviewHero(
         Column(
             modifier = Modifier.padding(18.dp)
         ) {
-            // 顶部状态栏与微光指示徽章
+            // 步骤三：头部状态栏（左侧存储概览图标+标题，右侧 Git/本地就绪指示徽标）
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // 左侧标题徽章组合
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AppIconBadge(
                         icon = AppIcons.Settings.Storage.outlined,
@@ -112,7 +114,7 @@ fun StorageOverviewHero(
                     )
                 }
 
-                // 云端 / 本地状态指示徽章（静态微光晕，无常驻无限重绘，保障 Xiaomi 17 LTPO 1Hz 节能）
+                // 步骤四：静态微光指示徽章（根据 Git Token 认证状态切换天蓝或翠绿，无常驻无限动画确保 LTPO 1Hz 降频）
                 val badgeBg = if (gitConfig.isAuthenticated) Color(0x1F38BDF8) else PulseGreenBg
                 val badgeColor = if (gitConfig.isAuthenticated) BrandCyan else BrandEmerald
                 val badgeTextColor = if (gitConfig.isAuthenticated) BrandCyan else PulseGreenText
@@ -124,6 +126,7 @@ fun StorageOverviewHero(
                         .background(badgeBg)
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
+                    // 状态圆点
                     Box(
                         modifier = Modifier
                             .size(7.dp)
@@ -131,6 +134,7 @@ fun StorageOverviewHero(
                             .background(badgeColor)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
+                    // 状态说明文字
                     Text(
                         text = if (gitConfig.isAuthenticated) "Git 云同步就绪" else "本地 SQLite 毫秒级",
                         style = MaterialTheme.typography.labelSmall,
@@ -142,11 +146,12 @@ fun StorageOverviewHero(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // 现代 3 联微水晶磨砂统计小卡片（大数字 + 晶格专属焦散微光）
+            // 步骤五：Bento Grid 风格三联微水晶统计卡片（全部片段、星标收藏、语言种类）
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                // 指标 1：本地全部代码片段总数
                 GlowMetricItem(
                     label = "全部片段",
                     subLabel = "Snippets",
@@ -156,6 +161,7 @@ fun StorageOverviewHero(
                     isDarkTheme = isDark,
                     modifier = Modifier.weight(1f)
                 )
+                // 指标 2：已标星珍藏的代码片段数
                 GlowMetricItem(
                     label = "星标收藏",
                     subLabel = "Starred",
@@ -165,6 +171,7 @@ fun StorageOverviewHero(
                     isDarkTheme = isDark,
                     modifier = Modifier.weight(1f)
                 )
+                // 指标 3：当前涵盖的编程语言格式种类
                 GlowMetricItem(
                     label = "语言种类",
                     subLabel = "Languages",
@@ -181,6 +188,7 @@ fun StorageOverviewHero(
 
 /**
  * 具有 45° 高光切边与右上角弥散焦散柔光场的微水晶指标卡片
+ * 模拟精细光学玻璃质感
  */
 @Composable
 private fun GlowMetricItem(
@@ -194,7 +202,7 @@ private fun GlowMetricItem(
 ) {
     val isDark = isDarkTheme ?: (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
 
-    // 迎光切边微高光线（与主强调色复合）
+    // 步骤一：45 度迎光切边微高光线着色器计算（强调色与白色半透明复合渐变）
     val borderBrush = androidx.compose.runtime.remember(isDark, accentColor) {
         if (isDark) {
             Brush.linearGradient(
@@ -211,7 +219,7 @@ private fun GlowMetricItem(
                 colors = listOf(
                     Color.White,
                     accentColor.copy(alpha = 0.40f),
-                    Color(0xFFE2E8F0) // 精工浅石板微轮廓，边界清晰
+                    Color(0xFFE2E8F0) // 浅石板微轮廓，边界清晰可辨
                 ),
                 start = Offset.Zero,
                 end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
@@ -219,6 +227,7 @@ private fun GlowMetricItem(
         }
     }
 
+    // 步骤二：垂直双色玻璃质感底色着色器
     val itemBgBrush = androidx.compose.runtime.remember(isDark) {
         if (isDark) {
             Brush.verticalGradient(
@@ -237,6 +246,7 @@ private fun GlowMetricItem(
         }
     }
 
+    // 步骤三：圆角微晶 Surface 容器
     Surface(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
@@ -247,7 +257,7 @@ private fun GlowMetricItem(
                 shape = RoundedCornerShape(16.dp)
             ),
         color = Color.Transparent,
-        shadowElevation = 0.dp // 彻底重置为 0.dp，消灭黑脏圈
+        shadowElevation = 0.dp // 重置为 0.dp 避免脏黑圈
     ) {
         Box(
             modifier = Modifier.fillMaxWidth()

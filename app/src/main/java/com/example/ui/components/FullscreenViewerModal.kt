@@ -134,13 +134,33 @@ private fun MousePointerIcon(
 }
 
 /**
- * Xiaomi 17 旗舰级标准：极致沉浸大视界全屏代码阅读与原地编辑组件
+ * Xiaomi 17 旗舰级标准：极致沉浸大视界全屏代码阅读与原地编辑组件 (FullscreenViewerModal)
  *
- * 核心创新架构：
- * 1. 【100% 满屏无界穿透】：彻底去除顶部任何盖板空白区域，代码画布从屏幕第 0 像素铺展至边缘；
- * 2. 【灵动岛小胶囊 (图一收起态)】：居中横跨包裹前置微孔摄像头，左侧鼠标图标、右侧退出图标，微孔完美融入纯黑；
- * 3. 【灵动岛操作大卡片 (图二展开态)】：轻触流体弹簧展开深色操作大卡片，内嵌编辑、复制、折行、预览等核心操作；
- * 4. 【极简无杂质】：彻底移除右下角悬浮按钮，纯粹如画卷。
+ * 【架构设计与全屏沉浸技术解析】
+ * 1. 【100% 满屏无界穿透 (Edge-to-Edge Pure Canvas)】：
+ *    彻底去除顶部任何厚重视窗盖板与状态栏空白隔离带，代码画布从屏幕第 0 像素起笔铺展至最底沿；
+ * 2. 【灵动岛悬浮小胶囊 (Dynamic Island System)】：
+ *    - 收起态：以中央前置微孔摄像头为绝对几何中轴，包裹硬件盲区，左右分别集成展翼入口与全屏退出；
+ *    - 展翼态：轻触触发流体微弹簧，向两侧水滴延展成双翼操控岛，左翼聚焦编辑与折行，右翼聚焦渲染与复制；
+ * 3. 【Dialog Insets 系统级物理自愈】：
+ *    针对 Android 原生系统在 `decorFitsSystemWindows = false` 的 Dialog 中 `imePadding` 失效的缺陷，
+ *    通过 `ViewTreeObserver` 监听 DecorView 物理可见窗口高度差，实现软键盘弹起与小白条双轨自愈；
+ * 4. 【零 GC 与 120Hz 满帧硬件流体动效】：
+ *    通过 [Modifier.graphicsLayer] 在 GPU 复合渲染通道内执行 `translationY` 与 `scale`，
+ *    完全规避频繁的测量重排 (Relayout/Measure)，保障 120Hz 高刷新率下的绝对丝滑。
+ *
+ * @param snippet 当前全屏检视的代码片段数据载体
+ * @param initialThemeType 初始代码高亮主题（来自卡片模式或全局偏好设置）
+ * @param initialIsPreview 是否初始进入富文本/网页渲染预览
+ * @param initialIsDesktopMode 网页预览模式下是否默认激活 1280px 桌面视口
+ * @param isWordWrap 是否激活代码自动换行（关闭时横向滚动）
+ * @param onToggleWordWrap 换行开关回调，若为空则默认持久化存入 [GitPreferences]
+ * @param onDismiss 退出全屏视窗回调
+ * @param onEdit 唤起完整编辑向导回调
+ * @param onSave 原地编辑完成后的原子落盘持久化回调
+ * @param onToggleStar 收藏状态切换回调
+ * @param onSyncGit 触发 Git 同步回调
+ * @param onToast 界面轻量提示吐司回调
  */
 @Composable
 fun FullscreenViewerModal(
@@ -163,11 +183,14 @@ fun FullscreenViewerModal(
     val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val themeColors = remember(initialThemeType) { CodeThemes.getTheme(initialThemeType) }
 
-    // 编辑状态机
+    // =======================================================================
+    // 状态机层：管理原地全屏编辑、文本变更缓存与 Sora 编辑器句柄
+    // =======================================================================
     var isEditingMode by remember { mutableStateOf(false) }
     var currentContent by remember(snippet.content) { mutableStateOf(snippet.content) }
     var editorInstance by remember { mutableStateOf<CodeEditor?>(null) }
 
+    // 智能语言类型推断：区分 Markdown 文档、HTML 网页与普通编程语言源码
     val isMarkdownSnippet = remember(snippet.category) {
         snippet.category.equals("Markdown", ignoreCase = true)
     }
@@ -179,17 +202,19 @@ fun FullscreenViewerModal(
             currentContent.contains("<div", ignoreCase = true)
     }
 
+    // 决定是否允许激活 WebView/CommonMark 富文本渲染引擎
     val isPreviewSupported = isHtmlSnippet || isMarkdownSnippet
 
     var isPreviewActive by remember(snippet.id) {
         mutableStateOf(if (isPreviewSupported) initialIsPreview else false)
     }
 
-    // 桌面视口模式状态（与卡片查看器保持双向联通）
+    // 桌面视口模式状态（与卡片查看器保持双向联通，支持 1280px 桌面仿真）
     var isDesktopMode by remember(snippet.id) {
         mutableStateOf(initialIsDesktopMode)
     }
 
+    // 暗黑主题与预览底色环境自适应
     val isDarkTheme = MaterialTheme.colorScheme.surface.let {
         (it.red * 0.299f + it.green * 0.587f + it.blue * 0.114f) < 0.5f
     }
@@ -203,11 +228,11 @@ fun FullscreenViewerModal(
     var previewBg by remember(defaultPreviewBg) { mutableStateOf(defaultPreviewBg) }
     var reloadPreviewTrigger by remember { mutableStateOf(0) }
 
-    // 🌟 灵动岛展开状态（方案C：默认进入全屏呈现精致小胶囊，按需轻触呼出展翼）
+    // 灵动岛交互状态机：管理小胶囊收起态与展开展翼态、以及列表滚动是否处于顶部边缘
     var isIslandExpanded by remember { mutableStateOf(false) }
     var isAtTop by remember { mutableStateOf(true) }
 
-    // 专属轻量气泡 Toast
+    // 全屏专属悬浮轻量气泡 Toast 动画状态机（延迟 2.2 秒自动消隐）
     var modalToastMessage by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(modalToastMessage) {
         if (modalToastMessage != null) {
@@ -220,7 +245,10 @@ fun FullscreenViewerModal(
         onToast(msg)
     }
 
-    // 🌟 Xiaomi 17 物理级视窗进退场流体动效体系 (进场轻回弹展开，退场紧致下潜)
+    // =======================================================================
+    // Xiaomi 17 物理级视窗进退场动力学（HyperOS 弹簧物理引擎）
+    // 进场：从底部 240dp 伴随微小缩放弹性上升；退场：高速紧致下潜收起
+    // =======================================================================
     val coroutineScope = rememberCoroutineScope()
     var isExiting by remember { mutableStateOf(false) }
     val animProgress = remember { Animatable(0f) }
@@ -232,6 +260,7 @@ fun FullscreenViewerModal(
         )
     }
 
+    // 封装带有流畅收退动画的退出逻辑，避免瞬间生硬闪烁
     val dismissWithAnimation: () -> Unit = remember(onDismiss) {
         {
             if (!isExiting) {
@@ -248,6 +277,7 @@ fun FullscreenViewerModal(
         }
     }
 
+    // 系统返回手势拦截：优先收起灵动岛展翼 -> 退出编辑态 -> 执行带物理动画的退出
     BackHandler {
         if (isIslandExpanded) {
             haptics.tick()
@@ -261,6 +291,10 @@ fun FullscreenViewerModal(
         }
     }
 
+    // =======================================================================
+    // 沉浸式 Dialog 根视窗装配
+    // 覆盖默认宽度约束与 Decor 贴合，使内部 Jetpack Compose 画卷触达全屏幕真实边界
+    // =======================================================================
     Dialog(
         onDismissRequest = {
             if (!isEditingMode) dismissWithAnimation()
@@ -273,7 +307,9 @@ fun FullscreenViewerModal(
         val isDarkCanvas = initialThemeType != CodeThemeType.CLEAN_LIGHT && !(isPreviewSupported && isPreviewActive && previewBg == PreviewBackground.LIGHT)
         val density = androidx.compose.ui.platform.LocalDensity.current
 
-        // 🌟 核心自愈：实时捕获 Dialog Window 真实物理软键盘高度（彻底解决 Compose 全屏沉浸 Dialog 下 imePadding 恒为 0 的系统级缺陷）
+        // 🌟 核心自愈机制：实时捕获 Dialog Window 真实物理软键盘高度
+        // 原因解析：Compose 原生 imePadding 在自定义 Dialog 下常因 DecorView 属性覆盖导致值为 0，
+        // 此处通过双轨监听（OnGlobalLayoutListener 测算高度差 + setOnApplyWindowInsetsListener）实现彻底自愈
         var imeBottomInsetDp by remember { mutableStateOf(0.dp) }
         var navBottomInsetDp by remember { mutableStateOf(0.dp) }
 
@@ -285,12 +321,14 @@ fun FullscreenViewerModal(
             var layoutListenerRef: ViewTreeObserver.OnGlobalLayoutListener? = null
             var targetDecorView: View? = null
 
+            // 向上递归查找宿主 Dialog 的 Window 实例
             while (parent != null) {
                 if (parent is DialogWindowProvider) {
                     val window = parent.window
                     val decorView = window.decorView
                     targetDecorView = decorView
 
+                    // 铺满硬件窗口物理像素，清除背景暗化与黑色遮罩
                     window.setLayout(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
@@ -305,6 +343,7 @@ fun FullscreenViewerModal(
                     @Suppress("DEPRECATION")
                     window.navigationBarColor = android.graphics.Color.TRANSPARENT
 
+                    // 隐藏状态栏图标，沉浸式沉底，同时跟随画布深浅动态切换导航栏图标色调
                     val insetsController = WindowCompat.getInsetsController(window, decorView)
                     insetsControllerRef = insetsController
                     insetsController.isAppearanceLightStatusBars = !isDarkCanvas
@@ -314,6 +353,7 @@ fun FullscreenViewerModal(
                         WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                     insetsController.hide(WindowInsetsCompat.Type.statusBars())
 
+                    // 突破前置挖孔屏显示限制（Display Cutout 允许绘制到刘海与微孔区域）
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                         window.attributes = window.attributes.apply {
                             layoutInDisplayCutoutMode =
@@ -321,7 +361,7 @@ fun FullscreenViewerModal(
                         }
                     }
 
-                    // 实时双轨更新软键盘与导航条高度
+                    // 实时双轨更新软键盘与导航条高度：优先使用 WindowInsetsCompat，降级采用可见区域高度差比对
                     fun updateInsets() {
                         val rootInsets = ViewCompat.getRootWindowInsets(decorView)
                         val imePx = rootInsets?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: 0
@@ -340,6 +380,7 @@ fun FullscreenViewerModal(
                         }
                     }
 
+                    // 挂载系统 Insets 变更事件回调
                     ViewCompat.setOnApplyWindowInsetsListener(decorView) { _, insets ->
                         val imePx = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
                         val navPx = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
@@ -350,6 +391,7 @@ fun FullscreenViewerModal(
                         insets
                     }
 
+                    // 挂载全局布局观察器，防止在第三方输入法或分屏切换时丢失键盘事件
                     val layoutListener = ViewTreeObserver.OnGlobalLayoutListener {
                         updateInsets()
                     }
@@ -368,6 +410,7 @@ fun FullscreenViewerModal(
             }
         }
 
+        // 视口背景色调动态选取：支持 OLED 纯黑极度省电关断像素
         val canvasBg = if (isPreviewSupported && isPreviewActive) {
             when (previewBg) {
                 PreviewBackground.LIGHT -> Color(0xFFFFFFFF)
@@ -513,7 +556,10 @@ fun FullscreenViewerModal(
                     }
                 }
 
-                // 2. 原地全屏编辑时的底部辅助符号条（适配软键盘自适应与全面屏小白条双态安全底座）
+                // =======================================================================
+                // 步骤 2：原地全屏编辑专用输入辅助符号条 (Symbol Accessory Bar)
+                // 在进入编辑态时贴合软键盘顶部浮现，包含撤销重做历史栈与常用编程符号快速输入
+                // =======================================================================
                 if (isEditingMode) {
                     val barBg = if (isDarkCanvas) Color(0xFF0F172A) else Color(0xFFF1F5F9)
                     val dividerColor = if (isDarkCanvas) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
@@ -539,6 +585,7 @@ fun FullscreenViewerModal(
                                 contentAlignment = Alignment.CenterStart
                             ) {
                                 CodeSymbolAccessoryBar(
+                                    // 快速插入符号：优先向底层 Sora 文本引擎精确光标位置插入，降级向文本末尾追加
                                     onInsertSymbol = { sym ->
                                         haptics.tick()
                                         editorInstance?.let { editor ->
@@ -551,6 +598,7 @@ fun FullscreenViewerModal(
                                             currentContent += sym
                                         }
                                     },
+                                    // 触发 Sora 编辑器内置历史快照撤销
                                     onUndo = {
                                         haptics.tick()
                                         try {
@@ -561,6 +609,7 @@ fun FullscreenViewerModal(
                                             }
                                         } catch (_: Exception) {}
                                     },
+                                    // 触发 Sora 编辑器内置历史快照重做
                                     onRedo = {
                                         haptics.tick()
                                         try {
@@ -571,6 +620,7 @@ fun FullscreenViewerModal(
                                             }
                                         } catch (_: Exception) {}
                                     },
+                                    // 收起软键盘手势触发
                                     onHideKeyboard = {
                                         haptics.tick()
                                         keyboardController?.hide()
@@ -588,7 +638,10 @@ fun FullscreenViewerModal(
                 }
             }
 
-            // 🌟 3. 灵动岛交互体系 (Dynamic Island System - 单行超薄展翼流)
+            // =======================================================================
+            // 步骤 3：灵动岛单行超薄展翼控制中枢 (Dynamic Island System)
+            // 顶部居中吸顶悬浮，完美遮蔽前置微孔摄像头，兼顾极简美感与丰富控制维度
+            // =======================================================================
             val islandTopOffset = 5.dp
 
             DynamicIslandSystem(
@@ -599,14 +652,17 @@ fun FullscreenViewerModal(
                 isPreviewActive = isPreviewActive,
                 isWordWrap = isWordWrap,
                 topPadding = islandTopOffset,
+                // 灵动岛展开/收起切换，配合 spin 触感反馈
                 onToggleExpand = {
                     haptics.spin()
                     isIslandExpanded = !isIslandExpanded
                 },
+                // 退出全屏视窗并带下潜物理动效
                 onExitFullscreen = {
                     haptics.tick()
                     dismissWithAnimation()
                 },
+                // 编辑态与查看态切换：退出编辑态时执行原子落盘与上层回调
                 onToggleEditMode = {
                     haptics.confirm()
                     if (isEditingMode) {
@@ -627,6 +683,7 @@ fun FullscreenViewerModal(
                         showModalToast("已进入全屏编辑模式")
                     }
                 },
+                // 全文一键复制到系统剪贴板，自动识别当前查看模式的文本语义
                 onCopyCode = {
                     haptics.confirm()
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -635,6 +692,7 @@ fun FullscreenViewerModal(
                     isIslandExpanded = false
                     showModalToast(if (isMarkdownSnippet && isPreviewActive) "已成功复制 Markdown 全文" else "已成功复制完整代码")
                 },
+                // 自动折行 / 横向滚动模式切换与持久化偏好同步
                 onToggleWordWrap = {
                     haptics.tick()
                     val next = !isWordWrap
@@ -645,12 +703,14 @@ fun FullscreenViewerModal(
                     }
                     showModalToast(if (next) "已开启自动折行" else "已切换横向滚动")
                 },
+                // 预览态与代码态切换
                 onTogglePreview = {
                     haptics.tick()
                     isPreviewActive = !isPreviewActive
                     isIslandExpanded = false
                 },
                 isDesktopMode = isDesktopMode,
+                // 1280px 桌面视口与移动视口切换
                 onToggleDesktopMode = {
                     haptics.tick()
                     isDesktopMode = !isDesktopMode

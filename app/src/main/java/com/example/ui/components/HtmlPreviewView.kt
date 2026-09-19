@@ -103,12 +103,15 @@ class PreviewJsBridge(
     @JavascriptInterface
     fun copyToClipboard(text: String, label: String? = null) {
         try {
+            // 步骤 1：调用 Android 原生系统剪贴板服务（完全避开 Chromium 内核 navigator.clipboard 跨域安全限制）
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
             if (clipboard != null) {
                 val clip = ClipData.newPlainText("Markdown Code", text)
                 clipboard.setPrimaryClip(clip)
             }
+            // 步骤 2：激发 Xiaomi 17 CyberEngine X 轴线性马达 confirm 确认级清脆触感
             haptics?.confirm()
+            // 步骤 3：跨线程回抛 - JSBridge 回调工作在 Chromium 专有 Binder 线程，必须通过 Handler 抛回主线程显示 UI Toast
             val tip = label?.ifBlank { null } ?: "代码块已复制到剪贴板"
             mainHandler.post {
                 onToast?.invoke(tip) ?: Toast.makeText(context, tip, Toast.LENGTH_SHORT).show()
@@ -119,6 +122,7 @@ class PreviewJsBridge(
     @JavascriptInterface
     fun triggerHaptic(type: String?) {
         try {
+            // 步骤 1：解析前端网页 JS 发起的触觉振动语义类型
             when (type?.lowercase()) {
                 "confirm", "success" -> haptics?.confirm()
                 "tick" -> haptics?.tick()
@@ -130,6 +134,7 @@ class PreviewJsBridge(
 
     @JavascriptInterface
     fun onTaskCheckboxToggle(lineIndex: Int, isChecked: Boolean) {
+        // 步骤 1：前端 Markdown 任务清单复选框被点击，安全切回主线程通知 ViewModel
         mainHandler.post {
             onTaskToggle?.invoke(lineIndex, isChecked)
         }
@@ -176,31 +181,39 @@ class NestedScrollWebView @JvmOverloads constructor(
         val action = event.actionMasked
         when (action) {
             MotionEvent.ACTION_DOWN -> {
+                // 步骤 1：手指按下瞬间，记录初始坐标 Y 并声明启动垂直方向的嵌套滑动
                 lastMotionY = event.y
                 startNestedScroll(ViewCompat.SCROLL_AXIS_VERTICAL, ViewCompat.TYPE_TOUCH)
-                // 按下单指时立即请求父容器不要拦截，保证单指手势能完整进入 WebView 内部
+                // 步骤 1.1：关键防误触 - 按下时立即请求父级容器（如 Compose ModalBottomSheet）不要拦截事件，
+                // 确保后续的 MOVE 移动手势能够完整进入 WebView 内部，实现单指顺滑滑动
                 parent?.requestDisallowInterceptTouchEvent(true)
             }
             MotionEvent.ACTION_MOVE -> {
+                // 步骤 2：计算手指在垂直轴上的滑动位移 deltaY (上推为正，下拉为负)
                 val currentY = event.y
                 val deltaY = (lastMotionY - currentY).toInt()
 
                 if (deltaY > 0) {
-                    // 手指向上推 (浏览网页下方超出屏幕的内容): 保持最高优先级消费，严禁父级拦截
+                    // 步骤 2A：手指向上推（浏览网页下方内容）：
+                    // WebView 拥有最高优先级消费事件，坚决阻止外层父级容器拦截
                     parent?.requestDisallowInterceptTouchEvent(true)
                 } else if (deltaY < 0) {
-                    // 手指向下拉 (回看上方内容):
+                    // 步骤 2B：手指向下拉（回看网页上方内容）：
+                    // 动态边界协商：调用 canScrollVertically(-1) 检测网页自身是否还能向上滚动
                     if (canScrollVertically(-1)) {
-                        // 网页未到最顶端，在网页内部回滚，严禁外层拦截
+                        // 网页未到最顶端，在网页内部滚动，阻止外层父级拦截
                         parent?.requestDisallowInterceptTouchEvent(true)
                     } else {
-                        // 网页已经在最顶端，用户继续下拉：允许外层 ModalBottomSheet 响应下拉关闭
+                        // 🌟 网页已经到达绝对最顶端，此时用户继续向下拉动：
+                        // 主动放权给父级 (parent?.requestDisallowInterceptTouchEvent(false))，
+                        // 让外层的 ModalBottomSheet 顺畅接管下拉手势以执行关闭抽屉操作！
                         parent?.requestDisallowInterceptTouchEvent(false)
                     }
                 }
                 lastMotionY = currentY
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                // 步骤 3：手指抬起或事件取消，释放嵌套滚动与父级拦截限制
                 stopNestedScroll(ViewCompat.TYPE_TOUCH)
                 parent?.requestDisallowInterceptTouchEvent(false)
             }
@@ -733,6 +746,7 @@ private fun prepareHtml(
     isDesktopMode: Boolean = false
 ): String {
     val trimmed = raw.trim()
+    // 步骤 1：若 HTML 内容为空，输出居中居中的离线引导提示骨架页面
     if (trimmed.isEmpty()) {
         return """
             <!DOCTYPE html>
@@ -765,11 +779,15 @@ private fun prepareHtml(
 
     val hasHtmlTag = trimmed.contains("<html", ignoreCase = true) || trimmed.contains("<!DOCTYPE", ignoreCase = true)
 
+    // 步骤 2：若用户输入的代码本身已经是一个完整的标准 HTML 页面结构
     if (hasHtmlTag) {
         if (!isDesktopMode) {
+            // 步骤 2.1：移动端普通视口，尊重用户原生编写的全部样式，直接原汁原味透传
             return raw
         }
-        // 桌面模式处理已有完整 HTML 文档：接管原有 viewport 并锁定 1280px 桌面排版宽度
+        // 步骤 2.2：桌面模式（Desktop Mode）动态注入：
+        // 动态接管用户网页原本可能存在的移动端 <meta name="viewport">，将其强制重写为 1280px 宽屏视口，
+        // 同时注入全局 CSS min-width: 1280px，确保 PC 端复杂 Grid/Flex 排版在手机小屏上完整舒展而不被强行挤压变形
         val desktopMeta = """<meta name="viewport" content="width=1280, initial-scale=0.3, minimum-scale=0.1, maximum-scale=3.0, user-scalable=yes">"""
         val desktopStyle = """<style>html, body { min-width: 1280px !important; }</style>"""
 
@@ -786,7 +804,8 @@ private fun prepareHtml(
         }
     }
 
-    // Wrap snippet in a clean responsive/desktop container
+    // 步骤 3：用户输入的仅是一个局部的 HTML 代码片段（如单个 <div>、<canvas>、<button> 等）
+    // 自动为片段包裹完整响应式/桌面 HTML5 容器骨架，注入暗黑/浅色画布底色与高质感字体排版
     val viewportContent = if (isDesktopMode) {
         "width=1280, initial-scale=0.3, minimum-scale=0.1, maximum-scale=3.0, user-scalable=yes"
     } else {

@@ -81,12 +81,15 @@ fun MoveToFolderDialog(
     onDismiss: () -> Unit,
     onMoveToFolder: (targetFolder: String) -> Unit
 ) {
+    // 步骤一：创建触觉原语与新建目录折叠状态
     val haptics = rememberAppHaptics()
     var isCreatingNewFolder by remember { mutableStateOf(false) }
     var newFolderName by remember { mutableStateOf("") }
 
+    // 步骤二：提取规整化的当前片段归属目录
     val currentFolder = snippet.normalizedFolderPath
 
+    // 步骤三：展示模态对话框
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -107,7 +110,7 @@ fun MoveToFolderDialog(
                     .fillMaxWidth()
                     .padding(24.dp)
             ) {
-                // 顶部标题与图标
+                // 步骤四：顶部标题栏（图标徽章 + 标题 + 当前目标片段信息 + 关闭按钮）
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -117,6 +120,7 @@ fun MoveToFolderDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        // 文件夹图标微徽章
                         AppIconBadge(
                             icon = AppIcons.Settings.Folder.outlined,
                             tint = BrandBlue,
@@ -130,6 +134,7 @@ fun MoveToFolderDialog(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.height(2.dp))
+                            // 显示当前被选中的片段标题
                             Text(
                                 text = "当前片段: ${snippet.title}",
                                 style = MaterialTheme.typography.bodySmall,
@@ -140,6 +145,7 @@ fun MoveToFolderDialog(
                         }
                     }
 
+                    // 关闭按钮
                     IconButton(
                         onClick = {
                             haptics.tick()
@@ -158,6 +164,7 @@ fun MoveToFolderDialog(
 
                 Spacer(modifier = Modifier.height(18.dp))
 
+                // 步骤五：分支渲染——常规现有文件夹选择列表 vs 原地新建文件夹表单
                 if (!isCreatingNewFolder) {
                     Text(
                         text = "选择归属目录",
@@ -167,13 +174,14 @@ fun MoveToFolderDialog(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
 
+                    // 文件夹可滚动选择列表容器 (限制最大高度 280dp 防止撑出屏幕)
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = 280.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // 选项 1: 根目录（未分类）
+                        // 选项 1: 根目录（将片段从已有文件夹移出至顶层）
                         item {
                             val isCurrent = currentFolder.isEmpty()
                             FolderOptionRow(
@@ -187,7 +195,7 @@ fun MoveToFolderDialog(
                             )
                         }
 
-                        // 选项 2: 已存在的各个文件夹
+                        // 选项 2: 已存在的各个历史文件夹列表
                         items(existingFolders) { folder ->
                             val isCurrent = currentFolder.equals(folder, ignoreCase = true)
                             FolderOptionRow(
@@ -201,7 +209,7 @@ fun MoveToFolderDialog(
                             )
                         }
 
-                        // 选项 3: 新建文件夹入口
+                        // 选项 3: 原地新建文件夹跳转入口胶囊
                         item {
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
@@ -241,7 +249,7 @@ fun MoveToFolderDialog(
                         }
                     }
                 } else {
-                    // 新建文件夹输入面板
+                    // 步骤六：新建文件夹原地输入面板
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Text(
                             text = "新建文件夹名称",
@@ -251,6 +259,7 @@ fun MoveToFolderDialog(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
 
+                        // 文件夹名称输入框
                         OutlinedTextField(
                             value = newFolderName,
                             onValueChange = { newFolderName = it },
@@ -310,6 +319,10 @@ fun MoveToFolderDialog(
     }
 }
 
+/**
+ * 单个文件夹选项条目组件 (FolderOptionRow)
+ * 支持选中态高亮与专属对勾徽标
+ */
 @Composable
 private fun FolderOptionRow(
     title: String,
@@ -317,6 +330,7 @@ private fun FolderOptionRow(
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
+    // 步骤一：根据选中态动态切换背景底色与描边对比度
     val bg = if (isSelected) BrandBlue.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
     val border = if (isSelected) BorderStroke(1.2.dp, BrandBlue.copy(alpha = 0.5f)) else BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
 
@@ -327,6 +341,7 @@ private fun FolderOptionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
+            // 步骤二：集成弹性按压与 SELECTION_TICK 触觉反馈
             .bouncyClickable(
                 scaleDown = 0.98f,
                 hapticStyle = HapticStyle.SELECTION_TICK,
@@ -340,6 +355,7 @@ private fun FolderOptionRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            // 步骤三：左侧文件夹名称与副标题描述
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
@@ -357,6 +373,7 @@ private fun FolderOptionRow(
                 )
             }
 
+            // 步骤四：若处于当前选中位置，右侧展示蓝色圆形对勾角标
             if (isSelected) {
                 Surface(
                     shape = CircleShape,

@@ -89,19 +89,27 @@ fun ConflictResolutionDialog(
     onUseRemote: () -> Unit,
     onKeepBoth: () -> Unit
 ) {
+    // 注入触觉反馈调度器：用于刻度切换与不同危险等级的裁决震感
     val haptics = rememberAppHaptics()
+    // 跟踪当前高亮的 Tab 标签索引：0=Diff比对, 1=本地版本, 2=云端最新
     var selectedTab by remember { mutableIntStateOf(0) }
+    // 提取云端冲突分支内容：若为 null 则提供降级说明字符串
     val remoteContent = remember(snippet) { snippet.conflictContent ?: "// 云端最新内容为空" }
+    // 提取当前本地设备存储的代码实体内容
     val localContent = remember(snippet) { snippet.content }
 
+    // 步骤一：构建高防御性 Dialog 容器
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
+            // 允许物理返回键取消并稍后处理
             dismissOnBackPress = true,
+            // 关键安全防线：严禁点击外部阴影误关闭！避免用户在未审慎裁决前意外丢失冲突现场
             dismissOnClickOutside = false
         )
     ) {
+        // 步骤二：全景裁决卡片 Surface，96% 宽 + 88% 高提供充裕的代码比对视窗
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.96f)
@@ -116,11 +124,12 @@ fun ConflictResolutionDialog(
                     .fillMaxSize()
                     .padding(18.dp)
             ) {
-                // 1. 顶部标题栏与警示标识
+                // 步骤三：顶部警示标题栏（琥珀黄 BrandAmber 警告图标 + 冲突说明文本）
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // 警示感图标徽章
                     Box(
                         modifier = Modifier
                             .size(40.dp)
@@ -138,6 +147,7 @@ fun ConflictResolutionDialog(
 
                     Spacer(modifier = Modifier.width(12.dp))
 
+                    // 冲突上下文提示
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "检测到版本冲突",
@@ -157,11 +167,12 @@ fun ConflictResolutionDialog(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // 2. 标签切换栏：Git Diff 对比 | 手机本地 | 云端最新
+                // 步骤四：TabRow 模式切换栏（支持在逐行 Diff、纯本地代码、纯云端代码之间任意切换）
                 TabRow(
                     selectedTabIndex = selectedTab,
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
                     contentColor = BrandBlue,
+                    // 自定义指示器：平滑跟随当前激活的 tab 索引滑动
                     indicator = { tabPositions ->
                         TabRowDefaults.SecondaryIndicator(
                             Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
@@ -171,6 +182,7 @@ fun ConflictResolutionDialog(
                     },
                     modifier = Modifier.clip(RoundedCornerShape(10.dp))
                 ) {
+                    // Tab 0：Git 智能行间 Diff 对比
                     Tab(
                         selected = selectedTab == 0,
                         onClick = {
@@ -185,6 +197,7 @@ fun ConflictResolutionDialog(
                             )
                         }
                     )
+                    // Tab 1：仅查看本地当前完整代码
                     Tab(
                         selected = selectedTab == 1,
                         onClick = {
@@ -199,6 +212,7 @@ fun ConflictResolutionDialog(
                             )
                         }
                     )
+                    // Tab 2：仅查看远端最新接收到的完整代码
                     Tab(
                         selected = selectedTab == 2,
                         onClick = {
@@ -217,13 +231,14 @@ fun ConflictResolutionDialog(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // 3. 内容对比视窗
+                // 步骤五：内容渲染多路复用视窗（通过 weight(1f) 撑满剩余可视高度）
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
                 ) {
                     when (selectedTab) {
+                        // 0: 双向色彩 Diff 渲染
                         0 -> {
                             GitDiffViewer(
                                 oldText = remoteContent,
@@ -232,9 +247,11 @@ fun ConflictResolutionDialog(
                                 newLabel = "本地修改 (+)"
                             )
                         }
+                        // 1: 本地源码单窗全景
                         1 -> {
                             RawCodeBox(content = localContent, label = "手机端本地内容")
                         }
+                        // 2: 远端源码单窗全景
                         2 -> {
                             RawCodeBox(content = remoteContent, label = "GitHub 云端最新内容")
                         }
@@ -243,7 +260,7 @@ fun ConflictResolutionDialog(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // 4. 三选一裁决操作区
+                // 步骤六：三选一裁决操作区（设计了不同的视觉与触觉梯度，防止误操作）
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -252,7 +269,7 @@ fun ConflictResolutionDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // 🅰️ 保留本地 (坚实卡扣轻震 confirm)
+                        // 裁决选项 1：保留本地修改 (使用安全翡翠绿，触发标准 confirm 轻震)
                         FilledTonalButton(
                             onClick = {
                                 haptics.confirm()
@@ -270,7 +287,7 @@ fun ConflictResolutionDialog(
                             Text("保留本地修改", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                         }
 
-                        // 🅱️ 采用远端 (深沉阻尼 heavy 警示将替换本地)
+                        // 裁决选项 2：采用远端版本 (使用深沉阻尼 heavy 警示将替换本地当前状态)
                         Button(
                             onClick = {
                                 haptics.heavy()
@@ -293,7 +310,7 @@ fun ConflictResolutionDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // 🅲 两者兼留 (轻快双段上升触感 quickRise 提示创建副本)
+                        // 裁决选项 3：两者兼留 (另存副本) —— 触发轻快双段上升触感 quickRise 提示创建副本，双赢无损
                         OutlinedButton(
                             onClick = {
                                 haptics.quickRise()
@@ -309,7 +326,7 @@ fun ConflictResolutionDialog(
 
                         Spacer(modifier = Modifier.width(10.dp))
 
-                        // 取消/稍后处理
+                        // 选项 4：取消并稍后处理 (触发 tick 刻度微震，保持当前冲突锁定状态)
                         TextButton(
                             onClick = {
                                 haptics.tick()
@@ -327,7 +344,9 @@ fun ConflictResolutionDialog(
 }
 
 /**
- * 原始单版本代码全景框
+ * 原始单版本代码全景框 (RawCodeBox)
+ *
+ * 用于在冲突裁决视窗中完整、独立地阅览单一分支的源码，集成等宽字体排版与纵向平滑滚动。
  */
 @Composable
 private fun RawCodeBox(content: String, label: String) {
@@ -338,12 +357,14 @@ private fun RawCodeBox(content: String, label: String) {
             .background(Color(0xFF0F141C))
             .padding(12.dp)
     ) {
+        // 顶部标识当前分支来源标签
         Text(
             text = label,
             fontSize = 11.sp,
             color = Color(0xFF94A3B8),
             modifier = Modifier.padding(bottom = 6.dp)
         )
+        // 内部等宽单代码纵向滚动区域
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -359,3 +380,4 @@ private fun RawCodeBox(content: String, label: String) {
         }
     }
 }
+

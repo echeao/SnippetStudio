@@ -129,14 +129,19 @@ class GitSyncService {
         }
 
         return try {
+            // 步骤 1：格式化授权标头，GitHub REST API 强制要求以 "Bearer <token>" 传输
             val authHeader = formatAuthHeader(config.token)
+            // 步骤 2：安全清洗文件名，过滤跨平台非法字符并基于语言扩展名标准化
             val newFileName = snippet.safeGitFileName
             val existingGistId = snippet.gitGistId
 
             if (!existingGistId.isNullOrBlank()) {
-                // Update existing Gist
+                // 步骤 3A：分支走向 - 存量 Gist 原位更新或重命名
                 val oldFileName = snippet.gitFileName
-                // 🌟 Gist 官方重命名协议：key 为旧文件名，对象内传递 filename = newFileName
+                // 🌟 Gist 官方重命名协议：
+                // GitHub Gist API 规定，若要对 Gist 内部某个文件重命名，请求体的 key 必须为「旧文件名」，
+                // 并在对应的 GistFileRequest 对象中将 filename 字段赋值为「新文件名」；
+                // 若 key 直接使用新文件名，Gist 会视作新增一个文件，从而导致旧文件残留形成僵尸文件。
                 val fileMap = if (!oldFileName.isNullOrBlank() && oldFileName != newFileName) {
                     mapOf(oldFileName to GistFileRequest(
                         content = snippet.content.ifEmpty { "// Empty snippet" },
@@ -146,6 +151,7 @@ class GitSyncService {
                     mapOf(newFileName to GistFileRequest(content = snippet.content.ifEmpty { "// Empty snippet" }))
                 }
 
+                // 步骤 4：装配更新 Gist 的 JSON Payload 请求载荷
                 val request = GistRequest(
                     description = "[Snippet Studio] ${snippet.title}",
                     public = !config.isPrivateGist,
@@ -153,6 +159,7 @@ class GitSyncService {
                 )
                 val response = api.updateGist(authHeader, existingGistId, request)
                 if (response.isSuccessful && response.body() != null) {
+                    // 步骤 5：网络请求成功，提取 GitHub 回传的最全实体元数据并构建最新同步状态
                     val gist = response.body()!!
                     val updated = snippet.copy(
                         gitSyncStatus = "SYNCED",
@@ -166,13 +173,16 @@ class GitSyncService {
                     )
                     Result.success(updated)
                 } else {
-                    // 若更新失败 (如远端 Gist 已被删除)，降级重建新 Gist
+                    // 步骤 6：容灾降级机制 - 若返回 404 等失败（通常是因为远端 Gist 在网页端被用户删除），
+                    // 触发自愈链路：自动降级为创建全新的 Gist 并重新绑定 ID
                     createGistInternal(snippet, config, authHeader, newFileName)
                 }
             } else {
+                // 步骤 3B：分支走向 - 该片段此前未关联过 Gist，直接走首次创建流程
                 createGistInternal(snippet, config, authHeader, newFileName)
             }
         } catch (e: Exception) {
+            // 步骤 7：网络层（如无网络、DNS解析失败、超时）或解析层异常捕获并封装为 Result.failure
             Result.failure(e)
         }
     }
@@ -183,14 +193,18 @@ class GitSyncService {
         authHeader: String,
         fileName: String
     ): Result<SnippetEntity> {
+        // 步骤 1：构造新建 Gist 单文件映射字典
         val fileMap = mapOf(fileName to GistFileRequest(content = snippet.content.ifEmpty { "// Empty snippet" }))
+        // 步骤 2：装配新建 Gist 请求体，遵循用户的私密性（Public/Secret）设置
         val request = GistRequest(
             description = "[Snippet Studio] ${snippet.title}",
             public = !config.isPrivateGist,
             files = fileMap
         )
+        // 步骤 3：调用 GitHub POST /gists 端点发起网络创建
         val response = api.createGist(authHeader, request)
         return if (response.isSuccessful && response.body() != null) {
+            // 步骤 4：创建成功，绑定全新的 Gist ID 与 Web 访问 URL
             val gist = response.body()!!
             val updated = snippet.copy(
                 gitSyncStatus = "SYNCED",
@@ -204,6 +218,7 @@ class GitSyncService {
             )
             Result.success(updated)
         } else {
+            // 步骤 5：创建失败，提取 HTTP 响应码与错误摘要回抛
             Result.failure(Exception("创建 Gist 失败: HTTP ${response.code()} ${response.message()}"))
         }
     }
@@ -212,6 +227,7 @@ class GitSyncService {
         snippet: SnippetEntity,
         config: GitConfig
     ): Result<SnippetEntity> {
+        // 步骤 1：入参前置校验（Token 与 Owner 必填性）
         if (config.token.isBlank()) {
             return Result.failure(Exception("请先在设置中配置 GitHub Token"))
         }
@@ -223,22 +239,24 @@ class GitSyncService {
         return try {
             val authHeader = formatAuthHeader(config.token)
             val newFileName = snippet.safeGitFileName
+            // 步骤 2：多层相对目录计算 - 支持子文件夹如 "algorithms/quicksort.py"
             val newFilePath = snippet.safeGitFilePath // 动态计算含文件夹的完整远端路径，如 "snippets/algorithms/quicksort.py"
             val newRelativePath = snippet.currentGitRelativePath // 包含相对目录与安全文件名的精准路径，如 "algorithms/quicksort.py"
             val oldGitRecorded = snippet.gitFileName
 
-            // 计算旧文件的可能路径（若旧记录未携带 snippets/ 前缀则自动补全，若此前携带了旧文件夹则保留匹配）
+            // 步骤 3：计算旧文件的远端绝对映射路径（用于后续判定是否发生了重命名或跨目录移动）
             val oldFilePath = if (!oldGitRecorded.isNullOrBlank()) {
                 if (oldGitRecorded.startsWith("snippets/")) oldGitRecorded else "snippets/$oldGitRecorded"
             } else null
             val isPathChanged = oldFilePath != null && oldFilePath != newFilePath
 
-            // 1. 检查目标新文件是否已有 SHA，并执行三方指纹防覆盖冲突探测
+            // 步骤 4：三方指纹乐观并发控制 (OCC) - 先向 GitHub 查询目标路径上现存文件的最新 Blob SHA
             var newFileSha: String? = null
             val getFileResp = api.getRepoFile(authHeader, owner, config.repoName, newFilePath, config.branch)
             if (getFileResp.isSuccessful && getFileResp.body() != null) {
                 val remoteBody = getFileResp.body()!!
                 val remoteSha = remoteBody.sha
+                // 解码远端 Base64 正文（GitHub API 返回的文件正文带有换行符，需先清洗）
                 val remoteContentDecoded = try {
                     val raw = remoteBody.content?.replace("\n", "")?.replace("\r", "") ?: ""
                     String(Base64.decode(raw, Base64.DEFAULT), Charsets.UTF_8)
@@ -247,14 +265,20 @@ class GitSyncService {
                 val localSha = snippet.currentLocalGitSha
                 val baseSha = snippet.baseSha
 
-                // 🌟 三方指纹防覆盖拦截网 (OCC Guard)：
-                // 若远端已被修改 (remoteSha != baseSha)，且本地也有新改动 (localSha != remoteSha)，严禁静默覆盖！
+                // 🌟 三方指纹防覆盖拦截网 (OCC 核心状态机)：
+                // 判定标准：
+                // 1. 若本地记录有 baseSha（即此前曾同步过）：
+                //    当远端已变动 (remoteSha != baseSha) 且本地也有新改动 (localSha != remoteSha)，
+                //    代表在两端各自独立发生了不同的提交，判定为【并发冲突】；
+                // 2. 若本地未记录 baseSha（新导入片段或从外部导入）：
+                //    若状态不是 SYNCED 且远端已有非空正文且指纹不一致，同样严禁覆盖！
                 val isConflict = remoteSha != null && (
                     (baseSha != null && remoteSha != baseSha && localSha != remoteSha) ||
                     (baseSha == null && snippet.gitSyncStatus != "SYNCED" && localSha != remoteSha && remoteContentDecoded.isNotBlank())
                 )
 
                 if (isConflict) {
+                    // 拦截自动推送覆盖，构建携带远端最新代码暂存的冲突实体并抛出异常
                     val conflictSnippet = snippet.copy(
                         gitSyncStatus = "CONFLICT",
                         conflictContent = remoteContentDecoded,
@@ -265,10 +289,12 @@ class GitSyncService {
                 newFileSha = remoteSha
             }
 
+            // 步骤 5：正文 Base64 编码（强制指定 NO_WRAP 避免产生 \n 破坏 JSON 格式）
             val base64Content = Base64.encodeToString(
                 snippet.content.toByteArray(Charsets.UTF_8),
                 Base64.NO_WRAP
             )
+            // 步骤 6：组装 GitHub REST API PUT /repos/{owner}/{repo}/contents/{path} 的 Commit 报文
             val commitReq = RepoContentRequest(
                 message = if (isPathChanged) {
                     "Move/Rename snippet: $oldFilePath -> $newFilePath (Snippet Studio)"
@@ -277,16 +303,17 @@ class GitSyncService {
                 },
                 content = base64Content,
                 branch = config.branch,
-                sha = newFileSha
+                sha = newFileSha // 若文件已存在必须带上原 SHA，否则 GitHub 会拒绝更新
             )
 
-            // 2. 先成功写入新路径内容
+            // 步骤 7：两阶段提交阶段 1 - 先安全写入/更新新路径下的文件
             val putResp = api.createOrUpdateRepoFile(authHeader, owner, config.repoName, newFilePath, commitReq)
             if (!putResp.isSuccessful) {
                 return Result.failure(Exception("同步至仓库失败: HTTP ${putResp.code()} ${putResp.message()}"))
             }
 
-            // 3. 🌟 原子化迁移：新文件写入成功后，若发生了路径改变或重命名，立即清除远端旧路径文件
+            // 步骤 8：两阶段提交阶段 2 - 原子化迁移清理：新文件写入成功后，若发生了跨子目录移动或更名，
+            // 立即查询旧路径的 SHA 并调用 DELETE 彻底抹除旧文件，防止仓库出现孤儿残留
             if (isPathChanged && !oldFilePath.isNullOrBlank()) {
                 try {
                     val getOldResp = api.getRepoFile(authHeader, owner, config.repoName, oldFilePath, config.branch)
@@ -300,11 +327,12 @@ class GitSyncService {
                         api.deleteRepoFile(authHeader, owner, config.repoName, oldFilePath, deleteReq)
                     }
                 } catch (e: Exception) {
-                    // 旧文件清理异常不阻断主流程
+                    // 旧文件清理异常不阻断主流程（新文件已经落盘）
                     e.printStackTrace()
                 }
             }
 
+            // 步骤 9：更新本地实体的最新状态机字段（更新基准 SHA 与全相对路径）
             val body = putResp.body()
             val safeHtmlUrl = body?.content?.htmlUrl 
                 ?: "https://github.com/$owner/${config.repoName}/blob/${config.branch}/$newFilePath"
@@ -328,6 +356,7 @@ class GitSyncService {
         config: GitConfig,
         existingSnippets: List<SnippetEntity>
     ): Result<List<SnippetEntity>> {
+        // 步骤 1：前置认证校验
         if (config.token.isBlank()) {
             return Result.failure(Exception("请先在设置中配置 GitHub Token"))
         }
@@ -338,7 +367,10 @@ class GitSyncService {
             var currentPage = 1
             val perPage = 50
 
-            // 🌟 彻底解决分页截断陷阱：循环拉取全部页码，防止第51条之后的 Gist 被误判已删除
+            // 步骤 2：全量分页循环拉取 (Pagination Loop)
+            // 🌟 彻底解决分页截断陷阱：GitHub Gist 默认分页大小为 30，最大为 100。
+            // 若只拉第 1 页，第 51 条之后的 Gist 将在本地对比时被误判为「远端已删除」，从而导致致命的误删！
+            // 此处采用自增游标循环拉取，直到返回空页或不满一整页为止。
             while (true) {
                 val response = api.getGists(authHeader, page = currentPage, perPage = perPage)
                 if (!response.isSuccessful || response.body() == null) {
@@ -352,13 +384,16 @@ class GitSyncService {
                 remoteGists.addAll(pageList)
                 if (pageList.size < perPage) break
                 currentPage++
-                if (currentPage > 20) break // 安全上限，防止死循环
+                if (currentPage > 20) break // 安全上限（最大拉取 1000 个 Gist），防止死循环
             }
 
             val pulledSnippets = mutableListOf<SnippetEntity>()
 
+            // 步骤 3：遍历多文件 Gist 集合进行本地实体映射
             for (gist in remoteGists) {
                 for ((fileName, fileData) in gist.files) {
+                    // 步骤 3.1：内容按需提取 - 若列表接口中 content 为空（针对大文件 GitHub 会截断），
+                    // 则利用 rawUrl 或单独发起 getGist 详情请求补偿加载
                     val rawUrl = fileData.rawUrl
                     val content = fileData.content ?: (if (!rawUrl.isNullOrBlank()) {
                         try {
@@ -368,11 +403,12 @@ class GitSyncService {
                     } else "")
 
                     val detectedLang = CodeLanguage.fromDisplayName(fileData.language ?: "Markdown")
-                    // 结合 gitGistId 与文件名联合匹配，防止同 Gist 多文件主键碰撞
+                    // 步骤 3.2：联合主键匹配模型 - 结合 gitGistId 与物理文件名双向查重，防止同 Gist 多文件主键碰撞覆盖
                     val existing = existingSnippets.firstOrNull { 
                         it.gitGistId == gist.id && (it.gitFileName == fileName || it.safeGitFileName == fileName)
                     } ?: existingSnippets.firstOrNull { it.gitGistId == gist.id }
 
+                    // 步骤 3.3：组装最新 Room 实体，若本地已存在则保留本地的主键 ID 与物理磁盘 SAF 挂载属性
                     val snippet = SnippetEntity(
                         id = existing?.id ?: 0,
                         title = gist.description?.removePrefix("[Snippet Studio] ")?.takeIf { it.isNotBlank() }
@@ -413,24 +449,27 @@ class GitSyncService {
         currentDepth: Int = 0,
         maxDepth: Int = 4
     ): List<Pair<RepoContentResponse, String>> {
+        // 步骤 1：深度防护熔断器 - 限制最大下钻 4 层，防止复杂仓库遭遇软连接循环引用导致爆栈
         if (currentDepth > maxDepth) return emptyList()
+        // 步骤 2：调用 GitHub GET /repos/{owner}/{repo}/contents/{path} 获取当前目录文件元数据列表
         val response = api.getRepoDirectoryContents(authHeader, owner, repo, path, branch)
         if (!response.isSuccessful || response.body() == null) return emptyList()
 
         val items = response.body()!!
         val filePairs = mutableListOf<Pair<RepoContentResponse, String>>()
 
+        // 步骤 3：遍历当前目录节点，区分文件与子目录
         for (item in items) {
             val itemName = item.name ?: continue
             val itemPath = item.path ?: "$path/$itemName"
             if (item.type == "dir") {
-                // 子目录递归获取
+                // 步骤 3A：如果是目录节点，递归深入下一层级拉取
                 val subFiles = fetchRepoFilesRecursive(authHeader, owner, repo, itemPath, branch, currentDepth + 1, maxDepth)
                 filePairs.addAll(subFiles)
             } else {
-                // 计算相对于 "snippets/" 的文件夹相对路径
-                // 例如: "snippets/algorithms/quicksort.py" -> "algorithms"
-                // 例如: "snippets/quicksort.py" -> ""
+                // 步骤 3B：如果是文件节点，剥离 "snippets/" 根前缀，精准计算所属相对子目录路径
+                // 例如: "snippets/algorithms/quicksort.py" -> 子文件夹归属为 "algorithms"
+                // 例如: "snippets/quicksort.py" -> 子文件夹归属为 "" (根目录)
                 val cleanPath = itemPath.removePrefix("snippets/").removePrefix("snippets")
                 val folder = if (cleanPath.contains('/')) {
                     cleanPath.substringBeforeLast('/').trim('/')
@@ -460,10 +499,11 @@ class GitSyncService {
 
         return try {
             val authHeader = formatAuthHeader(config.token)
-            // 递归获取 snippets 目录下的所有文件与其所属的相对文件夹
+            // 步骤 1：递归扫描 GitHub 仓库 snippets/ 及其各级子目录，返回全量文件元数据与相对路径对
             val filePairs = fetchRepoFilesRecursive(authHeader, owner, config.repoName, "snippets", config.branch)
             val pulledSnippets = mutableListOf<SnippetEntity>()
 
+            // 步骤 2：逐项遍历远程文件进行本地比对与合并
             for ((fileItem, folder) in filePairs) {
                 val fileName = fileItem.name ?: continue
                 val path = fileItem.path ?: if (folder.isBlank()) "snippets/$fileName" else "snippets/$folder/$fileName"
@@ -472,7 +512,8 @@ class GitSyncService {
                 val detectedLang = CodeLanguage.fromExtension(ext) ?: CodeLanguage.MARKDOWN
                 val relativePath = if (folder.isBlank()) fileName else "$folder/$fileName"
 
-                // 🌟 严格路径匹配模型（彻底根除跨子目录同名文件的错误绑定竞态）
+                // 步骤 2.1：严格双维路径匹配模型（严格防范跨子目录同名文件的错误绑定死锁）
+                // 必须满足：文件夹归属相同 且 文件名或相对路径完全相同
                 val existing = existingSnippets.firstOrNull { local ->
                     val matchesFolder = local.normalizedFolderPath.equals(folder, ignoreCase = true)
                     val matchesFileName = local.safeGitFileName.equals(fileName, ignoreCase = true) ||
@@ -485,7 +526,9 @@ class GitSyncService {
                     (local.safeGitFileName.equals(fileName, ignoreCase = true) || local.title.equals(fileName.substringBeforeLast('.'), ignoreCase = true))
                 }
 
-                // 🌟 三方指纹比对与增量优化：
+                // 步骤 2.2：三方指纹增量优化 (OCC Fingerprint Optimization)
+                // 若本地实体为干净已同步状态 (SYNCED)，且远程文件 SHA 与本地基准 SHA (baseSha) 完全一致，
+                // 说明云端代码未发生任何变更，无需浪费带宽下载大文件正文，直接复用本地内存正文！
                 val remoteItemSha = fileItem.sha
                 val isLocalCleanAndSynced = existing != null &&
                     existing.gitSyncStatus == "SYNCED" &&
@@ -496,7 +539,7 @@ class GitSyncService {
                 val (remoteContent, htmlUrl, actualRemoteSha) = if (isLocalCleanAndSynced) {
                     Triple(existing!!.content, fileItem.htmlUrl ?: existing.gitHtmlUrl, remoteItemSha)
                 } else {
-                    // 获取单个文件的完整内容与编码
+                    // 步骤 2.3：若发生了变更或初次拉取，调用 getRepoFile 获取 Base64 编码并完成 UTF-8 解码
                     val fileDetailResp = api.getRepoFile(authHeader, owner, config.repoName, path, config.branch)
                     val fileDetail = fileDetailResp.body()
                     val decoded = if (fileDetail != null) {
@@ -511,18 +554,20 @@ class GitSyncService {
                     Triple(decoded, fileDetail?.htmlUrl ?: fileItem.htmlUrl, fileSha)
                 }
 
-                // 🌟 精准决策：判断是安全拉取还是触发冲突保护
+                // 步骤 2.4：状态机核心分支裁决 (Decision Machine)
                 val finalContent: String
                 val finalSyncStatus: String
                 val finalConflictContent: String?
                 val finalBaseSha: String?
 
                 if (existing == null) {
+                    // 分支 A：本地无此条目 -> 纯新增拉取，直接吸收远端内容并置为 SYNCED
                     finalContent = remoteContent.ifBlank { "// Empty Repo file content" }
                     finalSyncStatus = "SYNCED"
                     finalConflictContent = null
                     finalBaseSha = actualRemoteSha
                 } else {
+                    // 分支 B：本地已存在 -> 触发三方指纹冲突裁决
                     val localSha = existing.currentLocalGitSha
                     val baseSha = existing.baseSha
                     val isBothModified = (existing.gitSyncStatus == "MODIFIED" || existing.gitSyncStatus == "LOCAL_ONLY" || existing.gitSyncStatus == "CONFLICT") &&
@@ -535,19 +580,22 @@ class GitSyncService {
                     val isConflict = isBothModified || (isLocalModified && localSha != actualRemoteSha)
 
                     if (localSha == actualRemoteSha) {
-                        // 双方内容实质相同
+                        // 分支 B1：虽然两端都跑过流程，但实质代码字符内容完全相同 -> 视为已同频
                         finalContent = existing.content
                         finalSyncStatus = "SYNCED"
                         finalConflictContent = null
                         finalBaseSha = actualRemoteSha
                     } else if (isConflict) {
-                        // 🌟 双方同时发生异动或本地新片段与远端同名冲突：拦截自动覆写，保留本地并暂存远端内容以备 Diff 对比与裁决
+                        // 🌟 分支 B2：双端各自并发修改，发生真冲突 (True Conflict)！
+                        // 绝对不能让远端静默覆盖本地未保存的改动：
+                        // 保留本地正文 (finalContent = existing.content)，
+                        // 将远端代码暂存至 conflictContent 字段供用户在 Diff 界面可视化对比裁决。
                         finalContent = existing.content
                         finalSyncStatus = "CONFLICT"
                         finalConflictContent = remoteContent
                         finalBaseSha = baseSha ?: actualRemoteSha
                     } else {
-                        // 本地未修改，安全吸收远端更新
+                        // 分支 B3：本地未修改 (未产生脏数据) -> 安全吸收远端更新
                         finalContent = remoteContent.ifBlank { "// Empty Repo file content" }
                         finalSyncStatus = "SYNCED"
                         finalConflictContent = null
@@ -555,6 +603,7 @@ class GitSyncService {
                     }
                 }
 
+                // 步骤 2.5：组装融合实体，继承本地物理磁盘 SAF 属性与文件夹归属
                 val snippet = SnippetEntity(
                     id = existing?.id ?: 0,
                     title = existing?.title ?: fileName.substringBeforeLast('.'),
@@ -600,21 +649,25 @@ class GitSyncService {
         return try {
             val authHeader = formatAuthHeader(config.token)
             when {
+                // 步骤 1：处理 Gist 类型的墓碑清理
                 tombstoneKey.startsWith("gist:") -> {
                     val gistId = tombstoneKey.removePrefix("gist:")
                     val resp = api.deleteGist(authHeader, gistId)
+                    // 若 204 No Content 或 404 Not Found（已被删）均视作成功
                     if (resp.isSuccessful || resp.code() == 404) {
                         Result.success(true)
                     } else {
                         Result.failure(Exception("清剿 Gist 墓碑失败: HTTP ${resp.code()}"))
                     }
                 }
+                // 步骤 2：处理 Repository 仓库文件类型的墓碑清理
                 tombstoneKey.startsWith("repo:") -> {
                     val relPath = tombstoneKey.removePrefix("repo:")
                     val owner = if (config.repoOwner.isNotBlank()) config.repoOwner else config.username
                     if (owner.isBlank()) return Result.success(false)
 
                     val filePath = if (relPath.startsWith("snippets/")) relPath else "snippets/$relPath"
+                    // 步骤 2.1：Git REST 规范强制要求，删除文件必须携带该文件当前的 SHA
                     val getResp = api.getRepoFile(authHeader, owner, config.repoName, filePath, config.branch)
                     val sha = getResp.body()?.sha
                     if (!sha.isNullOrBlank()) {
@@ -630,7 +683,7 @@ class GitSyncService {
                             Result.failure(Exception("清剿仓库墓碑失败: HTTP ${delResp.code()}"))
                         }
                     } else {
-                        Result.success(true) // 远端已不存在，视作成功清剿
+                        Result.success(true) // 远端已不存在该文件，视作已完成清剿
                     }
                 }
                 else -> Result.success(false)
@@ -647,13 +700,15 @@ class GitSyncService {
         snippet: SnippetEntity,
         config: GitConfig
     ): Result<Boolean> {
+        // 步骤 1：若用户未配置 Token 或认证未通过，静默返回 false，不发起无效网络调用
         if (config.token.isBlank() || !config.isAuthenticated) {
-            return Result.success(false) // 未配置认证时安全跳过
+            return Result.success(false)
         }
 
         return try {
             val authHeader = formatAuthHeader(config.token)
             if (config.targetType == GitTargetType.GITHUB_GIST) {
+                // 步骤 2A：Gist 模式删除 - 调用 DELETE /gists/{gist_id}
                 val gistId = snippet.gitGistId
                 if (!gistId.isNullOrBlank()) {
                     val resp = api.deleteGist(authHeader, gistId)
@@ -666,7 +721,7 @@ class GitSyncService {
                     Result.success(false)
                 }
             } else {
-                // Repo 模式：先查文件 SHA，再调用带 SHA 的 DELETE
+                // 步骤 2B：Repo 模式删除 - 必须先查取远端文件当前的 Blob SHA，再携带 SHA 调用 DELETE 端点
                 val owner = if (config.repoOwner.isNotBlank()) config.repoOwner else config.username
                 if (owner.isBlank()) return Result.success(false)
 
@@ -701,6 +756,7 @@ class GitSyncService {
         config: GitConfig,
         repoName: String
     ): Result<RepoDetailResponse> {
+        // 步骤 1：输入数据前置清洗与非空校验
         val token = config.token.trim()
         if (token.isBlank()) {
             return Result.failure(Exception("请先输入有效的 GitHub Token"))
@@ -712,12 +768,16 @@ class GitSyncService {
         val authHeader = formatAuthHeader(token)
 
         return try {
+            // 步骤 2：调用 GitHub GET /repos/{owner}/{repo} 进行仓库探针检查
             val response = api.getRepository(authHeader, owner, repoName.trim())
             if (response.isSuccessful && response.body() != null) {
+                // 步骤 2.1：仓库存在且具备读写访问权
                 Result.success(response.body()!!)
             } else if (response.code() == 404) {
+                // 步骤 2.2：目标仓库不存在
                 Result.failure(NoSuchElementException("仓库 $owner/${repoName.trim()} 在 GitHub 上不存在"))
             } else if (response.code() == 401 || response.code() == 403) {
+                // 步骤 2.3：认证失效或缺少 OAuth 范围权限 (需 repo 权限)
                 Result.failure(IllegalAccessException("Token 权限不足或无效 (HTTP ${response.code()})，请确保 Token 勾选了 repo 权限"))
             } else {
                 Result.failure(Exception("检查仓库失败: HTTP ${response.code()} ${response.message()}"))
@@ -735,6 +795,7 @@ class GitSyncService {
         repoName: String,
         isPrivate: Boolean = true
     ): Result<Boolean> {
+        // 步骤 1：Token 校验与授权标头格式化
         val token = config.token.trim()
         if (token.isBlank()) {
             return Result.failure(Exception("请先输入有效的 GitHub Token"))
@@ -742,12 +803,14 @@ class GitSyncService {
         val authHeader = formatAuthHeader(token)
 
         return try {
+            // 步骤 2：装配新建仓库请求体（开启 autoInit 自动创建 README 与默认 main 分支，保障后续能直接提交 commit）
             val request = CreateRepoRequest(
                 name = repoName.trim(),
                 description = "Code snippets synchronized with Snippet Studio Pro",
                 private = isPrivate,
                 autoInit = true
             )
+            // 步骤 3：调用 POST /user/repos 接口
             val response = api.createRepository(authHeader, request)
             if (response.isSuccessful) {
                 Result.success(true)

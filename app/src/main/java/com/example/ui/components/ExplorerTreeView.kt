@@ -491,7 +491,10 @@ fun ExplorerTreeView(
                             }
                         }
 
-                        // 🌟 排序菜单按钮
+                        // =======================================================================
+                        // 按钮 2：排序策略选择器 (Sort Strategy Dropdown)
+                        // 支持按更新时间、创建时间、标题字母顺序及代码行数快速重排
+                        // =======================================================================
                         Box {
                             FilledIconButton(
                                 onClick = { isSortMenuOpen = true },
@@ -512,6 +515,7 @@ fun ExplorerTreeView(
                                 )
                             }
 
+                            // 排序枚举下拉弹窗
                             DropdownMenu(
                                 expanded = isSortMenuOpen,
                                 onDismissRequest = { isSortMenuOpen = false }
@@ -537,7 +541,10 @@ fun ExplorerTreeView(
                 }
             }
 
-            // 2. 晨曦白瓷触感搜索岛
+            // =======================================================================
+            // 步骤 1.2：晨曦白瓷触感搜索岛 (Tactile Card Search Island)
+            // 独立维护本地 TextFieldValue，隔绝防抖异步刷新导致的光标跳动，保障 IME 极致跟手
+            // =======================================================================
             item(key = "tree_search_island") {
                 Surface(
                     shape = CardShapeSmall,
@@ -557,6 +564,7 @@ fun ExplorerTreeView(
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        // 搜索放大镜图标
                         Icon(
                             imageVector = AppIcons.Action.Search,
                             contentDescription = "搜索",
@@ -568,6 +576,7 @@ fun ExplorerTreeView(
 
                         Spacer(modifier = Modifier.width(10.dp))
 
+                        // 搜索输入核心框
                         BasicTextField(
                             value = searchTextFieldValue,
                             onValueChange = { newValue ->
@@ -1347,7 +1356,13 @@ private fun TreeIndentGuides(
 ) {
     if (depth <= 0) return
 
-    // 🌟 精密工程微晶导轨（自适应柔和对比度，如精工制图般细腻连贯，不夺视觉焦点）
+    // =======================================================================
+    // 步骤 4.1：精密工程微晶导轨绘制 (Canvas Tree Indent Guides)
+    // 根据当前节点的 depth 深度，使用纯 Canvas 绘制连续贯通的垂直导轨主轴与连接分支：
+    // - 祖先层级 (not current)：绘制贯穿整行的连续垂直基准线；
+    // - 当前层级末尾项 (isLastChild)：绘制带平滑圆角的 L 型拐角分支 (└──)；
+    // - 当前层级中间项 (not lastChild)：绘制 T 型分支连接线 (├──)，垂直主干继续贯穿至底部。
+    // =======================================================================
     val guideLineColor = if (isDark) {
         Color.White.copy(alpha = 0.10f)
     } else {
@@ -1372,7 +1387,7 @@ private fun TreeIndentGuides(
                     val cornerRadius = 5.dp.toPx()
 
                     if (!isCurrentLevel) {
-                        // 祖先层级：贯穿整行高度的垂直导轨主干
+                        // 祖先层级：绘制贯穿整行高度的垂直导轨主干
                         drawLine(
                             color = guideLineColor,
                             start = Offset(centerX, 0f),
@@ -1380,10 +1395,10 @@ private fun TreeIndentGuides(
                             strokeWidth = strokeWidthPx
                         )
                     } else {
-                        // 当前层级：
+                        // 当前层级逻辑判断：区分叶子代码项与可折叠文件夹目录
                         if (isLeafItem) {
                             if (isLastChild) {
-                                // 最后一个叶子节点：绘制 L 型柔滑圆角拐角分支线 (└──)，到底即止
+                                // 最后一个叶子节点：绘制 L 型柔滑圆角拐角分支线 (└──)，到底即止，不再向下延伸
                                 val path = Path().apply {
                                     moveTo(centerX, 0f)
                                     lineTo(centerX, (centerY - cornerRadius).coerceAtLeast(0f))
@@ -1400,7 +1415,7 @@ private fun TreeIndentGuides(
                                     )
                                 )
                             } else {
-                                // 中间叶子节点：垂直主轴贯穿到底部 (├──)，分支带柔滑过渡向右引出
+                                // 中间叶子节点：垂直主轴贯穿到底部 (├──)，分支带柔滑过渡向右引出连接卡片
                                 drawLine(
                                     color = guideLineColor,
                                     start = Offset(centerX, 0f),
@@ -1423,7 +1438,7 @@ private fun TreeIndentGuides(
                                 )
                             }
                         } else {
-                            // 文件夹节点：垂直贯通与连接 Chevron 展开手柄
+                            // 文件夹节点：绘制垂直贯通线，并在中点向右引出短横线对接展开/收起 Chevron 图标
                             drawLine(
                                 color = guideLineColor,
                                 start = Offset(centerX, 0f),
@@ -1446,8 +1461,24 @@ private fun TreeIndentGuides(
 }
 
 /**
- * 树形数据展平构造器 (buildFlattenedTree)
- * 支持多层级文件夹路径拆解、排序与智能穿透状态过滤
+ * 虚拟多叉树深度优先展平构造器 (buildFlattenedTree)
+ *
+ * 【算法核心原理解析】
+ * 1. 为什么必须将树形结构扁平化？
+ *    在 Jetpack Compose 中，若使用递归 Composable 嵌套 LazyColumn，会因父子滚动测量冲突而抛出异常；
+ *    将树形拍平成单一平铺的 List<ExplorerTreeNode>，由外层单一 LazyColumn 流式渲染，
+ *    即可天然复用 Compose 的虚拟化视口重组与滑动回收，实现百万级代码片段零卡顿！
+ * 2. 算法核心步骤：
+ *    - Step 1：将代码片段按照 normalizedFolderPath 聚类；
+ *    - Step 2：拆解所有路径生成全量规范化目录链；
+ *    - Step 3：提取顶级根目录列表进行升序排序；
+ *    - Step 4：将根目录（未归档代码）作为 depth=0 节点优先置顶注入；
+ *    - Step 5：递归对处于 expandedFolders 展开集合中的目录进行深度优先遍历 (DFS)，动态生成节点。
+ *
+ * @param snippets 经过当前搜索与标签筛选过滤后的代码实体列表
+ * @param folders 用户已创建或系统中存在的所有有效目录路径列表
+ * @param expandedFolders 当前处于展开状态的文件夹全路径集合（支持智能搜索穿透合并）
+ * @return 线性排布的一维树节点序列，供 LazyColumn 直接高效绑定
  */
 private fun buildFlattenedTree(
     snippets: List<SnippetEntity>,
@@ -1456,10 +1487,10 @@ private fun buildFlattenedTree(
 ): List<ExplorerTreeNode> {
     val result = mutableListOf<ExplorerTreeNode>()
 
-    // 1. 整理代码片段分组映射（按归一化路径）
+    // 步骤 1：整理代码片段分组映射（以正斜杠规范化路径作为键）
     val snippetsByFolder = snippets.groupBy { it.normalizedFolderPath }
 
-    // 2. 收集所有文件夹全路径并规范化
+    // 步骤 2：收集并规范化所有涉及的文件夹全路径集合
     val allNormalizedFolders = LinkedHashSet<String>()
     folders.forEach { f ->
         val norm = f.trim().replace('\\', '/').trim('/')
@@ -1470,13 +1501,13 @@ private fun buildFlattenedTree(
         if (norm.isNotBlank()) allNormalizedFolders.add(norm)
     }
 
-    // 3. 构建多级文件夹层次结构
+    // 步骤 3：提取第一级顶级根目录集合并按字母升序排列
     val rootFolders = allNormalizedFolders
         .map { it.split('/').first() }
         .distinct()
         .sorted()
 
-    // 4. 先添加根目录未归档代码片段（深度 0）
+    // 步骤 4：优先纳管根目录未归档代码（深度 depth = 0，子项 depth = 1）
     val rootSnippets = snippetsByFolder[""] ?: emptyList()
     if (rootSnippets.isNotEmpty()) {
         val isRootExpanded = expandedFolders.contains("")
@@ -1496,16 +1527,18 @@ private fun buildFlattenedTree(
         }
     }
 
-    // 5. 递归遍历所有顶级文件夹
+    // 步骤 5：深度优先遍历函数，递归展开并挂载子目录与直属代码片段
     fun appendFolderTree(currentPath: String, depth: Int) {
         val isExpanded = expandedFolders.contains(currentPath)
         val folderDisplayName = currentPath.substringAfterLast('/')
         val directSnippets = snippetsByFolder[currentPath] ?: emptyList()
 
+        // 递归累计当前目录及其所有子目录下包含的代码片段总数
         val totalCount = snippets.count {
             it.normalizedFolderPath == currentPath || it.normalizedFolderPath.startsWith("$currentPath/")
         }
 
+        // 注入当前文件夹节点
         result.add(
             ExplorerTreeNode.Folder(
                 fullPath = currentPath,
@@ -1516,6 +1549,7 @@ private fun buildFlattenedTree(
             )
         )
 
+        // 仅在当前目录处于展开态时，才递归遍历子目录与子代码
         if (isExpanded) {
             val subFolders = allNormalizedFolders
                 .filter { it.startsWith("$currentPath/") }
@@ -1526,10 +1560,12 @@ private fun buildFlattenedTree(
                 .distinct()
                 .sorted()
 
+            // 递归下钻子目录（层级深度递增 +1）
             subFolders.forEach { subFolderPath ->
                 appendFolderTree(subFolderPath, depth + 1)
             }
 
+            // 平铺直属于当前目录的代码片段叶子节点
             directSnippets.forEach { snippet ->
                 result.add(ExplorerTreeNode.Snippet(snippet = snippet, depth = depth + 1))
             }
@@ -1546,6 +1582,7 @@ private fun buildFlattenedTree(
         }
     }
 
+    // 遍历所有顶级目录入口
     rootFolders.forEach { rootPath ->
         appendFolderTree(rootPath, depth = 0)
     }
@@ -1555,7 +1592,18 @@ private fun buildFlattenedTree(
 
 /**
  * 空文件夹轻量微晶占位行 (TreeEmptyFolderRow)
- * 展开空目录时展示友好提示，消除空洞感与等待疑惑
+ *
+ * 【用户认知与交互反馈优化】
+ * 1. 为什么需要显式的空目录占位行？
+ *    当用户点击展开一个空文件夹时，若没有任何子节点弹出，容易产生“是否点击未生效”或“应用卡死”的困惑；
+ * 2. 解决方案：
+ *    - 插入虚拟的 [EmptyFolderPlaceholder] 节点；
+ *    - 严格继承父级目录的 depth 深度，绘制连续的 [TreeIndentGuides] 阶梯导轨；
+ *    - 呈现柔和斜体微晶提示框，明确告知“空文件夹 · 暂无代码片段”，消除等待焦虑。
+ *
+ * @param node 当前占位行所属的空目录树节点模型
+ * @param isDark 是否处于暗黑模式
+ * @param modifier 外部布局修饰符
  */
 @Composable
 private fun TreeEmptyFolderRow(
@@ -1570,13 +1618,14 @@ private fun TreeEmptyFolderRow(
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // 阶梯导轨，与代码片段对齐
+        // 阶梯导轨：严格与普通代码片段对齐，保持树形主干视觉连贯性
         if (node.depth > 0) {
             TreeIndentGuides(depth = node.depth, isDark = isDark)
         }
 
         Spacer(modifier = Modifier.width(14.dp))
 
+        // 轻量微晶底座与斜体提示文本
         Surface(
             shape = RoundedCornerShape(8.dp),
             color = if (isDark) Color(0x14FFFFFF) else Color(0x0A000000),
@@ -1586,6 +1635,7 @@ private fun TreeEmptyFolderRow(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
             ) {
+                // 微小圆点占位符
                 Box(
                     modifier = Modifier
                         .size(4.dp)

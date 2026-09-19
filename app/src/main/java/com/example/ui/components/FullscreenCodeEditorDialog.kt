@@ -127,10 +127,15 @@ fun FullscreenCodeEditorDialog(
     onOpenSnapshotHistory: ((SnippetEntity) -> Unit)? = null,
     onSave: (id: Long, title: String, category: String, content: String, isStarred: Boolean, tags: String) -> Unit
 ) {
+    // Android 上下文对象
     val context = LocalContext.current
+    // 注入触觉反馈调度器：用于物理微震、操作确认与保存成功震感
     val haptics = rememberAppHaptics()
+    // 本地持久化配置项（如折行配置、上次所选语言等）
     val preferences = remember { com.example.data.local.GitPreferences(context) }
+    // 软件键盘控制器：用于点击收起键盘或特定操作时主动隐藏软键盘
     val keyboardController = LocalSoftwareKeyboardController.current
+    // 缓存当前选定代码主题的色彩方案（避免重组重复计算）
     val themeColors = remember(themeType) { CodeThemes.getTheme(themeType) }
     val coroutineScope = rememberCoroutineScope()
 
@@ -162,17 +167,21 @@ fun FullscreenCodeEditorDialog(
         }
     }
 
+    // 状态机：标题、分类、正文、星标与标签
     var title by remember(snippet) { mutableStateOf(snippet?.title ?: "") }
     var selectedCategory by remember(snippet) { mutableStateOf(snippet?.category ?: "Markdown") }
     var content by remember(snippet) { mutableStateOf(snippet?.content ?: "") }
     var isStarred by remember(snippet) { mutableStateOf(snippet?.isStarred ?: false) }
     var tags by remember(snippet) { mutableStateOf(snippet?.tags ?: "") }
 
+    // 记录初始标题，用于判断新建时用户是否主动改写过标题
     val initialTitle = remember(snippet) { snippet?.title ?: "" }
 
     // 🌟 退出自动保存函数：若存在变动或新建有效内容则自动落盘并排队触发静默推送备份，绝不丢数据
     val handleExitWithAutoSave: () -> Unit = {
+        // 步骤 1：判断当前是否属于已存在的历史代码片段（id > 0）
         val isExistingSnippet = snippet != null && snippet.id > 0L
+        // 步骤 2：对已存在代码实体进行脏数据差分检验（内容、标题、语言或标签是否发生任何变动）
         val hasChangesOnExisting = isExistingSnippet && (
             content != snippet!!.content ||
             title != snippet.title ||
@@ -185,29 +194,39 @@ fun FullscreenCodeEditorDialog(
         val hasMeaningfulContent = content.isNotBlank()
         val hasContentOnNew = !isExistingSnippet && (hasMeaningfulContent || hasExplicitTitleChange)
 
+        // 步骤 3：播放平滑弹簧收起退出动画，动画结束后再真正执行落盘或退出逻辑
         dismissWithAnimation {
             if (hasChangesOnExisting) {
+                // 已有代码修改：轻触 tick 反馈并触发保存落盘
                 haptics.tick()
                 onSave(snippet!!.id, title, selectedCategory, content, isStarred, tags)
             } else if (hasContentOnNew) {
+                // 新建有效代码：confirm 触感确认并提交新建（id 传 0L 由 Room 自增生成）
                 haptics.confirm()
                 onSave(0L, title, selectedCategory, content, isStarred, tags)
             } else {
+                // 无效空内容退出：直接销毁退场，不产生物理空文件
                 haptics.tick()
                 onDismiss()
             }
         }
     }
 
+    // 编辑器内部预览模式开关（仅针对 Markdown 与 HTML 网页）
     var isEditorPreviewMode by remember(selectedCategory) { mutableStateOf(false) }
+    // 全屏巨幕预览模态框显隐状态
     var isFullscreenPreviewOpen by remember { mutableStateOf(false) }
+    // 底层 Sora CodeEditor 控件弱引用缓存，用于执行撤销/重做与特定位置文本插入
     var editorRef by remember { mutableStateOf<CodeEditor?>(null) }
+    // 语言下拉选单展开状态
     var isLanguageMenuExpanded by remember { mutableStateOf(false) }
 
+    // 智能推断：当前是否为 Markdown 格式
     val isMarkdownSnippet = remember(selectedCategory) {
         selectedCategory.equals("Markdown", ignoreCase = true)
     }
 
+    // 智能推断：当前是否为 HTML 格式或包含 HTML DOM 标签特征
     val isHtmlSnippet = remember(selectedCategory, content) {
         selectedCategory.equals("HTML", ignoreCase = true) ||
             content.contains("<html", ignoreCase = true) ||
@@ -215,6 +234,7 @@ fun FullscreenCodeEditorDialog(
             content.contains("<div", ignoreCase = true)
     }
 
+    // 是否支持一键渲染预览
     val isPreviewSupported = isHtmlSnippet || isMarkdownSnippet
 
     // 🌟 性能调优：采用零堆分配单趟计数，杜绝打字时高频调用 split("\n") 与 toByteArray 导致海量 String/byte 数组垃圾与 GC 停顿
@@ -228,7 +248,9 @@ fun FullscreenCodeEditorDialog(
             count
         }
     }
+    // 字符数：直接通过内部 String.length 零开销读取
     val charCount = remember(content) { content.length }
+    // 字节数：根据 UTF-8 变长编码单趟迭代累加，彻底杜绝 toByteArray() 频繁分配大 byte 数组
     val byteCount = remember(content) {
         var bytes = 0
         for (i in 0 until content.length) {
@@ -350,12 +372,12 @@ fun FullscreenCodeEditorDialog(
                         )
                     }
 
-                    // 右侧工具快捷键组
+                    // 右侧工具快捷键组：时光机快照、折行、排版、全屏预览与保存提交
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        // 本地历史快照时光机入口 (最近 2 次备份)
+                        // 快捷工具 1：本地历史快照时光机入口 (仅在编辑既有代码片段且支持快照时呈现)
                         if (snippet != null && snippet.id > 0 && onOpenSnapshotHistory != null) {
                             IconButton(
                                 onClick = {
@@ -375,7 +397,7 @@ fun FullscreenCodeEditorDialog(
                             }
                         }
 
-                        // 代码自动折行开关
+                        // 快捷工具 2：代码自动折行开关（在长行自动断行与水平自由滑动之间切换）
                         IconButton(
                             onClick = {
                                 haptics.tick()
@@ -404,7 +426,7 @@ fun FullscreenCodeEditorDialog(
                             )
                         }
 
-                        // 一键代码格式化美化
+                        // 快捷工具 3：一键代码格式化与缩进对齐美化 (CodeFormatter)
                         IconButton(
                             onClick = {
                                 haptics.confirm()
@@ -426,7 +448,7 @@ fun FullscreenCodeEditorDialog(
                             )
                         }
 
-                        // 全屏预览
+                        // 快捷工具 4：全屏纯净预览巨幕
                         IconButton(
                             onClick = {
                                 haptics.tick()
@@ -445,7 +467,7 @@ fun FullscreenCodeEditorDialog(
                             )
                         }
 
-                        // 保存主操作按钮
+                        // 快捷工具 5：保存主操作按钮 —— 激发 success 触感并执行退场与落盘保存
                         FilledTonalButton(
                             onClick = {
                                 haptics.success()
@@ -769,18 +791,21 @@ fun FullscreenCodeEditorDialog(
                     }
                 }
 
-                // 5. 核心代码编辑器画卷（占满全部垂直剩余空间）
+                // 步骤五：核心代码编辑器画卷（通过 weight(1f) 撑满全部纵向可视空间）
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
                 ) {
                     if (isPreviewSupported && isEditorPreviewMode) {
+                        // 模式 A：富文本 / Markdown / HTML 离线沙箱安全预览
                         HtmlPreviewView(
                             htmlContent = content,
                             contentType = if (isMarkdownSnippet) PreviewContentType.MARKDOWN else PreviewContentType.HTML,
+                            // 主题背景：深色下完全贴合 OLED 关断像素 Pure Black
                             previewBg = if (themeType == CodeThemeType.CLEAN_LIGHT) PreviewBackground.LIGHT else PreviewBackground.OLED_BLACK,
                             modifier = Modifier.fillMaxSize(),
+                            // 实时任务列表复选框双向回写：勾选/取消勾选时自动同步更新源码文本与底层编辑器缓冲区
                             onTaskToggle = { lineIndex, isChecked ->
                                 val updated = com.example.ui.markdown.MarkdownTaskHelper.toggleTaskAtLine(
                                     content = content,
@@ -794,6 +819,7 @@ fun FullscreenCodeEditorDialog(
                             }
                         )
                     } else {
+                        // 模式 B：高性能原生代码编辑器（基于 Sora Editor 嵌入封装）
                         val codeLang = remember(selectedCategory) {
                             CodeLanguage.fromDisplayName(selectedCategory)
                         }
@@ -807,9 +833,11 @@ fun FullscreenCodeEditorDialog(
                             isWordWrap = isWordWrap,
                             hasBorder = false,
                             hasRoundedCorners = false,
+                            // 用户键入变动回调：实时更新 Compose 状态机
                             onContentChange = { newContent ->
                                 content = newContent
                             },
+                            // 编辑器生命周期就绪回调：捕获底层原生 View 句柄用于高级操作
                             onEditorReady = { editor ->
                                 editorRef = editor
                             },
@@ -818,7 +846,7 @@ fun FullscreenCodeEditorDialog(
                     }
                 }
 
-                // 6 & 7. 移动端快捷输入辅助符号条 + 状态信息行 + 全面屏手势安全底座（统一 Dock 封装）
+                // 步骤六与七：移动端快捷输入辅助符号条 + 实时状态信息行 + 全面屏手势小白条安全底座（统一 Dock 封装）
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surface
@@ -826,14 +854,16 @@ fun FullscreenCodeEditorDialog(
                     Column(
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        // 仅在非渲染模式（编写源码模式）展示快捷输入辅助符号条；渲染只读模式下平滑折叠，杜绝误触与内容篡改
+                        // 仅在编写源码模式下展示辅助符号条；富文本/HTML 渲染只读模式下平滑折叠，防止误触篡改源码
                         AnimatedVisibility(
                             visible = !isEditorPreviewMode,
                             enter = expandVertically() + fadeIn(),
                             exit = shrinkVertically() + fadeOut()
                         ) {
+                            // 快捷辅助符号栏：支持撤销、重做、收起键盘与各语言高频符号输入
                             CodeSymbolAccessoryBar(
                                 category = selectedCategory,
+                                // 插入符号回调：优先通过 Sora CodeEditor 插入光标处，降级为末尾追加
                                 onInsertSymbol = { sym ->
                                     haptics.tick()
                                     editorRef?.let { ed ->
@@ -846,6 +876,7 @@ fun FullscreenCodeEditorDialog(
                                         content += sym
                                     }
                                 },
+                                // 撤销 Undo 操作
                                 onUndo = {
                                     haptics.tick()
                                     try {
@@ -856,6 +887,7 @@ fun FullscreenCodeEditorDialog(
                                         }
                                     } catch (_: Exception) {}
                                 },
+                                // 重做 Redo 操作
                                 onRedo = {
                                     haptics.tick()
                                     try {
@@ -866,6 +898,7 @@ fun FullscreenCodeEditorDialog(
                                         }
                                     } catch (_: Exception) {}
                                 },
+                                // 主动收起软键盘
                                 onHideKeyboard = {
                                     haptics.tick()
                                     keyboardController?.hide()
@@ -877,7 +910,7 @@ fun FullscreenCodeEditorDialog(
                             )
                         }
 
-                        // 7. 状态信息行（字符统计 / 编码）
+                        // 步骤七：状态信息行（字符统计 / 行数 / 字节数 / 编码 / 语言）
                         // 左右边距 18dp 防窄边框误触，垂直匀称居中呈现于手势小白条上方
                         Row(
                             modifier = Modifier
@@ -900,7 +933,7 @@ fun FullscreenCodeEditorDialog(
                             )
                         }
 
-                        // 8. 全面屏手势横条沉浸底座（仅在键盘收起时垫高 20dp，手势小白条安坐于此，绝不遮挡按键与状态）
+                        // 步骤八：全面屏手势横条沉浸底座（仅在键盘收起时垫高 20dp，小白条悬浮于此，防止遮挡）
                         if (gestureBottomPadding > 0.dp) {
                             Spacer(
                                 modifier = Modifier
@@ -946,7 +979,19 @@ fun FullscreenCodeEditorDialog(
 }
 
 /**
- * 编程快捷辅助键盘栏：针对小米等移动设备输入长括号、冒号、分号等难找符号的专属提效工具条
+ * 编程快捷辅助键盘栏 (CodeSymbolAccessoryBar)
+ *
+ * 【移动端输入痛点与硬件协同设计】
+ * 1. 移动端软键盘输入大括号 {}、方括号 []、反引号 `、lambda 箭头 ->、分号 ; 极为繁琐且容易输错；
+ * 2. 本组件针对当前编辑的语言上下文，智能动态派发该语言最核心的高频语法符号列表；
+ * 3. 敲击每个符号按键触发 selectionTick 清脆微动机械触感，带来如客制化机械键盘般的击键确认感。
+ *
+ * @param onInsertSymbol 插入符号文本回调
+ * @param onUndo 触发撤销操作回调
+ * @param onRedo 触发重做操作回调
+ * @param onHideKeyboard 主动收起输入法软键盘回调
+ * @param category 当前代码片段的语法分类（如 kotlin、python、markdown 等）
+ * @param modifier 外部布局修饰符
  */
 @Composable
 fun CodeSymbolAccessoryBar(
@@ -957,37 +1002,49 @@ fun CodeSymbolAccessoryBar(
     category: String = "",
     modifier: Modifier = Modifier
 ) {
+    // 注入触觉反馈调度器
     val haptics = rememberAppHaptics()
+    // 智能符号表推导：根据语法语言定制符号流
     val symbols = remember(category) {
         val cat = category.trim().lowercase()
         when {
+            // Markdown / 文档标记：标题井号、粗体、代码块、任务复选框、引用与超链接
             cat.contains("markdown") || cat == "md" -> {
                 listOf("#", "##", "**", "`", "```", "- [ ] ", "> ", "|", "-", "1. ", "[]()", "![]()", "*", "---")
             }
+            // Python：冒号、函数定义 def、类引用 self.、常用操作符与缩进 Tab
             cat.contains("python") || cat == "py" -> {
                 listOf(":", "def ", "self.", "in ", "==", "!=", "+=", "(", ")", "[", "]", "{", "}", "\"", "'", "->", "_", "Tab")
             }
+            // Kotlin / Java：声明关键字、空安全操作符 ?.、Elvis 操作符 ?:、作用域大括号与分号
             cat.contains("kotlin") || cat == "kt" || cat.contains("java") -> {
                 listOf("val ", "var ", "fun ", "?. ", "?:", "::", "->", "{", "}", "(", ")", "[", "]", ";", "=", "\"", "'", "$", "Tab")
             }
+            // HTML / XML：开闭标签闭合符号、常用容器、属性等
             cat.contains("html") || cat.contains("xml") -> {
                 listOf("</", "/>", ">", "<", "div", "span", "class=\"\"", "id=\"\"", "<!--", "-->", "=", "\"", "!", "Tab")
             }
+            // SQL：标准 DML/DQL 关键字与逗号分号
             cat.contains("sql") -> {
                 listOf("SELECT ", "FROM ", "WHERE ", "AND ", "OR ", "INSERT ", "UPDATE ", "DELETE ", "*", ",", "'", ";", "=", "(", ")")
             }
+            // JSON：键值对引号、冒号、结构大括号与布尔字面量
             cat.contains("json") -> {
                 listOf("\"", ":", ",", "{", "}", "[", "]", "true", "false", "null")
             }
+            // CSS：属性冒号、分号、选择器前缀与尺寸单位
             cat.contains("css") -> {
                 listOf(":", ";", "{", "}", "#", ".", "px", "%", "rem", "!", "rgba", "/* */", "Tab")
             }
+            // JavaScript / TypeScript：ES6 箭头、严格全等、解构与模板字符串反引号
             cat.contains("javascript") || cat.contains("typescript") || cat == "js" || cat == "ts" -> {
                 listOf("const ", "let ", "=>", "===", "!==", "{", "}", "(", ")", "[", "]", ";", "`", "\"", "'", "$", "Tab")
             }
+            // Rust：所有权修饰 let mut、生命周期、路径限定 :: 与引用 &
             cat.contains("rust") || cat == "rs" -> {
                 listOf("fn ", "let mut ", "->", "=>", "::", "{", "}", "(", ")", "&", "*", ";", "_", "Tab")
             }
+            // Go：短变量声明 :=、错误断言与并发通道
             cat.contains("go") || cat.contains("golang") -> {
                 listOf("func ", ":=", "err != nil", "return ", "{", "}", "(", ")", "[", "]", "*", "&", ";", "Tab")
             }
@@ -1027,7 +1084,7 @@ fun CodeSymbolAccessoryBar(
             }
         }
 
-        // 重做 Redo
+        // 工具按键 2：重做 Redo 历史操作
         Surface(
             shape = RoundedCornerShape(8.dp),
             color = MaterialTheme.colorScheme.surface,
@@ -1035,6 +1092,7 @@ fun CodeSymbolAccessoryBar(
                 .size(32.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .clickable {
+                    // 轻触震动反馈
                     haptics.lightImpact()
                     onRedo()
                 }
@@ -1050,7 +1108,7 @@ fun CodeSymbolAccessoryBar(
             }
         }
 
-        // 收起键盘
+        // 工具按键 3：主动隐藏收起系统软键盘（释放下方视野便于沉浸阅读）
         Surface(
             shape = RoundedCornerShape(8.dp),
             color = MaterialTheme.colorScheme.surface,
@@ -1058,6 +1116,7 @@ fun CodeSymbolAccessoryBar(
                 .size(32.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .clickable {
+                    // 微触感震动反馈
                     haptics.subtle()
                     onHideKeyboard()
                 }
@@ -1073,7 +1132,7 @@ fun CodeSymbolAccessoryBar(
             }
         }
 
-        // 分隔微线
+        // 竖向视觉分割微线：区分操作控制类按钮与符号插入类按钮
         Box(
             modifier = Modifier
                 .width(1.dp)
@@ -1081,7 +1140,7 @@ fun CodeSymbolAccessoryBar(
                 .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
         )
 
-        // 常用编程符号列表（敲击伴随清脆微动机械触感，如客制化机械键盘）
+        // 动态语法符号流水按钮组（敲击伴随清脆微动机械触感，如客制化机械键盘青轴回弹）
         symbols.forEach { sym ->
             Surface(
                 shape = RoundedCornerShape(8.dp),
@@ -1090,7 +1149,9 @@ fun CodeSymbolAccessoryBar(
                     .height(32.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .clickable {
+                        // 触发高频机械打字清脆刻度微震 selectionTick
                         haptics.selectionTick()
+                        // 针对 Tab 特殊键自动展开为 4 个空格，保持统一的代码规范缩进
                         if (sym == "Tab") {
                             onInsertSymbol("    ")
                         } else {

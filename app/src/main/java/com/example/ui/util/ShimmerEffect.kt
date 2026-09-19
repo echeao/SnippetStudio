@@ -18,18 +18,29 @@ import androidx.compose.ui.graphics.Color
 
 /**
  * 旗舰级 120Hz 柔和微光扫掠骨架屏动效 (Skeleton Shimmer Modifier)
- * 专为小米17 高刷 OLED 屏深度优化，动效周期 1100ms，消除等待白屏感与视觉生硬感
+ *
+ * 【底层渲染与硬件协同原理】：
+ * 1. 消除冷启动与加载白屏：在网络请求或数据库慢查询过程中，以动态微光骨架屏占据视口，极大降低用户主观等待焦虑；
+ * 2. 纯 Compose 矢量渐变计算：利用 [Brush.linearGradient] 动态改变起点与终点 Offset 坐标，避免传统的 Bitmap 贴图导致的内存与 GC 压力；
+ * 3. 小米 17 屏幕视觉特调：暗黑模式下采用深邃的太空蓝黑色彩阶梯，高光处适度提升对比度，在 LTPO OLED 屏上呈现如流光般的奢华质感。
+ *
+ * @param isLoading 当前是否处于加载状态，若为 false 则快速旁路（Fast Return）原 Modifier，避免无谓的动画重组
  */
 fun Modifier.shimmerLoading(
     isLoading: Boolean = true
 ): Modifier = composed {
+    // 步骤一：若已结束加载，立即返回自身，注销无限动画循环以促使 LTPO 屏幕降频节能
     if (!isLoading) return@composed this
 
+    // 步骤二：创建无限循环过渡动画状态机 (InfiniteTransition)
     val transition = rememberInfiniteTransition(label = "shimmer_transition")
+
+    // 步骤三：驱动线性偏移标量从 0f 匀滑过渡至 1000f（周期 1100ms）
     val translateAnim by transition.animateFloat(
         initialValue = 0f,
         targetValue = 1000f,
         animationSpec = infiniteRepeatable(
+            // 采用加速-减速曲线 (FastOutSlowInEasing)，模拟真实物理光束掠过物体的反光节奏
             animation = tween(
                 durationMillis = 1100,
                 easing = FastOutSlowInEasing
@@ -39,27 +50,33 @@ fun Modifier.shimmerLoading(
         label = "shimmer_translate"
     )
 
+    // 步骤四：通过 MaterialTheme 表面色亮度判定当前是否处于暗夜环境
     val isDark = MaterialTheme.colorScheme.surface.red < 0.5f
 
+    // 步骤五：选取三段式流光渐变调色板（两端深，中央亮）
     val shimmerColors = if (isDark) {
         listOf(
-            Color(0xFF131A2B),
-            Color(0xFF222D46),
-            Color(0xFF131A2B)
+            Color(0xFF131A2B), // 底色：深海蓝黑
+            Color(0xFF222D46), // 高光：微光掠过亮青蓝
+            Color(0xFF131A2B)  // 尾部：回归深海蓝黑
         )
     } else {
         listOf(
-            Color(0xFFE2E8F0),
-            Color(0xFFF1F5F9),
-            Color(0xFFE2E8F0)
+            Color(0xFFE2E8F0), // 浅灰底色
+            Color(0xFFF1F5F9), // 亮白微光
+            Color(0xFFE2E8F0)  // 浅灰底色
         )
     }
 
+    // 步骤六：以 45 度对角线方向动态计算渐变着色器的起始与终止物理坐标
     val brush = Brush.linearGradient(
         colors = shimmerColors,
+        // 起始点向后偏移 250px 形成光束宽度
         start = Offset(translateAnim - 250f, translateAnim - 250f),
+        // 终点跟随动画当前标量移动
         end = Offset(translateAnim, translateAnim)
     )
 
+    // 步骤七：将线性渐变画刷应用为组件背景
     this.background(brush)
 }

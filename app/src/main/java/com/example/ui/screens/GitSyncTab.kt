@@ -102,11 +102,22 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 同步与代码仓库中心视图模式
+ * 同步与代码仓库中心视图模式 (RepoCenterMode)
+ *
+ * 模式定义：
+ * - CLOUD_GIT: 依托 GitHub REST API（Gists / Repositories），将本地代码资产持久化漫游至云端；
+ * - LOCAL_VAULT: 依托 Android SAF 框架授权物理目录，实现明文源码直接落盘至手机外部磁盘。
  */
 enum class RepoCenterMode {
-    CLOUD_GIT,    // GitHub 云端双向同步
-    LOCAL_VAULT   // 手机本地代码仓库总线
+    /**
+     * GitHub 云端双向同步模式：支持 Gist 独立片段与结构化仓库全量同步
+     */
+    CLOUD_GIT,
+
+    /**
+     * 手机本地代码仓库总线模式：支持任意持久授权物理目录的冷热扫描与物理落盘导出
+     */
+    LOCAL_VAULT
 }
 
 /**
@@ -174,9 +185,17 @@ fun GitSyncTab(
 ) {
     val context = LocalContext.current
     val haptics = rememberAppHaptics()
+
+    // =======================================================================
+    // 状态机层：管理双轨模式、Token 凭据明密文、远端仓库校验与系统弹窗
+    // =======================================================================
+    // 视图模式使用 rememberSaveable，确保屏幕旋转或配置变更时不丢失当前所在子 Tab
     var selectedMode by rememberSaveable { mutableStateOf(RepoCenterMode.CLOUD_GIT) }
+    // 同步审计日志流展开/折叠状态，默认截断仅展示前 3 条避免过长滑动
     var isSyncHistoryExpanded by remember { mutableStateOf(false) }
+    // 缓冲用户当前编辑的 Personal Access Token，避免每次敲字直接触发全量状态更新
     var tokenInput by remember(uiState.gitConfig.token) { mutableStateOf(uiState.gitConfig.token) }
+    // 密码输入框可见性切换标志
     var isTokenVisible by remember { mutableStateOf(false) }
     var showTokenHelpDialog by remember { mutableStateOf(false) }
     var showDisconnectDialog by remember { mutableStateOf(false) }
@@ -184,12 +203,16 @@ fun GitSyncTab(
 
     val hasLocalFolder = !uiState.localFolderUri.isNullOrBlank()
 
+    // 统计内存内部与本地物理磁盘片段数量分布 (通过 remember 缓存，避免每次 recomposition 遍历列表)
     val internalCount = remember(uiState.snippets) {
         uiState.snippets.count { it.storageSource != "LOCAL_DISK" || it.localFileUri.isNullOrBlank() }
     }
     val diskCount = uiState.snippets.size - internalCount
 
-    // SAF 手机本地文件夹选择器 Launcher
+    // =======================================================================
+    // SAF 存储访问框架：获取用户授予的特定物理目录永久持久化访问权限
+    // 使用 OpenDocumentTree() 无需读写外置全盘权限，严格契合 Google Play 与国内应用市场合规红线
+    // =======================================================================
     val folderPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
@@ -200,6 +223,7 @@ fun GitSyncTab(
         }
     }
 
+    // 仓库模式输入状态缓存
     var repoNameInput by remember(uiState.gitConfig.repoName) { mutableStateOf(uiState.gitConfig.repoName) }
     var branchInput by remember(uiState.gitConfig.branch) { mutableStateOf(uiState.gitConfig.branch) }
 
@@ -211,6 +235,7 @@ fun GitSyncTab(
     var showCreateRepoDialog by remember { mutableStateOf(false) }
     var createRepoTargetName by remember { mutableStateOf("") }
 
+    // 上次同步时间格式化展示
     val formattedLastSync = remember(uiState.gitConfig.lastSyncTime) {
         if (uiState.gitConfig.lastSyncTime > 0) {
             val sdf = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
@@ -225,7 +250,9 @@ fun GitSyncTab(
     val isDark = isDarkTheme ?: (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
     val fieldBgColor = if (isDark) Color(0xFF131A26) else Color(0xFFF1F5F9)
 
-    // Token 获取向导弹窗
+    // =======================================================================
+    // 弹窗 1：GitHub 个人访问令牌 (PAT) 获取操作向导弹窗
+    // =======================================================================
     if (showTokenHelpDialog) {
         AlertDialog(
             onDismissRequest = { showTokenHelpDialog = false },
@@ -248,7 +275,12 @@ fun GitSyncTab(
         )
     }
 
-    // 断开连接二次确认弹窗
+    // =======================================================================
+    // 弹窗 2：断开 GitHub 账户连接二次确认对话框 (防误触与凭据隔离保护)
+    // 设计考量：
+    // - 防止用户误触断开导致本地凭证丢失需要重新输入 Token。
+    // - 明确告知用户断开仅影响云端同步，本地数据与代码片段完好无损，缓解用户数据丢失焦虑。
+    // =======================================================================
     if (showDisconnectDialog) {
         AlertDialog(
             onDismissRequest = { showDisconnectDialog = false },
@@ -272,7 +304,12 @@ fun GitSyncTab(
         )
     }
 
-    // 远程仓库不存在时，一键新建并绑定弹窗向导
+    // =======================================================================
+    // 弹窗 3：远程仓库不存在时，一键自动初始化并绑定远程 Repo 向导
+    // 核心机制：
+    // - 容错自愈流程：当用户输入的新仓库名在 GitHub 远端不存在时，后端抛出 404 异常。
+    // - 闭环体验：不直接报错，而是拦截异常弹出此向导，引导用户在云端一键建立同名私有仓库并完成本地与远端分支绑定。
+    // =======================================================================
     if (showCreateRepoDialog) {
         AlertDialog(
             onDismissRequest = { showCreateRepoDialog = false },
@@ -328,7 +365,10 @@ fun GitSyncTab(
         )
     }
 
-    // 解除本地文件夹绑定确认弹窗
+    // =======================================================================
+    // 弹窗 4：解除本地物理磁盘目录挂载确认弹窗
+    // 安全红线：仅解除当前 App 对 SAF DocumentTree 的 Uri 持久访问授权，绝不删除外部物理文件。
+    // =======================================================================
     if (showUnlinkDialog) {
         AlertDialog(
             onDismissRequest = { showUnlinkDialog = false },
@@ -401,6 +441,8 @@ fun GitSyncTab(
                 }
 
                 // 右上角状态胶囊：根据当前模式自适应
+                // 1. CLOUD_GIT 模式：若已连接且同步过则以微晶小卡片呈现格式化的上次同步时间戳；未连接时呈现幽灵灰。
+                // 2. LOCAL_VAULT 模式：基于本地物理目录是否存在及自动化落盘开关，展示微型三色指示灯（已就绪/未激活/未绑定）。
                 if (selectedMode == RepoCenterMode.CLOUD_GIT) {
                     if (isConnected && formattedLastSync.isNotBlank()) {
                         Surface(
@@ -439,6 +481,7 @@ fun GitSyncTab(
                         )
                     }
                 } else {
+                    // 本地物理仓库状态徽标 (三色指示灯系统)
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = (if (hasLocalFolder && uiState.isLocalFolderEnabled) BrandEmerald else MaterialTheme.colorScheme.surfaceVariant).copy(alpha = if (isDark) 0.16f else 0.22f),
@@ -482,7 +525,10 @@ fun GitSyncTab(
             }
         }
 
-        // 🌟 顶部二级分段控制器：GitHub 云端 vs 本地磁盘仓库
+        // 🌟 顶部二级分段控制器：GitHub 云端漫游中枢 vs 手机本地物理磁盘仓库
+        // 设计哲学：
+        // 1. 双模态无缝切换：将远程云端代码片段协作与手机本地文件系统（SAF）解耦呈现，满足开发者不同安全等级与离线场景需求。
+        // 2. 交互体验：切换时伴随 Xiaomi 17 线性马达语义化 tick() 触感回馈，提升操作明确感。
         item {
             val modes = listOf(
                 RepoCenterMode.CLOUD_GIT to "GitHub 云端",
@@ -503,13 +549,18 @@ fun GitSyncTab(
             )
         }
 
-        // 模式分支切换
+        // =========================================================================
+        // 模式分支路由：CLOUD_GIT（GitHub 漫游中枢） vs LOCAL_VAULT（本地磁盘保险箱）
+        // =========================================================================
         if (selectedMode == RepoCenterMode.CLOUD_GIT) {
             // =========================================================================
             // 分支 A：未连接状态 (Onboarding Hero 引导向导态)
+            // 当用户尚未配置有效的 GitHub Personal Access Token (PAT) 时展示，
+            // 提供沉浸式的漫游优势介绍、三联资产指标与一键式鉴权绑定表单。
             // =========================================================================
             if (!isConnected) {
                 // 1. 旗舰级云端漫游中枢 Hero 区域 (深度对标图 1 数据洞察设计规范)
+                // 采用双层动态渐变与迎光倒角微边框，暗夜模式下结合 PureOledBlack 保持像素纯黑对比
                 item {
                 val heroBorderBrush = remember(isDark) {
                     if (isDark) {
@@ -637,16 +688,19 @@ fun GitSyncTab(
 
                         Spacer(modifier = Modifier.height(14.dp))
 
+                        // 动态派生数据指标：统计当前代码库整体分布
+                        // internalCount: 存储在 Room 沙盒数据库内的片段数
+                        // diskCount: 关联至手机本地物理存储（SAF）的片段数
                         val totalCount = uiState.snippets.size
                         val internalCount = uiState.snippets.count { it.storageSource == "INTERNAL" }
                         val diskCount = uiState.snippets.count { it.storageSource == "LOCAL_DISK" }
 
-                        // 3 联极光数据指标卡 (方案一与三融合：融合资产待上云、存储源分布与云端接入态)
+                        // 3 联极光数据指标卡 (融合资产待上云、存储源分布与云端接入态)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            // 卡片 1: 本地片段总数
+                            // 卡片 1: 本地片段总数 (提示待漫游上云的整体规模)
                             CloudHeroMetricPill(
                                 title = "本地片段",
                                 value = totalCount.toString(),
@@ -655,7 +709,7 @@ fun GitSyncTab(
                                 isDark = isDark,
                                 modifier = Modifier.weight(1f)
                             )
-                            // 卡片 2: 存储源分布
+                            // 卡片 2: 存储源分布 (内部 Room 数据库与外部 SAF 磁盘目录)
                             CloudHeroMetricPill(
                                 title = "存储分布",
                                 value = "$internalCount · $diskCount",
@@ -664,7 +718,7 @@ fun GitSyncTab(
                                 isDark = isDark,
                                 modifier = Modifier.weight(1f)
                             )
-                            // 卡片 3: 云端接入状态
+                            // 卡片 3: 云端接入状态 (明确当前未授权连通状态)
                             CloudHeroMetricPill(
                                 title = "云端备份",
                                 value = "未接入",
@@ -679,6 +733,8 @@ fun GitSyncTab(
             }
 
             // 2. Token 录入与认证主微晶卡片
+            // 安全设计：采用 Android Keystore + AES-256-GCM 本地硬件隔离加密存储，
+            // 严禁明文持久化，且遵循最小权限原则（仅需 gist / repo 读写权限）。
             item {
                 SettingGroupCard(isDarkTheme = isDark) {
                     Column(modifier = Modifier.padding(18.dp)) {
@@ -765,6 +821,10 @@ fun GitSyncTab(
                         Spacer(modifier = Modifier.height(14.dp))
 
                         // 🌟 旗舰级流光渐变长胶囊验证按钮 (电光蓝至霓虹青，带阻尼弹性)
+                        // 动效与触感设计：
+                        // 1. 采用 Brush.horizontalGradient 双色过渡，构建高饱和科技感质感。
+                        // 2. bouncyClickable 弹性缩放（0.96f）配合 Xiaomi 17 CyberEngine X 轴马达 CONFIRM 触感，提供明确落手确认。
+                        // 3. 异步鉴权态自动切换为 CircularProgressIndicator 转菊花并禁用重复点击，杜绝网络重发攻击。
                         val btnGradient = remember {
                             Brush.horizontalGradient(listOf(BrandBlue, Color(0xFF2563EB), BrandCyan))
                         }
@@ -820,7 +880,7 @@ fun GitSyncTab(
 
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        // 底部安全背书微文案
+                        // 底部安全背书微文案：明确权限边界，打消开发者输入 Token 时的安全顾虑
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.Center,
@@ -844,6 +904,8 @@ fun GitSyncTab(
             }
 
             // 3. 同步策略预览卡片（低透明度置灰，消除无效操作打扰）
+            // 设计考量：在用户未连接前即透传后续可配置能力（Gist vs 仓库、私密模式），建立功能预期，
+            // 同时采用 alpha(0.55f) 与禁用状态机，避免未接入时的误触混乱。
             item {
                 SettingSectionHeader(title = "同步策略 (连接后可编辑)")
 
@@ -896,7 +958,15 @@ fun GitSyncTab(
                 }
             }
         } else {
+            // =========================================================================
+            // 分支 B：已连接状态 (Connected Management View)
+            // 展现用户信息、实时 Git 拓扑状态监控、立即双向同步触发器、同步策略与时间轴日志
+            // =========================================================================
+
             // 1. 顶部用户微名片卡片 (Profile Card - 升级微晶透光雾面)
+            // 性能调优要点：
+            // - 背景采用 remember 缓存的线性渐变与静态 Canvas 径向渐变，彻底避免每帧分配 Brush。
+            // - 严禁挂载常驻无限脉冲动画，允许 Xiaomi 17 超级原色屏在用户阅读时顺利降频至 1Hz 节能。
             item {
                 val profileBorderBrush = remember(isDark) {
                     if (isDark) {
@@ -1070,6 +1140,10 @@ fun GitSyncTab(
                             }
 
                             // 2. 🌟 已连接态 Git 实时状态监控三联卡片 (闭环自适应状态机)
+                            // 状态流转规则：
+                            // - syncedCount: 远端与本地 SHA/版本完全一致的代码片段总数。
+                            // - pendingCount: 包含本地新建未推送(LOCAL_ONLY)、修改待提交(MODIFIED)以及失败待重试(ERROR)。
+                            // - remoteGistDisplay: 聚合本地已绑定 Gist ID 与远端 API 返回的公开 Gist 数量。
                             val syncedCount = uiState.snippets.count { it.gitSyncStatus == "SYNCED" }
                             val errorCount = uiState.snippets.count { it.gitSyncStatus == "ERROR" }
                             val pendingCount = uiState.snippets.count {
@@ -1078,7 +1152,9 @@ fun GitSyncTab(
                             val gistCount = uiState.snippets.count { !it.gitGistId.isNullOrBlank() }
                             val remoteGistDisplay = if (gistCount > 0) gistCount.toString() else uiState.gitConfig.publicGistsCount.toString()
 
-                            // 动态语义派生：彻底消灭“虚假版本已对齐”硬编码
+                            // 动态语义派生：
+                            // 必须同时满足无待推送(pendingCount==0)、无异常(errorCount==0)且至少存在1个已同步片段时才呈现“版本已对齐”，
+                            // 彻底消灭空仓库或断网误判下的“虚假对齐”问题。
                             val isFullyAligned = pendingCount == 0 && errorCount == 0 && syncedCount > 0
                             val syncedSubText = when {
                                 isFullyAligned -> "版本已对齐"
@@ -1103,6 +1179,7 @@ fun GitSyncTab(
                             SettingDivider(insetStart = 0.dp)
                             Spacer(modifier = Modifier.height(12.dp))
 
+                            // 智能卡片 3 模式自适应：仓库模式下呈现绑定仓库与分支状态，Gist 模式下展示云端片段池
                             val isRepoMode = uiState.gitConfig.targetType == GitTargetType.GITHUB_REPO
                             val metric3Title = if (isRepoMode) "关联仓库" else "云端 Gists"
                             val metric3Value = if (isRepoMode) {
@@ -1155,6 +1232,9 @@ fun GitSyncTab(
             }
 
             // 2. 核心高频动作：立即双向同步大按钮
+            // 业务流水线调度：
+            // 1. 同步流程包含：远端拉取增量(Pull) -> 差异树合并(Diff & Merge) -> 本地修改批次推送(Push)。
+            // 2. 防重保护：通过 uiState.isSyncing 实施全局互斥锁，禁用按钮并切换至转圈进度指示，杜绝竞态条件。
             item {
                 Button(
                     onClick = onSyncAll,
@@ -1205,11 +1285,14 @@ fun GitSyncTab(
             }
 
             // 3. 同步策略配置分组卡片 (Settings Inset Group)
+            // 策略体系：
+            // - GITHUB_GIST: 基于 GitHub Gist API，适合短小精悍的代码片段快速双向漫游，独立版本追踪。
+            // - GITHUB_REPO: 基于 GitHub Repositories API，将全量代码片段以结构化目录树维护在专属远程仓库。
             item {
                 SettingSectionHeader(title = "同步策略")
 
                 SettingGroupCard {
-                    // 目标模式选择
+                    // 目标模式选择：通过二级分段器无缝切换
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         Text(
                             text = "目标模式",
@@ -1235,6 +1318,9 @@ fun GitSyncTab(
                         )
 
                         // 仓库模式下联动展开表单项（双态保险箱架构）
+                        // 设计哲学：
+                        // - 锁定态 (isLocked): 当仓库已验证且未处于编辑中时，收拢为翡翠绿微晶保险箱卡片，锁定防止日常误触误删。
+                        // - 编辑态: 提供仓库名与分支输入，支持远程连通性探针测试，若仓库不存在则无缝引导一键新建。
                         AnimatedVisibility(
                             visible = uiState.gitConfig.targetType == GitTargetType.GITHUB_REPO,
                             enter = expandVertically() + fadeIn(),
@@ -1369,6 +1455,8 @@ fun GitSyncTab(
                                     }
                                 } else {
                                     // 🌟 状态 B：编辑与探针校验态
+                                    // 用户可输入目标 GitHub 仓库名称与指定分支，
+                                    // 点击“检测并绑定”发起网络嗅探。如果远端仓库不存在(404)，智能触发新建向导。
                                     // 仓库名输入槽
                                     Column {
                                         Text(
@@ -1402,7 +1490,7 @@ fun GitSyncTab(
                                         )
                                     }
 
-                                    // 分支名输入槽
+                                    // 分支名输入槽 (默认跟踪 main 分支)
                                     Column {
                                         Text(
                                             text = "同步分支 (Branch)",
@@ -1435,7 +1523,7 @@ fun GitSyncTab(
                                         )
                                     }
 
-                                    // 操作按钮行：取消与检测并绑定
+                                    // 操作按钮行：支持取消复原与探针网络校验
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.End,
@@ -1456,6 +1544,9 @@ fun GitSyncTab(
                                             Spacer(modifier = Modifier.width(8.dp))
                                         }
 
+                                        // 检测并绑定主动作：
+                                        // 1. 发送 HEAD / GET 请求探测 GitHub 仓库是否存在及其默认分支连通性。
+                                        // 2. 捕获 404 / NoSuchElementException，自动唤起创建新仓库确认弹窗。
                                         Button(
                                             onClick = {
                                                 if (repoNameInput.isBlank()) {
@@ -1545,6 +1636,9 @@ fun GitSyncTab(
                     SettingDivider(insetStart = 16.dp)
 
                     // 保存时自动同步 开关
+                    // 后台防抖机制：
+                    // 当开启时，ViewModel 中的 SnippetRepository 监听本地 Room 数据库的写入事件，
+                    // 经过 3000ms 防抖 (Debounce) 缓冲后在后台 IO 协程静默发起增量 Push，兼顾实时性与 API 限流配额。
                     SettingSwitchRow(
                         title = "保存时自动同步",
                         subtitle = "每次保存或修改代码片段时自动推送到 Git",
@@ -1558,6 +1652,9 @@ fun GitSyncTab(
             }
 
             // 4. 同步日志与历史 (Timeline 时间轴事件流)
+            // 审计流架构：
+            // - 实时记录每一次全量同步、自动推送、远程删除及连通测试动作的时间戳、结果状态与错误摘要。
+            // - 支持一键清空持久化历史，点击时伴随 Xiaomi 17 heavy() 强力震感提示不可逆操作。
             item {
                 Row(
                     modifier = Modifier
@@ -1591,6 +1688,7 @@ fun GitSyncTab(
             }
 
             if (uiState.syncHistory.isEmpty()) {
+                // 空状态插画与文案引导：采用 HERO 级别微晶徽章与柔和提示语
                 item {
                     SettingGroupCard {
                         Column(
@@ -1621,6 +1719,7 @@ fun GitSyncTab(
                     }
                 }
             } else {
+                // 分页折叠列表：若历史记录大于 3 条，默认截取前 3 条展示，避免抢占整屏高度
                 item {
                     val displayedLogs = if (isSyncHistoryExpanded || uiState.syncHistory.size <= 3) {
                         uiState.syncHistory
@@ -1681,34 +1780,39 @@ fun GitSyncTab(
             }
         }
     } else {
-            // =========================================================================
-            // 分支 B：手机本地磁盘代码仓库总线 (Local Vault)
-            // =========================================================================
-            // 1. 本地代码总线微晶状态中枢卡片 (对标 Cloud Profile/Hero 设计规范)
-            item {
-                val heroBorderBrush = remember(isDark) {
-                    if (isDark) {
-                        Brush.linearGradient(
-                            colors = listOf(
-                                BrandCyan.copy(alpha = 0.40f),
-                                Color.White.copy(alpha = 0.12f),
-                                Color.Transparent
-                            ),
-                            start = Offset.Zero,
-                            end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-                        )
-                    } else {
-                        Brush.linearGradient(
-                            colors = listOf(
-                                Color.White,
-                                BrandCyan.copy(alpha = 0.40f),
-                                Color(0xFFE2E8F0)
-                            ),
-                            start = Offset.Zero,
-                            end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-                        )
-                    }
+        // =========================================================================
+        // 分支 B：手机本地磁盘代码仓库总线 (Local Vault)
+        // 设计模式：
+        // 1. Android SAF 深度集成：利用 Storage Access Framework 申请用户指定物理文件夹持久权限，
+        //    打破 Android 11+ 分区存储限制，实现直接向外部文件系统写入源码文件。
+        // 2. 双总线架构：支持仅沙盒内置数据库运行，或开启物理落盘实现与其它代码编辑器（如 Termux / VSCode Server）文件互通。
+        // =========================================================================
+        // 1. 本地代码总线微晶状态中枢卡片 (对标 Cloud Profile/Hero 设计规范)
+        // 采用 BrandCyan 霓虹青广色域迎光渐变与高透明度暗夜雾面玻璃
+        item {
+            val heroBorderBrush = remember(isDark) {
+                if (isDark) {
+                    Brush.linearGradient(
+                        colors = listOf(
+                            BrandCyan.copy(alpha = 0.40f),
+                            Color.White.copy(alpha = 0.12f),
+                            Color.Transparent
+                        ),
+                        start = Offset.Zero,
+                        end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+                    )
+                } else {
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Color.White,
+                            BrandCyan.copy(alpha = 0.40f),
+                            Color(0xFFE2E8F0)
+                        ),
+                        start = Offset.Zero,
+                        end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+                    )
                 }
+            }
 
                 val heroSurfaceBrush = remember(isDark) {
                     if (isDark) {
@@ -1898,6 +2002,10 @@ fun GitSyncTab(
             }
 
             // 2. 本地代码仓库核心配置组
+            // 功能矩阵：
+            // - 开关物理落盘：激活后，后续每一次保存、编辑都将以异步非阻塞形式同步向 SAF DocumentFile 写入。
+            // - 重新扫描：通过深度优先递归遍历外部目录，索引由外部 IDE 产生的修改与增删，自动并入 Snippet 数据库。
+            // - 批量落盘：将沙盒内部全部遗留片段一次性全量输出至外部存储，实现离线物理备份。
             item {
                 SettingSectionHeader(title = "本地代码总线")
 
@@ -1905,7 +2013,7 @@ fun GitSyncTab(
                     isDarkTheme = isDark,
                     modifier = Modifier.testTag("card_local_folder_settings")
                 ) {
-                    // 手机本地磁盘仓库开关
+                    // 手机本地磁盘仓库开关：未绑定时点击拉起 SAF 文件夹选取器，已绑定时切换启用状态
                     SettingSwitchRow(
                         title = "手机本地磁盘仓库",
                         subtitle = if (hasLocalFolder) "新建或修改代码片段时自动落盘至物理文件夹" else "绑定手机任意文件夹作为本地代码库",
@@ -1932,7 +2040,7 @@ fun GitSyncTab(
                         Column {
                             SettingDivider()
 
-                            // 当前存储目录（点击可更换）
+                            // 当前存储目录（点击可重新调起系统文件选择器更换目录）
                             SettingRowItem(
                                 title = "当前存储目录",
                                 subtitle = uiState.localFolderName ?: "本地文件夹",
@@ -1952,7 +2060,7 @@ fun GitSyncTab(
 
                             SettingDivider()
 
-                            // 重新扫描磁盘
+                            // 重新扫描磁盘：增量对比磁盘文件与 Room 数据库快照
                             SettingRowItem(
                                 title = "重新扫描磁盘",
                                 subtitle = "检索并索引本地代码片段新增与外部修改",
@@ -1971,7 +2079,7 @@ fun GitSyncTab(
 
                             SettingDivider()
 
-                            // 导出全部代码至本地物理文件夹
+                            // 导出全部代码至本地物理文件夹：规避内存与 Binder 限制，流式写入
                             SettingRowItem(
                                 title = "导出代码至此目录",
                                 subtitle = if (internalCount > 0) "一键将 ${internalCount} 个内部代码片段批量落盘为物理文件" else "所有代码片段均已在本地文件夹落盘",
@@ -2015,6 +2123,9 @@ fun GitSyncTab(
             }
 
             // 3. 危险专区 (安全隔离)
+            // 工业级防护设计：
+            // - 采用独立 DangerGroupCard 红色轮廓容器，与普通设置项形成鲜明视觉警示隔离。
+            // - 解除本地绑定仅撤销 SAF 目录授权并切回内置 Room 模式，绝不会触碰或删除物理存储中的已有代码。
             if (hasLocalFolder) {
                 item {
                     SettingSectionHeader(title = "危险专区 (安全隔离)")
@@ -2039,6 +2150,13 @@ fun GitSyncTab(
 
 /**
  * 时间轴样式的单行同步事件记录项
+ * 设计要点：
+ * 1. 语义化状态映射：根据 log.status 与 log.action 动态决策图标和主题强调色（成功/上传采用 Emerald、拉取采用 Blue、失败/删除采用 Rose、中立采用 Amber）。
+ * 2. 交互细节：轻触条目触发 Xiaomi 17 CyberEngine X 轴马达 `subtle()` 微震感，支持在折叠（2 行省略）与全量展开之间切换。
+ * 3. 排版美感：左侧微晶徽章作为时间轴节拍点，右侧为 Monospace 时间与操作类型标签，对齐现代化 Git 审计流。
+ *
+ * @param log 单条同步审计记录实体，包含时间戳、动作类别、执行状态与详细摘要
+ * @param isLast 当前项是否为列表末尾，用于控制时间轴竖向连接分割线是否显示
  */
 @Composable
 private fun SyncTimelineRow(
@@ -2053,6 +2171,7 @@ private fun SyncTimelineRow(
         sdf.format(Date(log.timestamp))
     }
 
+    // 动态色彩与图标决策矩阵
     val (statusColor, statusIcon) = when {
         log.status == "FAILED" -> Pair(BrandRose, AppIcons.Cloud.Error.outlined)
         log.action == "AUTO_DELETE" -> Pair(BrandRose, AppIcons.Action.DeleteSweep.outlined)
@@ -2063,6 +2182,7 @@ private fun SyncTimelineRow(
         else -> Pair(BrandAmber, AppIcons.Cloud.CloudSync.outlined)
     }
 
+    // 动作类型本地化语义转换
     val actionLabel = when (log.action) {
         "SYNC_ALL" -> "全量同步"
         "AUTO_PUSH" -> "自动推送"
@@ -2115,6 +2235,17 @@ private fun SyncTimelineRow(
 
 /**
  * 具有 45° 迎光切边与极光弥散柔光的云端中枢指标小卡片 (深度对标图 1 GlowMetricItem)
+ * 核心特性：
+ * 1. 动态双层渐变：外框采用 45° 迎光线性渐变，背景采用微晶半透明垂直渐变，暗夜模式下贴合 PureOledBlack 纯黑关断像素。
+ * 2. 动态字号自适应算法 (numFontSize)：针对长数字/长文本自动递减字号（20sp -> 15sp -> 13.5sp -> 12.5sp -> 11sp），
+ *    严格杜绝因屏幕尺寸或大字号无节制溢出导致的内容截断，契合 Xiaomi 17 全等深超窄边框人机交互规范。
+ *
+ * @param title 卡片顶部次要分类标题（如“已同步远端”、“存储分布”）
+ * @param value 主数值内容或状态描述文本，采用 Monospace 字体对齐
+ * @param subText 底部语义说明（如“版本已对齐”、“内部 · 磁盘”）
+ * @param accentColor 主题强调色（用于数值文字与渐变边缘辉光）
+ * @param isDark 当前深浅模式标志
+ * @param modifier 外部排版修饰符（通常使用 weight(1f) 实现等宽弹性均分）
  */
 @Composable
 private fun CloudHeroMetricPill(
@@ -2167,6 +2298,7 @@ private fun CloudHeroMetricPill(
         }
     }
 
+    // 动态字号计算规则：字符越长字号越紧凑，避免折行破坏单行指标美感
     val numFontSize = when {
         value.length > 10 -> 11.sp
         value.length > 6 -> 12.5.sp

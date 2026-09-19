@@ -162,20 +162,24 @@ object SyntaxHighlighter {
         language: String,
         theme: CodeThemeColors
     ): AnnotatedString {
+        // 步骤 1：空文本快速旁路，避免无效的分词与缓存查找
         if (code.isEmpty()) return AnnotatedString("")
 
-        // 构造唯一复合缓存键，杜绝字符串拼接临时对象
+        // 步骤 2：构造唯一复合缓存键（采用语言小写、主题 Hash、代码正文 Hash、代码长度四个基元字段，
+        // 彻底杜绝使用字符串拼接如 "${lang}_${hash}" 产生的临时堆内存分配开销，保障 120Hz 惯性滑动 0 GC 暂停）
         val cacheKey = HighlightKey(
             language = language.lowercase(),
             themeHash = theme.hashCode(),
             codeHash = code.hashCode(),
             codeLength = code.length
         )
+        // 步骤 3：探测 LRU 缓存池
         val cached = highlightCache[cacheKey]
         if (cached != null) {
             return cached
         }
 
+        // 步骤 4：缓存未命中，根据编程语言类型分发进入对应的专用语法着色器
         val result = when (language.lowercase()) {
             "html", "xml", "svg" -> highlightHtml(code, theme)
             "markdown", "md" -> highlightMarkdown(code, theme)
@@ -192,6 +196,7 @@ object SyntaxHighlighter {
             else -> highlightGenericCode(code, KOTLIN_KEYWORDS + JS_KEYWORDS + JAVA_KEYWORDS, theme, false)
         }
 
+        // 步骤 5：将分析完成的高亮样式树存入 LRU 缓存池（容量超 256 时自动淘汰最久未访问条目）
         highlightCache[cacheKey] = result
         return result
     }
@@ -211,7 +216,8 @@ object SyntaxHighlighter {
     ): AnnotatedString {
         val spans = mutableListOf<AnnotatedSpan>()
 
-        // 1. 注释 (单行与多行)
+        // 步骤 1：优先扫描匹配注释（单行 // 与多行块级注释）
+        // 原理：注释享有最高语法优先权，注释内部即便包含关键字或字符串引号也绝不能被次级高亮拆散
         val commentMatcher = PATTERN_GENERIC_COMMENT.matcher(code)
         while (commentMatcher.find()) {
             spans.add(
@@ -223,7 +229,8 @@ object SyntaxHighlighter {
             )
         }
 
-        // 2. 字符串与模版字面量
+        // 步骤 2：扫描字符串与模版字面量（双引号、单引号、反引号）
+        // 关键防御：调用 isInsideSpan 检查当前字符串起始位置是否已落在注释内部，若是则跳过
         val stringMatcher = PATTERN_GENERIC_STRING.matcher(code)
         while (stringMatcher.find()) {
             if (!isInsideSpan(stringMatcher.start(), spans)) {
@@ -237,7 +244,7 @@ object SyntaxHighlighter {
             }
         }
 
-        // 3. 注解 (@Composable 等)
+        // 步骤 3：扫描注解（如 Kotlin 的 @Composable, @OptIn 等）
         if (matchAnnotations) {
             val annoMatcher = PATTERN_ANNOTATION.matcher(code)
             while (annoMatcher.find()) {
@@ -253,7 +260,7 @@ object SyntaxHighlighter {
             }
         }
 
-        // 4. 数字
+        // 步骤 4：扫描十进制、浮点数与十六进制数字字面量
         val numMatcher = PATTERN_NUMBER.matcher(code)
         while (numMatcher.find()) {
             if (!isInsideSpan(numMatcher.start(), spans)) {
@@ -267,12 +274,13 @@ object SyntaxHighlighter {
             }
         }
 
-        // 5. 函数调用与声明
+        // 步骤 5：扫描函数调用与声明（利用正向预查零宽断言匹配紧跟括号的标识符）
         val funcMatcher = PATTERN_FUNC_CALL.matcher(code)
         while (funcMatcher.find()) {
             val word = funcMatcher.group(1) ?: continue
             val start = funcMatcher.start(1)
             val end = funcMatcher.end(1)
+            // 函数名不得与语言保留关键字冲突（例如 if (true) 这里的 if 不能被误认成函数）
             if (!isInsideSpan(start, spans) && word !in keywords) {
                 spans.add(
                     AnnotatedSpan(
@@ -284,7 +292,7 @@ object SyntaxHighlighter {
             }
         }
 
-        // 6. 关键字与类型声明
+        // 步骤 6：扫描保留关键字与首字母大写的类型/类名
         val wordMatcher = PATTERN_WORD.matcher(code)
         while (wordMatcher.find()) {
             val word = wordMatcher.group(1) ?: continue
@@ -292,6 +300,7 @@ object SyntaxHighlighter {
             val end = wordMatcher.end(1)
             if (!isInsideSpan(start, spans)) {
                 if (word in keywords) {
+                    // 步骤 6.1：匹配保留关键字（加粗并使用主题关键字色）
                     spans.add(
                         AnnotatedSpan(
                             start,
@@ -300,7 +309,7 @@ object SyntaxHighlighter {
                         )
                     )
                 } else if (word.firstOrNull()?.isUpperCase() == true) {
-                    // 类名或类型
+                    // 步骤 6.2：根据大驼峰约定匹配类名、接口或泛型类型
                     spans.add(
                         AnnotatedSpan(
                             start,
@@ -312,6 +321,7 @@ object SyntaxHighlighter {
             }
         }
 
+        // 步骤 7：调用底层渲染装配器，输出 Compose 原生带样式的 AnnotatedString
         return buildAnnotatedStringFromSpans(code, spans, theme.foreground)
     }
 
@@ -622,9 +632,11 @@ object SyntaxHighlighter {
     }
 
     private fun isInsideSpan(index: Int, spans: List<AnnotatedSpan>): Boolean {
-        // 由于 spans 按顺序添加，从后往前查往往命中更快
+        // 步骤 1：倒序遍历区间（时间局部性优化）
+        // 原理：后扫描出的注解、字符串或关键字通常位于文本后方，逆序遍历可在 O(1) 首次循环中高概率直接击中，极大缩短扫描判定链
         for (i in spans.indices.reversed()) {
             val span = spans[i]
+            // 步骤 2：左闭右开区间判定 [start, end)
             if (index >= span.start && index < span.end) {
                 return true
             }
@@ -637,13 +649,18 @@ object SyntaxHighlighter {
         spans: MutableList<AnnotatedSpan>,
         defaultColor: androidx.compose.ui.graphics.Color
     ): AnnotatedString {
+        // 步骤 1：按照字符起始索引升序排列，确保底层 Skia 文本排版引擎按顺序应用 Span
         spans.sortBy { it.start }
         return buildAnnotatedString {
+            // 步骤 2：附加全量原始代码纯文本
             append(code)
+            // 步骤 3：为整个字符串应用默认前景色（根据当前 Light/Dark/OLED 主题前景色渲染）
             addStyle(SpanStyle(color = defaultColor), 0, code.length)
             val spanCount = spans.size
+            // 步骤 4：循环遍历所有 Span 区间并应用高亮样式
             for (i in 0 until spanCount) {
                 val span = spans[i]
+                // 步骤 4.1：区间安全约束，防止正则越界引发 StringIndexOutOfBoundsException
                 val start = span.start.coerceIn(0, code.length)
                 val end = span.end.coerceIn(0, code.length)
                 if (start < end) {

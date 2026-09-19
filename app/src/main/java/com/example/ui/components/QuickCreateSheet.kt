@@ -146,32 +146,44 @@ fun QuickCreateSheet(
     onOpenInFullEditor: (QuickCreateDraft) -> Unit,
     isDarkTheme: Boolean? = null
 ) {
+    // 注入触觉反馈调度器：用于刻度切换 (tick)、确认 (confirm) 与成功 (success) 触感反馈
     val haptics = rememberAppHaptics()
+    // 动态判断深浅色主题：优先取显式传参，否则根据当前 Surface 背景的亮度自适应反转
     val isDark = isDarkTheme ?: (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
 
+    // 用户可编辑的草稿标题状态，以外部传入的 draft.title 为初始值
     var currentTitle by remember(draft) { mutableStateOf(draft.title) }
+    // 用户可切换的代码分类状态（如 Kotlin、Python 等）
     var currentCategory by remember(draft) { mutableStateOf(draft.category) }
+    // 收藏星标状态
     var isStarred by remember(draft) { mutableStateOf(draft.isStarred) }
+    // 外部分享特有标志：是否在保存完成后自动 finish 宿主页面返回第三方前台应用
     var returnToCaller by remember { mutableStateOf(draft.source == QuickSnippetSource.EXTERNAL_SHARE) }
 
+    // 代码文本度量指标：缓存行列表，避免在每次重组时重复分割大文本字符串
     val lines = remember(draft.content) { draft.content.lines() }
     val lineCount = lines.size
     val charCount = draft.content.length
+    // 计算 UTF-8 字节数并格式化为 KB 标签
     val byteSizeKb = String.format("%.1f", draft.content.toByteArray(Charsets.UTF_8).size / 1024f)
 
+    // 智能预览支持检测：判断当前语言是否为 Markdown 格式
     val isMarkdown = remember(currentCategory) {
         currentCategory.equals("Markdown", ignoreCase = true)
     }
+    // 智能预览支持检测：判断当前语言是否为 HTML 或包含典型 HTML 标记
     val isHtml = remember(currentCategory, draft.content) {
         currentCategory.equals("HTML", ignoreCase = true) ||
             draft.content.contains("<html", ignoreCase = true) ||
             draft.content.contains("<!DOCTYPE", ignoreCase = true) ||
             draft.content.contains("<div", ignoreCase = true)
     }
+    // 标记当前代码是否具备富文本渲染预览能力
     val isPreviewable = isMarkdown || isHtml
+    // 预览模式切换开关：true 为富文本网页排版，false 为原生带行号等宽代码
     var isPreviewMode by remember(currentCategory) { mutableStateOf(false) }
 
-    // 45° 迎光微晶高光切边描边
+    // Xiaomi 17 屏幕美学：45° 迎光微晶高光切边描边（暗色采用半透白高光，亮色采用优雅金属过渡）
     val specularBorderBrush = remember(isDark) {
         if (isDark) {
             Brush.linearGradient(
@@ -193,15 +205,17 @@ fun QuickCreateSheet(
         }
     }
 
+    // 主底板与卡片背景色槽位：深色下完全贴合 Xiaomi 17 OLED 极致低功耗冷黑 (#0C111C)
     val surfaceBg = if (isDark) Color(0xFF0C111C) else Color(0xFFFFFFFF)
     val cardBg = if (isDark) Color(0xFF131A26) else Color(0xFFF1F5F9)
 
     // 🌟 物理动量引擎核心控制器：0f = 屏幕底部隐退状态，1f = 悬浮就位展开
     val animProgress = remember { Animatable(0f) }
-    // 🌟 Apple Design 1:1 跟手拖拽物理位移控制器与速度追踪器
+    // 🌟 Apple Design 1:1 跟手拖拽物理位移控制器与速度追踪器（毫秒级高精姿态解算）
     val dragOffsetY = remember { Animatable(0f) }
     val velocityTracker = remember { VelocityTracker() }
     val coroutineScope = rememberCoroutineScope()
+    // 退场互锁状态：防止重复触发关闭动画导致协程竞态冲突
     var isDismissing by remember { mutableStateOf(false) }
 
     // 🚀 挂载后立即激发流体入场动画（Xiaomi 17 120Hz LTPO 满帧渲染，动画结束后LTPO降频至1Hz）
@@ -446,7 +460,7 @@ fun QuickCreateSheet(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // 🌟 3. 智能提取标题输入框
+                    // 🌟 3. 智能提取标题输入框（集成无衬底极简 BasicTextField 与星标收藏微动效）
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = cardBg,
@@ -456,6 +470,7 @@ fun QuickCreateSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                         ) {
+                            // 编辑铅笔图标
                             Icon(
                                 imageVector = AppIcons.Action.Edit.outlined,
                                 contentDescription = null,
@@ -463,6 +478,7 @@ fun QuickCreateSheet(
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
+                            // 原生 BasicTextField：避免 OutlinedTextField 默认多余 padding，构建紧凑单手流式输入
                             BasicTextField(
                                 value = currentTitle,
                                 onValueChange = { currentTitle = it },
@@ -476,6 +492,7 @@ fun QuickCreateSheet(
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("input_quick_title"),
+                                // 占位符装饰盒：内容为空时呈现引导提示语
                                 decorationBox = { innerTextField ->
                                     if (currentTitle.isEmpty()) {
                                         Text(
@@ -488,7 +505,7 @@ fun QuickCreateSheet(
                                 }
                             )
 
-                            // 星标按钮
+                            // 收藏星标状态切换按钮：集成 AnimatedStateIcon 物理弹簧缩放动效
                             AnimatedStateIcon(
                                 isActive = isStarred,
                                 activeIcon = AppIcons.Action.Star.filled,
@@ -507,6 +524,7 @@ fun QuickCreateSheet(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     // 🌟 4. 智能语言识别与快速横向纠偏切片 (Language Chip Carousel)
+                    // 允许用户单指滑动并一键纠正启发式推断的语言分类，触感协同 tick 刻度
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -516,6 +534,7 @@ fun QuickCreateSheet(
                     ) {
                         CodeLanguage.entries.forEach { lang ->
                             val isSelected = lang.displayName.equals(currentCategory, ignoreCase = true)
+                            // 选中时采用主题色高亮反白，未选中时采用半透明次级背景
                             val chipBg = if (isSelected) {
                                 MaterialTheme.colorScheme.primary
                             } else {
@@ -527,6 +546,7 @@ fun QuickCreateSheet(
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             }
 
+                            // 独立胶囊切片：内嵌下压弹性缩放与微震反馈
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = chipBg,
@@ -588,6 +608,7 @@ fun QuickCreateSheet(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
 
+                                    // 双模切换胶囊按钮（源码 vs 预览）
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
                                         color = if (isPreviewMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
@@ -653,7 +674,7 @@ fun QuickCreateSheet(
                                         .padding(horizontal = 12.dp, vertical = 10.dp)
                                 ) {
                                     Row {
-                                        // 行号列
+                                        // 步骤 A：行号列渲染 —— 限制最大展示 60 行，避免大文件在此轻量卡片内创建过多 Text 节点导致卡顿
                                         Column(
                                             horizontalAlignment = Alignment.End,
                                             modifier = Modifier.padding(end = 10.dp)
@@ -664,12 +685,13 @@ fun QuickCreateSheet(
                                                     fontSize = 11.sp,
                                                     fontFamily = FontFamily.Monospace,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                                                    // 强制指定 16sp 行高，确保与右侧源码各行保持绝对像素级水平对齐
                                                     lineHeight = 16.sp
                                                 )
                                             }
                                         }
 
-                                        // 代码文本
+                                        // 步骤 B：源码正文 —— 采用等宽 Monospace 字体呈现代码原本缩进与排版
                                         Text(
                                             text = draft.content,
                                             fontSize = 11.5.sp,
@@ -686,7 +708,7 @@ fun QuickCreateSheet(
                                 thickness = 0.5.dp
                             )
 
-                            // 底部指标统计条
+                            // 步骤 C：底部统计胶囊条 —— 实时显示当前文本总行数、字符统计与大小度量
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -749,11 +771,13 @@ fun QuickCreateSheet(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // 次操作：进入全屏详细编辑
+                        // 次操作分支：深入下钻进入全功能代码编辑器
                         OutlinedButton(
                             onClick = {
+                                // 触发上升微震原语，暗示界面即将下沉进入深层全屏编辑
                                 haptics.quickRise()
                                 dismissWithAnimation {
+                                    // 将当前草稿中用户可能已修改的标题、语言与星标状态合并透传
                                     onOpenInFullEditor(
                                         draft.copy(
                                             title = currentTitle,
@@ -784,15 +808,18 @@ fun QuickCreateSheet(
                             )
                         }
 
-                        // 主操作：极速入库保存
+                        // 主操作分支：极速保存（3秒内闪电落盘入库）
                         val saveGradient = remember {
+                            // 科技感蓝青流光双色渐变
                             Brush.linearGradient(colors = listOf(BrandBlue, BrandCyan))
                         }
 
                         Button(
                             onClick = {
+                                // 触发成功触感反馈，强化保存仪式感
                                 haptics.success()
                                 dismissWithAnimation {
+                                    // 若用户未输入标题，则自动采用兜底命名：{语言}_{时间戳末4位}
                                     onSave(
                                         currentTitle.ifBlank { "${currentCategory}_${System.currentTimeMillis().toString().takeLast(4)}" },
                                         currentCategory,

@@ -350,21 +350,26 @@ fun CompactSnippetCard(
                     elevation = 3.dp
                 )
                 .pointerInput(snippet.id) {
+                    // 步骤 1：利用 detectHorizontalDragGestures 监听水平侧滑手势
                     detectHorizontalDragGestures(
                         onDragStart = {
+                            // 步骤 1.1：手势起始时重置 50% 机械卡扣触感触发标记
                             hasTickedThreshold = false
                         },
                         onDragEnd = {
                             coroutineScope.launch {
                                 val currentX = offsetX.value
-                                // 达到展开宽度的 35% 判定为吸附展开，否则弹回 0f
+                                // 步骤 1.2：吸附判定（35% 临界阈值）
+                                // 若滑移绝对距离超过展开宽度的 35%，判定为吸附并自动展开至 -revealWidthPx；否则自动回弹至 0f
                                 val shouldExpand = currentX < -revealWidthPx * 0.35f
                                 val targetX = if (shouldExpand) -revealWidthPx else 0f
 
+                                // 步骤 1.3：通知父级列表互斥展开状态变更
                                 if (shouldExpand != isRevealed) {
                                     onExpandedChanged(shouldExpand)
                                 }
 
+                                // 步骤 1.4：以 AppleSpringSpecs.CriticallyDamped 物理临界阻尼动画吸附就位
                                 offsetX.animateTo(
                                     targetValue = targetX,
                                     animationSpec = AppleSpringSpecs.CriticallyDamped
@@ -372,6 +377,7 @@ fun CompactSnippetCard(
                             }
                         },
                         onDragCancel = {
+                            // 步骤 1.5：手势被系统外力中断（如来电或手势冲突），安全平滑复位
                             coroutineScope.launch {
                                 val targetX = if (isRevealed) -revealWidthPx else 0f
                                 offsetX.animateTo(
@@ -381,15 +387,17 @@ fun CompactSnippetCard(
                             }
                         },
                         onHorizontalDrag = { change, dragAmount ->
+                            // 步骤 1.6：消费 pointerInput 事件，防止外层垂直滚动列表抢夺水平拖拽焦点
                             change.consume()
                             coroutineScope.launch {
                                 val current = offsetX.value
                                 val raw = current + dragAmount
                                 val newOffset = if (raw > 0f) {
-                                    // 向右拖拽施加 0.12f 强物理阻尼，最大回弹距离不超过 16dp
+                                    // 阻尼分支 A：向右反向拖动 -> 施加 0.12f 强物理阻尼限制，最大回弹距离不超过 16dp
                                     (raw * 0.12f).coerceAtMost(with(density) { 16.dp.toPx() })
                                 } else if (raw < -revealWidthPx) {
-                                    // 🌟 物理橡皮筋弹性阻尼（Rubber-Banding Drag）：超出展开宽度后采用对数衰减阻尼，最大形变不超过 32dp
+                                    // 阻尼分支 B：向左过度拖拽（超出展开宽度） -> 启用物理橡皮筋弹性阻尼（Rubber-Banding Drag）
+                                    // 对超出部分进行对数衰减约束，形变上限锁定在 32dp 以内
                                     val overDrag = -(raw + revealWidthPx)
                                     val maxOverDragPx = with(density) { 32.dp.toPx() }
                                     val stretchRatio = (overDrag / maxOverDragPx).coerceIn(0f, 1f)
@@ -397,10 +405,11 @@ fun CompactSnippetCard(
                                     haptics.dragFriction(stretchRatio)
                                     -revealWidthPx - (overDrag * 0.22f).coerceAtMost(maxOverDragPx)
                                 } else {
+                                    // 阻尼分支 C：在有效操作带区间内正常 1:1 跟手跟随
                                     raw
                                 }
 
-                                // 越过 50% 临界门槛时触发一次清脆机械卡扣触感
+                                // 步骤 1.7：机械卡扣震动 - 当滑动穿越 50% 中线时，触发一次 mediumImpact 机械感触感
                                 val midThreshold = -revealWidthPx * 0.5f
                                 if ((current > midThreshold && newOffset <= midThreshold) ||
                                     (current < midThreshold && newOffset >= midThreshold)) {
@@ -410,6 +419,7 @@ fun CompactSnippetCard(
                                     }
                                 }
 
+                                // 步骤 1.8：快速更新位移（由 graphicsLayer 硬件加速消费，0 重组布局开销）
                                 offsetX.snapTo(newOffset)
                             }
                         }
@@ -419,7 +429,8 @@ fun CompactSnippetCard(
                     interactionSource = interactionSource,
                     indication = ripple(bounded = true),
                     onClick = {
-                        // 防误触保护：若当前卡片处于展开状态，点击卡片主体仅触发安全收回，不打开详情
+                        // 步骤 2：点击事件防误触防护
+                        // 若当前卡片处于展开操作带状态，点击卡片主体仅触发平滑收拢复位，绝不误触跳转进详情页！
                         if (offsetX.value < -10f || isRevealed) {
                             haptics.tick()
                             coroutineScope.launch {
@@ -427,12 +438,13 @@ fun CompactSnippetCard(
                                 onExpandedChanged(false)
                             }
                         } else {
+                            // 卡片处于完全闭合状态，正常触发点击进入代码详情或编辑页
                             haptics.tick()
                             onClick()
                         }
                     },
                     onLongClick = {
-                        // 触觉长按：直接唤出高奢微晶动作浮岛
+                        // 步骤 3：长按手势响应 - 激发坚实触感并呼出微晶动作浮岛抽屉
                         haptics.confirm()
                         isMenuOpen = true
                     }

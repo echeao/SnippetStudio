@@ -16,30 +16,43 @@ import com.example.ui.components.PreviewBackground
 object MarkdownTemplate {
 
     /**
-     * 将原始 Markdown 字符串渲染为自包含的 HTML 文档
+     * 将原始 Markdown 字符串渲染为自包含的 HTML 离线文档
+     *
+     * 【渲染链路核心机制与步骤】：
+     * 1. 文本规范化：进行首尾空白裁剪与空文本判定，对于空文档走空态极速渲染分支；
+     * 2. Mermaid 图表按需探测：检测是否存在 "```mermaid" 代码块，若无图表则 0 额外开销，避免引入无谓的 JS 执行；
+     * 3. 小米 17 OLED 视觉主题色彩矩阵计算：针对 4 种显示模式映射像素关断纯黑、卡片描边、引用块与表格斑马纹色彩；
+     * 4. 字符串安全转义：对原始 Markdown 中的特殊敏感字符（如反斜杠、反引号、美元插值与 `</script>` 闭合标签）进行严格转义，杜绝 DOM 逃逸与 XSS 注入；
+     * 5. 生成完整响应式离线 HTML 沙箱文档。
      *
      * @param markdown 原始 Markdown 文本
      * @param bg 背景主题设置（浅色 / 深色 / OLED 纯黑 / 透明）
      */
     fun renderHtml(markdown: String, bg: PreviewBackground): String {
+        // 步骤一：预处理原始 Markdown 字符串并探测空态
         val trimmed = markdown.trim()
         val isEmpty = trimmed.isEmpty()
-        // 🌟 核心性能优化：按需注入 Mermaid 离线引擎，无图表代码块时 0 额外开销保持毫秒级极速渲染
+        
+        // 步骤二：按需探测是否包含 Mermaid 图表引擎语法，按需引入离线 js 库保持毫秒级首屏
         val hasMermaid = !isEmpty && markdown.contains("```mermaid", ignoreCase = true)
 
+        // 步骤三：根据当前背景模式映射页面整体背景底色
         val backgroundColor = when (bg) {
             PreviewBackground.LIGHT -> "#FFFFFF"
             PreviewBackground.DARK -> "#0F172A"
+            // 小米 17 OLED 专属：纯黑像素关断色值
             PreviewBackground.OLED_BLACK -> "#000000"
             PreviewBackground.TRANSPARENT -> "transparent"
         }
 
+        // 步骤四：计算正文主文字颜色（满足 WCAG AAA 对比度标准）
         val textColor = when (bg) {
             PreviewBackground.LIGHT -> "#1F2328"
             PreviewBackground.DARK, PreviewBackground.OLED_BLACK -> "#E6EDF3"
             PreviewBackground.TRANSPARENT -> if (bg == PreviewBackground.LIGHT) "#1F2328" else "#E6EDF3"
         }
 
+        // 步骤五：计算微弱边框分隔线颜色（如表格边框、代码块线框）
         val borderColor = when (bg) {
             PreviewBackground.LIGHT -> "#D0D7DE"
             PreviewBackground.DARK -> "#334155"
@@ -47,6 +60,7 @@ object MarkdownTemplate {
             PreviewBackground.TRANSPARENT -> "#334155"
         }
 
+        // 步骤六：计算内联代码片段与独立代码块容器底色
         val codeBgColor = when (bg) {
             PreviewBackground.LIGHT -> "#F6F8FA"
             PreviewBackground.DARK -> "#1E293B"
@@ -54,12 +68,14 @@ object MarkdownTemplate {
             PreviewBackground.TRANSPARENT -> "rgba(255,255,255,0.06)"
         }
 
+        // 步骤七：计算引用块（Blockquote）高亮左侧竖条标识色
         val quoteBorderColor = when (bg) {
             PreviewBackground.LIGHT -> "#0969DA"
             PreviewBackground.DARK, PreviewBackground.OLED_BLACK -> "#38BDF8"
             PreviewBackground.TRANSPARENT -> "#38BDF8"
         }
 
+        // 步骤八：计算表格交替行斑马纹背景（提升移动端小屏下长表格的可读性）
         val tableRowAltBg = when (bg) {
             PreviewBackground.LIGHT -> "#F6F8FA"
             PreviewBackground.DARK -> "#131E30"
@@ -67,13 +83,14 @@ object MarkdownTemplate {
             PreviewBackground.TRANSPARENT -> "rgba(255,255,255,0.03)"
         }
 
-        // 转义原始 Markdown 放入安全的 script 标签中，彻底杜绝 XSS 与字符串截断
+        // 步骤九：安全清洗转义——防止特殊字符导致 JS 模板字符串截断或触发 XSS
         val safeMarkdown = markdown
             .replace("\\", "\\\\")
             .replace("`", "\\`")
             .replace("\$", "\\$")
             .replace("</script>", "<\\/script>")
 
+        // 步骤十：拼接注入完整的离线 HTML5 文档结构
         return """
 <!DOCTYPE html>
 <html lang="zh-CN">
@@ -455,28 +472,38 @@ object MarkdownTemplate {
 
             // Obsidian 级任务列表交互调度器：即时响应视觉划线、线性马达触感与源码同步
             window.handleTaskCheckboxToggle = function(cb, lineIndex) {
+                // 防御空引用
                 if (!cb) return;
+                // 步骤 1：获取当前复选框选中状态
                 const isChecked = cb.checked;
+                // 步骤 2：获取紧随其后的文本 span 元素
                 const textSpan = cb.nextElementSibling;
                 if (textSpan) {
+                    // 步骤 3：动态切换已完成任务的删除线划线类名
                     if (isChecked) {
                         textSpan.classList.add('task-done');
                     } else {
                         textSpan.classList.remove('task-done');
                     }
                 }
+                // 步骤 4：通过 AndroidBridge 将事件回抛至原生层
                 if (window.AndroidBridge) {
+                    // 触发小米 17 CyberEngine 线性马达触感：勾选为 confirm，取消为 tick
                     if (typeof window.AndroidBridge.triggerHaptic === 'function') {
                         window.AndroidBridge.triggerHaptic(isChecked ? "confirm" : "tick");
                     }
+                    // 通知 ViewModel 修改原始 Markdown 文本中对应行号的 [ ] 为 [x]
                     if (typeof window.AndroidBridge.onTaskCheckboxToggle === 'function') {
                         window.AndroidBridge.onTaskCheckboxToggle(lineIndex, isChecked);
                     }
                 }
             };
 
+            // 离线剪贴板降级复制器 (Fallback Clipboard Engine)
+            // 针对部分低版本 Android WebView 不支持 navigator.clipboard 时的原生兜底方案
             function fallbackCopy(text) {
                 try {
+                    // 步骤 1：在 DOM 中动态创建不可见 textarea
                     const textarea = document.createElement('textarea');
                     textarea.value = text;
                     textarea.style.position = 'fixed';
@@ -484,14 +511,20 @@ object MarkdownTemplate {
                     textarea.style.left = '0';
                     textarea.style.opacity = '0';
                     document.body.appendChild(textarea);
+                    // 步骤 2：聚焦并全选文本内容
                     textarea.focus();
                     textarea.select();
+                    // 步骤 3：执行系统原生复制指令
                     document.execCommand('copy');
+                    // 步骤 4：立即从 DOM 树中移除临时节点
                     document.body.removeChild(textarea);
+                    // 步骤 5：触发完成触感反馈
                     if (window.AndroidBridge && window.AndroidBridge.triggerHaptic) {
                         window.AndroidBridge.triggerHaptic("confirm");
                     }
-                } catch(e) {}
+                } catch(e) {
+                    // 静默容错，避免阻塞 UI
+                }
             }
 
             function parseMarkdown(md) {
@@ -514,31 +547,35 @@ object MarkdownTemplate {
                         .replace(/'/g, "&#039;");
                 }
 
+                // 行内样式递归格式化器：处理行内代码、图片、链接、粗体、斜体与删除线
                 function formatInline(text) {
+                    // 空内容快速返回
                     if (!text) return '';
-                    // 行内代码
+                    // 步骤 1：行内代码块 `code`（优先转义内部特殊字符）
                     text = text.replace(/`([^`]+)`/g, function(m, p1) {
                         return '<code>' + escapeHtml(p1) + '</code>';
                     });
-                    // 图片 ![alt](url)
+                    // 步骤 2：Markdown 嵌入图片 ![alt](url)
                     text = text.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<img src="$2" alt="$1" />');
-                    // 链接 [text](url)
+                    // 步骤 3：超链接 [text](url) 并在外部浏览器或安全沙箱打开
                     text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank">$1</a>');
-                    // 粗体 + 斜体 ***text***
+                    // 步骤 4：粗斜体组合 ***text***
                     text = text.replace(/\*\*\*([^*]+)\*\*\*/g, '<strong><em>$1</em></strong>');
-                    // 粗体 **text**
+                    // 步骤 5：粗体 **text**
                     text = text.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-                    // 斜体 *text*
+                    // 步骤 6：斜体 *text*
                     text = text.replace(/\*([^*]+)\*/g, '<em>$1</em>');
-                    // 删除线 ~~text~~
+                    // 步骤 7：删除线 ~~text~~
                     text = text.replace(/~~([^~]+)~~/g, '<del>$1</del>');
                     return text;
                 }
 
                 // 纯离线高性能词法语法高亮引擎 (Syntax Highlighter)
+                // 采用“提取占位符 -> 正文词法染色 -> 还原占位符”的经典工业级架构
                 function highlightCode(rawCode, lang) {
                     if (!rawCode) return '';
                     let tokens = [];
+                    // 占位符隔离保存器：避免后续关键字正则误伤注释或字符串字面量
                     function saveToken(content, cls) {
                         let id = '___TOK_' + tokens.length + '___';
                         tokens.push({ id: id, html: '<span class="' + cls + '">' + escapeHtml(content) + '</span>' });
@@ -548,22 +585,23 @@ object MarkdownTemplate {
                     let text = rawCode;
                     let l = (lang || '').toLowerCase();
 
-                    // 1. 匹配多行注释 /* ... */
+                    // 步骤 1：优先匹配并隔离多行注释 /* ... */
                     text = text.replace(/\/\*[\s\S]*?\*\//g, function(m) {
                         return saveToken(m, 'token-comm');
                     });
 
-                    // 2. 匹配单行注释 //... 或 #... (若 python/bash/yaml/sh)
+                    // 步骤 2：识别单行注释（兼顾 Shell/Python 的 # 与通用 //）
                     if (l === 'python' || l === 'py' || l === 'bash' || l === 'sh' || l === 'yaml' || l === 'yml') {
                         text = text.replace(/(^|[^\\])#.*${'$'}/gm, function(m) {
                             return saveToken(m, 'token-comm');
                         });
                     }
+                    // 识别 C/Java/Kotlin/JS 风格的 // 单行注释
                     text = text.replace(/(^|[^:])\/\/.*${'$'}/gm, function(m) {
                         return saveToken(m, 'token-comm');
                     });
 
-                    // 3. 匹配字符串 "...", '...', `...` (支持转义字符)
+                    // 步骤 3：识别并保护字符串字面量（包含单双引号与 ES6 反引号模板字符串）
                     text = text.replace(/(["'`])(?:\\.|(?!\1)[^\\\r\n])*\1/g, function(m) {
                         return saveToken(m, 'token-str');
                     });
@@ -638,25 +676,30 @@ object MarkdownTemplate {
                     '</div>';
                 }
 
+                // 逐行解析 Markdown 源码并驱动状态机生成对应的 HTML DOM
                 for (let i = 0; i < lines.length; i++) {
                     let line = lines[i];
 
-                    // 1. 代码块处理 ```lang
+                    // 步骤 1：处理多行代码块围栏 ```lang
                     if (line.trim().startsWith('```')) {
                         if (inCodeBlock) {
+                            // 遇到结束围栏：渲染代码块并重置状态
                             html.push(renderCodeBlock(codeBlockContent, codeBlockLang));
                             codeBlockContent = [];
                             codeBlockLang = '';
                             inCodeBlock = false;
                         } else {
+                            // 遇到开启围栏：闭合前面可能未闭合的列表或表格
                             if (inList) { html.push('</' + listType + '>'); inList = false; }
                             if (inTable) { html.push('</table>'); inTable = false; }
                             inCodeBlock = true;
+                            // 提取语言标识符
                             codeBlockLang = line.trim().substring(3).trim();
                         }
                         continue;
                     }
 
+                    // 若当前正处于代码块内部，原样追加内容，不参与后续 Markdown 规则解析
                     if (inCodeBlock) {
                         codeBlockContent.push(line);
                         continue;
@@ -664,32 +707,37 @@ object MarkdownTemplate {
 
                     let trimmed = line.trim();
 
-                    // 空行：闭合列表或表格
+                    // 步骤 2：空行处理——根据 Markdown 规范自动闭合上文的列表或表格标签
                     if (trimmed === '') {
                         if (inList) { html.push('</' + listType + '>'); inList = false; }
                         if (inTable) { html.push('</table>'); inTable = false; }
                         continue;
                     }
 
-                    // 2. 表格识别 | ... |
+                    // 步骤 3：GFM 表格识别 | col1 | col2 |
                     if (trimmed.startsWith('|') && trimmed.endsWith('|')) {
                         let cells = trimmed.slice(1, -1).split('|').map(s => s.trim());
-                        // 检查是否是表头分隔线 | --- | --- |
+                        // 检查是否为对齐分隔线 | --- | :---: |
                         let isDivider = cells.every(c => /^:?-+:?$/.test(c));
                         if (isDivider) {
                             continue;
                         }
                         if (!inTable) {
+                            // 表格起始行：作为表头 <th> 渲染
                             if (inList) { html.push('</' + listType + '>'); inList = false; }
                             inTable = true;
                             html.push('<table>');
                             html.push('<tr>' + cells.map(c => '<th>' + formatInline(c) + '</th>').join('') + '</tr>');
                         } else {
+                            // 表格数据行：作为常规单元格 <td> 渲染
                             html.push('<tr>' + cells.map(c => '<td>' + formatInline(c) + '</td>').join('') + '</tr>');
                         }
                         continue;
                     } else if (inTable) {
+                        // 离开表格区域：自动封闭 </table> 标签
                         html.push('</table>');
+                        inTable = false;
+                    }
                         inTable = false;
                     }
 

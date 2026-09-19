@@ -77,18 +77,25 @@ fun SnapshotHistoryDialog(
     onDismiss: () -> Unit,
     onRestoreSnapshot: (SnippetSnapshotEntity) -> Unit
 ) {
+    // 注入触觉反馈调度器：支持快照切换的 tick 刻度反馈与还原确认的 confirm 反馈
     val haptics = rememberAppHaptics()
+    // 跟踪用户当前选中的快照索引，默认选中第 0 项（最新快照）
     var selectedIndex by remember { mutableIntStateOf(0) }
+    // 缓存日期格式化器：避免在每次重组时重复分配 SimpleDateFormat 实例
     val dateFormat = remember { SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()) }
 
+    // 步骤一：创建无系统默认宽度约束的全屏/半模态 Dialog 容器
     Dialog(
         onDismissRequest = onDismiss,
+        // 配置自定义弹窗属性：禁用平台默认宽度 (usePlatformDefaultWidth=false)，
+        // 允许子布局通过 fillMaxWidth 自适应计算，提升窄边框设备上的视窗利用率
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             dismissOnBackPress = true,
             dismissOnClickOutside = true
         )
     ) {
+        // 步骤二：弹窗内容主卡片，96% 屏幕宽 + 86% 屏幕高，兼顾悬浮层次与大视野
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.96f)
@@ -103,13 +110,14 @@ fun SnapshotHistoryDialog(
                     .fillMaxSize()
                     .padding(18.dp)
             ) {
-                // 1. 顶部标题
+                // 步骤三：顶部标题与关闭栏
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        // 标题装饰图标徽章：蓝色时光机历史图标
                         Box(
                             modifier = Modifier
                                 .size(38.dp)
@@ -127,6 +135,7 @@ fun SnapshotHistoryDialog(
 
                         Spacer(modifier = Modifier.width(10.dp))
 
+                        // 标题主副文本说明
                         Column {
                             Text(
                                 text = "本地历史快照 (最近 2 次)",
@@ -142,6 +151,7 @@ fun SnapshotHistoryDialog(
                         }
                     }
 
+                    // 快速关闭按钮
                     TextButton(onClick = onDismiss) {
                         Text("关闭", fontSize = 13.sp)
                     }
@@ -149,8 +159,9 @@ fun SnapshotHistoryDialog(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // 2. 快照选择器（最多 2 条）
+                // 步骤四：快照列表视图 —— 空状态判断
                 if (snapshots.isEmpty()) {
+                    // 当不存在历史快照时，展示友好空状态提示说明
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -166,14 +177,17 @@ fun SnapshotHistoryDialog(
                         )
                     }
                 } else {
+                    // 步骤五：快照卡片水平选择器（并行展示至多两条快照便于点击快速对比）
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         snapshots.forEachIndexed { index, snap ->
+                            // 计算当前卡片是否处于激活选中状态
                             val isSelected = (index == selectedIndex)
                             val timeStr = dateFormat.format(Date(snap.savedAt))
 
+                            // 独立快照选项卡片
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
@@ -188,6 +202,7 @@ fun SnapshotHistoryDialog(
                                         shape = RoundedCornerShape(12.dp)
                                     )
                                     .clickable {
+                                        // 触发轻微 tick 刻度反馈，强化物理卡片选中真实感
                                         haptics.tick()
                                         selectedIndex = index
                                     }
@@ -205,6 +220,7 @@ fun SnapshotHistoryDialog(
                                             fontWeight = FontWeight.Bold,
                                             color = if (isSelected) BrandBlue else MaterialTheme.colorScheme.onSurface
                                         )
+                                        // 选中状态指示圆点
                                         Box(
                                             modifier = Modifier
                                                 .size(6.dp)
@@ -212,11 +228,13 @@ fun SnapshotHistoryDialog(
                                                 .background(if (isSelected) BrandBlue else Color.Gray)
                                         )
                                     }
+                                    // 快照生成时间戳展示
                                     Text(
                                         text = timeStr,
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                    // 快照生成触发原因标签（例如：编辑保存前备份、云端拉取前备份）
                                     Text(
                                         text = snap.reason,
                                         fontSize = 10.sp,
@@ -230,7 +248,7 @@ fun SnapshotHistoryDialog(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // 3. Diff 视窗：将选中的快照作为 Old，当前最新代码作为 New
+                    // 步骤六：Git 级行间 Diff 差异视窗（将选中的快照作为旧版本 Old，当前实时代码作为新版本 New）
                     val currentSelectedSnapshot = snapshots.getOrNull(selectedIndex) ?: snapshots[0]
                     Box(
                         modifier = Modifier
@@ -247,20 +265,23 @@ fun SnapshotHistoryDialog(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // 4. 底部还原操作栏
+                    // 步骤七：底部还原与撤销操作栏
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        // 风险告知说明文本
                         Text(
                             text = "还原后将自动覆盖当前代码并创建新快照",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
+                        // 确认还原核心按钮：使用安全翡翠绿 (BrandEmerald) 与弹性下压微动效
                         Button(
                             onClick = {
+                                // 触发确认操作触感，并将选中的快照实体向上透传执行数据库还原
                                 haptics.confirm()
                                 onRestoreSnapshot(currentSelectedSnapshot)
                             },

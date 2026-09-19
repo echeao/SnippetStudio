@@ -31,6 +31,16 @@ enum class CodeLanguage(
     val mimeType: String,
     val defaultTemplate: String
 ) {
+    // =========================================================================
+    // 语言枚举项定义区 (Language Enum Entries)
+    // 每个枚举实例均封装了：显示名、物理扩展名、图标、MIME 类型以及工程级模板
+    // =========================================================================
+
+    /**
+     * Markdown 富文本标记语言
+     * - 应用场景：架构设计决策记录 (ADR)、README 撰写、需求规格说明与技术笔记
+     * - 特性：支持渲染 GFM 扩展语法、LaTeX 数学公式与 Mermaid 架构时序图
+     */
     MARKDOWN(
         displayName = "Markdown",
         extension = "md",
@@ -74,6 +84,12 @@ sequenceDiagram
 - [ ] 接入增量 Git Commit 同步管道
 """
     ),
+
+    /**
+     * JavaScript 动态脚本语言
+     * - 应用场景：Web 前端交互逻辑、Node.js 后端服务、轻量自动化脚本
+     * - 语法支持：ESNext 语法、异步 Promise、Async/Await 及 AbortSignal 控制流
+     */
     JAVASCRIPT(
         displayName = "JavaScript",
         extension = "js",
@@ -111,6 +127,12 @@ async function resilientFetch(url, options = {}, retries = 3, timeoutMs = 8000) 
 }
 """
     ),
+
+    /**
+     * TypeScript 强类型超集
+     * - 应用场景：大型前端工程、React / Vue 强类型组件、企业级全栈应用
+     * - 特性：内置类型保护、泛型萃取、Discriminated Union 区分联合类型
+     */
     TYPESCRIPT(
         displayName = "TypeScript",
         extension = "ts",
@@ -157,6 +179,12 @@ export async function safeFetchPipeline<T>(
 }
 """
     ),
+
+    /**
+     * Kotlin 现代多平台静态类型语言
+     * - 应用场景：Android 官方原生开发推荐语言、KMP 跨平台逻辑共享、Ktor 云原生后端
+     * - 关键机制：协程轻量级并发（Flow）、数据类、扩展函数与空安全类型系统
+     */
     KOTLIN(
         displayName = "Kotlin",
         extension = "kt",
@@ -197,6 +225,12 @@ class SnippetStateManager<T>(
 }
 """
     ),
+
+    /**
+     * Java 面向对象企业级开发基石
+     * - 应用场景：Android 历史代码资产兼容、Spring Boot 微服务架构与大数据基座
+     * - 特性：示例结合 Java 21+ 虚拟线程与不可变 Record 语法
+     */
     JAVA(
         displayName = "Java",
         extension = "java",
@@ -235,6 +269,11 @@ public class ModernServiceEngine {
 }
 """
     ),
+
+    /**
+     * HTML 超文本标记语言
+     * - 应用场景：Web 结构骨架、内嵌混合网页组件、移动端 WebView 载荷
+     */
     HTML(
         displayName = "HTML",
         extension = "html",
@@ -248,57 +287,47 @@ public class ModernServiceEngine {
     <title>Modern Glassmorphism Component</title>
     <style>
         :root {
-            --bg-grad: linear-gradient(135deg, #090d16 0%, #111827 100%);
-            --glass-surface: rgba(255, 255, 255, 0.05);
-            --glass-border: rgba(255, 255, 255, 0.12);
-            --primary-accent: #38bdf8;
+            --primary: #06b6d4;
+            --bg-dark: #0f172a;
+            --glass-bg: rgba(30, 41, 59, 0.7);
+            --border: rgba(255, 255, 255, 0.1);
         }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            background: var(--bg-grad);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: radial-gradient(circle at 50% 0%, #1e293b, var(--bg-dark));
+            color: #f8fafc;
             display: grid;
             place-items: center;
             min-height: 100vh;
-            color: #f8fafc;
-            padding: 20px;
+            padding: 1.5rem;
         }
         .card {
-            background: var(--glass-surface);
-            backdrop-filter: blur(20px);
-            -webkit-backdrop-filter: blur(20px);
-            border: 1px solid var(--glass-border);
-            border-radius: 20px;
-            padding: 28px;
-            max-width: 360px;
-            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
-            transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+            background: var(--glass-bg);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 2rem;
+            max-width: 480px;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.5);
+            transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
         }
-        .card:hover { transform: translateY(-3px); }
-        .tag {
-            display: inline-block;
-            font-size: 11px;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            color: var(--primary-accent);
-            margin-bottom: 12px;
-        }
-        h2 { font-size: 20px; font-weight: 600; margin-bottom: 8px; }
-        p { color: #94a3b8; font-size: 13.5px; line-height: 1.6; margin-bottom: 20px; }
-        .action-btn {
-            width: 100%;
-            padding: 12px;
-            background: linear-gradient(135deg, #0284c7, #2563eb);
-            border: none;
-            border-radius: 12px;
-            color: white;
+        .card:hover { transform: translateY(-4px); }
+        h1 { font-size: 1.5rem; font-weight: 700; color: #fff; margin-bottom: 0.5rem; }
+        p { color: #94a3b8; font-size: 0.95rem; line-height: 1.6; margin-bottom: 1.5rem; }
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 0.25rem 0.75rem;
+            border-radius: 9999px;
+            font-size: 0.75rem;
             font-weight: 600;
-            font-size: 14px;
-            cursor: pointer;
-            box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4);
+            background: rgba(6, 182, 212, 0.15);
+            color: var(--primary);
+            border: 1px solid rgba(6, 182, 212, 0.3);
+            margin-bottom: 1rem;
         }
-        .action-btn:active { transform: scale(0.98); }
     </style>
 </head>
 <body>
@@ -640,25 +669,53 @@ log_info "所有任务执行成功完成。"
 
     companion object {
         /**
-         * 根据显示的语言名称（或兼容扩展名）安全解析对应的 [CodeLanguage] 枚举实例。
+         * 跨平台与输入兼容的语言枚举解析器
+         *
+         * 【新人导读与核心算法步骤】：
+         * 1. 严格名称匹配：优先采用不区分大小写的全名比对（如 "TypeScript" 或 "typescript"）；
+         * 2. 后缀降级尝试：若用户或输入源传递的是文件后缀格式（如 "ts"），则自动调用 [fromExtension]；
+         * 3. 稳健安全兜底：若前两步均未命中，系统拒绝抛出 NoSuchElementException，而是保底回退为 [MARKDOWN]。
+         *    这一设计确保即使遇到极冷门文件格式，UI 高亮解析器与编辑器组件仍能以 Markdown 富文本或纯文本安全渲染，
+         *    彻底杜绝因未知扩展名引发的空指针或白屏崩溃。
          *
          * @param name 语言名称（例如 "Kotlin", "python", "TypeScript"）或文件扩展名
          * @return 匹配的 [CodeLanguage]，若无法匹配则保底返回通用富文本格式 [MARKDOWN]
          */
         fun fromDisplayName(name: String): CodeLanguage {
-            return entries.firstOrNull { it.displayName.equals(name, ignoreCase = true) }
-                ?: fromExtension(name)
-                ?: MARKDOWN
+            // 步骤一：在 Kotlin 1.9+ entries 不可变列表中高效线性检索 displayName
+            val matchedByName = entries.firstOrNull { it.displayName.equals(name, ignoreCase = true) }
+            if (matchedByName != null) {
+                // 命中显示名，直接返回实例
+                return matchedByName
+            }
+
+            // 步骤二：若显示名未命中，尝试将输入视作文件扩展名进行次级探测
+            val matchedByExt = fromExtension(name)
+            if (matchedByExt != null) {
+                // 命中扩展名，返回对应语言
+                return matchedByExt
+            }
+
+            // 步骤三：双重判定均落空时的防御性兜底（默认降级为 Markdown）
+            return MARKDOWN
         }
 
         /**
-         * 根据文件扩展名解析对应的 [CodeLanguage] 枚举实例。
+         * 根据物理文件扩展名解析对应的 [CodeLanguage] 枚举实例。
+         *
+         * 【新人导读与核心算法步骤】：
+         * 1. 文本净化规整：使用 `removePrefix(".")` 自动剔除可能携带的前缀圆点（如 ".kt" -> "kt"），
+         *    并转为全小写，避免跨系统（Windows/Linux/macOS）文件系统大小写敏感度差异导致的匹配失误；
+         * 2. 不变集合遍历：利用 `entries` 预分配静态只读列表进行不区分大小写的高性能匹配；
+         * 3. 可空返回语义：若输入为不支持的专有扩展名，显式返回 `null`，将决断权交由上层调用方（如采用二进制展示或弹窗提示）。
          *
          * @param ext 文件后缀字符串（可带或不带前导点，如 ".kt" 或 "py"）
          * @return 匹配的 [CodeLanguage]，若不支持该扩展名则返回 null
          */
         fun fromExtension(ext: String): CodeLanguage? {
+            // 步骤一：输入字符串标准化（去点号前缀并转全小写）
             val cleanExt = ext.removePrefix(".").lowercase()
+            // 步骤二：在 entries 列表中匹配 extension 属性
             return entries.firstOrNull { it.extension.equals(cleanExt, ignoreCase = true) }
         }
     }

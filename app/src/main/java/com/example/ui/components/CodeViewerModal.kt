@@ -149,10 +149,12 @@ fun CodeViewerModal(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val themeColors = remember(themeType) { CodeThemes.getTheme(themeType) }
 
+    // 步骤一：双模渲染支持检测（推断 Markdown 语法）
     val isMarkdownSnippet = remember(snippet.category) {
         snippet.category.equals("Markdown", ignoreCase = true)
     }
 
+    // 步骤二：推断 HTML 语法或代码正文中是否包含 HTML 典型标签
     val isHtmlSnippet = remember(snippet.category, snippet.content) {
         snippet.category.equals("HTML", ignoreCase = true) ||
             snippet.content.contains("<html", ignoreCase = true) ||
@@ -160,6 +162,7 @@ fun CodeViewerModal(
             snippet.content.contains("<div", ignoreCase = true)
     }
 
+    // 标记当前代码资产是否具备富文本/网页沙箱预览能力
     val isPreviewSupported = isHtmlSnippet || isMarkdownSnippet
 
     // 🌟 响应式当前内容状态：支持 Markdown 预览交互时原地更新内容并向数据库/磁盘即时落盘
@@ -167,13 +170,16 @@ fun CodeViewerModal(
         mutableStateOf(snippet.content)
     }
 
+    // 标记当前激活的视窗视图（默认如果支持预览则优先进入富文本预览，提升观感）
     var isPreviewActive by remember(snippet.id) {
         mutableStateOf(isPreviewSupported)
     }
 
+    // 动态亮度检测：根据 Surface 颜色亮度反算当前是否处于暗色模式
     val isDark = MaterialTheme.colorScheme.surface.let {
         (it.red * 0.299f + it.green * 0.587f + it.blue * 0.114f) < 0.5f
     }
+    // 预览画布默认背景：暗色主题下默认进入暗色预览，亮色主题下进入米白预览
     val defaultPreviewBg = remember(isDark, themeType) {
         if (isDark || themeType != CodeThemeType.CLEAN_LIGHT) {
             PreviewBackground.DARK
@@ -183,32 +189,39 @@ fun CodeViewerModal(
     }
     var previewBg by remember(defaultPreviewBg) { mutableStateOf(defaultPreviewBg) }
     var reloadPreviewTrigger by remember { mutableStateOf(0) }
+    // 桌面端 1280px 仿真视口开关（针对 Web 响应式调试）
     var isDesktopMode by remember(snippet.id) { mutableStateOf(false) }
 
+    // 全屏纯净查看模态框显隐控制器
     var isFullscreenOpen by remember(snippet.id) {
         mutableStateOf(false)
     }
 
+    // 更多操作下拉菜单显隐控制器
     var isMenuExpanded by remember { mutableStateOf(false) }
+    // 注入触觉反馈调度器
     val haptics = rememberAppHaptics()
 
+    // 缓存格式化后的修改时间戳
     val formattedDate = remember(snippet.updatedAt) {
         val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
         sdf.format(Date(snippet.updatedAt))
     }
 
+    // 步骤三：构建 Material 3 底部模态抽屉容器
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
+        // 自定义顶部拖拽指示胶囊条
         dragHandle = {
             Box(
                 modifier = Modifier
                     .padding(top = 12.dp, bottom = 10.dp)
-                    .width(36.dp)
-                    .height(4.5.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f))
+                .width(36.dp)
+                .height(4.5.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f))
             )
         }
     ) {
@@ -248,7 +261,7 @@ fun CodeViewerModal(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // 1. 全屏沉浸阅读（34dp 圆形微晶底座）
+                    // 动作 1：全屏沉浸阅读（34dp 圆形微晶底座，触发 quickRise 微震）
                     Box(
                         modifier = Modifier
                             .size(34.dp)
@@ -275,7 +288,7 @@ fun CodeViewerModal(
                         )
                     }
 
-                    // 1.5 若存在冲突，优先呈现醒目冲突裁决按钮
+                    // 动作 1.5：若检测到 Git 冲突分支未合并，高亮呈现冲突裁决警示按钮
                     if (snippet.gitSyncStatus == "CONFLICT") {
                         FilledTonalButton(
                             onClick = {
@@ -302,7 +315,7 @@ fun CodeViewerModal(
                         }
                     }
 
-                    // 2. 核心主编辑按钮（34dp 黄金高度 Apple 质感微晶胶囊）
+                    // 动作 2：核心主编辑按钮（34dp 黄金高度微晶胶囊，点击下钻全屏编辑器）
                     FilledTonalButton(
                         onClick = {
                             haptics.confirm()
@@ -683,7 +696,10 @@ fun CodeViewerModal(
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            // Unified Meta Line (Date • Lines • Chars • Bytes)
+            // =======================================================================
+            // 步骤 4.4：代码片段元信息汇总栏 (Unified Metadata Bar)
+            // 集中展示修改日期、行数统计、字符量与经过单趟安全转换的文件体积 (Bytes)
+            // =======================================================================
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -697,7 +713,11 @@ fun CodeViewerModal(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // View Mode Tab (Code vs HTML/Markdown Preview) - Slim, High-end segmented pill
+            // =======================================================================
+            // 步骤 4.5：双模展示分段胶囊控制栏 (Segmented Mode Pill)
+            // 仅在当前语言类型支持富文本或网页预览（如 HTML 或 Markdown）时激活
+            // 允许用户在“原生语法着色”与“沉浸式渲染预览”之间进行瞬时切换
+            // =======================================================================
             if (isPreviewSupported) {
                 Row(
                     modifier = Modifier
@@ -707,6 +727,7 @@ fun CodeViewerModal(
                         .padding(3.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    // 左侧标签：源码语法着色模式 (Sora Engine)
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = if (!isPreviewActive) MaterialTheme.colorScheme.surface else Color.Transparent,
@@ -738,6 +759,7 @@ fun CodeViewerModal(
                         }
                     }
 
+                    // 右侧标签：实时渲染预览模式 (WebView / CommonMark)
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = if (isPreviewActive) MaterialTheme.colorScheme.surface else Color.Transparent,
@@ -773,7 +795,12 @@ fun CodeViewerModal(
                 Spacer(modifier = Modifier.height(10.dp))
             }
 
-            // Content Area: HTML/Markdown Preview or Syntax Highlighted Code
+            // =======================================================================
+            // 步骤 4.6：核心内容区动态挂载 (Content Renderer View)
+            // 根据当前激活模式切换挂载：
+            // A. 富文本/网页预览：HtmlPreviewView，支持桌面模式切换与交互式 Markdown 任务勾选
+            // B. 源码检视：SoraCodeEditorView 只读模式，提供专业级编辑器排版与语法着色
+            // =======================================================================
             if (isPreviewSupported && isPreviewActive) {
                 HtmlPreviewView(
                     htmlContent = currentContent,
@@ -786,6 +813,7 @@ fun CodeViewerModal(
                         .fillMaxWidth()
                         .weight(1f),
                     onToast = onToast,
+                    // Markdown 任务列表交互联动：原地更新内存状态并自动向底层持久化层回写
                     onTaskToggle = { lineIndex, isChecked ->
                         val updated = com.example.ui.markdown.MarkdownTaskHelper.toggleTaskAtLine(
                             content = currentContent,
@@ -806,7 +834,7 @@ fun CodeViewerModal(
                     }
                 )
             } else {
-                // Sora-Editor VSCode-grade Code Viewer
+                // 使用 Sora-Editor 专业文本引擎，注入只读标识与主题、字体等自定义外观配置
                 val codeLang = remember(snippet.category) {
                     com.example.data.model.CodeLanguage.fromDisplayName(snippet.category)
                 }
@@ -826,6 +854,10 @@ fun CodeViewerModal(
         }
     }
 
+    // =======================================================================
+    // 步骤 4.7：沉浸式全屏巨幕检视层联动 (Fullscreen Viewer Overlay)
+    // 满足用户深度审阅与大屏沉浸式排版需求，在全屏层中传递并维持当前主题与折行状态
+    // =======================================================================
     if (isFullscreenOpen) {
         FullscreenViewerModal(
             snippet = snippet,

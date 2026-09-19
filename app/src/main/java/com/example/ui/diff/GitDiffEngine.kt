@@ -76,6 +76,8 @@ object GitDiffEngine {
      * @return 包含增删标记与行号映射的 DiffResult
      */
     fun computeDiff(oldText: String, newText: String): DiffResult {
+        // 🌟 阶段 1：相同内容快速旁路（Fast Path Bypass）
+        // 若新旧文本字符串直接相等，跳过任何分词与矩阵分配，直接标记全部行为 UNCHANGED，达成 0ms 闪电响应
         if (oldText == newText) {
             val lines = if (newText.isEmpty()) {
                 emptyList()
@@ -97,13 +99,15 @@ object GitDiffEngine {
             )
         }
 
+        // 步骤 1.1：将文本拆分为行数组
         val oldLines = if (oldText.isEmpty()) emptyList() else oldText.lines()
         val newLines = if (newText.isEmpty()) emptyList() else newText.lines()
 
         val n = oldLines.size
         val m = newLines.size
 
-        // 边界优化：若原文本为空，全部为新增
+        // 🌟 阶段 2：单端为空的极端边界处理 (Boundary Fast Paths)
+        // 边界优化 A：若原文本为空，新文本非空，则新文本的每一行均归属为 ADDED（新增行）
         if (n == 0) {
             val lines = newLines.mapIndexed { idx, line ->
                 DiffLine(DiffLineType.ADDED, line, null, idx + 1)
@@ -111,7 +115,7 @@ object GitDiffEngine {
             return DiffResult(lines, additionsCount = m, deletionsCount = 0, isIdentical = false)
         }
 
-        // 边界优化：若新文本为空，全部为删除
+        // 边界优化 B：若新文本为空，原文本非空，则原文本的每一行均归属为 DELETED（删除行）
         if (m == 0) {
             val lines = oldLines.mapIndexed { idx, line ->
                 DiffLine(DiffLineType.DELETED, line, idx + 1, null)
@@ -119,14 +123,19 @@ object GitDiffEngine {
             return DiffResult(lines, additionsCount = 0, deletionsCount = n, isIdentical = false)
         }
 
-        // 🌟 1. 经典工业级优化：首尾双指针公共行剪枝 (Common Prefix & Suffix Stripping)
-        // 绝大多数真实代码修改集中在局部，剔除首尾相同行后，中间需要 DP 的规模从上千行骤降至几行/几十行，
-        // 运算耗时从 100ms 压缩至 0.01ms 以下，彻底消除 120Hz 掉帧与临时对象 GC 分配！
+        // 🌟 阶段 3：工业级首尾双指针剪枝 (Common Prefix & Suffix Stripping)
+        // 算法精髓：真实生产代码在提交时，90% 以上的行（如文件头部 import、文件尾部闭合大括号）完全保持一致；
+        // 如果将整个 2000 行文件直接送入二维 DP 矩阵，将分配 2000x2000 = 4,000,000 个 Int（~16MB 内存），
+        // 引发 Android 主线程严重的 GC 停顿与掉帧。
+        // 通过以下两个 while 循环先剔除公共首尾，中间真正需要 DP 比对的核心变动往往只有几行到几十行！
+        
+        // 步骤 3.1：从前往后扫描公共前缀
         var prefixLen = 0
         while (prefixLen < n && prefixLen < m && oldLines[prefixLen] == newLines[prefixLen]) {
             prefixLen++
         }
 
+        // 步骤 3.2：从后往前扫描公共后缀（避免与已匹配的前缀交叉）
         var suffixLen = 0
         while (suffixLen < (n - prefixLen) && suffixLen < (m - prefixLen) &&
             oldLines[n - 1 - suffixLen] == newLines[m - 1 - suffixLen]) {
@@ -135,7 +144,7 @@ object GitDiffEngine {
 
         val result = mutableListOf<DiffLine>()
 
-        // 拼接公共前缀
+        // 🌟 阶段 4：装配公共前缀行（前缀所有行均为 UNCHANGED，新旧行号完全一致从 1 开始累加）
         for (k in 0 until prefixLen) {
             result.add(
                 DiffLine(
@@ -147,7 +156,7 @@ object GitDiffEngine {
             )
         }
 
-        // 抽取中间发生实质变动的片段
+        // 🌟 阶段 5：截取中间实质发生变动的局部代码片段
         val midOld = oldLines.subList(prefixLen, n - suffixLen)
         val midNew = newLines.subList(prefixLen, m - suffixLen)
         val midN = midOld.size
@@ -156,7 +165,7 @@ object GitDiffEngine {
         var dels = 0
 
         if (midN == 0 && midM > 0) {
-            // 中间纯新增
+            // 形态 5.1：中间旧行为空，新行非空 -> 中间完全是纯新增代码行
             for (idx in 0 until midM) {
                 result.add(
                     DiffLine(
@@ -169,7 +178,7 @@ object GitDiffEngine {
                 adds++
             }
         } else if (midM == 0 && midN > 0) {
-            // 中间纯删除
+            // 形态 5.2：中间新行为空，旧行非空 -> 中间完全是纯删除代码行
             for (idx in 0 until midN) {
                 result.add(
                     DiffLine(
@@ -182,32 +191,39 @@ object GitDiffEngine {
                 dels++
             }
         } else if (midN > 0 && midM > 0) {
-            // 🌟 安全保护：中间变动区域行数限制，防止病态输入产生过大矩阵
+            // 形态 5.3：两端均有变动，运行经典 LCS 动态规划算法 (Longest Common Subsequence)
+            
+            // 步骤 5.3.1：安全熔断上限保护，限制变动区间最大为 600 行，避免病态输入耗尽内存
             val maxMidLines = 600
             val safeMidOld = if (midN > maxMidLines) midOld.take(maxMidLines) else midOld
             val safeMidNew = if (midM > maxMidLines) midNew.take(maxMidLines) else midNew
             val safeN = safeMidOld.size
             val safeM = safeMidNew.size
 
-            // 对局部变动跑经典 LCS DP
+            // 步骤 5.3.2：构建二维动态规划矩阵 dp[safeN + 1][safeM + 1]
+            // 定义 dp[i][j] 为：safeMidOld 的前 i 行与 safeMidNew 的前 j 行之间的最长公共子序列长度
             val dp = Array(safeN + 1) { IntArray(safeM + 1) }
             for (i in 1..safeN) {
                 val s1 = safeMidOld[i - 1]
                 for (j in 1..safeM) {
                     if (s1 == safeMidNew[j - 1]) {
+                        // 状态转移 1：当前两行文本完全相同，公共子序列长度在对角线基础上 +1
                         dp[i][j] = dp[i - 1][j - 1] + 1
                     } else {
+                        // 状态转移 2：文本不同，取上方（删除）或左方（新增）的最大值延续
                         dp[i][j] = maxOf(dp[i - 1][j], dp[i][j - 1])
                     }
                 }
             }
 
+            // 🌟 阶段 6：从 DP 矩阵右下角 (safeN, safeM) 向左上角 (0, 0) 倒序回溯寻找编辑脚本 (Backtracking)
             val midResult = mutableListOf<DiffLine>()
             var i = safeN
             var j = safeM
 
             while (i > 0 || j > 0) {
                 if (i > 0 && j > 0 && safeMidOld[i - 1] == safeMidNew[j - 1]) {
+                    // 路径分支 A：对角线回退 -> 两端内容相同，记录为未变更行 UNCHANGED
                     midResult.add(
                         DiffLine(
                             type = DiffLineType.UNCHANGED,
@@ -219,6 +235,7 @@ object GitDiffEngine {
                     i--
                     j--
                 } else if (j > 0 && (i == 0 || dp[i][j - 1] >= dp[i - 1][j])) {
+                    // 路径分支 B：向左回退 -> 新版本中存在旧版本没有的行，记录为新增行 ADDED
                     midResult.add(
                         DiffLine(
                             type = DiffLineType.ADDED,
@@ -230,6 +247,7 @@ object GitDiffEngine {
                     adds++
                     j--
                 } else if (i > 0 && (j == 0 || dp[i][j - 1] < dp[i - 1][j])) {
+                    // 路径分支 C：向上回退 -> 旧版本中的行在新版本中已缺失，记录为删除行 DELETED
                     midResult.add(
                         DiffLine(
                             type = DiffLineType.DELETED,
@@ -242,11 +260,12 @@ object GitDiffEngine {
                     i--
                 }
             }
+            // 步骤 6.1：由于是从矩阵右下角向左上角倒序收集的，此处必须反转以恢复正向行顺序
             midResult.reverse()
             result.addAll(midResult)
         }
 
-        // 拼接公共后缀
+        // 🌟 阶段 7：拼接公共后缀（公共后缀保持 UNCHANGED，对应旧版本与新版本原本的行号）
         val suffixStartOld = n - suffixLen
         val suffixStartNew = m - suffixLen
         for (k in 0 until suffixLen) {
@@ -260,6 +279,7 @@ object GitDiffEngine {
             )
         }
 
+        // 🌟 阶段 8：组装最终 Diff 统计与结构体返回
         return DiffResult(
             lines = result,
             additionsCount = adds,

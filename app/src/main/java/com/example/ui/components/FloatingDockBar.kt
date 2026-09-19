@@ -270,6 +270,9 @@ fun FloatingDockBar(
                         }
 
                         // Slot 2: 方案 A 齐平内嵌高奢微晶新建按键（绝对水平居中对齐，零破形凸起，重塑纯净秩序）
+                        // 交互设计：
+                        // - 单击触发快速新建代码片段；长按触发模板快捷微晶抽屉面板；
+                        // - 触感体系：结合 Xiaomi 17 CyberEngine X 轴马达 HapticStyle.DUAL_PHASE 双相确认触感。
                         DockSlot(slotWidth = slotWidth, height = dockContentHeight) {
                             val fabBgBrush = remember(isDark) {
                                 if (isDark) {
@@ -354,6 +357,13 @@ fun FloatingDockBar(
     }
 }
 
+/**
+ * 单个底栏槽位容器，实现绝对 1/5 屏幕等宽居中定位
+ *
+ * @param slotWidth 槽位固定宽度
+ * @param height 槽位高度
+ * @param content 槽位内部装载的 Composable 元素
+ */
 @Composable
 private fun DockSlot(
     slotWidth: androidx.compose.ui.unit.Dp,
@@ -368,6 +378,16 @@ private fun DockSlot(
     }
 }
 
+/**
+ * 带有弹性缩放与色调渐变过渡的单个 Dock 导航项
+ *
+ * @param selected 当前项是否处于激活选中状态
+ * @param activeIcon 激活时呈现的填充型矢量图标
+ * @param inactiveIcon 未激活时呈现的线框型矢量图标
+ * @param contentDescription 无障碍屏幕朗读描述
+ * @param testTag UI 自动化测试定位标识
+ * @param onClick 单击切换导航回调
+ */
 @Composable
 private fun DockItem(
     selected: Boolean,

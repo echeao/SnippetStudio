@@ -53,44 +53,71 @@ class GenericSyntaxLanguage(val codeLanguage: CodeLanguage) : EmptyLanguage() {
         return codeLanguage.hashCode()
     }
 
+    /**
+     * 智能代码补全请求调度
+     *
+     * 【实现步骤】：
+     * 1. 提取光标前缀：通过 Sora CompletionHelper 提取光标所在位置左侧的标识符子串；
+     * 2. 关键字前缀匹配：在当前语言的 keywords 词库中进行不区分大小写匹配；
+     * 3. 结果集限制：取最多 8 个高相关性候选项，避免单手小屏输入时弹窗遮挡编辑区域；
+     * 4. 发布补全项目：将匹配项转换为 SimpleCompletionItem 推送给编辑器的自动补全发布器。
+     */
     override fun requireAutoComplete(
         content: ContentReference,
         position: CharPosition,
         publisher: CompletionPublisher,
         extraArguments: android.os.Bundle
     ) {
+        // 步骤一：提取光标当前所在单词的前缀部分
         val prefix = CompletionHelper.computePrefix(content, position) { it.isJavaIdentifierPart() }
         if (prefix.isNotEmpty()) {
-            keywords.filter { it.startsWith(prefix, ignoreCase = true) }.take(8).forEach { kw ->
-                publisher.addItem(
-                    io.github.rosemoe.sora.lang.completion.SimpleCompletionItem(
-                        kw,
-                        "关键字 ($kw)",
-                        prefix.length,
-                        kw
+            // 步骤二：在前缀树/集合中筛选匹配当前前缀的关键字
+            keywords.filter { it.startsWith(prefix, ignoreCase = true) }
+                .take(8) // 步骤三：限制展示数量，优化 UI 渲染响应速度
+                .forEach { kw ->
+                    // 步骤四：构造补全条目并发布
+                    publisher.addItem(
+                        io.github.rosemoe.sora.lang.completion.SimpleCompletionItem(
+                            kw,
+                            "关键字 ($kw)",
+                            prefix.length,
+                            kw
+                        )
                     )
-                )
-            }
+                }
         }
     }
 
+    /**
+     * 自动换行缩进深度计算器 (Auto-Indent Engine)
+     * 针对回车换行时自动推导下一行的制表符/空格偏移量
+     *
+     * 【实现步骤】：
+     * 1. 获取换行前所在行在光标之前的有效文本内容，去除末尾空白；
+     * 2. 分支一：检查是否以通用块级开启符（`{`、`(`、`[` 或 Python 的 `:`）结尾，若匹配则返回 +4 空格缩进；
+     * 3. 分支二：针对 HTML 语言特殊处理——检测成对出现的标签（排除自闭合标签 `/>`、闭合标签 `</`、Doctype 及 void 元素如 `<br>`、`<img>`），符合条件则返回 +4 空格缩进；
+     * 4. 分支三：默认保持原有缩进量（返回 0 增量）。
+     */
     override fun getIndentAdvance(content: ContentReference, line: Int, column: Int): Int {
+        // 步骤一：提取光标截断前的文本并去除行尾空格
         val text = content.getLine(line)
         val trimmed = text.substring(0, column.coerceAtMost(text.length)).trimEnd()
 
-        // 1. 通用大括号、中括号、圆括号及 Python 冒号
+        // 步骤二：通用大括号、中括号、圆括号及 Python 冒号结尾自动增加一级缩进 (4 空格)
         if (trimmed.endsWith("{") || trimmed.endsWith("(") || trimmed.endsWith("[") || trimmed.endsWith(":")) {
             return 4
         }
 
-        // 2. HTML 起始标签回车自动增加缩进
+        // 步骤三：HTML 特殊标签回车缩进感知
         if (codeLanguage == CodeLanguage.HTML && trimmed.endsWith(">")) {
             val isClosing = trimmed.startsWith("</")
             val isSelfClosing = trimmed.endsWith("/>")
             val isDoctype = trimmed.startsWith("<!", ignoreCase = true)
+            // 排除闭合标签、自闭合标签与文档类型声明
             if (!isClosing && !isSelfClosing && !isDoctype) {
                 val tagMatch = Regex("<([a-zA-Z0-9]+)[^>]*>$").find(trimmed)
                 val tagName = tagMatch?.groupValues?.get(1)?.lowercase() ?: ""
+                // HTML5 规定的 void 空元素（不能包含子节点，换行无需缩进）
                 val voidTags = setOf("area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr")
                 if (tagName.isNotEmpty() && tagName !in voidTags && !trimmed.contains("</$tagName>", ignoreCase = true)) {
                     return 4
@@ -98,9 +125,14 @@ class GenericSyntaxLanguage(val codeLanguage: CodeLanguage) : EmptyLanguage() {
             }
         }
 
+        // 步骤四：未命中缩进递增条件，保持原有对齐
         return 0
     }
 
+    /**
+     * 制表符策略：强制使用 4 个软空格（Soft Tab），禁止物理 `\t` 制表符，
+     * 彻底解决不同编辑器与 Git 平台展示代码时缩进参差不齐的问题。
+     */
     override fun useTab(): Boolean = false
 
     companion object {
@@ -237,17 +269,31 @@ class SyntaxAnalyzeManager(
         }
     }
 
+    /**
+     * 计算可折叠代码块层级结构 (Code Folding Blocks Engine)
+     * 基于括号匹配的轻量栈算法：
+     * 1. 扫描每一行中的成对符号（大括号 `{}`、中括号 `[]` 及长行圆括号 `()`）；
+     * 2. 遇到开启符号压入行号栈；
+     * 3. 遇到闭合符号弹出栈顶行号，若跨越多行则生成一个折叠 CodeBlock，挂载到编辑器左侧折叠槽。
+     */
     override fun computeBlocks(text: Content, delegate: CodeBlockAnalyzeDelegate): List<CodeBlock> {
         val blocks = mutableListOf<CodeBlock>()
+        // 存储开启符号所在行号的单调栈
         val stack = mutableListOf<Int>()
+        
+        // 步骤一：遍历全文所有文本行
         for (i in 0 until text.lineCount) {
             val line = text.getLine(i)
+            // 步骤二：逐字符扫描括号符号
             for (col in line.indices) {
                 val ch = line[col]
+                // 开启符号：记录起始行号入栈
                 if (ch == '{' || ch == '[' || (ch == '(' && line.length > 50)) {
                     stack.add(i)
                 } else if ((ch == '}' || ch == ']' || ch == ')') && stack.isNotEmpty()) {
+                    // 闭合符号：弹出匹配的起始行号
                     val startLine = stack.removeAt(stack.size - 1)
+                    // 步骤三：跨行结构才生成折叠块，同行内的小括号不触发折叠
                     if (i > startLine) {
                         val block = CodeBlock()
                         block.startLine = startLine
@@ -257,6 +303,7 @@ class SyntaxAnalyzeManager(
                 }
             }
         }
+        // 步骤四：返回所有可折叠块供编辑器渲染左侧折叠小三角
         return blocks
     }
 

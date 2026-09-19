@@ -89,32 +89,44 @@ fun SnippetActionSheet(
     onSyncGit: (() -> Unit)? = null,
     isDarkTheme: Boolean
 ) {
+    // Android 上下文对象，用于获取系统级 ClipboardManager 服务
     val context = LocalContext.current
+    // 协程作用域：用于在复制成功后执行延时微动效与自动平滑关闭抽屉
     val coroutineScope = rememberCoroutineScope()
+    // 注入触觉反馈调度器：协同 CyberEngine 线性马达输出不同层级的触感原语
     val haptics = rememberAppHaptics()
+    // 抽屉状态控制器：跳过半展开阶段直接全展开，提供更沉浸的一体化操作面板
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // 获取屏幕配置：用于计算弹窗的最大高度，防止超大屏幕或横屏下弹窗溢出
     val configuration = LocalConfiguration.current
     val screenHeight = configuration.screenHeightDp.dp
+    // 动态读取系统导航栏底垫高度，确保手势横条 (Gesture Bar) 不遮挡危险操作按钮
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
+    // 本地状态：标记当前是否已触发复制，驱动行项图标向翡翠绿对勾平滑蜕变
     var hasCopied by remember { mutableStateOf(false) }
 
+    // 内存衍生状态：计算代码总行数（以换行符 '\n' 为分界）
     val lineCount = remember(snippet.content) {
         if (snippet.content.isEmpty()) 1 else snippet.content.count { it == '\n' } + 1
     }
+    // 内存衍生状态：按 UTF-8 编码计算代码物理字节数
     val byteSize = remember(snippet.content) {
         snippet.content.toByteArray(Charsets.UTF_8).size
     }
+    // 字节大小标签格式化：小于 1KB 显示 B，大于 1KB 显示保留一位小数的 KB
     val byteSizeLabel = remember(byteSize) {
         if (byteSize < 1024) "$byteSize B" else "${String.format("%.1f", byteSize / 1024f)} KB"
     }
 
+    // 步骤一：创建遵循 Material 3 设计语言的底部悬浮抽屉
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
         tonalElevation = 3.dp,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        // 自定义顶部拖拽手柄：极简胶囊条设计
         dragHandle = {
             Box(
                 modifier = Modifier
@@ -130,6 +142,7 @@ fun SnippetActionSheet(
                 )
             }
         },
+        // 遮罩蒙层色彩：在暗色模式下采用 65% OLED 纯黑遮罩，高对比且关断背景像素
         scrimColor = if (isDarkTheme) Color.Black.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.35f)
     ) {
         Column(
@@ -161,6 +174,7 @@ fun SnippetActionSheet(
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // 语言色彩徽标：快速确认语法类型
                     LanguageBadge(
                         category = snippet.category,
                         size = 40.dp
@@ -169,6 +183,7 @@ fun SnippetActionSheet(
                     Spacer(modifier = Modifier.width(12.dp))
 
                     Column(modifier = Modifier.weight(1f)) {
+                        // 代码片段标题
                         Text(
                             text = snippet.title,
                             style = MaterialTheme.typography.titleMedium,
@@ -182,7 +197,7 @@ fun SnippetActionSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            // 文件夹指示
+                            // 归档文件夹路径指示微胶囊
                             if (snippet.normalizedFolderPath.isNotBlank()) {
                                 FolderTagBadge(
                                     folderPath = snippet.normalizedFolderPath,
@@ -241,7 +256,7 @@ fun SnippetActionSheet(
                     )
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    // 动作 1：一键复制完整代码
+                    // 动作 1：一键复制完整代码并向系统剪贴板写入
                     ActionRowItem(
                         icon = if (hasCopied) AppIcons.Action.Check else AppIcons.Action.Copy.outlined,
                         iconTint = if (hasCopied) BrandEmerald else BrandBlue,
@@ -249,12 +264,16 @@ fun SnippetActionSheet(
                         subtitle = "$lineCount 行代码片段内容",
                         testTag = "action_sheet_copy",
                         onClick = {
+                            // 激发确认震感，反馈已成功捕获点击
                             haptics.confirm()
                             hasCopied = true
+                            // 调用系统剪贴板服务放置纯文本
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             val clip = ClipData.newPlainText("code", snippet.content)
                             clipboard.setPrimaryClip(clip)
+                            // 触发外部回调
                             onCopySnippet()
+                            // 启动协程：在展示成功状态 1200ms 后自动平滑收起底部抽屉
                             coroutineScope.launch {
                                 delay(1200)
                                 onDismissRequest()
@@ -310,7 +329,7 @@ fun SnippetActionSheet(
                         }
                     )
 
-                    // 可选动作 5：落盘至手机文件夹
+                    // 可选动作 5：落盘至手机物理存储文件夹（仅非本地磁盘源时可见）
                     if (onExportLocalFolder != null && snippet.storageSource != "LOCAL_DISK") {
                         HorizontalSeparator(isDark = isDarkTheme)
                         ActionRowItem(
@@ -327,7 +346,7 @@ fun SnippetActionSheet(
                         )
                     }
 
-                    // 可选动作 6：同步至 Git
+                    // 可选动作 6：即时同步推送至 Git 远程仓库
                     if (onSyncGit != null) {
                         HorizontalSeparator(isDark = isDarkTheme)
                         ActionRowItem(
@@ -349,7 +368,7 @@ fun SnippetActionSheet(
             Spacer(modifier = Modifier.height(16.dp))
 
             // ==========================================
-            // 3. 危险操作区 (Danger Zone)
+            // 3. 危险操作区 (Danger Zone) —— 物理隔离与强警示
             // ==========================================
             Surface(
                 shape = CardShapeMedium,
@@ -364,6 +383,7 @@ fun SnippetActionSheet(
                         scaleDown = 0.96f,
                         hapticStyle = HapticStyle.HEAVY,
                         onClick = {
+                            // 激发 heavy 强阻尼震感，并在关闭面板后弹出二次删除确认弹窗
                             haptics.heavy()
                             onDismissRequest()
                             onDelete()
@@ -415,7 +435,9 @@ fun SnippetActionSheet(
 }
 
 /**
- * 动作项行组件
+ * 动作项行组件 (ActionRowItem)
+ *
+ * 统一封装操作浮岛内的可点击条目，内嵌弹性下压微交互与右箭头导向指示。
  */
 @Composable
 private fun ActionRowItem(
@@ -438,6 +460,7 @@ private fun ActionRowItem(
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        // 左侧图标微晶圆角容器
         Box(
             modifier = Modifier
                 .size(34.dp)
@@ -455,6 +478,7 @@ private fun ActionRowItem(
 
         Spacer(modifier = Modifier.width(12.dp))
 
+        // 中间主副文本
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -472,6 +496,7 @@ private fun ActionRowItem(
             )
         }
 
+        // 右侧展开/点击指示微箭头
         Icon(
             imageVector = AppIcons.Action.Forward,
             contentDescription = null,
@@ -482,7 +507,9 @@ private fun ActionRowItem(
 }
 
 /**
- * 极简微晶内嵌分割线
+ * 极简微晶内嵌分割线 (HorizontalSeparator)
+ *
+ * 根据深浅主题自适应 0.6dp 极细微高光边缘，防止视觉过载。
  */
 @Composable
 private fun HorizontalSeparator(isDark: Boolean) {
@@ -493,3 +520,4 @@ private fun HorizontalSeparator(isDark: Boolean) {
             .background(if (isDark) Color(0x18FFFFFF) else Color(0x0C000000))
     )
 }
+

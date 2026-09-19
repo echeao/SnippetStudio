@@ -447,6 +447,11 @@ fun SettingsTab(
                         SettingDivider()
 
                         Column(
+                            // =======================================================================
+                            // 步骤 2.1：CyberEngine 触觉试音舱 (Haptic Primitive Lab)
+                            // 提供 4 大核心硬件振动原语实测按键，用于向用户与开发者直观展示 Xiaomi 17 线性马达调校
+                            // 涵盖：微小刻度 (tick)、按键吸合 (confirm)、惯性升起 (quickRise) 与流体阻尼 (spin)
+                            // =======================================================================
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(start = 65.dp, end = 16.dp, top = 10.dp, bottom = 4.dp)
@@ -514,6 +519,7 @@ fun SettingsTab(
 
         // ==========================================
         // 分组三：数据资产与同步中枢 (Data Assets & Hub)
+        // 涵盖 Git 远端同步接入、离线全量 Markdown 导出与官方预设示例导入
         // ==========================================
         item {
             SettingSectionHeader(title = "数据资产与同步")
@@ -532,7 +538,7 @@ fun SettingsTab(
 
                 SettingDivider()
 
-                // 2. 导出全部代码片段为 Markdown 文档
+                // 2. 导出全部代码片段为 Markdown 文档（通过 SAF 避免 Binder 事务溢出）
                 SettingRowItem(
                     title = "导出全部片段",
                     subtitle = "打包为标准 .md 文档",
@@ -557,7 +563,7 @@ fun SettingsTab(
 
                 SettingDivider()
 
-                // 3. 载入官方精选示例代码
+                // 3. 载入官方精选示例代码（多语言工程化样例起步）
                 SettingRowItem(
                     title = "载入官方示例",
                     subtitle = "预置多语言常用代码样例",
@@ -572,12 +578,13 @@ fun SettingsTab(
 
         // ==========================================
         // 分组四：危险操作专属舱 (Danger Zone Glass)
+        // 采用破坏性红色警示色与两阶段二次确认弹窗进行防御，规避误触
         // ==========================================
         item {
             SettingSectionHeader(title = "危险专区 (安全隔离)")
 
             com.example.ui.components.DangerGroupCard(isDarkTheme = isDarkTheme) {
-                // 清空所有本地数据
+                // 清空所有本地数据（触发高危操作确认对话框）
                 SettingRowItem(
                     title = "清空所有本地代码片段",
                     subtitle = "删除本地数据库中的所有代码，不可撤销",
@@ -593,6 +600,7 @@ fun SettingsTab(
 
         // ==========================================
         // 底部元信息与品牌微徽标展示（精简紧凑版）
+        // 提供应用构建版本、HyperOS 协同标识与一键复制系统诊断信息
         // ==========================================
         item {
             Column(
@@ -656,11 +664,15 @@ fun SettingsTab(
         }
     }
 
-    // ==========================================
-    // 底部半屏抽屉统一互斥渲染中枢 (BottomSheet Hub)
-    // 采用单一活动状态机驱动，彻底解构嵌套并杜绝多弹窗并发冲突
-    // ==========================================
+    // =======================================================================
+    // 步骤 5：独立半屏抽屉挂载区 (Modular Modal Bottom Sheets)
+    // 基于 SettingsActiveSheet 单一状态机原子调度，避免多个 ModalBottomSheet 同时存在
+    // 涵盖：氛围流光壁纸、代码着色方案、编程等宽字体、文件夹排版、全量数据导出
+    // =======================================================================
     when (activeSheet) {
+        SettingsActiveSheet.NONE -> {}
+
+        // 抽屉 1：全景环境流光氛围切换底纸 (Atmosphere Sheet)
         SettingsActiveSheet.ATMOSPHERE -> {
             SettingsFloatingIslandSheet(
                 onDismissRequest = { activeSheet = SettingsActiveSheet.NONE },
@@ -984,6 +996,8 @@ fun SettingsTab(
             }
         }
 
+        // 抽屉 4：文件仓库排布风格切换底纸 (Folder Layout Sheet)
+        // 允许用户在“现代层叠画廊 (Modern Gallery)”与“极客经典树形 (Classic Tree)”之间随心选择
         SettingsActiveSheet.FOLDER_LAYOUT -> {
             SettingsFloatingIslandSheet(
                 onDismissRequest = { activeSheet = SettingsActiveSheet.NONE },
@@ -1006,7 +1020,7 @@ fun SettingsTab(
                 Spacer(modifier = Modifier.height(18.dp))
 
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    // 选项 1：现代化多视图模式（推荐）
+                    // 选项 1：现代化多视图模式（画廊卡片网格 + 面包屑下钻，为单手大屏优化）
                     val isModernSelected = uiState.folderLayoutMode == FolderLayoutMode.MODERN
                     Surface(
                         shape = RoundedCornerShape(16.dp),
@@ -1084,7 +1098,7 @@ fun SettingsTab(
                         }
                     }
 
-                    // 选项 2：极客树形视图模式（经典）
+                    // 选项 2：极客树形视图模式（经典缩进式目录树，适合复杂工程结构）
                     val isTreeSelected = uiState.folderLayoutMode == FolderLayoutMode.CLASSIC_TREE
                     Surface(
                         shape = RoundedCornerShape(16.dp),
@@ -1150,6 +1164,8 @@ fun SettingsTab(
             }
         }
 
+        // 抽屉 5：全量代码数据资产离线导出底纸 (Export Sheet)
+        // 遵循 Android SAF (Storage Access Framework) 规范，支持本地物理文件落盘与系统多渠道安全分享
         SettingsActiveSheet.EXPORT -> {
             SettingsFloatingIslandSheet(
                 onDismissRequest = { activeSheet = SettingsActiveSheet.NONE },
@@ -1347,13 +1363,24 @@ fun SettingsTab(
 }
 
 /**
- * 构建导出的 Markdown 文档全文
+ * 构建全量代码资产的 Markdown 聚合备份文档
+ *
+ * 【设计哲学与工程实现】
+ * 1. 采用 buildString 单趟缓冲区构建，避免多次 String 拼接分配临时对象；
+ * 2. 注入全局时间戳与统计元数据头，方便在 Obsidian、Typora、VS Code 等主流编辑器中作为离线知识库直接归档；
+ * 3. 严格使用三反引号并声明编程语言 category 小写类型，确保任意 Markdown 阅读器都能正常语法着色。
+ *
+ * @param snippets 待导出的全量代码片段实体列表
+ * @return 规范化格式的 Markdown 全文字符串
  */
 private fun buildExportMarkdown(snippets: List<SnippetEntity>): String {
     val timeTag = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
     return buildString {
+        // 步骤 1：写入总标题与导出环境元数据
         append("# Snippet Studio 代码资产导出合集\n\n")
         append("> 导出时间：$timeTag · 共包含 ${snippets.size} 个代码片段\n\n")
+
+        // 步骤 2：流式遍历片段实体，排版为二级标题、标签与代码块
         snippets.forEach { s ->
             append("## ${s.title} (${s.category})\n\n")
             if (s.tags.isNotBlank()) {
@@ -1367,9 +1394,22 @@ private fun buildExportMarkdown(snippets: List<SnippetEntity>): String {
 }
 
 /**
- * 工业级安全分享逻辑：通过私有 cacheDir 临时文件与 FileProvider 发送，
- * 绝不直接向 Intent extra 塞入大文本，彻底杜绝 Binder 内存溢出闪退，
- * 并在任何异常发生时自动降级复制到剪贴板。
+ * 工业级安全分享逻辑：
+ *
+ * 【Android 系统稳定性避坑指南】
+ * 1. 为什么不能直接向 Intent.putExtra(EXTRA_TEXT, text) 塞入大文本？
+ *    Android 系统级 IPC 通信受 Binder 事务缓冲区最大 1MB 的物理限制（跨进程传递超过 512KB~1MB 时
+ *    会直接抛出 TransactionTooLargeException 导致应用瞬时崩溃闪退！）；
+ * 2. 安全解决方案：
+ *    - 先将聚合文本写入应用私有缓存目录 (context.cacheDir) 下的临时 .md 文件；
+ *    - 借助 [FileProvider] 生成经过系统数字签名的安全 `content://` Uri 凭据；
+ *    - 授予目标 App `FLAG_GRANT_READ_URI_PERMISSION` 临时只读权限；
+ *    - 并在目标系统无适配应用接收或 IO 异常时，自动安全降级为复制到剪贴板，保障 100% 用户体验。
+ *
+ * @param context Android 上下文环境
+ * @param snippets 待导出的代码资产实体列表
+ * @param onToast 状态轻提示回调
+ * @param coroutineScope 协程作用域，用于执行异步磁盘 IO 写入
  */
 private fun performSafeExportShare(
     context: Context,
@@ -1380,15 +1420,18 @@ private fun performSafeExportShare(
     coroutineScope.launch(Dispatchers.IO) {
         val bundle = buildExportMarkdown(snippets)
         try {
+            // 步骤 1：在沙箱 cacheDir 写入临时落盘文件
             val cacheFile = File(context.cacheDir, "SnippetStudio_Export_${System.currentTimeMillis()}.md")
             cacheFile.writeText(bundle, Charsets.UTF_8)
 
+            // 步骤 2：通过 FileProvider 生成对外部应用安全的 content:// Uri
             val contentUri = FileProvider.getUriForFile(
                 context,
                 "${context.packageName}.provider",
                 cacheFile
             )
 
+            // 步骤 3：构建标准 ACTION_SEND 分享 Intent 并注入只读权限标记
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_STREAM, contentUri)
@@ -1396,6 +1439,7 @@ private fun performSafeExportShare(
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
 
+            // 步骤 4：调起系统级应用选择器 (System Intent Chooser)
             val chooser = Intent.createChooser(shareIntent, "分享代码片段合集")
             chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
@@ -1403,13 +1447,14 @@ private fun performSafeExportShare(
                 try {
                     context.startActivity(chooser)
                 } catch (e: Exception) {
-                    // 降级兜底：复制到剪贴板
+                    // 降级策略 A：若未找到可接收该 Intent 的第三方应用，将数据安全拷贝至系统剪贴板
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     clipboard.setPrimaryClip(ClipData.newPlainText("snippets_backup", bundle))
                     onToast("未发现支持接收的应用，已安全复制到剪贴板！")
                 }
             }
         } catch (e: Exception) {
+            // 降级策略 B：若物理磁盘 IO 或 FileProvider 出现异常，执行兜底复制
             withContext(Dispatchers.Main) {
                 try {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -1439,11 +1484,20 @@ private fun SwatchCircle(color: Color) {
 
 /**
  * 设置页统一微晶底抽屉弹窗容器 (SettingsFloatingIslandSheet)
- * 严格遵循 Xiaomi 17 屏幕几何与 LTPO 变频规范：
- * 1. 28dp 超椭圆连续顶部大圆角，底部自然平整沉底对接系统手势安全区；
- * 2. 消除多余的重复 bottom insets 边距，彻底根除弹窗悬挂半空的视觉断层；
- * 3. 严格限制最大高度为 78% 屏幕高度，为前置微孔摄像头预留充足安全视野，100% 根除挖孔穿透遮挡；
- * 4. 定制精致的胶囊拖拽指示条与微晶高光质感。
+ *
+ * 【移动端全等深屏幕与手势工效学调优】
+ * 1. 顶部连续超椭圆大圆角 (topStart = 28dp, topEnd = 28dp)，契合全曲面屏幕的工业质感；
+ * 2. 消除多余的全局 Insets 重复堆垫，底部平整对接全面屏手势安全区，彻底根除弹窗半空悬挂的视觉断层；
+ * 3. 严格限制视窗最大高度为 78% 屏幕高度 (`screenHeight * 0.78f`)：
+ *    - 为前置居中挖孔微孔摄像头预留充足物理视野，100% 根除弹窗顶部内容被微孔遮挡的痛点；
+ *    - 留出充足顶部背景透光区，给用户明确的“随时向下轻滑退出”的心理安全感；
+ * 4. 内嵌精致的扁平胶囊拖拽指示条与手势阻尼回弹，支持任意时刻无级手势滑动打断。
+ *
+ * @param onDismissRequest 弹窗关闭或向下滑动脱离视口时的触发回调
+ * @param sheetState 托管 BottomSheet 展开收起动效与高度状态
+ * @param isDarkTheme 当前应用主题深浅模式，用于计算背景蒙层暗度
+ * @param modifier 外部布局修饰符
+ * @param content 抽屉内部承载的设置业务内容 Composable 槽位
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1457,6 +1511,7 @@ private fun SettingsFloatingIslandSheet(
     val configuration = LocalConfiguration.current
     val screenHeight = configuration.screenHeightDp.dp
 
+    // 提取系统导航手势小白条物理安全边距
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     ModalBottomSheet(
@@ -1464,9 +1519,10 @@ private fun SettingsFloatingIslandSheet(
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
         tonalElevation = 2.dp,
+        // 顶部优雅大圆角，沉底自然通宽
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = {
-            // 定制精致微晶胶囊把手
+            // 定制精致微晶胶囊把手：居中 38dp 宽，4.5dp 纤薄厚度
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1481,6 +1537,7 @@ private fun SettingsFloatingIslandSheet(
                 )
             }
         },
+        // 暗夜模式加深蒙层至 65%，突出聚焦主体抽屉
         scrimColor = if (isDarkTheme) Color.Black.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.35f)
     ) {
         Column(

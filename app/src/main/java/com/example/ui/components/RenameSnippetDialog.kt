@@ -88,10 +88,11 @@ fun RenameSnippetDialog(
     onDismiss: () -> Unit,
     onConfirmRename: (String) -> Unit
 ) {
+    // 步骤一：创建触觉原语与焦点控制器
     val haptics = rememberAppHaptics()
     val focusRequester = remember { FocusRequester() }
 
-    // 初始化时文本框自动选中所有字符，方便用户直接打字替换
+    // 步骤二：初始化文本输入框状态，自动框选全文本，方便用户直接键入新名称直接覆写
     var textFieldValue by remember(snippet.id) {
         mutableStateOf(
             TextFieldValue(
@@ -101,28 +102,32 @@ fun RenameSnippetDialog(
         )
     }
 
+    // 步骤三：输入合法性校验与变动检测
     val trimmed = textFieldValue.text.trim()
-    val isTitleValid = trimmed.isNotEmpty()
-    val hasChanged = trimmed != snippet.title
+    val isTitleValid = trimmed.isNotEmpty() // 标题不可为空
+    val hasChanged = trimmed != snippet.title // 名称确实发生修改
 
+    // 步骤四：推导文件对应编程语言及其物理文件扩展名（如 Kotlin -> kt）
     val lang = remember(snippet.category) { CodeLanguage.fromDisplayName(snippet.category) }
     val ext = lang.extension
 
-    // 自动聚焦
+    // 步骤五：通过 LaunchedEffect 在弹窗挂载时自动请求聚焦唤起输入法键盘
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
     }
 
-    // 🌟 Xiaomi 17 澎湃微晶弹窗物理微弹进场 (92% -> 100% 弹性展开，伴随 140ms 平滑淡入)
+    // 步骤六：小米 17 澎湃微晶弹窗物理微弹进场动画 (92% -> 100% 弹性展开，伴随 140ms 平滑淡入)
     val dialogEnterScale = remember { Animatable(0.92f) }
     val dialogEnterAlpha = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
+        // 协程 A：缩放动效驱动
         launch {
             dialogEnterScale.animateTo(
                 targetValue = 1.0f,
                 animationSpec = HyperOsSpringSpecs.fluidBouncy(dampingRatio = 0.78f, stiffness = 520f)
             )
         }
+        // 协程 B：透明度淡入动效驱动
         launch {
             dialogEnterAlpha.animateTo(
                 targetValue = 1.0f,
@@ -131,12 +136,13 @@ fun RenameSnippetDialog(
         }
     }
 
+    // 步骤七：模态浮窗架构装配
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            dismissOnBackPress = true,
-            dismissOnClickOutside = true
+            usePlatformDefaultWidth = false, // 禁用系统默认强制宽度，采用自适应弹性宽
+            dismissOnBackPress = true,       // 允许物理返回键关闭
+            dismissOnClickOutside = true     // 允许点击遮罩外部关闭
         )
     ) {
         Surface(
@@ -151,12 +157,13 @@ fun RenameSnippetDialog(
             modifier = Modifier
                 .widthIn(max = 400.dp)
                 .fillMaxWidth(0.92f)
+                // 硬件加速动效层：绑定进场缩放与透明度
                 .graphicsLayer {
                     scaleX = dialogEnterScale.value
                     scaleY = dialogEnterScale.value
                     alpha = dialogEnterAlpha.value
                 }
-                .imePadding()
+                .imePadding() // 核心防遮挡：软键盘弹出时自动垫高弹窗
                 .testTag("dialog_rename_snippet")
         ) {
             Column(
@@ -164,7 +171,7 @@ fun RenameSnippetDialog(
                     .fillMaxWidth()
                     .padding(horizontal = 22.dp, vertical = 20.dp)
             ) {
-                // Header
+                // 步骤八：弹窗头部（重命名图标徽章 + 标题 + 关闭按钮）
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -174,6 +181,7 @@ fun RenameSnippetDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        // 英雄尺寸重命名图标徽章
                         AppIconBadge(
                             icon = AppIcons.Action.Rename.outlined,
                             tint = BrandBlue,
@@ -187,6 +195,7 @@ fun RenameSnippetDialog(
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
+                            // 显示语言分类与扩展名标识
                             Text(
                                 text = "${snippet.category} (${lang.extension.uppercase()})",
                                 style = MaterialTheme.typography.bodySmall,
@@ -196,6 +205,7 @@ fun RenameSnippetDialog(
                         }
                     }
 
+                    // 右上角极简叉号关闭按钮
                     IconButton(
                         onClick = {
                             haptics.tick()
@@ -214,7 +224,7 @@ fun RenameSnippetDialog(
 
                 Spacer(modifier = Modifier.height(18.dp))
 
-                // 输入框
+                // 步骤九：重命名主输入框（集成回车确认与单手清空按钮）
                 OutlinedTextField(
                     value = textFieldValue,
                     onValueChange = { textFieldValue = it },
@@ -224,6 +234,7 @@ fun RenameSnippetDialog(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(
                         onDone = {
+                            // 软键盘回车快捷保存逻辑
                             if (isTitleValid && hasChanged) {
                                 haptics.confirm()
                                 onConfirmRename(trimmed)
@@ -266,9 +277,11 @@ fun RenameSnippetDialog(
                 // 物理磁盘文件联动提示
                 val isDiskBound = snippet.storageSource == "LOCAL_DISK" || !snippet.localFileUri.isNullOrBlank() || isLocalFolderActive
                 if (isDiskBound) {
+                    // 步骤十：文件名清洗——剔除操作系统保留非法字符，并生成预期扩展名
                     val sanitized = SnippetEntity.sanitizeFileName(trimmed)
                     val previewFileName = if (sanitized.endsWith(".$ext", ignoreCase = true)) sanitized else "$sanitized.$ext"
 
+                    // 物理磁盘文件协同提示浮层
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
@@ -309,12 +322,13 @@ fun RenameSnippetDialog(
                     Spacer(modifier = Modifier.height(8.dp))
                 }
 
-                // 操作按钮
+                // 步骤十一：底部操作确认区（取消 / 确认修改）
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // 取消按钮：轻击触感并销毁对话框
                     OutlinedButton(
                         onClick = {
                             haptics.tick()
@@ -330,6 +344,7 @@ fun RenameSnippetDialog(
 
                     Spacer(modifier = Modifier.width(10.dp))
 
+                    // 确认修改按钮：校验通过且有内容变动时使能，触发 confirm 机械触感
                     Button(
                         onClick = {
                             if (isTitleValid) {

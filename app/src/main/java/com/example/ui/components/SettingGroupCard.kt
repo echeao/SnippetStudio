@@ -244,16 +244,18 @@ fun SettingRowItem(
     trailingContent: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null
 ) {
+    // 步骤一：根据 onClick 是否提供，动态装配微回弹点击修饰符与机械触觉
     val clickModifier = if (onClick != null) {
         Modifier.bouncyClickable(
-            scaleDown = 0.985f,
-            hapticStyle = HapticStyle.TICK,
+            scaleDown = 0.985f,           // 0.985x 微小缩放，营造沉稳高级感
+            hapticStyle = HapticStyle.TICK, // 激发刻度感轻震
             onClick = onClick
         )
     } else {
         Modifier
     }
 
+    // 步骤二：单行水平两端对齐容器（左右边距 16dp，垂直内边距 13dp）
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -262,10 +264,12 @@ fun SettingRowItem(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
+        // 步骤三：左侧内容区（图标微徽章 + 标题与副标题纵向排版）
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.weight(1f)
         ) {
+            // 左侧图标徽章按需渲染
             if (icon != null) {
                 SettingSquircleBadge(
                     icon = icon,
@@ -275,7 +279,9 @@ fun SettingRowItem(
                 Spacer(modifier = Modifier.width(13.dp))
             }
 
+            // 文本信息列
             Column(modifier = Modifier.weight(1f)) {
+                // 主标题文字
                 Text(
                     text = title,
                     fontSize = 14.sp,
@@ -284,6 +290,7 @@ fun SettingRowItem(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                // 副标题说明文字
                 if (!subtitle.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
@@ -299,10 +306,12 @@ fun SettingRowItem(
 
         Spacer(modifier = Modifier.width(12.dp))
 
+        // 步骤四：右侧尾部内容区（可自定义挂载 Badge/Switch/Text，以及导航小箭头）
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (trailingContent != null) {
                 trailingContent()
             }
+            // 导航前向箭头指示器 (Chevron)
             if (showChevron) {
                 if (trailingContent != null) {
                     Spacer(modifier = Modifier.width(8.dp))
@@ -319,7 +328,8 @@ fun SettingRowItem(
 }
 
 /**
- * 集成 Switch 的单行设置项
+ * 集成 Material 3 物理 Switch 开关的单行设置项 (SettingSwitchRow)
+ * 支持整行点击联动触发开关翻转与触感原语
  */
 @Composable
 fun SettingSwitchRow(
@@ -333,6 +343,7 @@ fun SettingSwitchRow(
     iconContainerColor: Color = iconTint.copy(alpha = 0.12f),
     enabled: Boolean = true
 ) {
+    // 步骤一：外层整行点击包装（点击行任意位置均能切换开关，并触发 CONFIRM 机械卡扣震动）
     Row(
         modifier = modifier
             .fillMaxWidth()

@@ -72,8 +72,11 @@ class LocalDiskStorageService(private val context: Context) {
      * @param treeUri 用户通过 ACTION_OPEN_DOCUMENT_TREE 返回的根目录 Uri
      */
     fun takePersistablePermissions(treeUri: Uri) {
+        // 步骤 1：组合持久化读与写两项核心 Flag 授权
         val takeFlags: Int = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         try {
+            // 步骤 2：通过 ContentResolver 向系统底层注册持久化 URI 权限
+            // 这一步至关重要：若不调用此方法，用户通过 SAF 选取的目录在手机重启或应用进程销毁后将自动失效
             context.contentResolver.takePersistableUriPermission(treeUri, takeFlags)
         } catch (e: Exception) {
             e.printStackTrace()
@@ -86,8 +89,10 @@ class LocalDiskStorageService(private val context: Context) {
      * @param treeUri 目标目录 Uri
      */
     fun releasePersistablePermissions(treeUri: Uri) {
+        // 步骤 1：指定待撤销的读写权限标志位
         val releaseFlags: Int = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         try {
+            // 步骤 2：显式释放授权，避免长期占用系统 PersistentUriPermissions 配额（Android 系统上限通常为 128~512 个）
             context.contentResolver.releasePersistableUriPermission(treeUri, releaseFlags)
         } catch (e: Exception) {
             e.printStackTrace()
@@ -101,20 +106,25 @@ class LocalDiskStorageService(private val context: Context) {
      * @return 目标子目录 DocumentFile，失败或非法时返回 null
      */
     fun getOrCreateSubdirectory(rootDoc: DocumentFile, folderPath: String): DocumentFile? {
+        // 步骤 1：规范化清洗相对路径，替换 Windows 反斜杠为标准 UNIX 正斜杠并剥离首尾斜杠
         val cleanPath = folderPath.trim().replace('\\', '/').trim('/')
         if (cleanPath.isEmpty()) return rootDoc
 
+        // 步骤 2：按层级切分目录段并过滤非法相对路径指示符（如 "." 与 ".."）
         val segments = cleanPath.split('/').filter { it.isNotBlank() && it != "." && it != ".." }
         var currentDir = rootDoc
         for (segment in segments) {
+            // 步骤 2.1：安全清洗文件夹名称，去除操作系统保留非法字符
             val safeSegment = SnippetEntity.sanitizeFileName(segment, defaultFallback = "folder")
             val existing = currentDir.findFile(safeSegment)
             currentDir = if (existing != null && existing.isDirectory) {
+                // 步骤 2.2A：已存在同名子目录，直接下钻进入
                 existing
             } else if (existing == null) {
+                // 步骤 2.2B：子目录不存在，通过 SAF DocumentFile.createDirectory 原生创建
                 currentDir.createDirectory(safeSegment) ?: return null
             } else {
-                // 存在同名实体但不是目录，退回 null
+                // 步骤 2.2C：存在同名实体但它是普通文件而非目录，无法作为父级穿透，阻断返回 null
                 return null
             }
         }
@@ -133,18 +143,21 @@ class LocalDiskStorageService(private val context: Context) {
         folderPath: String = ""
     ): Pair<String, String>? = withContext(Dispatchers.IO) {
         try {
+            // 步骤 1：解析 TreeUri 并构建根目录 DocumentFile，校验写入权限
             val treeUri = Uri.parse(treeUriString)
             val rootDoc = DocumentFile.fromTreeUri(context, treeUri) ?: return@withContext null
             if (!rootDoc.canWrite()) return@withContext null
 
+            // 步骤 2：下钻定位或创建目标子文件夹
             val targetDirDoc = getOrCreateSubdirectory(rootDoc, folderPath) ?: return@withContext null
             if (!targetDirDoc.canWrite()) return@withContext null
 
+            // 步骤 3：根据编程语言推导标准化扩展名与安全基准文件名
             val lang = CodeLanguage.fromDisplayName(category)
             val ext = lang.extension
             val sanitizedBase = SnippetEntity.sanitizeFileName(title)
             
-            // 避免同名覆盖，自动计算安全文件名
+            // 步骤 4：防重名探测（若目标目录下已存在同名文件，自动递增后缀如 _1, _2）
             var targetFileName = if (sanitizedBase.endsWith(".$ext", ignoreCase = true)) sanitizedBase else "$sanitizedBase.$ext"
             var counter = 1
             while (targetDirDoc.findFile(targetFileName) != null) {
@@ -155,11 +168,14 @@ class LocalDiskStorageService(private val context: Context) {
                 counter++
             }
 
-            // 创建文件：针对非 txt 的代码文件统一采用 application/octet-stream，杜绝 Android SAF 强行追加 .txt 导致 xxx.md.txt
+            // 步骤 5：MIME 类型规避陷阱
+            // 踩坑警示：在 Android 原生 SAF 机制下，若传入 "text/plain"，许多定制 ROM（如早期 MIUI/ColorOS）
+            // 会在底层强制追加 ".txt" 扩展名，导致最终落盘变成 "Main.kt.txt"。
+            // 解决方案：除纯文本文件外，所有代码文件一律传入二进制流 "application/octet-stream" 创建！
             val mimeType = if (ext.equals("txt", ignoreCase = true)) "text/plain" else "application/octet-stream"
             val newFileDoc = targetDirDoc.createFile(mimeType, targetFileName) ?: return@withContext null
 
-            // 工业级双重防御：若特定定制 ROM 仍强行在扩展名后追加了 .txt，自动调用 renameTo 剥离多余后缀
+            // 步骤 6：后置双重防御 - 若系统依然追加了 .txt，主动调用 renameTo 强行纠偏剥离
             val createdName = newFileDoc.name ?: targetFileName
             val finalFileName = if (createdName.endsWith(".$ext.txt", ignoreCase = true)) {
                 if (newFileDoc.renameTo(targetFileName)) targetFileName else createdName
@@ -167,6 +183,8 @@ class LocalDiskStorageService(private val context: Context) {
                 createdName
             }
 
+            // 步骤 7：流式写入正文
+            // 踩坑警示：必须使用 "wt" (Write + Truncate) 模式，彻底截断原有字节，杜绝残存幽灵乱码
             context.contentResolver.openOutputStream(newFileDoc.uri, "wt")?.use { outputStream ->
                 outputStream.write(content.toByteArray(Charsets.UTF_8))
                 outputStream.flush()
@@ -198,6 +216,7 @@ class LocalDiskStorageService(private val context: Context) {
         folderPath: String = ""
     ): Pair<String, String>? = withContext(Dispatchers.IO) {
         try {
+            // 步骤 1：解析 TreeUri 并获取目标目录 DocumentFile
             val treeUri = Uri.parse(treeUriString)
             val rootDoc = DocumentFile.fromTreeUri(context, treeUri) ?: return@withContext null
             if (!rootDoc.canWrite()) return@withContext null
@@ -210,16 +229,16 @@ class LocalDiskStorageService(private val context: Context) {
             val sanitizedBase = SnippetEntity.sanitizeFileName(title)
             val targetFileName = if (sanitizedBase.endsWith(".$ext", ignoreCase = true)) sanitizedBase else "$sanitizedBase.$ext"
 
-            // 1. 幂等探测：检查目标子目录下是否已存在同名文件
+            // 步骤 2：幂等探测 - 检查目标子目录下是否已存在同名物理文件
             val existingDoc = targetDirDoc.findFile(targetFileName)
             if (existingDoc != null && existingDoc.isFile) {
-                // 读取已存在文件内容对比
+                // 步骤 2.1：读取已存在文件内容进行二进制/文本对比
                 val existingContent = readFileContent(existingDoc.uri, maxBytes = 512 * 1024)
                 if (existingContent == content) {
-                    // 内容完全一致，直接幂等复用已有物理文件
+                    // 分支 A：内容完全一致，直接复用已有物理文件 Uri，达成 0 I/O 秒级极速绑定
                     return@withContext Pair(existingDoc.uri.toString(), existingDoc.name ?: targetFileName)
                 } else {
-                    // 内容不同，原位覆写更新该文件
+                    // 分支 B：内容存在差异，以 "wt" 模式原位覆写更新已有文件，杜绝产生 _1, _2 垃圾副本
                     context.contentResolver.openOutputStream(existingDoc.uri, "wt")?.use { outputStream ->
                         outputStream.write(content.toByteArray(Charsets.UTF_8))
                         outputStream.flush()
@@ -228,7 +247,7 @@ class LocalDiskStorageService(private val context: Context) {
                 }
             }
 
-            // 2. 文件不存在，创建新物理文件（带双重扩展名防追加防御）
+            // 步骤 3：物理文件完全不存在，执行创建链路（采用二进制流创建防御 .txt 伪扩展名）
             val mimeType = if (ext.equals("txt", ignoreCase = true)) "text/plain" else "application/octet-stream"
             val newFileDoc = targetDirDoc.createFile(mimeType, targetFileName) ?: return@withContext null
 
@@ -239,6 +258,7 @@ class LocalDiskStorageService(private val context: Context) {
                 createdName
             }
 
+            // 步骤 4：落盘写入代码正文
             context.contentResolver.openOutputStream(newFileDoc.uri, "wt")?.use { outputStream ->
                 outputStream.write(content.toByteArray(Charsets.UTF_8))
                 outputStream.flush()
@@ -259,7 +279,9 @@ class LocalDiskStorageService(private val context: Context) {
         content: String
     ): Boolean = withContext(Dispatchers.IO) {
         try {
+            // 步骤 1：解析文件单个 SAF Uri
             val fileUri = Uri.parse(fileUriString)
+            // 步骤 2：以 "wt" 模式打开输出流截断写入最新正文
             context.contentResolver.openOutputStream(fileUri, "wt")?.use { outputStream ->
                 outputStream.write(content.toByteArray(Charsets.UTF_8))
                 outputStream.flush()
@@ -298,12 +320,13 @@ class LocalDiskStorageService(private val context: Context) {
         folderPath: String = ""
     ): Pair<String, String>? = withContext(Dispatchers.IO) {
         try {
+            // 步骤 1：规范化新文件名与扩展名组合
             val lang = CodeLanguage.fromDisplayName(category)
             val ext = lang.extension
             val sanitizedBase = SnippetEntity.sanitizeFileName(newTitle)
             val targetFileName = if (sanitizedBase.endsWith(".$ext", ignoreCase = true)) sanitizedBase else "$sanitizedBase.$ext"
 
-            // 1. 若新旧文件名完全一致，直接幂等返回当前物理文件信息
+            // 步骤 2：幂等检查 - 若新旧文件名完全一致，直接返回当前 Uri 与文件名，无需进行昂贵的底层 I/O
             if (!currentFileName.isNullOrBlank() && currentFileName.equals(targetFileName, ignoreCase = true)) {
                 return@withContext Pair(fileUriString, currentFileName)
             }
@@ -313,12 +336,12 @@ class LocalDiskStorageService(private val context: Context) {
                 DocumentFile.fromTreeUri(context, Uri.parse(treeUriString))
             } else null
 
-            // 获取目标所在目录（若指定了 folderPath 则在子目录下操作）
+            // 步骤 3：获取目标所在目录 DocumentFile
             val targetDirDoc = if (rootDoc != null) {
                 getOrCreateSubdirectory(rootDoc, folderPath) ?: rootDoc
             } else null
 
-            // 2. 深入定位旧物理文件实体（优先精确比对显示名，找不到时深入比对 URI）
+            // 步骤 4：多维定位旧物理文件实体（优先通过文件名精确定位，找不到时遍历子级比对 Uri）
             var oldDoc: DocumentFile? = null
             if (targetDirDoc != null) {
                 if (!currentFileName.isNullOrBlank()) {
@@ -334,7 +357,7 @@ class LocalDiskStorageService(private val context: Context) {
                 oldDoc = DocumentFile.fromSingleUri(context, fileUri)
             }
 
-            // 3. 计算防重名安全文件名（若目标同名文件已存在且不是自己，自动递增后缀）
+            // 步骤 5：冲突规避探测 - 若目标同名文件已被其他代码片段占用，自动追加计数器避免覆盖
             var safeFileName = targetFileName
             if (targetDirDoc != null) {
                 var counter = 1
@@ -347,7 +370,8 @@ class LocalDiskStorageService(private val context: Context) {
                 }
             }
 
-            // 策略 1: 优先尝试系统原生 DocumentsContract.renameDocument
+            // 🌟 策略 1: 优先尝试系统原生 DocumentsContract.renameDocument
+            // 原理：Android DocumentsProvider 原生原子重命名 API，直接在底层修改文件记录元数据，0 磁盘 I/O 成本秒级完成
             try {
                 val targetUriForRename = oldDoc?.uri ?: fileUri
                 val renamedUri = android.provider.DocumentsContract.renameDocument(
@@ -365,7 +389,8 @@ class LocalDiskStorageService(private val context: Context) {
                 Log.w("LocalDiskStorage", "策略 1 原位改名受限: ${e.message}，尝试策略 2")
             }
 
-            // 策略 2: DocumentFile.renameTo 尝试
+            // 🌟 策略 2: 次级尝试 DocumentFile.renameTo 原位改名
+            // 原理：兼容部分第三方文件管理器或云盘 Provider 对 DocumentsContract 封装的次级实现
             if (oldDoc != null) {
                 try {
                     val renamed = oldDoc.renameTo(safeFileName)
@@ -379,7 +404,10 @@ class LocalDiskStorageService(private val context: Context) {
                 }
             }
 
-            // 策略 3: 强力安全迁移兜底（在目标目录下新建物理文件 + 流式转移内容 + 安全删除旧文件）
+            // 🌟 策略 3: 强力安全迁移兜底（在目标目录下新建物理文件 + 流式转移内容 + 安全删除旧文件）
+            // 原理：当目标文件系统（如特定的 SD 卡只读分区或加密目录）严格禁止原位改名时，
+            // 采用「两阶段新建与搬迁」机制：先读出旧内容，新建新文件，落盘写入，验证无误后再调用 delete 清理旧文件，
+            // 确保即便系统 ROM 限制原位重命名，用户的代码也 100% 成功重命名且数据永不丢失！
             if (targetDirDoc != null && targetDirDoc.canWrite()) {
                 val existingContent = run {
                     val fromDisk = readFileContent(fileUri, maxBytes = 10 * 1024 * 1024)
@@ -436,6 +464,7 @@ class LocalDiskStorageService(private val context: Context) {
         content: String
     ): Pair<String, String>? = withContext(Dispatchers.IO) {
         try {
+            // 步骤 1：构建根目录与目标子目录 DocumentFile 树
             val treeUri = Uri.parse(treeUriString)
             val rootDoc = DocumentFile.fromTreeUri(context, treeUri) ?: return@withContext null
             if (!rootDoc.canWrite()) return@withContext null
@@ -446,7 +475,7 @@ class LocalDiskStorageService(private val context: Context) {
             val sourceUri = Uri.parse(currentUriString)
             val sourceDoc = DocumentFile.fromSingleUri(context, sourceUri)
 
-            // 在目标子目录下幂等导出并绑定
+            // 步骤 2：在目标子目录下幂等导出并绑定新物理文件
             val title = currentFileName.substringBeforeLast('.')
             val exported = exportOrBindSnippetFile(
                 treeUriString = treeUriString,
@@ -456,7 +485,7 @@ class LocalDiskStorageService(private val context: Context) {
                 folderPath = targetFolder
             ) ?: return@withContext null
 
-            // 若生成了新的物理文件实体，且与原文件 URI 不相同，安全删除旧目录下的物理文件
+            // 步骤 3：跨目录移动清理 - 若生成了新的物理文件实体且 URI 与原文件不同，安全删除旧目录下的物理孤儿文件
             if (exported.first != currentUriString) {
                 try {
                     sourceDoc?.delete()
@@ -477,6 +506,7 @@ class LocalDiskStorageService(private val context: Context) {
      */
     suspend fun deleteSnippetFile(fileUriString: String): Boolean = withContext(Dispatchers.IO) {
         try {
+            // 步骤 1：通过 SingleUri 包装物理文件 DocumentFile 并执行删除
             val fileUri = Uri.parse(fileUriString)
             val doc = DocumentFile.fromSingleUri(context, fileUri)
             doc?.delete() ?: false
@@ -492,8 +522,10 @@ class LocalDiskStorageService(private val context: Context) {
     suspend fun scanLocalDirectory(treeUriString: String): List<LocalFolderScanResult> = withContext(Dispatchers.IO) {
         val results = mutableListOf<LocalFolderScanResult>()
         try {
+            // 步骤 1：解析根目录 Uri 并校验根节点有效性
             val treeUri = Uri.parse(treeUriString)
             val rootDoc = DocumentFile.fromTreeUri(context, treeUri) ?: return@withContext emptyList()
+            // 步骤 2：启动递归扫描，限制最大下钻深度为 5
             scanDirectoryRecursive(rootDoc, "", 0, 5, results)
         } catch (e: Exception) {
             e.printStackTrace()
@@ -508,10 +540,11 @@ class LocalDiskStorageService(private val context: Context) {
         maxDepth: Int,
         results: MutableList<LocalFolderScanResult>
     ) {
+        // 步骤 1：深度保护熔断
         if (currentDepth > maxDepth) return
         val files = currentDir.listFiles()
 
-        // 扩展名到语言映射表
+        // 步骤 2：受支持扩展名与编程语言映射字典
         val extMap = mapOf(
             "kt" to "Kotlin",
             "java" to "Java",
@@ -527,22 +560,26 @@ class LocalDiskStorageService(private val context: Context) {
             "txt" to "Markdown"
         )
 
+        // 步骤 3：遍历当前目录节点
         for (file in files) {
             val name = file.name ?: continue
-            // 忽略隐藏文件夹与隐藏文件（如 .git, .idea, .gradle, .DS_Store）
+            // 步骤 3.1：安全过滤隐藏文件夹与工具链元数据（如 .git, .idea, .gradle, .DS_Store）
             if (name.startsWith(".")) continue
 
             if (file.isDirectory) {
+                // 步骤 3.2：子目录拼接相对路径并递归下钻
                 val nextRelative = if (currentRelativeFolder.isBlank()) name else "$currentRelativeFolder/$name"
                 scanDirectoryRecursive(file, nextRelative, currentDepth + 1, maxDepth, results)
             } else if (file.isFile) {
+                // 步骤 3.3：代码文件提取与分析
                 val ext = name.substringAfterLast('.', "").lowercase()
-                val category = extMap[ext] ?: continue // 仅导入支持的代码语言类型文件
+                val category = extMap[ext] ?: continue // 仅导入已知支持的代码语言类型文件
 
-                // 读取文件文本内容 (上限 256KB 保护，防止巨型文件阻碍主线程)
+                // 步骤 3.4：流式读取正文文本（配置 256KB 单文件上限防护，防止误读视频/音频/二进制造成 OOM）
                 val content = readFileContent(file.uri, maxBytes = 256 * 1024)
                 val title = name.substringBeforeLast('.')
 
+                // 步骤 3.5：收集扫描结果
                 results.add(
                     LocalFolderScanResult(
                         title = title,
@@ -560,11 +597,14 @@ class LocalDiskStorageService(private val context: Context) {
 
     private fun readFileContent(fileUri: Uri, maxBytes: Int): String {
         return try {
+            // 步骤 1：通过 ContentResolver.openInputStream 打开流
             context.contentResolver.openInputStream(fileUri)?.use { inputStream ->
+                // 步骤 2：包裹 UTF-8 字符流与缓冲流 BufferedReader
                 BufferedReader(InputStreamReader(inputStream, Charsets.UTF_8)).use { reader ->
                     val sb = StringBuilder()
                     var bytesRead = 0
                     var line = reader.readLine()
+                    // 步骤 3：逐行读取并受限字节累加，达到上限提前退出保护内存
                     while (line != null && bytesRead < maxBytes) {
                         sb.append(line).append("\n")
                         bytesRead += line.toByteArray(Charsets.UTF_8).size

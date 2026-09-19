@@ -134,6 +134,12 @@ fun TemplateShortcutsGrid(
  * 2. 85%~92% 高透微晶雾面基板（Frosted Translucent Surface）
  * 3. 晶内焦散漫反射光晕（Subsurface Ambient Caustics），与模板主题色深度联动
  * 4. 3D 拟物果冻 Squircle 立体徽章与 CyberEngine 阻尼交互反馈
+ *
+ * @param template 绑定的代码模板实体（包含标题、描述、语言类型与自定义色值）
+ * @param onClick 单击选择模板创建新片段回调
+ * @param onLongClick 长按模板卡片唤起微调与管理对话框
+ * @param modifier 外部尺寸与权重修饰符
+ * @param isDarkTheme 是否处于深色主题
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -335,6 +341,11 @@ private fun ShortcutCard(
 
 /**
  * 网格末尾的「+ 自定义模板」微晶磨砂虚线轻量卡片
+ *
+ * @param onClick 单击调起新建模板弹窗
+ * @param modifier 外部修饰符
+ * @param isDarkTheme 是否处于深色模式
+ * @param isFullWidth 是否以通栏横向卡片形态排布（奇数项对齐与底栏专属）
  */
 @Composable
 private fun AddTemplateCard(

@@ -948,11 +948,19 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         folderPath: String? = null
     ) {
         viewModelScope.launch {
+            // 【步骤 1：防御性文本清洗与兜底】
+            // 剔除标题两端多余空格；若标题为空，以语言类别加后缀自动补齐，防止数据库存入无名空标题
             val cleanTitle = title.trim().ifBlank { "${category}_片段" }
             val cleanContent = content.ifBlank { "// 空代码片段" }
 
+            // 【步骤 2：加载基准快照并计算目标所属目录】
+            // 若为更新操作 (id > 0)，从数据库中提取当前原貌；若为新建，existing 为 null
             val existing = if (id > 0) repository.getSnippetById(id) else null
+            // 目录优先级：显式指定 > 现有记录原目录 > 当前视图选中的目录
             val effectiveFolder = folderPath ?: existing?.folderPath ?: (_selectedFolder.value ?: "")
+
+            // 【步骤 3：脏数据检查 (Dirty Checking)】
+            // 检查内容、标题、语言分类、标签或目录是否发生了实质性变更，避免无意义的频繁版本刷新
             val isDirty = existing != null && (
                 existing.content != cleanContent ||
                 existing.title != cleanTitle ||
@@ -960,8 +968,10 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
                 existing.tags != tags ||
                 existing.folderPath != effectiveFolder
             )
+            // 若产生实质性变动，将 Git 同步状态由 SYNCED 降级为 MODIFIED；若为纯新建，标记为 LOCAL_ONLY
             val newSyncStatus = if (isDirty) "MODIFIED" else (existing?.gitSyncStatus ?: "LOCAL_ONLY")
 
+            // 【步骤 4：组装不可变数据实体 (Immutable Entity)】
             val snippet = SnippetEntity(
                 id = id,
                 title = cleanTitle,
@@ -976,23 +986,27 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
                 createdAt = existing?.createdAt ?: System.currentTimeMillis(),
                 updatedAt = System.currentTimeMillis(),
                 lastSyncedAt = existing?.lastSyncedAt,
-                // 🌟 工业级闭环关键修复：完整继承保留已有物理磁盘文件关联，彻底杜绝分叉新建 _1.kt 文件
+                // 保留已有物理磁盘文件关联（URI 与文件名），防止覆盖保存时分叉新建冲突副本
                 storageSource = existing?.storageSource ?: "INTERNAL",
                 localFileUri = existing?.localFileUri,
                 localFileName = existing?.localFileName,
                 folderPath = effectiveFolder,
-                // 🌟 核心修复：完整继承基准指纹与冲突状态，并对老版本已同步片段自愈初始化 baseSha
+                // 继承三向并发同步的基准指纹 baseSha，若原记录无 baseSha 则以 currentLocalGitSha 幂等自愈
                 baseSha = existing?.baseSha ?: (if (existing?.gitSyncStatus == "SYNCED") existing.currentLocalGitSha else null),
                 conflictContent = existing?.conflictContent
             )
 
+            // 【步骤 5：持久化到仓库并触发本地 SAF 磁盘写入】
             val savedId = repository.saveSnippet(snippet)
             val freshSnippet = snippet.copy(id = savedId)
-            // 🌟 实时状态同频：若当前正在预览此片段，立即刷新查看器实体，杜绝退回再进显示旧数据
+
+            // 【步骤 6：前台 UI 内存状态实时同频】
+            // 若用户正打开查看器模态窗，立即原地刷入最新实体，彻底消灭“修改后返回依然看到旧数据”的脏读问题
             if (_viewingSnippet.value?.id == savedId) {
                 _viewingSnippet.value = freshSnippet
             }
 
+            // 【步骤 7：收拢弹窗并弹出状态反馈】
             closeEditor()
             showToast(if (id > 0) "修改已保存" else "已创建新代码片段")
         }
@@ -1171,13 +1185,19 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
 
     fun syncAll() {
         viewModelScope.launch {
+            // 步骤 1：激活全局同步指示器状态并提示用户
             _isSyncing.value = true
             showToast("正在连接 Git 进行双向同步...")
+
+            // 步骤 2：在后台 IO 协程中执行全量双向流水线（拉取、比对、推送）
             val result = repository.syncAllSnippets()
             _isSyncing.value = false
+
+            // 步骤 3：根据密封类结果 (SyncResult) 进行模式匹配与状态分发
             when (result) {
                 is SyncResult.Success -> showToast(result.message)
                 is SyncResult.Conflict -> {
+                    // 若检测到远端已被他人或多端修改，弹出冲突警告并自动调起冲突裁决弹窗
                     showToast(result.message)
                     result.conflictSnippets.firstOrNull()?.let {
                         _conflictSnippet.value = it
@@ -1190,19 +1210,26 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
 
     fun syncSingleSnippet(snippet: SnippetEntity) {
         viewModelScope.launch {
+            // 步骤 1：激活单文件同步状态
             _isSyncing.value = true
             showToast("正在同步到 Git 远程...")
+
+            // 步骤 2：执行单个文件的远端推拉
             val result = repository.syncSingleSnippet(snippet)
             _isSyncing.value = false
+
+            // 步骤 3：Result 结果折叠处理
             result.fold(
                 onSuccess = { updated ->
                     showToast("同步成功! 远程链接已生成")
+                    // 若用户正打开此卡片详情，原地刷新实体数据
                     if (_viewingSnippet.value?.id == updated.id) {
                         _viewingSnippet.value = updated
                     }
                 },
                 onFailure = { err ->
                     if (err is GitConflictException) {
+                        // 命中乐观锁三向冲突：拦截静默覆盖，展开三向 Diff 冲突对话框
                         showToast("⚠️ 检测到远端代码已被修改，已安全拦截覆盖")
                         _conflictSnippet.value = err.conflictSnippet
                     } else {
@@ -1227,6 +1254,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
 
     fun resolveConflictKeepLocal(snippetId: Long) {
         viewModelScope.launch {
+            // 裁决分支 A：以本地为准强制覆盖远端（Ours Win）
             val res = repository.resolveConflictKeepLocal(snippetId)
             closeConflictDialog()
             res.fold(
@@ -1245,6 +1273,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
 
     fun resolveConflictUseRemote(snippetId: Long) {
         viewModelScope.launch {
+            // 裁决分支 B：采用云端版本（Theirs Win），覆盖前自动将本地内容存为快照
             val res = repository.resolveConflictUseRemote(snippetId)
             closeConflictDialog()
             res.fold(
@@ -1263,6 +1292,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
 
     fun resolveConflictKeepBoth(snippetId: Long) {
         viewModelScope.launch {
+            // 裁决分支 C：两者兼留，本地版本保持不变，同时将远端内容另存为新片段副本
             val res = repository.resolveConflictKeepBoth(snippetId)
             closeConflictDialog()
             res.fold(

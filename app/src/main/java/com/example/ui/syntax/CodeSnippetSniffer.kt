@@ -57,9 +57,13 @@ object CodeSnippetSniffer {
         titleHint: String? = null,
         fileExtensionHint: String? = null
     ): SniffedSnippet {
+        // 步骤 1：规范化清洗原始代码正文（统一换行符并修剪外围杂质）
         val sanitized = sanitizeContent(rawText)
+        // 步骤 2：多维启发式语法规则引擎推断编程语言
         val language = detectLanguage(sanitized, fileExtensionHint)
+        // 步骤 3：多阶弹性降级抽取高可读性精炼标题
         val title = extractSmartTitle(sanitized, language, titleHint)
+        // 步骤 4：生成开箱即用的默认归档标签
         val tags = generateDefaultTags(language)
 
         return SniffedSnippet(
@@ -77,7 +81,7 @@ object CodeSnippetSniffer {
      * @param fileExtensionHint 外部传入的文件扩展名线索（若存在且有效则优先采纳）
      */
     fun detectLanguage(content: String, fileExtensionHint: String? = null): CodeLanguage {
-        // 1. 优先使用确凿的文件扩展名提示
+        // 步骤 1：第一优先级 - 若外部提供了确凿的文件扩展名提示（如 .kt, .py），直接查表返回
         if (!fileExtensionHint.isNullOrBlank()) {
             val fromExt = CodeLanguage.fromExtension(fileExtensionHint)
             if (fromExt != null) return fromExt
@@ -86,7 +90,7 @@ object CodeSnippetSniffer {
         val trimmed = content.trim()
         if (trimmed.isEmpty()) return CodeLanguage.MARKDOWN
 
-        // 2. JSON 格式特征探测 (结构两端闭合且含有键值对或合法数组)
+        // 步骤 2：JSON 格式特征探测（两端大括号/中括号闭合，且内部包含双引号键名）
         if ((trimmed.startsWith("{") && trimmed.endsWith("}")) ||
             (trimmed.startsWith("[") && trimmed.endsWith("]"))
         ) {
@@ -96,7 +100,7 @@ object CodeSnippetSniffer {
             }
         }
 
-        // 3. HTML / Web 标签特征探测
+        // 步骤 3：HTML / Web 标签特征探测（DOCTYPE、html、head、body 或标准对称闭合标签）
         val htmlLower = trimmed.lowercase(Locale.ROOT)
         if (htmlLower.contains("<!doctype html") ||
             htmlLower.contains("<html") ||
@@ -109,7 +113,7 @@ object CodeSnippetSniffer {
             return CodeLanguage.HTML
         }
 
-        // 4. SQL 结构化查询特征探测
+        // 步骤 4：SQL 结构化查询特征探测（DDL 与 DML 典型关键字）
         val sqlPattern = Regex(
             """\b(SELECT\s+[\s\S]+?\s+FROM|CREATE\s+TABLE|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM|ALTER\s+TABLE|CREATE\s+INDEX|DROP\s+TABLE)\b""",
             RegexOption.IGNORE_CASE
@@ -118,17 +122,17 @@ object CodeSnippetSniffer {
             return CodeLanguage.SQL
         }
 
-        // 5. Rust 特征探测 (优先于 C/Java，避免 fn 冲突)
+        // 步骤 5：Rust 特征探测（必须优先于 C/Java/JS，避免 fn 命名冲突）
         if (Regex("""\b(fn\s+main\s*\(|let\s+mut\s+|impl\s+\w+|pub\s+struct\s+|use\s+std::|println!\s*\()\b""").containsMatchIn(trimmed)) {
             return CodeLanguage.RUST
         }
 
-        // 6. Go 特征探测
+        // 步骤 6：Go 特征探测（package main、func 声明结构、import 结构）
         if (Regex("""\b(package\s+main|func\s+\w+\s*\(|func\s*\([^)]+\)\s*\w+|import\s*\(\s*\"|type\s+\w+\s+struct\s*\{)\b""").containsMatchIn(trimmed)) {
             return CodeLanguage.GO
         }
 
-        // 7. Kotlin 特征探测
+        // 步骤 7：Kotlin 特征加权评分（匹配 fun、val、var、sealed class、Modifier. 等 Android/Kotlin 典型关键字）
         val kotlinScore = countMatches(
             trimmed,
             listOf(
@@ -149,7 +153,7 @@ object CodeSnippetSniffer {
             return CodeLanguage.KOTLIN
         }
 
-        // 8. Python 特征探测
+        // 步骤 8：Python 特征加权评分（匹配 def、import、from ... import、self.、__name__ == '__main__' 等）
         val pythonScore = countMatches(
             trimmed,
             listOf(
@@ -257,7 +261,7 @@ object CodeSnippetSniffer {
         language: CodeLanguage,
         titleHint: String? = null
     ): String {
-        // 1. 若外部已有明确标题线索，直接清洗使用
+        // 步骤 1：外部线索第一优先级（如系统文件选择器返回的文件名、分享附带的主题）
         if (!titleHint.isNullOrBlank()) {
             val cleanHint = titleHint.trim()
                 .removeSuffix(".kt")
@@ -277,12 +281,12 @@ object CodeSnippetSniffer {
 
         val lines = content.lines()
 
-        // 2. 检查前 5 行中的单行注释
+        // 步骤 2：首部有效注释探测（检查前 5 行中的单行注释或 Markdown 标题）
         for (i in 0 until minOf(5, lines.size)) {
             val line = lines[i].trim()
             if (line.isEmpty()) continue
 
-            // 过滤常见的注释符号
+            // 过滤常见的注释符号前缀
             val commentCandidate = when {
                 line.startsWith("//") -> line.removePrefix("//").trim()
                 line.startsWith("#") && !line.startsWith("#!") && !line.startsWith("# ") -> line.removePrefix("#").trim()
@@ -294,12 +298,14 @@ object CodeSnippetSniffer {
                 else -> null
             }
 
+            // 标题长度在 3~40 字符之间时采纳为智能摘要标题
             if (!commentCandidate.isNullOrBlank() && commentCandidate.length in 3..40) {
                 return commentCandidate
             }
         }
 
-        // 3. 从函数或类定义中提取结构化名称
+        // 步骤 3：代码语义符号探测（提取顶层声明的函数名、类名或数据库表名）
+        // 步骤 3.1：尝试提取函数定义（fun, def, func, fn）
         val funcRegex = Regex("""\b(fun|def|func|fn)\s+([a-zA-Z0-9_]+)\s*\(""")
         val funcMatch = funcRegex.find(content)
         if (funcMatch != null) {
@@ -307,6 +313,7 @@ object CodeSnippetSniffer {
             return "$name()"
         }
 
+        // 步骤 3.2：尝试提取类、结构体、接口定义（class, struct, interface, type）
         val classRegex = Regex("""\b(class|struct|interface|type)\s+([a-zA-Z0-9_]+)\b""")
         val classMatch = classRegex.find(content)
         if (classMatch != null) {
@@ -314,6 +321,7 @@ object CodeSnippetSniffer {
             return name
         }
 
+        // 步骤 3.3：尝试提取 SQL 数据表名
         val sqlTableRegex = Regex("""\b(CREATE\s+TABLE|INSERT\s+INTO|UPDATE)\s+([a-zA-Z0-9_`]+)""", RegexOption.IGNORE_CASE)
         val sqlMatch = sqlTableRegex.find(content)
         if (sqlMatch != null) {
@@ -321,13 +329,13 @@ object CodeSnippetSniffer {
             return "Table $table"
         }
 
-        // 4. 首行文本候选（长度适中且不以标点符号堆砌）
+        // 步骤 4：首行非空纯文本截取（要求长度适中且不包含程序括号与分号）
         val firstLine = lines.firstOrNull { it.trim().isNotEmpty() }?.trim()
         if (firstLine != null && firstLine.length in 4..35 && !firstLine.contains("{") && !firstLine.contains(";") && !firstLine.contains("}")) {
             return firstLine
         }
 
-        // 5. 时间戳保底降级
+        // 步骤 5：终极保底降级 - 采用「语言名_月日_时分」生成不重复的优雅时间戳标题
         val timeStr = SimpleDateFormat("MMdd_HHmm", Locale.getDefault()).format(Date())
         return "${language.displayName}_$timeStr"
     }

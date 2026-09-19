@@ -73,10 +73,11 @@ fun BurstStarButton(
     size: Dp = 30.dp,
     iconSize: Dp = 16.5.dp
 ) {
+    // 步骤一：创建触觉原语与动画爆发开关
     val haptics = rememberAppHaptics()
     var isTriggeredBurst by remember { mutableStateOf(false) }
 
-    // 1. 五角星本体弹跳缩放
+    // 步骤二：五角星本体物理弹簧 Pop 缩放动效（点亮时弹出至 1.32x）
     val starScale by animateFloatAsState(
         targetValue = if (isTriggeredBurst) 1.32f else 1.0f,
         animationSpec = spring(
@@ -87,13 +88,15 @@ fun BurstStarButton(
         label = "burst_star_scale"
     )
 
-    // 2. 外部扩散波纹光环状态控制器 (仅在点亮收藏瞬间激活)
+    // 步骤三：外部扩散波纹光环状态控制器 (仅在点亮收藏瞬间激活并自释放)
     val ringAlpha = remember { Animatable(0f) }
     val ringScale = remember { Animatable(0.5f) }
 
+    // 步骤四：通过 LaunchedEffect 监听收藏状态跃迁并启动并发波纹动画
     LaunchedEffect(isStarred) {
         if (isStarred) {
             isTriggeredBurst = true
+            // 并发协程分支 A：透明度从 0.85 衰减至 0（耗时 420ms）
             launch {
                 ringAlpha.snapTo(0.85f)
                 ringAlpha.animateTo(
@@ -101,6 +104,7 @@ fun BurstStarButton(
                     animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
                 )
             }
+            // 并发协程分支 B：光环半径从 0.5x 膨胀至 1.65x
             launch {
                 ringScale.snapTo(0.5f)
                 ringScale.animateTo(
@@ -111,8 +115,10 @@ fun BurstStarButton(
         }
     }
 
+    // 步骤五：外层交互图标按钮（附加 0.85x 弹性按压反馈）
     IconButton(
         onClick = {
+            // 小米 17 非对称触感：点亮发送坚实机械卡扣，取消发送柔和轻触
             if (!isStarred) {
                 haptics.confirm()
             } else {
@@ -129,7 +135,7 @@ fun BurstStarButton(
             contentAlignment = Alignment.Center,
             modifier = Modifier.fillMaxSize()
         ) {
-            // 🌟 绘制扩散波纹环 (Burst Ring)，仅在 alpha > 0.01f 时绘制，绝不阻塞 LTPO 1Hz 降频
+            // 步骤六：Canvas 脉冲波纹环渲染（仅在透明度 > 0.01 时执行绘制，规避静止时 GPU 负载）
             if (ringAlpha.value > 0.01f) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val maxRadius = size.toPx() / 2f
@@ -141,7 +147,7 @@ fun BurstStarButton(
                 }
             }
 
-            // 🌟 五角星主体 (走 graphicsLayer 硬件加速缩放)
+            // 步骤七：五角星主体渲染（通过 graphicsLayer 硬件加速缩放，零重排）
             Icon(
                 imageVector = if (isStarred) AppIcons.Action.Star.filled else AppIcons.Action.Star.outlined,
                 contentDescription = if (isStarred) "已收藏" else "收藏",
@@ -177,8 +183,10 @@ fun MorphCopyButton(
 ) {
     val context = LocalContext.current
     val haptics = rememberAppHaptics()
+    // 步骤一：记录当前复制成功状态
     var hasCopied by remember { mutableStateOf(false) }
 
+    // 步骤二：成功复制后启动 1400ms 定时器自动复位回复制图标
     LaunchedEffect(hasCopied) {
         if (hasCopied) {
             delay(1400)
@@ -186,10 +194,13 @@ fun MorphCopyButton(
         }
     }
 
+    // 步骤三：按钮交互与剪贴板写操作
     IconButton(
         onClick = {
             hasCopied = true
+            // 发射小米 17 CyberEngine 成功双击震动
             haptics.success()
+            // 写入 Android 系统原生剪贴板
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             val clip = ClipData.newPlainText("code", content)
             clipboard.setPrimaryClip(clip)
@@ -200,6 +211,7 @@ fun MorphCopyButton(
             .bouncyPress(scaleDown = 0.85f)
             .testTag("card_copy_$snippetId")
     ) {
+        // 步骤四：通过 AnimatedContent 实现图标形态无缝蜕变切换
         AnimatedContent(
             targetState = hasCopied,
             transitionSpec = {
@@ -209,6 +221,7 @@ fun MorphCopyButton(
             label = "copy_morph"
         ) { copied ->
             if (copied) {
+                // 成功态：翡翠绿对勾图标
                 Icon(
                     imageVector = AppIcons.Action.Check,
                     contentDescription = "已复制",
@@ -216,6 +229,7 @@ fun MorphCopyButton(
                     modifier = Modifier.size(iconSize)
                 )
             } else {
+                // 闲置态：描边复制图标
                 Icon(
                     imageVector = AppIcons.Action.Copy.outlined,
                     contentDescription = "复制",
@@ -241,8 +255,10 @@ fun SyncGlowTrack(
     modifier: Modifier = Modifier,
     height: Dp = 2.dp
 ) {
+    // 步骤一：未同步时立即快速返回，彻底终止无限动画，保障 LTPO 1Hz 降频节能
     if (!isSyncing) return
 
+    // 步骤二：驱动水平位移进度从 -1f 至 2f 循环往复流动
     val infiniteTransition = rememberInfiniteTransition(label = "sync_glow_infinite")
     val offsetProgress by infiniteTransition.animateFloat(
         initialValue = -1f,
@@ -254,6 +270,7 @@ fun SyncGlowTrack(
         label = "sync_glow_offset"
     )
 
+    // 步骤三：绘制 2px 高度的线性渐变微光光束
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -264,6 +281,7 @@ fun SyncGlowTrack(
             val startX = width * offsetProgress
             val endX = startX + width * 0.8f
 
+            // 动态四段式微光着色器（两端透明，中间科技蓝紫）
             val glowBrush = Brush.linearGradient(
                 colors = listOf(
                     Color.Transparent,

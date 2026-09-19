@@ -92,7 +92,9 @@ import com.example.ui.util.bouncyPress
 import com.example.ui.util.rememberAppHaptics
 
 /**
- * 模板颜色选项定义
+ * 模板颜色选项定义 (PRESET_COLORS)
+ *
+ * 遵循现代微晶设计语言，精选 10 款兼顾暗黑 OLED 纯黑对比度与高饱广色域的视觉主题色
  */
 private val PRESET_COLORS = listOf(
     "#EA580C", // Java 暖咖焦糖橙
@@ -108,7 +110,9 @@ private val PRESET_COLORS = listOf(
 )
 
 /**
- * 模板图标选项定义
+ * 模板图标选项定义 (PRESET_ICONS)
+ *
+ * 包含通用代码符号、语言专属矢量徽标、命令行终端以及智能 Prompt 图标键值对
  */
 private val PRESET_ICONS = listOf(
     "code" to Icons.Default.Code,
@@ -124,7 +128,14 @@ private val PRESET_ICONS = listOf(
 )
 
 /**
- * 根据图标标识键获取对应的 ImageVector
+ * 根据图标标识键获取对应的矢量 ImageVector
+ *
+ * 【教学要点】
+ * 采用小写不区分大小写匹配 (key.lowercase())，并针对缩写别名提供兼容（如 ts 对应 TypeScript）。
+ * 若无法识别则优雅降级返回通用通用代码图标 [Icons.Default.Code]。
+ *
+ * @param key 图标标识键字符串
+ * @return 匹配的矢量图标对象
  */
 fun getTemplateIcon(key: String): ImageVector {
     return when (key.lowercase()) {
@@ -142,18 +153,31 @@ fun getTemplateIcon(key: String): ImageVector {
 }
 
 /**
- * 安全解析十六进制颜色，默认返回紫罗兰色
+ * 安全解析十六进制颜色，带异常降级自愈 (parseTemplateColor)
+ *
+ * 【教学要点与位运算规范】
+ * 1. 移除首部可选的 '#' 井号前缀；
+ * 2. 将 16 进制字符串通过 Long 解析，防止 0xFF000000 以上的无符号整型在 Int 解析时产生溢出；
+ * 3. 针对 6 位 RGB 格式（无 Alpha 通道），通过位或运算 `or 0x00000000FF000000L` 强制补全高 8 位不透明度 (Alpha=255)；
+ * 4. 若解析失败（如非法字符），捕获异常并优雅兜底返回默认紫罗兰色 (#8B5CF6)。
+ *
+ * @param colorHex 十六进制颜色代码（支持 #RRGGBB 或 #AARRGGBB）
+ * @return Compose Color 颜色对象
  */
 fun parseTemplateColor(colorHex: String): Color {
     return try {
+        // 步骤一：清洗井号前缀
         val clean = colorHex.removePrefix("#")
+        // 步骤二：按 16 进制解析为长整型数值
         val colorInt = clean.toLong(16)
+        // 步骤三：判断是否为 6 位 RGB，若是则按位或强制注入 0xFF 不透明 Alpha 通道
         if (clean.length == 6) {
             Color(colorInt or 0x00000000FF000000L)
         } else {
             Color(colorInt)
         }
     } catch (e: Exception) {
+        // 异常降级防崩：返回品牌紫罗兰
         Color(0xFF8B5CF6)
     }
 }
@@ -199,20 +223,28 @@ fun TemplateManageDialog(
     onUseTemplate: (SnippetTemplateEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // 注入触觉反馈调度器：用于刻度微震、操作确认与高危重击震动
     val haptics = rememberAppHaptics()
+    // 跟踪当前正在编辑的模板实体（若为 null 则处于浏览模式或新建模式）
     var currentEditing by remember(editingTemplate) { mutableStateOf(editingTemplate) }
+    // 标记当前是否处于创建全新模板表单中
     var isCreatingNew by remember { mutableStateOf(false) }
+    // 控制恢复出厂默认预设模板确认弹窗的显隐状态
     var showResetConfirmDialog by remember { mutableStateOf(false) }
+    // 待删除的模板实体引用（非空时触发二次防误删确认弹窗）
     var templateToDelete by remember { mutableStateOf<SnippetTemplateEntity?>(null) }
 
+    // 步骤一：创建自定义尺寸的居中模态 Dialog 容器
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
+            // 突破平台默认对话框尺寸限制，便于在平板或宽屏设备上展示充裕的表单与列表
             usePlatformDefaultWidth = false,
             dismissOnBackPress = true,
             dismissOnClickOutside = true
         )
     ) {
+        // 全屏半透明蒙层背景：点击空白区域触发关闭
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -220,11 +252,13 @@ fun TemplateManageDialog(
                 .clickable(onClick = onDismiss),
             contentAlignment = Alignment.Center
         ) {
+            // 步骤二：弹窗内容主微晶卡片（最大宽度 520dp，高度自适应 85%）
             Surface(
                 modifier = modifier
                     .widthIn(max = 520.dp)
                     .fillMaxWidth(0.94f)
                     .fillMaxHeight(0.85f)
+                    // 拦截内部点击冒泡，防止点击卡片内部触发外层蒙层 onDismiss
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -236,18 +270,22 @@ fun TemplateManageDialog(
                         color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
                         shape = RoundedCornerShape(28.dp)
                     )
+                    // 动态自适应软键盘弹出高度，防止表单输入框被输入法遮挡
                     .imePadding()
                     .testTag("template_manage_dialog"),
                 color = MaterialTheme.colorScheme.surface,
                 shadowElevation = 8.dp
             ) {
+                // 步骤三：视图流转动画容器（在列表视图与表单视图之间提供横向推入平移动效）
                 AnimatedContent(
                     targetState = (isCreatingNew || currentEditing != null),
                     transitionSpec = {
                         if (targetState) {
+                            // 进入编辑/新建模式：自右向左推入并渐显
                             (slideInHorizontally { it / 2 } + fadeIn())
                                 .togetherWith(slideOutHorizontally { -it / 2 } + fadeOut())
                         } else {
+                            // 返回列表浏览模式：自左向右回弹并渐显
                             (slideInHorizontally { -it / 2 } + fadeIn())
                                 .togetherWith(slideOutHorizontally { it / 2 } + fadeOut())
                         }
@@ -255,7 +293,7 @@ fun TemplateManageDialog(
                     label = "TemplateManageStateAnim"
                 ) { inEditMode ->
                     if (inEditMode) {
-                        // 模板新增/编辑模式
+                        // 分支 A：模板新增 / 编辑表单视图
                         TemplateFormView(
                             template = currentEditing,
                             onBack = {
@@ -271,7 +309,7 @@ fun TemplateManageDialog(
                             }
                         )
                     } else {
-                        // 模板列表与管理主视图
+                        // 分支 B：模板总览列表与管理主视图
                         TemplateListView(
                             templates = templates,
                             onClose = {
@@ -308,7 +346,7 @@ fun TemplateManageDialog(
         }
     }
 
-    // 重置确认对话框
+    // 步骤四：恢复出厂默认预设模板确认弹窗（防呆高危操作拦截）
     if (showResetConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showResetConfirmDialog = false },
@@ -329,6 +367,7 @@ fun TemplateManageDialog(
             confirmButton = {
                 Button(
                     onClick = {
+                        // 激发重感震感，警示破坏性重置操作
                         haptics.heavy()
                         showResetConfirmDialog = false
                         onResetDefault()
@@ -346,7 +385,7 @@ fun TemplateManageDialog(
         )
     }
 
-    // 删除模板确认对话框
+    // 步骤五：删除特定模板确认对话框（区分系统内置预设与用户自建模板）
     templateToDelete?.let { template ->
         AlertDialog(
             onDismissRequest = { templateToDelete = null },
@@ -371,6 +410,7 @@ fun TemplateManageDialog(
             confirmButton = {
                 Button(
                     onClick = {
+                        // 激发 heavy 强震感
                         haptics.heavy()
                         onDeleteTemplate(template)
                         templateToDelete = null
@@ -390,7 +430,9 @@ fun TemplateManageDialog(
 }
 
 /**
- * 模板管理列表主视图
+ * 模板管理列表主视图 (TemplateListView)
+ *
+ * 呈现已有模板库全景，支持快捷创建、重置出厂预设以及点选即用。
  */
 @Composable
 private fun TemplateListView(
@@ -405,7 +447,7 @@ private fun TemplateListView(
     Column(
         modifier = Modifier.fillMaxSize()
     ) {
-        // 顶部 Header
+        // 步骤一：顶部标题与快捷操作栏（展示模板总数统计与恢复默认入口）
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -428,7 +470,7 @@ private fun TemplateListView(
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                // 重置预设按钮
+                // 重置预设按钮：触发恢复默认确认弹窗
                 IconButton(
                     onClick = onResetDefaultClick,
                     modifier = Modifier.size(36.dp)
@@ -441,7 +483,7 @@ private fun TemplateListView(
                     )
                 }
 
-                // 关闭按钮
+                // 右上角关闭按钮
                 IconButton(
                     onClick = onClose,
                     modifier = Modifier.size(36.dp)
@@ -458,7 +500,7 @@ private fun TemplateListView(
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
 
-        // 快捷添加按钮栏
+        // 步骤二：列表操作栏（显示标题与“+ 新建模板”快捷操作胶囊）
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -473,6 +515,7 @@ private fun TemplateListView(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
+            // 新建模板按钮：切换至表单模式
             FilledTonalButton(
                 onClick = onNewTemplate,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
@@ -489,7 +532,7 @@ private fun TemplateListView(
             }
         }
 
-        // 模板列表
+        // 步骤三：模板卡片列表（LazyColumn 虚拟化滚动渲染，使用稳定 ID 作为 key 提升重组性能）
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
@@ -513,7 +556,9 @@ private fun TemplateListView(
 }
 
 /**
- * 模板单项卡片
+ * 模板单项卡片 (TemplateItemRow)
+ *
+ * 采用微晶外发光卡片，主卡片整体支持点击快速套用模板，右侧次级按钮承载编辑与删除。
  */
 @Composable
 private fun TemplateItemRow(
@@ -522,8 +567,10 @@ private fun TemplateItemRow(
     onDelete: () -> Unit,
     onUse: () -> Unit
 ) {
+    // 解析当前模板定制的主题微光色
     val themeColor = parseTemplateColor(template.colorHex)
 
+    // 卡片主容器：内嵌 CONFIRM 触感微震与弹性下压微交互
     Card(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f)),
@@ -579,7 +626,7 @@ private fun TemplateItemRow(
                         modifier = Modifier.weight(1f, fill = false)
                     )
 
-                    // 预设/自定义标识
+                    // 预设/自定义标识徽章
                     Surface(
                         color = if (template.isPreset) {
                             MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f)
@@ -679,7 +726,9 @@ private fun TemplateItemRow(
 }
 
 /**
- * 模板新增与编辑表单视图
+ * 模板新增与编辑表单视图 (TemplateFormView)
+ *
+ * 提供对模板标题、描述、编程语言类型、主题微光色、矢量徽章图标以及脚手架源码的完整编辑。
  */
 @Composable
 private fun TemplateFormView(
@@ -695,8 +744,12 @@ private fun TemplateFormView(
         colorHex: String
     ) -> Unit
 ) {
+    // 注入触觉反馈调度器
     val haptics = rememberAppHaptics()
+    // 标记当前是否处于编辑既有模板状态（反之为新建状态）
     val isEditing = template != null
+
+    // 表单状态驱动字段
     var title by remember { mutableStateOf(template?.title ?: "") }
     var description by remember { mutableStateOf(template?.description ?: "") }
     var selectedLanguage by remember {
@@ -711,12 +764,13 @@ private fun TemplateFormView(
     }
     var selectedColor by remember { mutableStateOf(template?.colorHex ?: "#EA580C") }
     var selectedIcon by remember { mutableStateOf(template?.iconKey ?: "java") }
+    // 校验错误状态：标题为空时高亮标红并展示错误说明
     var isTitleError by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier.fillMaxSize()
     ) {
-        // 顶部 Header
+        // 步骤一：顶部 Header 导航栏（返回按钮、动态标题与保存提交按钮）
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -741,7 +795,7 @@ private fun TemplateFormView(
                 )
             }
 
-            // 保存按钮
+            // 保存按钮：校验合法性后回调向上透传
             Button(
                 onClick = {
                     if (title.isBlank()) {
@@ -774,7 +828,7 @@ private fun TemplateFormView(
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
 
-        // 表单可滚动内容
+        // 步骤二：表单可滚动内容容器（verticalScroll 适配小屏设备）
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -783,7 +837,7 @@ private fun TemplateFormView(
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 🌟 实时微晶徽标与质感联动预览
+            // 🌟 实时微晶徽标与质感联动预览卡片（所见即所得，修改颜色或图标时即时反馈）
             val previewThemeColor = remember(selectedColor) { parseTemplateColor(selectedColor) }
             val previewCategory = remember(selectedLanguage, selectedIcon) {
                 if (selectedIcon != "code") selectedIcon else selectedLanguage
@@ -881,7 +935,7 @@ private fun TemplateFormView(
                 )
             }
 
-            // 编程语言分类横向滚动选择器
+            // 步骤五：编程语言语法分类横向滚动选择器
             Column {
                 Text(
                     text = "编程语言语法",
@@ -906,7 +960,7 @@ private fun TemplateFormView(
                                 .bouncyPress(scaleDown = 0.92f)
                                 .clickable {
                                     selectedLanguage = lang.displayName
-                                    // 若内容为空则填充该语言的默认模板
+                                    // 自动填充机制：若当前代码内容为空或处于纯新建模式，则自动填入该语言官方默认骨架代码
                                     if (content.isBlank() || !isEditing) {
                                         content = lang.defaultTemplate
                                     }
@@ -924,7 +978,7 @@ private fun TemplateFormView(
                 }
             }
 
-            // 主题色彩调色盘
+            // 步骤六：微光氛围主题调色盘（横向色环单选）
             Column {
                 Text(
                     text = "微光氛围主题色",
@@ -955,6 +1009,7 @@ private fun TemplateFormView(
                                     shape = CircleShape
                                 )
                                 .clickable {
+                                    // 激发轻触刻度震感，并刷新选定十六进制颜色
                                     haptics.tick()
                                     selectedColor = hex
                                 },
@@ -974,7 +1029,7 @@ private fun TemplateFormView(
                 }
             }
 
-            // 图标选择
+            // 步骤七：卡片图标 / 符号徽标横向选择器
             Column {
                 Text(
                     text = "卡片图标 / 符号徽标",
@@ -1018,7 +1073,7 @@ private fun TemplateFormView(
                 }
             }
 
-            // 预置代码模板内容编辑
+            // 步骤八：预置代码模板多行内容编辑（支持一键恢复当前语言规范骨架与一键清空）
             Column {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

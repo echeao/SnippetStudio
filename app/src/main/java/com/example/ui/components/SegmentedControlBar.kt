@@ -86,20 +86,24 @@ fun SegmentedControlBar(
     isDark: Boolean,
     modifier: Modifier = Modifier
 ) {
+    // 步骤一：创建触觉原语与分段索引计算
     val haptics = rememberAppHaptics()
     val modes = remember { RepositorySegmentMode.entries }
     val selectedIndex = modes.indexOf(currentMode).coerceAtLeast(0)
 
-    // 滑块底槽尺寸规格 (高度锁定为 34dp，圆角 11dp)
+    // 步骤二：滑块底槽尺寸规格 (高度锁定为 34dp 紧凑工效学尺寸，圆角 11dp)
     val containerShape = RoundedCornerShape(11.dp)
     val thumbShape = RoundedCornerShape(9.dp)
 
+    // 底槽背景与细微边框颜色映射
     val slotBgColor = if (isDark) Color(0x18FFFFFF) else Color(0x0F111827)
     val slotBorderColor = if (isDark) Color(0x1AFFFFFF) else Color(0x0A000000)
 
+    // 浮动滑块底板背景与高光边框颜色映射
     val thumbBgColor = if (isDark) Color(0xFF222938) else Color.White
     val thumbBorderColor = if (isDark) Color(0x28FFFFFF) else Color(0x14000000)
 
+    // 步骤三：底槽外层 Surface 容器
     Surface(
         shape = containerShape,
         color = slotBgColor,
@@ -108,15 +112,16 @@ fun SegmentedControlBar(
             .height(34.dp)
             .clip(containerShape)
     ) {
+        // 步骤四：通过 BoxWithConstraints 动态获取父容器物理像素宽度，为滑块平分提供基准
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(2.5.dp)
+                .padding(2.5.dp) // 保留 2.5dp 凹陷内胆安全衬垫
         ) {
             val totalWidthPx = constraints.maxWidth.toFloat()
             val segmentWidthPx = totalWidthPx / modes.size
 
-            // 🌟 120Hz 物理弹簧滑块位置插值 (走 graphicsLayer 硬件加速位移)
+            // 步骤五：120Hz 物理弹簧滑块位置插值 (Spring.DampingRatioLowBouncy 轻微弹性阻尼)
             val thumbOffsetPx by animateFloatAsState(
                 targetValue = selectedIndex * segmentWidthPx,
                 animationSpec = spring(
@@ -126,15 +131,17 @@ fun SegmentedControlBar(
                 label = "segmented_thumb_offset"
             )
 
-            // 🌟 实体微晶滑块底板 (带有晨曦暖微投影与高光微切边)
+            // 步骤六：实体微晶浮动滑块底板 (仅通过 graphicsLayer 改变 X 轴平移，杜绝重新 Measure/Layout)
             Box(
                 modifier = Modifier
                     .width((maxWidth / modes.size))
                     .fillMaxHeight()
+                    // 硬件加速位移：零 GC 且跑满小米 17 120Hz 高刷
                     .graphicsLayer {
                         translationX = thumbOffsetPx
                     }
                     .then(
+                        // 亮色模式下叠加柔和微暖弥散投影
                         if (!isDark) {
                             Modifier.shadow(
                                 elevation = 2.dp,
@@ -151,22 +158,25 @@ fun SegmentedControlBar(
                     .border(0.6.dp, thumbBorderColor, thumbShape)
             )
 
-            // 🌟 三态文本点击热区
+            // 步骤七：分段文字热区水平排列行 (位于滑块图层之上)
             Row(modifier = Modifier.fillMaxSize()) {
                 modes.forEachIndexed { index, mode ->
                     val isSelected = index == selectedIndex
                     val interactionSource = remember { MutableInteractionSource() }
 
+                    // 单个分段点击热区 (等比平分宽度 weight=1f)
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
+                            // 按压时微弱弹性缩放 0.94x 增加肉感
                             .bouncyPress(scaleDown = 0.94f)
                             .clickable(
                                 interactionSource = interactionSource,
-                                indication = null
+                                indication = null // 去除原生巨大矩形涟漪，依赖滑块位移动画反馈
                             ) {
+                                // 步骤八：状态切换时激发 tick 机械触感并回传回调
                                 if (!isSelected) {
                                     haptics.tick()
                                     onModeSelected(mode)
@@ -174,6 +184,7 @@ fun SegmentedControlBar(
                             }
                             .testTag("seg_item_${mode.name.lowercase()}")
                     ) {
+                        // 步骤九：分段文本（选中粗体高亮，未选中半透明柔和）
                         Text(
                             text = mode.displayName,
                             fontSize = 12.sp,

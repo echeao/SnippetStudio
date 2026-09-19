@@ -261,7 +261,13 @@ fun MainAppScreen(
                 },
                 label = "hyperos_tab_transition"
             ) { tab ->
+                // =======================================================================
+                // 核心 Tab 路由与页面装配中枢
+                // 根据当前 activeTab (0:看板, 1:文件树, 2:Git同步, 3:个性化设置) 动态挂载对应界面
+                // 关键实践：向各子 Tab 注入顶层提升的 ListState，实现切页后滚动偏移行程的无损记忆
+                // =======================================================================
                 when (tab) {
+                    // Tab 0：仪表盘与资产总览 (DashboardTab)
                     0 -> DashboardTab(
                         uiState = uiState,
                         isDarkTheme = isDarkTheme,
@@ -295,6 +301,7 @@ fun MainAppScreen(
                             viewModel.openQuickCreateFromClipboard(context)
                         }
                     )
+                    // Tab 1：代码片段与文件夹管理器 (FilesTab)
                     1 -> FilesTab(
                         uiState = uiState,
                         isDarkTheme = isDarkTheme,
@@ -518,13 +525,16 @@ fun MainAppScreen(
             }
         }
 
-        // 🌟 方案 C：顶部状态栏智能空气感流光微晕体系
-        // 彻底根除违和白斑：静态下 alpha = 0f 彻底不渲染，环境流光 100% 纯粹通顶；
-        // 仅在列表向上滚动内容即将越过状态栏时，以背景协同原色平滑淡入，柔和保护系统图标
+        // =======================================================================
+        // 顶部状态栏自适应空气感流光微晕体系 (Dynamic Scrim Mesh)
+        // 1. 静态未滚动状态下 alpha = 0f，顶部完全通透，展现全等深四曲面屏纯净视觉；
+        // 2. 随列表上滑向上滚动，动态以背景协同基色产生渐变暗晕，平滑保护时间与电量等系统级状态图标；
+        // 3. 采用 graphicsLayer 单独驱动 alpha，避免在 120Hz 刷新率下触发任何重排重绘。
+        // =======================================================================
         val scrimBaseColor = if (isDarkTheme) {
-            Color(0xFF000000) // Xiaomi 17 OLED 极致纯黑关断像素
+            Color(0xFF000000) // Xiaomi 17 OLED 极致纯黑关断像素，零漏光功耗
         } else {
-            MaterialTheme.colorScheme.background // 深度协同白昼流光背景自然调性，0 脏泥白斑
+            MaterialTheme.colorScheme.background // 深度协同白昼流光背景自然调性，杜绝脏灰白斑
         }
         val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
@@ -551,7 +561,12 @@ fun MainAppScreen(
             )
         }
 
-        // 🌟 2. 底部沉浸式通宽操作底栏（自承载实体遮蔽与手势条安全区，彻底消除物理底部生硬白色堆垫）
+        // =======================================================================
+        // 底部沉浸式微水晶磨砂悬浮底栏 (FloatingDockBar)
+        // 1. 集成 4 核心 Tab 槽位与居中悬浮极速新建按键；
+        // 2. 长按快速触发剪贴板内容识别与极速新建流；
+        // 3. 内部自动包裹全面屏手势小白条安全避让内边距，呈现自然悬浮层次。
+        // =======================================================================
         FloatingDockBar(
             activeTab = uiState.activeTab,
             onTabSelected = { tab ->
@@ -568,7 +583,10 @@ fun MainAppScreen(
             modifier = Modifier.align(Alignment.BottomCenter)
         )
 
-        // Global App Toast
+        // =======================================================================
+        // 全局浮动胶囊通知通知器 (Global App Toast)
+        // 位于顶部正中央安全视口内弹出，具备 Spring 阻尼回弹与自动计时消隐
+        // =======================================================================
         AppToast(
             message = uiState.toastMessage,
             onDismiss = { viewModel.clearToast() },
@@ -576,6 +594,13 @@ fun MainAppScreen(
         )
 
         // Code Editor Bottom Sheet
+        // =======================================================================
+        // 核心弹窗与抽屉路由层 (Global Modals & Dialogs Overlay)
+        // 集中在根视窗挂载，统一管理 Window 遮罩层级、键盘弹出避让与硬件返回键拦截
+        // =======================================================================
+
+        // 1. 代码编辑器半屏/全屏抽屉 (CodeEditorSheet)
+        // 负责代码的新建与深度编辑，支持语法高亮实时渲染与本地文件树关联
         if (uiState.isEditorOpen) {
             CodeEditorSheet(
                 snippet = uiState.editingSnippet,
@@ -601,7 +626,8 @@ fun MainAppScreen(
             )
         }
 
-        // Code Full Viewer Modal
+        // 2. 代码全屏/卡片检视模态底纸 (CodeViewerModal)
+        // 提供只读浏览、富文本/Markdown 交互渲染、Git 状态对比与时光机快照入口
         if (uiState.isViewerOpen && uiState.viewingSnippet != null) {
             CodeViewerModal(
                 snippet = uiState.viewingSnippet,
@@ -647,7 +673,8 @@ fun MainAppScreen(
             )
         }
 
-        // 极速重命名弹窗（解决修改标题必须进入编辑界面的繁琐问题）
+        // 3. 极速重命名弹窗 (RenameSnippetDialog)
+        // 允许用户直接在列表或卡片上快速更名，避免进入重型编辑器的上下文开销
         if (uiState.snippetToRename != null) {
             RenameSnippetDialog(
                 snippet = uiState.snippetToRename!!,
@@ -659,7 +686,8 @@ fun MainAppScreen(
             )
         }
 
-        // 快捷代码模板自定义管理模块弹窗
+        // 4. 快捷代码模板自定义管理模块弹窗 (TemplateManageDialog)
+        // 支持自定义、编辑、删除预设模板，或一键从模板派生新代码资产
         if (uiState.isTemplateManagerOpen) {
             TemplateManageDialog(
                 templates = uiState.templates,
@@ -688,7 +716,8 @@ fun MainAppScreen(
             )
         }
 
-        // 极速代码归档微晶底抽屉（剪贴板与外部应用系统分享统一接入）
+        // 5. 极速代码归档微晶底抽屉 (QuickCreateSheet)
+        // 接收系统剪贴板监听或外部第三方 App 文本分享并极速入库
         if (uiState.isQuickCreateOpen && uiState.quickCreateDraft != null) {
             QuickCreateSheet(
                 draft = uiState.quickCreateDraft!!,
@@ -718,7 +747,7 @@ fun MainAppScreen(
             )
         }
 
-        // 移动至文件夹微晶弹窗
+        // 6. 文件夹移动弹窗 (MoveToFolderDialog)
         if (uiState.snippetToMove != null) {
             MoveToFolderDialog(
                 snippet = uiState.snippetToMove!!,
@@ -730,7 +759,7 @@ fun MainAppScreen(
             )
         }
 
-        // 新建 / 重命名文件夹弹窗
+        // 7. 新建 / 重命名文件夹弹窗 (FolderEditDialog)
         if (uiState.folderToRename != null) {
             val initialName = uiState.folderToRename!!
             val isRename = initialName.isNotEmpty()
@@ -748,7 +777,7 @@ fun MainAppScreen(
             )
         }
 
-        // 解散 / 删除文件夹确认弹窗
+        // 8. 解散 / 删除文件夹确认弹窗 (DeleteFolderConfirmDialog)
         if (uiState.folderToDelete != null) {
             DeleteFolderConfirmDialog(
                 folderName = uiState.folderToDelete!!,
@@ -759,7 +788,8 @@ fun MainAppScreen(
             )
         }
 
-        // 🌟 冲突裁决微晶弹窗（三方指纹比对拦截，本地/远端/双份安全保留）
+        // 9. 冲突裁决微晶弹窗 (ConflictResolutionDialog)
+        // Git 同步时三方内容冲突的阻断与裁决入口
         if (uiState.conflictSnippet != null) {
             val targetConflict = uiState.conflictSnippet!!
             ConflictResolutionDialog(
@@ -777,7 +807,8 @@ fun MainAppScreen(
             )
         }
 
-        // 🌟 本地快照历史时光机弹窗（最近 2 次备份切换、Diff 差异对比与一键恢复）
+        // 10. 本地快照历史时光机弹窗 (SnapshotHistoryDialog)
+        // 检视本地修改快照对比并一键回滚代码
         if (uiState.snapshotHistorySnippet != null) {
             val targetSnippet = uiState.snapshotHistorySnippet!!
             SnapshotHistoryDialog(

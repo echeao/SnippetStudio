@@ -344,17 +344,18 @@ class SnippetRepository(
     }
 
     suspend fun saveSnippet(snippet: SnippetEntity): Long = withContext(Dispatchers.IO) {
+        // 【步骤 1：探测手机本地磁盘 SAF 挂载配置与可用性】
         val isLocalFolderEnabled = gitPreferences.isLocalFolderEnabledFlow.value
         val localFolderUri = gitPreferences.localFolderUriFlow.value
 
         var targetSnippet = snippet
-        // 若当前启用了本地磁盘文件夹仓库，且服务可用
+        // 若用户启用了手机本地磁盘文件夹，且授权服务正常运转，优先同步操作物理磁盘文件
         if (isLocalFolderEnabled && !localFolderUri.isNullOrBlank() && localDiskStorageService != null) {
             val oldSnippet = if (targetSnippet.id != 0L) snippetDao.getSnippetById(targetSnippet.id) else null
             val isFolderChanged = oldSnippet != null && oldSnippet.normalizedFolderPath != targetSnippet.normalizedFolderPath
 
+            // 分支 A：若尚未在本地磁盘创建物理文件，执行首次落盘导出并绑定 URI
             if (targetSnippet.localFileUri.isNullOrBlank()) {
-                // 新建磁盘物理文件（写入指定子目录）
                 val created = localDiskStorageService.exportOrBindSnippetFile(
                     treeUriString = localFolderUri,
                     title = targetSnippet.title,
@@ -370,7 +371,7 @@ class SnippetRepository(
                     )
                 }
             } else if (isFolderChanged && !oldSnippet?.localFileUri.isNullOrBlank() && !oldSnippet?.localFileName.isNullOrBlank()) {
-                // 跨文件夹物理迁移
+                // 分支 B：若发生了所属文件夹目录变更，调用 SAF 跨子目录物理迁移
                 val moved = localDiskStorageService.moveSnippetFile(
                     treeUriString = localFolderUri,
                     currentUriString = oldSnippet!!.localFileUri!!,
@@ -386,7 +387,7 @@ class SnippetRepository(
                     )
                 }
             } else {
-                // 检查是否需要重命名磁盘物理文件名
+                // 分支 C：未换目录，检查是否修改了标题导致需要重命名物理磁盘文件名
                 val lang = CodeLanguage.fromDisplayName(targetSnippet.category)
                 val ext = lang.extension
                 val sanitizedBase = SnippetEntity.sanitizeFileName(targetSnippet.title)
@@ -410,7 +411,7 @@ class SnippetRepository(
                     }
                 }
 
-                // 更新现有磁盘文件内容
+                // 物理文件内容就地覆盖更新
                 localDiskStorageService.updateSnippetFile(
                     fileUriString = targetSnippet.localFileUri!!,
                     content = targetSnippet.content
@@ -418,7 +419,8 @@ class SnippetRepository(
             }
         }
 
-        // 🌟 编辑退出本地时光机：在保存前若内容发生改变，自动将编辑前版本留档快照（单个片段最多保留 2 次）
+        // 【步骤 2：版本时光机快照留档 (Snapshot Time Machine)】
+        // 若为现有记录且内容发生实质变动，保存前自动捕获一份旧版本快照，作为移动端“后悔药”
         if (targetSnippet.id != 0L) {
             val oldSnippet = snippetDao.getSnippetById(targetSnippet.id)
             if (oldSnippet != null && oldSnippet.content != targetSnippet.content && oldSnippet.content.isNotBlank()) {
@@ -426,6 +428,7 @@ class SnippetRepository(
             }
         }
 
+        // 【步骤 3：Room 数据库原子写入】
         val id = if (targetSnippet.id == 0L) {
             snippetDao.insertSnippet(targetSnippet.copy(createdAt = System.currentTimeMillis(), updatedAt = System.currentTimeMillis()))
         } else {

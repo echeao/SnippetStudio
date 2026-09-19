@@ -72,9 +72,11 @@ fun FolderEditDialog(
     onDismiss: () -> Unit,
     onConfirm: (newName: String) -> Unit
 ) {
+    // 步骤一：创建触觉原语与输入焦点控制器
     val haptics = rememberAppHaptics()
     val focusRequester = remember { FocusRequester() }
 
+    // 步骤二：初始化输入框缓冲，自动全选历史文本方便一键修改
     var textFieldValue by remember(initialName) {
         mutableStateOf(
             TextFieldValue(
@@ -84,14 +86,17 @@ fun FolderEditDialog(
         )
     }
 
+    // 步骤三：输入有效性与防无意义提交判定
     val trimmed = textFieldValue.text.trim()
-    val isValid = trimmed.isNotEmpty()
-    val hasChanged = !isRename || trimmed != initialName
+    val isValid = trimmed.isNotEmpty() // 目录名不可为空
+    val hasChanged = !isRename || trimmed != initialName // 若是重命名，需与原名有差异
 
+    // 步骤四：弹窗挂载时自动抢占焦点并呼起系统软键盘
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
     }
 
+    // 步骤五：居中浮窗容器
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -111,6 +116,7 @@ fun FolderEditDialog(
                     .fillMaxWidth()
                     .padding(24.dp)
             ) {
+                // 步骤六：头部标题栏（根据 isRename 动态展示不同图标与标题）
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -120,6 +126,7 @@ fun FolderEditDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        // 动态微徽章：重命名展示编辑笔，新建展示文件夹
                         AppIconBadge(
                             icon = if (isRename) AppIcons.Action.Rename.outlined else AppIcons.Settings.Folder.outlined,
                             tint = BrandBlue,
@@ -133,6 +140,7 @@ fun FolderEditDialog(
                         )
                     }
 
+                    // 关闭按钮
                     IconButton(
                         onClick = {
                             haptics.tick()
@@ -151,6 +159,7 @@ fun FolderEditDialog(
 
                 Spacer(modifier = Modifier.height(18.dp))
 
+                // 步骤七：输入框说明标签与输入框本体
                 Text(
                     text = "文件夹名称",
                     fontSize = 12.sp,
@@ -177,10 +186,12 @@ fun FolderEditDialog(
 
                 Spacer(modifier = Modifier.height(20.dp))
 
+                // 步骤八：底部操作按钮栏（取消 / 确定）
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    // 取消按钮
                     TextButton(
                         onClick = {
                             haptics.subtle()
@@ -194,6 +205,7 @@ fun FolderEditDialog(
                         Text("取消")
                     }
 
+                    // 确定提交按钮：清洗非法字符后触发 onConfirm 回调
                     Button(
                         onClick = {
                             val sanitized = SnippetEntity.sanitizeFolderName(trimmed)
@@ -239,15 +251,20 @@ fun DeleteFolderConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: (deleteSnippets: Boolean) -> Unit
 ) {
+    // 注入触觉反馈调度器
     val haptics = rememberAppHaptics()
 
+    // 步骤一：使用 Material 3 原生 AlertDialog 容器构建模态确认框
     AlertDialog(
+        // 点击空白处或物理返回键时的解散回调
         onDismissRequest = onDismiss,
+        // 步骤二：标题栏槽位（警告色图标徽标 + 动态高亮文件夹名称）
         title = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                // 红色警示图标徽章：提示当前处于删除高危敏感区
                 AppIconBadge(
                     icon = AppIcons.Action.Delete.outlined,
                     tint = BrandRose,
@@ -260,6 +277,7 @@ fun DeleteFolderConfirmDialog(
                 )
             }
         },
+        // 步骤三：正文说明槽位（详尽解释两种删除模式的数据流向与安全性差异，防误删）
         text = {
             Text(
                 text = "您可以选择仅解散文件夹（文件夹内的代码片段将全部安全移至根目录），或彻底连同内部所有代码片段一并删除。",
@@ -268,11 +286,14 @@ fun DeleteFolderConfirmDialog(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
+        // 步骤四：主操作按钮槽位 —— 推荐选项：仅解散文件夹（非破坏性操作）
         confirmButton = {
             Button(
                 onClick = {
+                    // 触发标准确认触感反馈，保护资产数据
                     haptics.confirm()
-                    onConfirm(false) // 仅解散文件夹
+                    // 参数传入 false，通知 ViewModel 仅清空父目录映射，不删除物理代码记录
+                    onConfirm(false)
                 },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary
@@ -282,11 +303,14 @@ fun DeleteFolderConfirmDialog(
                 Text("仅解散文件夹", fontWeight = FontWeight.SemiBold)
             }
         },
+        // 步骤五：次操作/危险按钮槽位 —— 彻底连同内部代码物理抹除（破坏性操作）
         dismissButton = {
             TextButton(
                 onClick = {
+                    // 触发强震级 heavy 触感震动，向用户手指传达高危不可逆警告
                     haptics.heavy()
-                    onConfirm(true) // 连同代码片段一并删除
+                    // 参数传入 true，指示 ViewModel 执行级联硬删除
+                    onConfirm(true)
                 },
                 shape = RoundedCornerShape(12.dp)
             ) {
@@ -295,3 +319,4 @@ fun DeleteFolderConfirmDialog(
         }
     )
 }
+
