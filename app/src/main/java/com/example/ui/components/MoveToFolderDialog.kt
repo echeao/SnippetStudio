@@ -195,8 +195,12 @@ fun MoveToFolderDialog(
                             )
                         }
 
-                        // 选项 2: 已存在的各个历史文件夹列表
-                        items(existingFolders) { folder ->
+                        // 选项 2: 已存在的各个历史文件夹列表（显式指定 key 与 contentType 确保 120Hz 零多余重组）
+                        items(
+                            items = existingFolders,
+                            key = { "folder_$it" },
+                            contentType = { "folder_option_row" }
+                        ) { folder ->
                             val isCurrent = currentFolder.equals(folder, ignoreCase = true)
                             FolderOptionRow(
                                 title = "📁 $folder",

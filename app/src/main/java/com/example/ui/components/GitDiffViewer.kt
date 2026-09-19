@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -205,10 +206,15 @@ fun GitDiffViewer(
                     .fillMaxSize()
                     .background(Color(0xFF000000)) // 贴合 Xiaomi 17 PureOledBlack 关断像素
             ) {
-                items(diffResult.lines) { line ->
+                // 显式指定行索引 key 与类型标记，保障长文件 Diff 滚动下 120Hz 零卡顿
+                itemsIndexed(
+                    items = diffResult.lines,
+                    key = { index, _ -> "diff_line_$index" },
+                    contentType = { _, line -> "diff_line_${line.type.name}" }
+                ) { _, line ->
                     DiffLineRow(line = line, horizontalScrollState = sharedHorizontalScroll)
                 }
-                item {
+                item(key = "diff_bottom_spacer", contentType = "spacer") {
                     Spacer(modifier = Modifier.height(20.dp))
                 }
             }

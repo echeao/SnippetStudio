@@ -738,8 +738,6 @@ object MarkdownTemplate {
                         html.push('</table>');
                         inTable = false;
                     }
-                        inTable = false;
-                    }
 
                     // 3. 标题识别 # 
                     let headerMatch = trimmed.match(/^(#{1,6})\s+(.*)$/);

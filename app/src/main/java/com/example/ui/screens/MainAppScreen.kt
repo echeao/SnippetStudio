@@ -472,6 +472,10 @@ fun MainAppScreen(
                         },
                         onToast = { msg ->
                             viewModel.showToast(msg)
+                        },
+                        onSnippetClick = { snippet ->
+                            haptics.tick()
+                            viewModel.openViewer(snippet)
                         }
                     )
                     3 -> SettingsTab(

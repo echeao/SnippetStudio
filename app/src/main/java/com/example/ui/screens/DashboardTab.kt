@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -126,24 +127,29 @@ fun DashboardTab(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // 全量 Git 同步按钮
-                    FilledIconButton(
-                        onClick = onSyncAll,
-                        shape = CircleShape,
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
-                        modifier = Modifier
-                            .size(40.dp)
-                            .bouncyPress(scaleDown = 0.88f)
-                            .testTag("header_sync_btn")
+                    // 全量 Git 同步按钮（外层保障 48dp 无障碍触控盒，内层保持 40dp 灵动视觉尺寸与 20dp 图标）
+                    Box(
+                        modifier = Modifier.size(48.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = AppIcons.Cloud.CloudSync.outlined,
-                            contentDescription = "同步",
-                            modifier = Modifier.size(20.dp)
-                        )
+                        FilledIconButton(
+                            onClick = onSyncAll,
+                            shape = CircleShape,
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            ),
+                            modifier = Modifier
+                                .size(40.dp)
+                                .bouncyPress(scaleDown = 0.88f)
+                                .testTag("header_sync_btn")
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Cloud.CloudSync.outlined,
+                                contentDescription = "一键双向同步",
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -179,7 +185,7 @@ fun DashboardTab(
                             color = MaterialTheme.colorScheme.onSurface
                         )
 
-                        // 模板总数微徽标
+                        // 模板总数微徽标（注入 tnum 等宽数字排版，杜绝数字切换时产生晃动）
                         Surface(
                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
                             shape = RoundedCornerShape(6.dp)
@@ -189,10 +195,14 @@ fun DashboardTab(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary,
+                                style = androidx.compose.ui.text.TextStyle(
+                                    fontFeatureSettings = "tnum"
+                                ),
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
                     }
+
 
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),

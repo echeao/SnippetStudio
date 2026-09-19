@@ -484,6 +484,9 @@ fun HtmlPreviewView(
 
                     webChromeClient = object : WebChromeClient() {
                         override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+                            if (consoleMessage != null && consoleMessage.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                                android.util.Log.e("HtmlPreviewView", "WebView JS Error: ${consoleMessage.message()} (source: ${consoleMessage.sourceId()}:${consoleMessage.lineNumber()})")
+                            }
                             return true
                         }
 

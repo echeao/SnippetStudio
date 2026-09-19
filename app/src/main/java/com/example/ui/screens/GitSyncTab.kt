@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,6 +30,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.example.ui.components.icon.AppIcons
@@ -38,10 +41,13 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -51,9 +57,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalConfiguration
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -92,6 +101,8 @@ import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.BrandCyan
 import com.example.ui.theme.BrandEmerald
 import com.example.ui.theme.BrandRose
+import com.example.ui.theme.PureOledBlack
+import com.example.data.model.SnippetEntity
 import com.example.ui.util.HapticStyle
 import com.example.ui.util.bouncyClickable
 import com.example.ui.util.bouncyPress
@@ -181,6 +192,7 @@ fun GitSyncTab(
     onUnlinkLocalFolder: () -> Unit = {},
     onExportAllToLocalFolder: () -> Unit = {},
     onToast: (String) -> Unit = {},
+    onSnippetClick: (SnippetEntity) -> Unit = {},
     listState: LazyListState = rememberLazyListState()
 ) {
     val context = LocalContext.current
@@ -200,6 +212,9 @@ fun GitSyncTab(
     var showTokenHelpDialog by remember { mutableStateOf(false) }
     var showDisconnectDialog by remember { mutableStateOf(false) }
     var showUnlinkDialog by remember { mutableStateOf(false) }
+
+    // Git 资产与同步明细钻取抽屉状态：null 为关闭，PENDING 为待推送变更，SYNCED 为已同步远端
+    var inspectTab by remember { mutableStateOf<SyncInspectTab?>(null) }
 
     val hasLocalFolder = !uiState.localFolderUri.isNullOrBlank()
 
@@ -441,63 +456,86 @@ fun GitSyncTab(
                 }
 
                 // 右上角状态胶囊：根据当前模式自适应
-                // 1. CLOUD_GIT 模式：若已连接且同步过则以微晶小卡片呈现格式化的上次同步时间戳；未连接时呈现幽灵灰。
-                // 2. LOCAL_VAULT 模式：基于本地物理目录是否存在及自动化落盘开关，展示微型三色指示灯（已就绪/未激活/未绑定）。
+                // 1. CLOUD_GIT 模式：以 HyperOS 极简灵动微晶胶囊呈现同步状态与时间戳；未连接时呈现微透离线徽标。
+                // 2. LOCAL_VAULT 模式：基于本地物理目录是否存在及自动化落盘开关，展示微型三色指示灯胶囊（已就绪/未激活/未绑定）。
                 if (selectedMode == RepoCenterMode.CLOUD_GIT) {
                     if (isConnected && formattedLastSync.isNotBlank()) {
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.35f else 0.55f),
+                            shape = RoundedCornerShape(100.dp),
+                            color = BrandEmerald.copy(alpha = if (isDark) 0.14f else 0.09f),
                             modifier = Modifier.border(
                                 width = 0.8.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                                shape = RoundedCornerShape(8.dp)
+                                color = BrandEmerald.copy(alpha = if (isDark) 0.32f else 0.22f),
+                                shape = RoundedCornerShape(100.dp)
                             )
                         ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                horizontalAlignment = Alignment.End
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.5.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = "上次同步",
-                                    fontSize = 9.5.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                                Box(
+                                    modifier = Modifier
+                                        .size(5.5.dp)
+                                        .clip(CircleShape)
+                                        .background(BrandEmerald)
                                 )
+                                Spacer(modifier = Modifier.width(5.dp))
                                 Text(
-                                    text = formattedLastSync,
+                                    text = if (formattedLastSync == "尚未同步") "尚未同步" else "上次 $formattedLastSync",
                                     fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    fontFamily = FontFamily.Monospace
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (isDark) Color(0xFFE2E8F0) else Color(0xFF334155),
+                                    letterSpacing = (-0.2).sp
                                 )
                             }
                         }
                     } else if (!isConnected) {
-                        Text(
-                            text = "未连接",
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                            fontFamily = FontFamily.Monospace
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(100.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.25f else 0.45f),
+                            modifier = Modifier.border(
+                                width = 0.8.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f),
+                                shape = RoundedCornerShape(100.dp)
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(5.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                                )
+                                Spacer(modifier = Modifier.width(4.5.dp))
+                                Text(
+                                    text = "未连接",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                                )
+                            }
+                        }
                     }
                 } else {
-                    // 本地物理仓库状态徽标 (三色指示灯系统)
+                    // 本地物理仓库状态徽标 (三色指示灯胶囊系统，与云端胶囊保持完全一致的 100.dp 全圆角规范)
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(100.dp),
                         color = (if (hasLocalFolder && uiState.isLocalFolderEnabled) BrandEmerald else MaterialTheme.colorScheme.surfaceVariant).copy(alpha = if (isDark) 0.16f else 0.22f),
                         modifier = Modifier.border(
                             width = 0.8.dp,
                             color = (if (hasLocalFolder && uiState.isLocalFolderEnabled) BrandEmerald else MaterialTheme.colorScheme.outlineVariant).copy(alpha = 0.35f),
-                            shape = RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(100.dp)
                         )
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.5.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(6.dp)
+                                    .size(5.5.dp)
                                     .clip(CircleShape)
                                     .background(
                                         when {
@@ -517,7 +555,7 @@ fun GitSyncTab(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (hasLocalFolder && uiState.isLocalFolderEnabled) BrandEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontFamily = FontFamily.Monospace
+                                letterSpacing = (-0.2).sp
                             )
                         }
                     }
@@ -1198,22 +1236,32 @@ fun GitSyncTab(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                // 卡片 1: 已同步远端
+                                // 卡片 1: 已同步远端 (支持点击下钻查看所有已同步资产)
                                 CloudHeroMetricPill(
                                     title = "已同步远端",
                                     value = syncedCount.toString(),
                                     subText = syncedSubText,
                                     accentColor = syncedAccentColor,
                                     isDark = isDark,
+                                    isClickable = true,
+                                    onClick = {
+                                        haptics.tick()
+                                        inspectTab = SyncInspectTab.SYNCED
+                                    },
                                     modifier = Modifier.weight(1f)
                                 )
-                                // 卡片 2: 待推送变更
+                                // 卡片 2: 待推送变更 (支持点击下钻查看待同步文件清单与详细状态)
                                 CloudHeroMetricPill(
                                     title = "待推送变更",
                                     value = pendingCount.toString(),
                                     subText = pendingSubText,
                                     accentColor = pendingAccentColor,
                                     isDark = isDark,
+                                    isClickable = true,
+                                    onClick = {
+                                        haptics.tick()
+                                        inspectTab = SyncInspectTab.PENDING
+                                    },
                                     modifier = Modifier.weight(1f)
                                 )
                                 // 卡片 3: 云端 Gists 或 关联仓库（根据目标模式动态智能联动）
@@ -1223,6 +1271,7 @@ fun GitSyncTab(
                                     subText = metric3SubText,
                                     accentColor = metric3AccentColor,
                                     isDark = isDark,
+                                    isClickable = false,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -2146,6 +2195,27 @@ fun GitSyncTab(
             }
         }
     }
+
+    // =======================================================================
+    // 抽屉：Git 资产与同步明细钻取抽屉 (待推送变更 / 已同步远端)
+    // =======================================================================
+    inspectTab?.let { initialTab ->
+        SyncInspectModalBottomSheet(
+            initialTab = initialTab,
+            snippets = uiState.snippets,
+            isDarkTheme = isDark,
+            onDismissRequest = { inspectTab = null },
+            onSnippetClick = { snippet ->
+                inspectTab = null
+                onSnippetClick(snippet)
+            },
+            onSyncAll = {
+                inspectTab = null
+                onSyncAll()
+            },
+            isSyncing = uiState.isSyncing
+        )
+    }
 }
 
 /**
@@ -2254,7 +2324,9 @@ private fun CloudHeroMetricPill(
     subText: String,
     accentColor: Color,
     isDark: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isClickable: Boolean = false,
+    onClick: (() -> Unit)? = null
 ) {
     val borderBrush = remember(isDark, accentColor) {
         if (isDark) {
@@ -2315,6 +2387,16 @@ private fun CloudHeroMetricPill(
                 width = 1.dp,
                 brush = borderBrush,
                 shape = RoundedCornerShape(16.dp)
+            )
+            .then(
+                if (isClickable && onClick != null) {
+                    Modifier.bouncyClickable(
+                        hapticStyle = HapticStyle.TICK,
+                        onClick = onClick
+                    )
+                } else {
+                    Modifier
+                }
             ),
         color = Color.Transparent,
         shadowElevation = 0.dp
@@ -2325,14 +2407,28 @@ private fun CloudHeroMetricPill(
                 .padding(horizontal = 4.dp, vertical = 9.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                fontSize = 10.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (isClickable) {
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Icon(
+                        imageVector = AppIcons.Action.Forward,
+                        contentDescription = "查看明细",
+                        tint = accentColor.copy(alpha = 0.7f),
+                        modifier = Modifier.size(9.dp)
+                    )
+                }
+            }
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = value,
@@ -2356,3 +2452,630 @@ private fun CloudHeroMetricPill(
         }
     }
 }
+
+/**
+ * Git 资产与同步明细钻取抽屉的导航标签 (SyncInspectTab)
+ */
+enum class SyncInspectTab(val label: String) {
+    /**
+     * 待推送本地变更（含 LOCAL_ONLY 本地新增、MODIFIED 本地修改、ERROR 同步重试）
+     */
+    PENDING("待推送变更"),
+
+    /**
+     * 已与 GitHub 远端对齐的同频资产 (SYNCED)
+     */
+    SYNCED("已同步远端")
+}
+
+/**
+ * 待推送变更的二级状态过滤标签 (PendingFilterCategory)
+ */
+private enum class PendingFilterCategory(val label: String) {
+    ALL("全部"),
+    LOCAL_ONLY("新增"),
+    MODIFIED("修改"),
+    ERROR("失败")
+}
+
+/**
+ * 格式化代码片段最近修改时间相对文本
+ */
+private fun formatInspectSnippetTime(epochMillis: Long): String {
+    if (epochMillis <= 0) return "刚刚"
+    val diff = System.currentTimeMillis() - epochMillis
+    return when {
+        diff < 60_000L -> "刚刚"
+        diff < 3600_000L -> "${diff / 60_000L} 分钟前"
+        diff < 86400_000L -> "${diff / 3600_000L} 小时前"
+        else -> {
+            val sdf = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
+            sdf.format(Date(epochMillis))
+        }
+    }
+}
+
+/**
+ * 格式化代码字节大小
+ */
+private fun formatInspectSnippetByteSize(bytes: Int): String {
+    return if (bytes < 1024) {
+        "$bytes B"
+    } else {
+        String.format(Locale.getDefault(), "%.1f KB", bytes / 1024f)
+    }
+}
+
+/**
+ * 同步与版本资产明细下钻抽屉 (SyncInspectModalBottomSheet)
+ *
+ * 【架构设计与 Xiaomi 17 调校要点】：
+ * 1. 采用 Material 3 标准 ModalBottomSheet 架构，支持全手势下拉关闭与跳过半展开模式；
+ * 2. 内部集成 AppSegmentedControl 实现“待推送变更”与“已同步远端”双模态无缝切换；
+ * 3. 针对待推送列表，支持多维状态细分过滤器（全部 / 本地新增 / 本地修改 / 同步异常）；
+ * 4. 列表滚动采用原生 LazyColumn 深度优化，item 绑定稳定 key，严禁多余重绘，确保 120Hz 顺滑滚动；
+ * 5. 点击任意代码片段条目，通过触感震动反馈并触发 onSnippetClick 直接调起代码查看器；
+ * 6. 暗夜模式下适配 PureOledBlack 与高对比度边框，防误触自适应内边距与 NavigationBars 避让。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SyncInspectModalBottomSheet(
+    initialTab: SyncInspectTab,
+    snippets: List<SnippetEntity>,
+    isDarkTheme: Boolean,
+    onDismissRequest: () -> Unit,
+    onSnippetClick: (SnippetEntity) -> Unit,
+    onSyncAll: () -> Unit,
+    isSyncing: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val haptics = rememberAppHaptics()
+    val coroutineScope = rememberCoroutineScope()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    // 锁定符合人体工学的沉浸式黄金视口高度，彻底杜绝 Tab 切换时抽屉外壳抖动与高度突变
+    val configuration = LocalConfiguration.current
+    val sheetContentHeight = remember(configuration.screenHeightDp) {
+        (configuration.screenHeightDp * 0.72f).dp.coerceIn(480.dp, 680.dp)
+    }
+
+    // 建立双页手势横向滑动控制器，与顶部分段器实现毫秒级双向无缝联动
+    val pagerState = rememberPagerState(
+        initialPage = if (initialTab == SyncInspectTab.PENDING) 0 else 1,
+        pageCount = { 2 }
+    )
+
+    var pendingFilter by remember { mutableStateOf(PendingFilterCategory.ALL) }
+
+    // 内存衍生过滤与统计，避免重组中重复线性查找
+    val pendingSnippets = remember(snippets) {
+        snippets.filter { it.gitSyncStatus == "MODIFIED" || it.gitSyncStatus == "LOCAL_ONLY" || it.gitSyncStatus == "ERROR" }
+    }
+    val syncedSnippets = remember(snippets) {
+        snippets.filter { it.gitSyncStatus == "SYNCED" }
+    }
+
+    val localOnlyCount = remember(pendingSnippets) { pendingSnippets.count { it.gitSyncStatus == "LOCAL_ONLY" } }
+    val modifiedCount = remember(pendingSnippets) { pendingSnippets.count { it.gitSyncStatus == "MODIFIED" } }
+    val errorCount = remember(pendingSnippets) { pendingSnippets.count { it.gitSyncStatus == "ERROR" } }
+
+    val displayedPendingSnippets = remember(pendingFilter, pendingSnippets) {
+        when (pendingFilter) {
+            PendingFilterCategory.LOCAL_ONLY -> pendingSnippets.filter { it.gitSyncStatus == "LOCAL_ONLY" }
+            PendingFilterCategory.MODIFIED -> pendingSnippets.filter { it.gitSyncStatus == "MODIFIED" }
+            PendingFilterCategory.ERROR -> pendingSnippets.filter { it.gitSyncStatus == "ERROR" }
+            PendingFilterCategory.ALL -> pendingSnippets
+        }
+    }
+
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        sheetState = sheetState,
+        containerColor = if (isDarkTheme) PureOledBlack else MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp, bottom = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 40.dp, height = 4.5.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                )
+            }
+        },
+        scrimColor = if (isDarkTheme) Color.Black.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.35f),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(sheetContentHeight)
+                .padding(horizontal = 18.dp)
+        ) {
+            // 1. 顶部标题与关闭按钮 (高度固定)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "代码同步资产清单",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = if (pagerState.currentPage == 0) {
+                            "共 ${pendingSnippets.size} 项本地待推送或需重试变更"
+                        } else {
+                            "共 ${syncedSnippets.size} 项已与云端版本完全对齐"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                IconButton(
+                    onClick = {
+                        haptics.tick()
+                        onDismissRequest()
+                    },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Action.Close,
+                        contentDescription = "关闭",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // 2. 双 Tab 切换器 (与 HorizontalPager 双向平滑联动)
+            val tabItems = listOf(
+                SyncInspectTab.PENDING to "待推送变更 (${pendingSnippets.size})",
+                SyncInspectTab.SYNCED to "已同步远端 (${syncedSnippets.size})"
+            )
+            AppSegmentedControl(
+                items = tabItems,
+                selectedIndex = pagerState.currentPage,
+                onItemSelected = { idx ->
+                    haptics.tick()
+                    coroutineScope.launch {
+                        pagerState.animateScrollToPage(idx)
+                    }
+                },
+                itemLabel = { it.second },
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // 3. 页面横向手势分页器：左右滑动平滑切页，视口绝对静止
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) { page ->
+                if (page == 0) {
+                    // Page 0: 待推送变更页面 (含二级分类微晶胶囊与列表/居中空状态)
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        if (pendingSnippets.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                PendingFilterChip(
+                                    label = "全部 (${pendingSnippets.size})",
+                                    selected = pendingFilter == PendingFilterCategory.ALL,
+                                    accentColor = MaterialTheme.colorScheme.primary,
+                                    onClick = {
+                                        haptics.tick()
+                                        pendingFilter = PendingFilterCategory.ALL
+                                    }
+                                )
+                                if (localOnlyCount > 0) {
+                                    PendingFilterChip(
+                                        label = "新增 ($localOnlyCount)",
+                                        selected = pendingFilter == PendingFilterCategory.LOCAL_ONLY,
+                                        accentColor = BrandEmerald,
+                                        onClick = {
+                                            haptics.tick()
+                                            pendingFilter = PendingFilterCategory.LOCAL_ONLY
+                                        }
+                                    )
+                                }
+                                if (modifiedCount > 0) {
+                                    PendingFilterChip(
+                                        label = "修改 ($modifiedCount)",
+                                        selected = pendingFilter == PendingFilterCategory.MODIFIED,
+                                        accentColor = BrandAmber,
+                                        onClick = {
+                                            haptics.tick()
+                                            pendingFilter = PendingFilterCategory.MODIFIED
+                                        }
+                                    )
+                                }
+                                if (errorCount > 0) {
+                                    PendingFilterChip(
+                                        label = "异常 ($errorCount)",
+                                        selected = pendingFilter == PendingFilterCategory.ERROR,
+                                        accentColor = BrandRose,
+                                        onClick = {
+                                            haptics.tick()
+                                            pendingFilter = PendingFilterCategory.ERROR
+                                        }
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                        } else {
+                            Spacer(modifier = Modifier.height(6.dp))
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                        ) {
+                            if (displayedPendingSnippets.isEmpty()) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(vertical = 24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = BrandEmerald.copy(alpha = 0.12f),
+                                        modifier = Modifier.size(56.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = AppIcons.Cloud.Done.outlined,
+                                                contentDescription = null,
+                                                tint = BrandEmerald,
+                                                modifier = Modifier.size(28.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Text(
+                                        text = "版本全部对齐",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = "本地暂无待推送的代码修改或新增草稿",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            } else {
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize(),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    contentPadding = PaddingValues(vertical = 4.dp)
+                                ) {
+                                    items(displayedPendingSnippets, key = { it.id }) { snippet ->
+                                        SyncSnippetInspectItem(
+                                            snippet = snippet,
+                                            isDarkTheme = isDarkTheme,
+                                            onClick = {
+                                                onSnippetClick(snippet)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    // Page 1: 已同步远端资产页面 (全高度流畅列表/居中空状态)
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                        ) {
+                            if (syncedSnippets.isEmpty()) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(vertical = 24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = BrandBlue.copy(alpha = 0.12f),
+                                        modifier = Modifier.size(56.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = AppIcons.Cloud.Upload.outlined,
+                                                contentDescription = null,
+                                                tint = BrandBlue,
+                                                modifier = Modifier.size(28.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Text(
+                                        text = "暂无已同步代码",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = "当前尚无与 GitHub 远端完成同步对齐的代码片段",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            } else {
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize(),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    contentPadding = PaddingValues(vertical = 4.dp)
+                                ) {
+                                    items(syncedSnippets, key = { it.id }) { snippet ->
+                                        SyncSnippetInspectItem(
+                                            snippet = snippet,
+                                            isDarkTheme = isDarkTheme,
+                                            onClick = {
+                                                onSnippetClick(snippet)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // 4. 底部快捷操作条 (固定 48.dp 高度容器，无论切换到哪个 Tab 视觉绝对锚定)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+            ) {
+                if (pagerState.currentPage == 0 && pendingSnippets.isNotEmpty()) {
+                    Button(
+                        onClick = {
+                            haptics.confirm()
+                            onSyncAll()
+                        },
+                        enabled = !isSyncing,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        if (isSyncing) {
+                            CircularProgressIndicator(
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("正在同步中...", fontWeight = FontWeight.SemiBold)
+                        } else {
+                            Icon(
+                                imageVector = AppIcons.Cloud.CloudSync.outlined,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("立即同步待推送变更 (${pendingSnippets.size})", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = {
+                            haptics.tick()
+                            onDismissRequest()
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        Text("完成并关闭", fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(navBarBottom + 16.dp))
+        }
+    }
+}
+
+/**
+ * 同步明细条目卡片 (SyncSnippetInspectItem)
+ */
+@Composable
+private fun SyncSnippetInspectItem(
+    snippet: SnippetEntity,
+    isDarkTheme: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val statusText = when (snippet.gitSyncStatus) {
+        "LOCAL_ONLY" -> "本地新增"
+        "MODIFIED" -> "内容修改"
+        "ERROR" -> "同步失败"
+        "SYNCED" -> "版本对齐"
+        else -> snippet.gitSyncStatus
+    }
+    val statusTint = when (snippet.gitSyncStatus) {
+        "LOCAL_ONLY" -> BrandEmerald
+        "MODIFIED" -> BrandAmber
+        "ERROR" -> BrandRose
+        "SYNCED" -> BrandBlue
+        else -> MaterialTheme.colorScheme.outline
+    }
+
+    val itemBg = if (isDarkTheme) Color(0xFF141923) else Color(0xFFF8FAFC)
+    val itemBorder = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color(0xFFE2E8F0)
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = itemBg,
+        border = androidx.compose.foundation.BorderStroke(1.dp, itemBorder),
+        modifier = modifier
+            .fillMaxWidth()
+            .bouncyClickable(
+                hapticStyle = HapticStyle.TICK,
+                onClick = onClick
+            )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            // 第一行：标题 + 语言 + 状态 Badge
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f, fill = false),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SettingChipBadge(
+                        text = snippet.category.ifBlank { "Text" },
+                        tint = MaterialTheme.colorScheme.primary,
+                        containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = snippet.title.ifBlank { "无标题片段" },
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                SettingChipBadge(
+                    text = statusText,
+                    tint = statusTint,
+                    containerColor = statusTint.copy(alpha = 0.12f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            // 第二行：Git 相对文件路径
+            Text(
+                text = snippet.safeGitFilePath,
+                fontSize = 11.sp,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            // 第三行：代码行数 · 体积 · 更新时间 + 查看箭头
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "${snippet.lineCount} 行 · ${formatInspectSnippetByteSize(snippet.byteCount)} · ${formatInspectSnippetTime(snippet.updatedAt)}",
+                    fontSize = 10.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    fontFamily = FontFamily.Monospace
+                )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "查看代码",
+                        fontSize = 10.5.sp,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Icon(
+                        imageVector = AppIcons.Action.Forward,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                        modifier = Modifier.size(10.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 待推送分类筛选微晶胶囊
+ */
+@Composable
+private fun PendingFilterChip(
+    label: String,
+    selected: Boolean,
+    accentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = if (selected) accentColor.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+        border = androidx.compose.foundation.BorderStroke(
+            0.8.dp,
+            if (selected) accentColor.copy(alpha = 0.45f) else Color.Transparent
+        ),
+        modifier = modifier.bouncyClickable(
+            hapticStyle = HapticStyle.TICK,
+            onClick = onClick
+        )
+    ) {
+        Text(
+            text = label,
+            fontSize = 11.5.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            color = if (selected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+        )
+    }
+}
+

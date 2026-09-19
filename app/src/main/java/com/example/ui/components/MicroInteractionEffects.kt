@@ -21,10 +21,14 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,9 +40,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -96,20 +102,20 @@ fun BurstStarButton(
     LaunchedEffect(isStarred) {
         if (isStarred) {
             isTriggeredBurst = true
-            // 并发协程分支 A：透明度从 0.85 衰减至 0（耗时 420ms）
+            // 并发协程分支 A：透明度从 0.85 衰减至 0（耗时 180ms，符合 baseline-ui <=200ms 约束）
             launch {
                 ringAlpha.snapTo(0.85f)
                 ringAlpha.animateTo(
                     targetValue = 0f,
-                    animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
                 )
             }
-            // 并发协程分支 B：光环半径从 0.5x 膨胀至 1.65x
+            // 并发协程分支 B：光环半径从 0.5x 膨胀至 1.65x（耗时 180ms）
             launch {
                 ringScale.snapTo(0.5f)
                 ringScale.animateTo(
                     targetValue = 1.65f,
-                    animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
                 )
             }
         }
@@ -249,6 +255,19 @@ fun MorphCopyButton(
  * 2. 同步完成或静止时，透明度完全归 0 并不再绘制，确保屏幕 LTPO 降频至 1Hz 零功耗；
  * 3. 完美融入吸顶栏下边框，毫无多余占位感。
  */
+/**
+ * 旗舰级同步状态指示微光流（SyncGlowTrack）
+ *
+ * 【性能优化与架构规范】：
+ * 1. 120Hz 零 GC 纯 GPU 位移：
+ *    - 严禁在 Canvas/DrawScope 内部每帧动态创建 Brush 和 List；
+ *    - 通过 [remember] 静态缓存单色渐变画刷，并通过 [Modifier.graphicsLayer] 的 translationX 驱动位移，
+ *      完全将动效交付给 GPU 合成器，杜绝 GC STW 停顿与重排掉帧。
+ * 2. baseline-ui 色彩克制规范：
+ *    - 剔除廉价的多彩紫蓝渐变，采用纯粹冷萃旗舰蓝微晶渐变，契合 Xiaomi 17 P3 广色域。
+ * 3. LTPO 屏幕节能保护：
+ *    - 当未处于同步状态时立即退出组合，释放无限动画资源，让屏幕迅速回落至 1Hz 深度省电。
+ */
 @Composable
 fun SyncGlowTrack(
     isSyncing: Boolean,
@@ -258,42 +277,55 @@ fun SyncGlowTrack(
     // 步骤一：未同步时立即快速返回，彻底终止无限动画，保障 LTPO 1Hz 降频节能
     if (!isSyncing) return
 
-    // 步骤二：驱动水平位移进度从 -1f 至 2f 循环往复流动
+    // 步骤二：驱动 0f..1f 的归一化无间断循环进度
     val infiniteTransition = rememberInfiniteTransition(label = "sync_glow_infinite")
-    val offsetProgress by infiniteTransition.animateFloat(
-        initialValue = -1f,
-        targetValue = 2f,
+    val cycleProgress by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1300, easing = LinearEasing),
+            animation = tween(durationMillis = 1400, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
-        label = "sync_glow_offset"
+        label = "sync_glow_progress"
     )
 
-    // 步骤三：绘制 2px 高度的线性渐变微光光束
+    // 步骤三：静态缓存单色微晶流光画刷，消除每一帧的 Brush 内存分配
+    val glowBrush = remember {
+        Brush.horizontalGradient(
+            colors = listOf(
+                Color.Transparent,
+                BrandBlue.copy(alpha = 0.92f),
+                Color.Transparent
+            )
+        )
+    }
+
+    // 步骤四：通过硬件加速图层隔离，使用 graphicsLayer 驱动位移
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
+            .clip(RectangleShape)
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val width = size.width
-            val startX = width * offsetProgress
-            val endX = startX + width * 0.8f
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxSize()
+        ) {
+            val totalWidthPx = constraints.maxWidth.toFloat()
+            val beamWidthPx = totalWidthPx * 0.65f
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val beamWidthDp = with(density) { beamWidthPx.toDp() }
 
-            // 动态四段式微光着色器（两端透明，中间科技蓝紫）
-            val glowBrush = Brush.linearGradient(
-                colors = listOf(
-                    Color.Transparent,
-                    BrandBlue,
-                    BrandPurple,
-                    Color.Transparent
-                ),
-                start = Offset(startX, 0f),
-                end = Offset(endX, 0f)
+            Spacer(
+                modifier = Modifier
+                    .width(beamWidthDp)
+                    .fillMaxHeight()
+                    .graphicsLayer {
+                        // 从左侧视口外 (-beamWidthPx) 平滑滑行至右侧视口外 (+totalWidthPx)
+                        translationX = -beamWidthPx + (totalWidthPx + beamWidthPx) * cycleProgress
+                    }
+                    .background(glowBrush)
             )
-
-            drawRect(brush = glowBrush)
         }
     }
 }
+
