@@ -67,12 +67,26 @@ import com.example.ui.util.bouncyPress
 import com.example.ui.util.rememberAppHaptics
 
 /**
- * 方案 A：微晶手风琴折叠分组标头卡片
+ * 方案 A：微晶手风琴折叠分组标头卡片 (FolderAccordionHeader)
  *
- * 设计特性：
- * 1. 52dp 满宽整行触控热区，极大降低误触概率；
- * 2. Chevron 旋转动画采用 120Hz 物理弹簧模型 (Spring.StiffnessMediumLow)；
- * 3. 微晶磨砂质感 (Pure OLED Black 关断省电)，带柔光边缘切线与操作菜单。
+ * 【架构设计与现代 Android 教学定位】
+ * 在移动端单列流式列表中承载多级文件夹的经典手风琴 (Accordion) 交互：
+ * 1. **52dp 满宽整行触控热区**：
+ *    - 严格遵循 Material 3 与移动端工效学标准（最小触控靶心 >= 48dp），有效杜绝手持晃动时的误触；
+ * 2. **120Hz LTPO 硬件级流畅物理弹簧动效**：
+ *    - 折叠指示箭头 (Chevron) 旋转走 [graphicsLayer] 硬件加速，使用 `Spring.StiffnessMediumLow` 阻尼模型，
+ *      让开合过程丝滑柔和；
+ * 3. **小米17 OLED 节能纯黑微晶质感**：
+ *    - 深色模式下底色贴近 OLED 纯黑，配合轻量微晶高光切边与上下文菜单。
+ *
+ * @param folderName 文件夹显示名称
+ * @param snippetCount 内部包含的代码片段总数
+ * @param isExpanded 当前是否处于展开状态
+ * @param isDark 当前是否处于暗夜主题
+ * @param onToggleExpand 点击切换展开/折叠回调
+ * @param onRename 重命名该文件夹回调
+ * @param onDelete 删除该文件夹回调
+ * @param modifier 布局修饰符
  */
 @Composable
 fun FolderAccordionHeader(
@@ -241,9 +255,24 @@ fun FolderAccordionHeader(
 }
 
 /**
- * 方案 B：双层画廊下钻大卡片
+ * 方案 B：双层画廊下钻大卡片 (FolderGalleryCard)
  *
- * 采用 2 列大卡片网格布局，微晶透光，单手触控靶心 >= 80dp，绝对零误触
+ * 【架构设计与现代 Android 教学定位】
+ * 针对偏好视觉网格浏览的用户，提供类文件管理器的大卡片画廊体验：
+ * 1. **双列自适应卡片网格**：
+ *    - 触控靶心高度 >= 80dp，配合 [bouncyPress] 缩放阻尼；
+ * 2. **微晶流光渐变背景**：
+ *    - 深色模式采用幽蓝至纯黑线性渐变，突显质感同时契合 OLED 关断节能；
+ * 3. **上下文菜单集成**：
+ *    - 支持右上角快捷展开重命名与删除操作菜单。
+ *
+ * @param folderName 文件夹名称
+ * @param snippetCount 文件夹内的代码片段数量
+ * @param isDark 当前是否暗夜深色主题
+ * @param onClick 点击下钻进入该文件夹回调
+ * @param onRename 重命名触发回调
+ * @param onDelete 删除文件夹触发回调
+ * @param modifier 布局修饰符
  */
 @Composable
 fun FolderGalleryCard(
@@ -412,14 +441,23 @@ fun FolderGalleryCard(
 }
 
 /**
- * 方案 A 高奢精雕版：画廊下钻导航微晶自适应水滴药丸胶囊 (Floating Breadcrumb Pill - Scheme A Refined)
+ * 方案 A 高奢精雕版：画廊下钻导航微晶自适应水滴药丸胶囊 (FolderBreadcrumbBar)
  *
- * 核心美学与几何同心重构：
- * 1. 【几何同心圆包裹】：左侧返回按钮升级为 24dp 纯正圆 (CircleShape)，外壳为 17dp 全圆角胶囊 (高 34dp)，
- *    左侧 padding = 5dp，内圆中心与外圆弧半径严格重合在 17dp 黄金同心轴线上，彻底消除“外圆内方”的几何拼接冲突；
- * 2. 【消灭生硬蓝线框】：替换单色 0.8dp 蓝线框，采用 45° 迎光微晶高光切线描边，结合 2dp 温润卡片轻量浮动底座；
- * 3. 【黄金呼吸比例】：左侧 5dp，中间 8dp，右侧 14dp，重心稳健居中；
- * 4. 【文字层级优雅秩序】：父级采用次级微晶蓝，斜杠轻盈通透，当前聚焦子目录高显加粗，主次层级自然呼吸。
+ * 【架构设计与现代 Android 教学定位】
+ * 在多级目录钻取时承载类似桌面操作系统的面包屑路径导航与后退交互：
+ * 1. **几何同心圆包裹设计**：
+ *    - 左侧返回按钮为 24dp 纯正圆 (CircleShape)，外壳为 17dp 全圆角微晶胶囊；
+ *    - 内圆中心与外圆弧半径严格重合在 17dp 黄金同心轴线上；
+ * 2. **BackHandler 原生系统返回键拦截**：
+ *    - 在组件内部直接声明 [BackHandler]，当处于下钻子目录时按下手机系统物理返回键或全面屏滑动手势时，
+ *      优先触发逐级回退父目录，直至根目录才交回系统退出，符合 Android 导航堆栈预期；
+ * 3. **45° 迎光微晶高光切线描边**：
+ *    - 告别生硬线框，结合微量卡片浮动阴影与触觉回弹反馈。
+ *
+ * @param currentPath 当前下钻的文件夹完整路径
+ * @param isDark 当前是否暗夜深色模式
+ * @param onNavigateUp 触发向上一级父目录返回回调
+ * @param modifier 布局修饰符
  */
 @Composable
 fun FolderBreadcrumbBar(

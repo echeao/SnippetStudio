@@ -56,8 +56,23 @@ import com.example.ui.util.bouncyPress
 import com.example.ui.util.rememberAppHaptics
 
 /**
- * 代码片段移动至文件夹弹窗 (MoveToFolderDialog)
- * 遵循 Xiaomi 17 HyperOS 微晶毛玻璃风格与触感反馈规范
+ * 代码片段文件夹归类与移动对话框 (MoveToFolderDialog)
+ *
+ * 【架构设计与现代 Android 教学定位】
+ * 解决移动端代码资产分类重组的人机交互链路：
+ * 1. **现有目录列表与原地即时新建双通道**：
+ *    - 用户可直接在现有文件夹列表（含“根目录”）中一键点击变更归属；
+ *    - 提供“新建文件夹”折叠面板，支持用户免跳出、原地输入新目录名并即刻完成归档迁移；
+ * 2. **路径规格化与防空目录设计**：
+ *    - 移动逻辑联动底层 `normalizedFolderPath`，自动修剪前后斜杠，
+ *      更新数据库 `folderPath` 与物理磁盘 SAF 挂载文件位置；
+ * 3. **Xiaomi 17 微晶圆角与细腻微震**：
+ *    - 24dp 大圆角卡片，选择项悬停点击时激发 [HapticStyle.TICK] 触觉回馈。
+ *
+ * @param snippet 待移动的目标代码片段实体
+ * @param existingFolders 当前数据库与磁盘中已存在的所有文件夹路径列表
+ * @param onDismiss 对话框取消关闭回调
+ * @param onMoveToFolder 确认目标文件夹回调（"" 表示移动至根目录，非空为具体文件夹路径）
  */
 @Composable
 fun MoveToFolderDialog(

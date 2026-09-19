@@ -6,17 +6,29 @@ import com.example.data.model.CodeThemes
 import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
 
 /**
- * Sora-Editor 配色方案映射助手
- * 将 Snippet Studio 的主题模型精确映射为 Sora CodeEditor 的配色方案
+ * =========================================================================================
+ * 架构分层：UI 编辑器适配层 (Editor Integration Layer)
+ * 模块定位：Sora Editor 工业级编辑器配色方案桥接适配器 (Sora Editor Color Scheme Bridge)
+ *
+ * 【新人导读与 Android 原生开发要点】：
+ * 1. 混合渲染中的色彩空间桥接 (Color Space Bridging)：
+ *    - Jetpack Compose 使用 `androidx.compose.ui.graphics.Color`（携带色彩空间信息，支持 DCI-P3 广色域）；
+ *    - 底层 Sora Editor 是一个继承自 Android 原生 `android.view.View` 的高性能重绘组件，
+ *      其色彩表使用传统的 32 位 ARGB 整数 (`Int`)；
+ *    - 本适配器通过 `.toArgb()` 将 Compose 主题色板无缝映射至 Sora 的 [EditorColorScheme]，
+ *      确保全屏编辑模式与纯 Compose 静态预览卡片的视觉色调达到 100% 像素级一致。
+ * 2. 编辑器光标、行高亮与缩进导轨设计：
+ *    - 针对深浅色模式动态计算当前行高亮（CURRENT_LINE）与缩进对齐线（BLOCK_LINE）的 Alpha 阶梯。
+ * =========================================================================================
  */
 object SoraThemeHelper {
 
     /**
      * 根据当前选中的代码主题类型创建并配置 EditorColorScheme
      *
-     * @param themeType 代码主题类型 (Tokyo Night, GitHub Dark, Nord, Monokai, Clean Light)
+     * @param themeType 代码主题类型 [CodeThemeType]
      * @param isDarkTheme 宿主环境是否为暗夜模式
-     * @return 配置完毕的 EditorColorScheme
+     * @return 配置完毕的 [EditorColorScheme] 实例
      */
     fun createColorScheme(themeType: CodeThemeType, isDarkTheme: Boolean): EditorColorScheme {
         val theme = CodeThemes.getTheme(themeType)

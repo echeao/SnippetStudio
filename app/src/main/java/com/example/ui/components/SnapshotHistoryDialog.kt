@@ -51,8 +51,24 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 本地 2 次备份快照时光机弹窗 (SnapshotHistoryDialog)
- * 严格管理最近 2 次备份，并以类似 Git diff 的红绿行级样式清晰呈现版本差异，支持一键还原。
+ * 本地版本快照时光机对话框 (SnapshotHistoryDialog)
+ *
+ * 【架构设计与现代 Android 教学定位】
+ * 作为移动端轻量级本地版本控制中枢，本组件为关键代码资产提供了安全的“后悔药”机制：
+ * 1. **LRU 滚动历史快照队列**：
+ *    - 每次覆盖保存或云端同步接管前，自动为当前状态创建快照 [SnippetSnapshotEntity]；
+ *    - 底层 DAO 严格维持最近版本滚动淘汰（如保留最近 2~5 个关键节点），防止 SQLite 存储无序膨胀；
+ * 2. **直观的红绿代码版本 Diff**：
+ *    - 自动计算选中的历史快照与当前编辑代码之间的增删差异；
+ *    - 采用翠绿与洋红背景做视觉高亮标注；
+ * 3. **原子一键还原 (Atomic Rollback)**：
+ *    - 用户选定历史快照并点击还原后，通过 Room 数据库事务原子回滚，
+ *      同时安全更新本地物理文件与内存 UI 状态。
+ *
+ * @param snippet 当前处于检视状态的代码实体
+ * @param snapshots 属于该代码实体的历史快照有序列表（按创建时间倒序排列）
+ * @param onDismiss 对话框关闭回调
+ * @param onRestoreSnapshot 确认将代码回滚至指定快照回调
  */
 @Composable
 fun SnapshotHistoryDialog(

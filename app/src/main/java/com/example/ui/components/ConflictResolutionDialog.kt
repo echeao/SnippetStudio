@@ -60,11 +60,26 @@ import com.example.ui.util.bouncyPress
 import com.example.ui.util.rememberAppHaptics
 
 /**
- * 冲突裁决弹窗 (ConflictResolutionDialog)
- * 专为小屏打造，支持像 Git diff 一样清晰展示两端变动，并提供小屏直观的三选一裁决：
- * 1. 【保留本地修改】：用手机本地内容强推覆盖远端；
- * 2. 【采用远端版本】：自动为本地存快照，并以远端内容刷新本地；
- * 3. 【两者兼留】：本地不改动，同时以远端内容新建副本，互不覆盖。
+ * Git 云端冲突三向裁决模态对话框 (ConflictResolutionDialog)
+ *
+ * 【架构设计与现代 Android 教学定位】
+ * 在分布式版本控制系统 (DVCS) 与多端异步同步场景下，当远端代码与本地代码产生分叉修改时，
+ * 本组件提供了移动端最高优先级的数据防丢保护与冲突裁决界面：
+ * 1. **三向差异比对 (3-Way Diff Comparison)**：
+ *    - 针对移动端屏幕紧凑物理限制，提供分栏 Tab（差异比对 / 本地版本 / 远端版本）自由翻阅；
+ *    - 结合 Myers LCS 算法实现逐行着色高亮（新增翠绿、删除洋红、保留深灰）；
+ * 2. **三选一无损裁决策略 (Zero Data-Loss Arbitration)**：
+ *    - **保留本地 (Keep Local / Ours)**：以当前设备代码为准，在下次同步时作为最终版本强制覆盖远端；
+ *    - **采用远端 (Use Remote / Theirs)**：接受远端最新版本，但在覆盖本地前，自动触发本地快照时光机
+ *      归档当前副本，确保随时可撤销追溯；
+ *    - **两者兼留 (Keep Both / Duplicate)**：保持本地不变，同时以远端内容克隆新建一份名为 `[Remote] {title}` 的副本，
+ *      彻底解除冲突锁定，互不干扰。
+ *
+ * @param snippet 处于冲突状态的代码片段实体（包含 conflictContent 冲突载荷）
+ * @param onDismiss 用户取消对话框回调
+ * @param onKeepLocal 采用本地版本裁决回调
+ * @param onUseRemote 采用远端版本裁决回调
+ * @param onKeepBoth 两者兼留双副本裁决回调
  */
 @Composable
 fun ConflictResolutionDialog(

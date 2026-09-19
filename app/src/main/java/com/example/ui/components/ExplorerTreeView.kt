@@ -102,14 +102,22 @@ import com.example.ui.viewmodel.SnippetUiState
 import com.example.ui.viewmodel.SortOption
 
 /**
- * 极客资源管理器树形平铺节点定义
+ * 极客资源管理器扁平化树形节点模型 (ExplorerTreeNode)
+ *
+ * 【架构设计与算法教学】
+ * 将递归嵌套的多层级文件目录树高效渲染在 Compose 的 [LazyColumn] 中：
+ * 1. **树结构扁平化 (Tree Flattening Algorithm)**：
+ *    - 避免多层嵌套的 Column 或 LazyColumn（后者在 Compose 中嵌套会导致测量冲突与性能雪崩）；
+ *    - 遍历虚拟多叉树结构，仅将当前处于展开态路径上的分支线性拍平为一维序列；
+ * 2. **深度指示与阶梯导向 (Depth & Indentation)**：
+ *    - 每个节点携带 [depth] 层级深度，配合 Canvas 绘制连续的垂直树状分支连接线。
  */
 sealed interface ExplorerTreeNode {
     val id: String
     val depth: Int
 
     /**
-     * 文件夹树节点
+     * 文件夹树节点（支持递归展开/折叠）
      */
     data class Folder(
         val fullPath: String,
@@ -121,7 +129,7 @@ sealed interface ExplorerTreeNode {
     ) : ExplorerTreeNode
 
     /**
-     * 代码片段叶子节点
+     * 代码片段叶子节点（可直接点击查看/长按移动）
      */
     data class Snippet(
         val snippet: SnippetEntity,
@@ -130,7 +138,7 @@ sealed interface ExplorerTreeNode {
     ) : ExplorerTreeNode
 
     /**
-     * 空文件夹展开轻量占位节点（正向视觉反馈，杜绝空洞）
+     * 空文件夹展开轻量占位节点（正向视觉反馈，杜绝折叠感知空洞）
      */
     data class EmptyFolderPlaceholder(
         val parentPath: String,
@@ -141,6 +149,16 @@ sealed interface ExplorerTreeNode {
 
 /**
  * 全屏极客资源管理器 Bento 树形视图 (ExplorerTreeView)
+ *
+ * 【架构设计与现代 Android 教学定位】
+ * 本组件针对高密度极客开发者提供了类似 VS Code 侧边栏的桌面级树形管理体验：
+ * 1. **Canvas 阶梯导线与视觉几何**：
+ *    - 采用纯 Canvas `drawPath` 绘制高精度虚线/实线垂直贯穿导线，完美对齐子项缩进；
+ * 2. **智能穿透式搜索 (Penetrative Search)**：
+ *    - 当用户输入搜索关键字或语言筛选时，算法自动展开所有命中代码片段的各级父目录，避免匹配项隐藏在折叠状态下；
+ * 3. **120Hz LTPO 极致平滑与无垃圾 GC**：
+ *    - 列表项使用基于 stable ID 的 key 绑定，树节点折叠展开只触发局域重组；
+ *    - 导线绘制 Path 对象复用，杜绝在每一帧绘制中创建垃圾对象。
  *
  * 本次 8 大核心 Bug 全量自愈与体验跃升：
  * 1. 【修复 Bug 1】树形对齐阶梯几何修复：子项徽标严密推移至 36dp，垂直导线纵向贯穿充满行高，消除反向凸出与悬空碎线；

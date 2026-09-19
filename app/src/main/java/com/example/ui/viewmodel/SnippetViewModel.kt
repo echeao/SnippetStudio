@@ -37,62 +37,146 @@ import com.example.ui.components.QuickCreateDraft
 import com.example.ui.syntax.CodeSnippetSniffer
 import com.example.ui.util.QuickSnippetSource
 
+/**
+ * =========================================================================================
+ * 架构分层：业务表现与状态机层 (Presentation & ViewModel Layer)
+ * 模块定位：SnippetStudio 全局状态管理中枢 (MVI / MVVM State Central Hub)
+ *
+ * 【新人导读与 Android 原生开发要点】：
+ * 1. 为什么采用 MVI / 单向数据流 (Unidirectional Data Flow - UDF)？
+ *    - 传统开发中散落的大量 `var` 变量容易导致 UI 状态与底层数据脱节；
+ *    - 本架构中，所有界面渲染的唯一依据就是单一不可变状态快照 [SnippetUiState]；
+ *    - UI 发生任何用户事件（输入、点击、切换 Tab）均通过单向方法调用告知 ViewModel，
+ *      ViewModel 经由 Flow 管道计算后发射全新的 [SnippetUiState]，Compose 组件自动响应重组。
+ * 2. 搜索防抖与性能流水线隔离 (`debounce` + `combine`)：
+ *    - 开发者在软键盘上快速打字时，每秒可能产生 5~10 次按键事件；
+ *    - 通过 `_searchQuery.debounce(100L).distinctUntilChanged()`，将高频瞬时输入合并，
+ *      仅在输入停顿 100ms 后才触发底层代码列表的全文过滤与重排序；
+ *    - 同时将过滤计算（[filteredDataFlow]）与 UI 瞬态操作（如 Toast 弹出、弹窗开关）彻底物理隔离，
+ *      杜绝因为弹窗动画触发昂贵的千行代码重新排序，保障 120Hz 满帧不掉帧。
+ * 3. 黄金协程生命周期策略 (`SharingStarted.WhileSubscribed(5000)`)：
+ *    - 为什么设置 5000ms 宽限期？
+ *      在 Android 屏幕旋转、自由小窗切换或短暂切出应用时，Compose 订阅者会瞬间断开并重新连接。
+ *      设置 5 秒超时可以避免在配置变更时反复重建上游数据库 Flow 管道，既兼顾了无缝秒开，
+ *      又保证了在用户彻底切出应用后自动注销数据库监听以节省电量。
+ * =========================================================================================
+ */
+
+/**
+ * 列表排序维度枚举选项
+ */
 enum class SortOption(val displayName: String) {
+    /** 最近修改时间倒序（最新变动居首） */
     RECENT("最近修改"),
+    /** 标题字母/拼音字典序升序 */
     TITLE("名称排序"),
+    /** 编程语言语法分类字典序 */
     LANGUAGE("语法分类"),
+    /** 已加星收藏优先置顶，其次按时间倒序 */
     STARRED_FIRST("星标优先")
 }
 
+/**
+ * 全局 UI 统一不可变状态快照 (Single Immutable State Snapshot)
+ * 标注 `@Immutable` 确保 Compose 运行时进行最彻底的重组跳过优化
+ */
 @Immutable
 data class SnippetUiState(
+    /** 全量代码片段集合 */
     val snippets: List<SnippetEntity> = emptyList(),
+    /** 经当前搜索词、文件夹及分类过滤并排序后的代码片段列表 */
     val filteredSnippets: List<SnippetEntity> = emptyList(),
+    /** 最近编辑活跃代码片段（常用于首页仪表盘快捷卡片展示） */
     val recentSnippets: List<SnippetEntity> = emptyList(),
+    /** 可用的快捷模板集合 */
     val templates: List<SnippetTemplateEntity> = emptyList(),
+    /** 代码库片段总数计数 */
     val totalCount: Int = 0,
+    /** 收藏夹片段总数计数 */
     val starredCount: Int = 0,
+    /** 当前系统支持的代码语言总数 */
     val supportedLanguagesCount: Int = CodeLanguage.entries.size,
+    /** GitHub 账户与远端同步配置 */
     val gitConfig: GitConfig = GitConfig(),
+    /** 当前选定的代码语法着色主题 */
     val currentTheme: CodeThemeType = CodeThemeType.TOKYO_NIGHT,
+    /** 当前选定的等宽代码字体 */
     val codeFont: CodeFontType = CodeFontType.SYSTEM_MONOSPACE,
+    /** 全局深浅色外观模式（系统/明亮/深色） */
     val appThemeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    /** 全景流光环境氛围主题 */
     val atmosphereTheme: AtmosphereTheme = AtmosphereTheme.DAWN,
+    /** 最近的同步与备份审计日志列表 */
     val syncHistory: List<SyncHistoryEntity> = emptyList(),
+    /** 当前激活的主导航 Tab 索引 (0:仪表盘, 1:文件库, 2:Git同步, 3:设置) */
     val activeTab: Int = 0,
+    /** 当前搜索栏输入的关键词 */
     val searchQuery: String = "",
+    /** 当前选中的语法/状态过滤标签 ("all", "favorite", "synced" 或具体语言名) */
     val selectedFilterTag: String = "all",
-    val selectedFolder: String? = null, // null 表示查看全部，"" 表示根目录未分类，其余为特定文件夹
-    val allFolders: List<String> = emptyList(), // 当前系统中存在的所有文件夹列表
+    /** 当前选中的文件夹路径（null 查看全部，"" 查看根目录未分类） */
+    val selectedFolder: String? = null,
+    /** 系统中存在的所有文件夹列表 */
+    val allFolders: List<String> = emptyList(),
+    /** 当前选中的排序规则 */
     val sortOption: SortOption = SortOption.RECENT,
+    /** 是否正在执行全量数据加载 */
     val isLoading: Boolean = false,
+    /** 是否正在执行网络 Git 同步 */
     val isSyncing: Boolean = false,
+    /** 是否正在执行 GitHub Token 鉴权探针测试 */
     val isTestingAuth: Boolean = false,
+    /** 基础代码编辑底部抽屉是否展开 */
     val isEditorOpen: Boolean = false,
+    /** 当前正在编辑的代码片段实体 */
     val editingSnippet: SnippetEntity? = null,
+    /** 底部代码查看抽屉是否展开 */
     val isViewerOpen: Boolean = false,
+    /** 当前正在查看的代码片段实体 */
     val viewingSnippet: SnippetEntity? = null,
+    /** 轻提示消息文案（消费后自动重置为 null） */
     val toastMessage: String? = null,
+    /** 模板管理器弹窗是否打开 */
     val isTemplateManagerOpen: Boolean = false,
+    /** 当前正在编辑的模板实体 */
     val editingTemplate: SnippetTemplateEntity? = null,
+    /** 文件库是否启用紧凑视图模式 */
     val isCompactView: Boolean = false,
+    /** 文件夹主布局架构模式（现代化视图 / 极客资源管理器树） */
     val folderLayoutMode: FolderLayoutMode = FolderLayoutMode.MODERN,
+    /** 现代化视图下的展示样式（手风琴折叠 / 画廊大卡片） */
     val modernFolderStyle: ModernFolderStyle = ModernFolderStyle.ACCORDION,
-    val expandedFolders: Set<String> = setOf(""), // 默认展开根目录
+    /** 手风琴折叠模式下已展开的文件夹路径集合 */
+    val expandedFolders: Set<String> = setOf(""),
+    /** 画廊视图模式下当前下钻深入的文件夹路径 */
     val galleryCurrentPath: String? = null,
+    /** SAF 本地挂载目录 Uri 字符串 */
     val localFolderUri: String? = null,
+    /** SAF 本地挂载目录展示名称 */
     val localFolderName: String? = null,
+    /** 本地物理磁盘同步模式是否激活 */
     val isLocalFolderEnabled: Boolean = false,
+    /** 悬浮极速新建抽屉是否打开 */
     val isQuickCreateOpen: Boolean = false,
+    /** 极速新建草稿内容 */
     val quickCreateDraft: QuickCreateDraft? = null,
+    /** 正在进行重命名的代码片段 */
     val snippetToRename: SnippetEntity? = null,
+    /** 正在进行跨目录移动的代码片段 */
     val snippetToMove: SnippetEntity? = null,
+    /** 正在进行重命名的文件夹路径 */
     val folderToRename: String? = null,
+    /** 正在进行确认删除的文件夹路径 */
     val folderToDelete: String? = null,
+    /** 发生版本冲突待用户裁决的代码片段 */
     val conflictSnippet: SnippetEntity? = null,
+    /** 当前正在查看历史快照时光机的代码片段 */
     val snapshotHistorySnippet: SnippetEntity? = null,
+    /** 当前片段关联的历史版本快照列表（最多 2 条） */
     val currentSnapshots: List<com.example.data.model.SnippetSnapshotEntity> = emptyList(),
+    /** 仿生线性马达触觉反馈是否启用 */
     val isHapticFeedbackEnabled: Boolean = true,
+    /** 代码查看器与编辑器自动折行开关 */
     val isWordWrap: Boolean = false
 )
 
@@ -106,6 +190,9 @@ private data class FilteredData(
     val starredCount: Int = 0
 )
 
+/**
+ * SnippetStudio 全局业务 ViewModel
+ */
 class SnippetViewModel(application: Application) : AndroidViewModel(application) {
 
     private val database = AppDatabase.getDatabase(application, viewModelScope)

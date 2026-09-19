@@ -85,6 +85,44 @@ import java.util.Locale
 
 import com.example.data.model.CodeFontType
 
+/**
+ * 现代代码片段沉浸式查看器模态底纸 (CodeViewerModal)
+ *
+ * 【架构设计与现代 Android 教学定位】
+ * 作为移动端代码资产检视的高频核心界面，本组件深度融合了原生高刷排版与跨端富媒体渲染：
+ * 1. **双模渲染管线 (Dual-Mode Rendering Pipeline)**：
+ *    - **原生等宽高亮代码流 (Code View)**：
+ *      依托 [SyntaxHighlighter] 在纯 Compose 画布上实现分词与 SpanStyle 着色，
+ *      支持双指横向滚动与自动换行 (Word Wrap) 动态切换，具备 256 容量 LRU 缓存池实现 120Hz 零卡顿；
+ *    - **全功能富文本与 Web 引擎 (Preview View)**：
+ *      针对 Markdown 与 HTML/CSS/JS 资产，自动激活轻量级 WebView 沙箱；
+ *      内置 JSBridge 桥接，支持移动端视口与桌面级视口 (Desktop Viewport) 仿真无缝切换。
+ * 2. **响应式双向数据持久化 (Bi-directional State Mutation)**：
+ *    - 在 Markdown 预览模式下，支持直接点击勾选或取消任务复选框 `- [x]`；
+ *    - 通过 JSBridge 将行列号回传给 Kotlin，原地原子更新并自动触发数据库落盘与本地磁盘 SAF 同步。
+ * 3. **时光机快照与版本控制 (Time Machine & VCS Integration)**：
+ *    - 具备与 Git 远端同步状态比对入口，支持直接触发三向 Diff 冲突查看器；
+ *    - 支持展开本地历史快照 (Snapshot Time Machine)，随时一键回滚代码至任意历史修改节点。
+ * 4. **Xiaomi 17 屏幕几何穿透与触感规范**：
+ *    - 底部采用超椭圆圆角，状态栏与手势条采用安全内边距联合计算 (`WindowInsets.union`)；
+ *    - 复制、收藏、切换视图均挂载 [rememberAppHaptics] 细腻线性马达微震反馈。
+ *
+ * @param snippet 当前待检视的代码片段持久化实体，为 null 时自动拦截跳过渲染
+ * @param themeType 当前代码语法高亮配色主题（VS Code / Monokai 等）
+ * @param codeFont 渲染等宽字体（JetBrains Mono、Fira Code、Cascadia Code 等）
+ * @param isWordWrap 当前是否开启长行自动折行
+ * @param onToggleWordWrap 切换长行折行开关回调
+ * @param onDismiss 关闭模态底纸回调
+ * @param onEdit 从查看态无缝下钻进入代码全功能编辑态回调
+ * @param onSave 交互式原地修改内容保存回调（如勾选任务清单）
+ * @param onToggleStar 切换代码星标收藏态回调
+ * @param onSyncGit 触发单文件 Git 远端推送/拉取同步
+ * @param onExportLocalFolder 导出代码至挂载的本地 SAF 目录
+ * @param onRename 重命名代码片段与关联文件
+ * @param onOpenSnapshotHistory 打开版本时光机历史快照弹窗
+ * @param onOpenConflict 打开 Git 冲突三向解决编辑器
+ * @param onToast 界面轻量级提示回调
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CodeViewerModal(

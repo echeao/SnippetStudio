@@ -63,13 +63,21 @@ enum class RepositorySegmentMode(val displayName: String) {
 }
 
 /**
- * 🌟 现代微晶分段滑块控制器 (SegmentedControlBar)
+ * 现代微晶分段滑块控制器 (SegmentedControlBar)
  *
- * 借鉴千问 Web 原型顶栏三态分段选择器（Segmented Control）设计，融合 iOS 与 HyperOS 物理弹簧：
- * 1. 【高奢微晶滑块底槽】：外壳采用超低饱和冷灰磨砂胶囊槽，深色贴合 PureOledBlack；
- * 2. 【120Hz 弹簧惯性滑块】：内部微晶实色滑块由 Spring 物理模型驱动，伴随滑动阻尼平滑跟手；
- * 3. 【Xiaomi 17 机械卡扣触感】：每次分段切换均触发 haptics.tick() 原生线性马达震动；
- * 4. 【字重与对比度渐变】：当前选中项为加粗高对比度文本，未选项目柔和淡出。
+ * 【架构设计与现代 Android 教学定位】
+ * 借鉴 iOS / HyperOS 顶栏分段控制器（Segmented Control）人机交互：
+ * 1. **工效学与屏幕利用率**：
+ *    - 在顶部工具栏紧凑横向空间内提供多状态互斥切换，消除多 Tab 页面冗余的高度挤压；
+ * 2. **120Hz 物理弹簧阻尼滑块 (Spring Inertia Slider)**：
+ *    - 内部白色/高光微晶实色滑块由 Spring 物理弹簧模型驱动，计算精确到单像素偏移；
+ * 3. **Xiaomi 17 机械卡扣触感与纯黑槽底**：
+ *    - 切换瞬间激发 [rememberAppHaptics] `tick()` 机械原语，槽底贴合 OLED 纯黑。
+ *
+ * @param currentMode 当前激活选中的分段枚举（画廊 / 树形）
+ * @param onModeSelected 用户点击切换分段回调
+ * @param isDark 当前是否暗夜深色主题
+ * @param modifier 外部修饰符
  */
 @Composable
 fun SegmentedControlBar(

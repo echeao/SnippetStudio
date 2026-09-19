@@ -111,9 +111,46 @@ enum class RepoCenterMode {
 
 /**
  * 同步与代码仓库中心 (GitSyncTab - Sync & Repositories Center)
- * 采用状态驱动（State-Driven）双轨设计架构：
- * 1. GitHub 云端漫游 (CLOUD_GIT)：未连接聚焦凭证录入与安全背书，已连接聚焦实时监控、双向推送拉取与事件日志；
- * 2. 手机本地代码仓库 (LOCAL_VAULT)：Android SAF 物理目录直接接入、状态监控、一键批量落盘与磁盘反向扫描。
+ *
+ * 【架构设计与现代 Android 教学定位】
+ * 本组件承载了 SnippetStudio 的多端资产漫游与物理磁盘持久化核心链路，采用了现代 Jetpack Compose
+ * 状态机驱动的双轨架构设计 (Dual-Track Architecture)：
+ *
+ * 1. **双轨架构设计 (RepoCenterMode)**：
+ *    - **GitHub 云端漫游 (CLOUD_GIT)**：
+ *      - 未连接态：安全沙箱凭据引导录入（Personal Access Token），支持多权限检测与安全脱敏；
+ *      - 已连接态：可视化仓库拓扑监控卡片、推送拉取双向流水线控制器与审计操作历史流；
+ *    - **手机本地代码仓库 (LOCAL_VAULT)**：
+ *      - 严格依托 Android 存储访问框架 (SAF / Storage Access Framework)；
+ *      - 无需申请侵入性危险存储权限，通过 `ActivityResultContracts.OpenDocumentTree` 授权挂载物理目录；
+ *      - 提供磁盘双向同步、文件冷热变更扫描及一键全量导出落盘机制。
+ *
+ * 2. **安全凭据红线与内存保护**：
+ *    - Token 输入框默认开启 `PasswordVisualTransformation` 视觉脱敏；
+ *    - 所有网络通信均在 ViewModel 与 Repository 托管的后台 IO 协程中执行，严格遵循 Android 主线程零阻塞铁律。
+ *
+ * 3. **Xiaomi 17 屏幕工效学与 LTPO 120Hz 性能调校**：
+ *    - 针对小米17 紧凑机身，配置项卡片统一遵循 `SettingGroupCard` 视觉容器规范；
+ *    - 状态切换与按钮交互深度集成 [rememberAppHaptics] 拟真微震系统（`HapticStyle.CONFIRM` / `HapticStyle.HEAVY`）；
+ *    - 底部自动适配 `WindowInsets.navigationBars`，确保全面屏手势与浮动 Dock 栏完美避让。
+ *
+ * @param uiState 全局 UI 状态聚合实体，包含 Git 配置、同步历史、本地 SAF 挂载状态
+ * @param onTestAuth 测试 GitHub Token 有效性与账户身份回调
+ * @param onUpdateConfig 更新云端 Git 仓库配置（如目标分支、同步模式）
+ * @param onSyncAll 触发一键全量云端双向同步流水线
+ * @param modifier 外部布局修饰符
+ * @param isDarkTheme 当前是否处于深色模式（null 时自动跟随系统或主题上下文）
+ * @param onDisconnect 断开当前 GitHub 账户连接并安全清除本地凭证
+ * @param onVerifyRepo 校验远端指定代码仓库与分支是否存在
+ * @param onCreateRepo 在 GitHub 自动化远端初始化创建空白仓库
+ * @param onClearSyncHistory 清空本地持久化的同步历史审计日志
+ * @param onLocalFolderSelected 用户通过 SAF 授权树选择物理目录后的 Uri 回传回调
+ * @param onToggleLocalFolderEnabled 开启/关闭本地物理仓库自动联动开关
+ * @param onScanLocalFolder 触发扫描本地物理目录并反向导入新变更代码
+ * @param onUnlinkLocalFolder 解除当前挂载的本地 SAF 物理目录授权
+ * @param onExportAllToLocalFolder 触发将内存中的所有代码全量快照落盘导出至挂载目录
+ * @param onToast 界面轻量级状态提示（吐司）派发
+ * @param listState 外部托管的懒加载列表滚动状态，保证切换导航时不丢失浏览位置
  */
 @Composable
 fun GitSyncTab(

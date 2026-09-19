@@ -275,6 +275,35 @@ enum class PreviewContentType {
     MARKDOWN
 }
 
+/**
+ * 现代离线富文本与网页实时渲染沙箱组件 (HtmlPreviewView)
+ *
+ * 【架构设计与现代 Android 教学定位】
+ * 解决移动开发中复杂富媒体排版的高效融合：
+ * 1. **双内容引擎 (PreviewContentType)**：
+ *    - HTML：完整沙箱隔离执行 CSS3、SVG、Canvas 与 JS 代码；
+ *    - Markdown：集成暗黑/浅色优雅样式表，自动转换标准 GFM 规范并对代码块添加一键复制按钮；
+ * 2. **Obsidian 级无感任务防重载 (Anti-Flicker State Caching)**：
+ *    - 在 WebView 内部点击任务复选框时，拦截 `loadDataWithBaseURL` 触发的全页面白屏重绘，
+ *      通过内存指纹跳过重复加载，保证 120Hz 满帧与滚动绝对锚定；
+ * 3. **PC 桌面 1280px 与移动端双视口模拟**：
+ *    - 动态切换 User-Agent 与 Viewport meta 标签，实现高精度 PC 网页排版还原。
+ *
+ * @param htmlContent HTML 源码或原始 Markdown 文本
+ * @param modifier 布局修饰符
+ * @param previewBg 渲染容器底色方案（包含 OLED 纯黑省电背景）
+ * @param contentType 内容语法类型（HTML / MARKDOWN）
+ * @param isDesktopMode 是否启用桌面级 1280px 宽屏排版模拟
+ * @param onDesktopModeChange 桌面视口切换回调
+ * @param showModeSwitcher 是否显示视口切换指示浮动条
+ * @param reloadTrigger 外部强制触发 WebView 重新加载计数器
+ * @param hasRoundedCorners 是否裁切圆角
+ * @param hasBorder 是否包裹细边框
+ * @param onToast 界面提示分发
+ * @param onScrollChange 滚动偏移量监听回调
+ * @param onWebViewReady 底层原生 WebView 实例就绪回调
+ * @param onTaskToggle Markdown 任务清单复选框交互勾选回调
+ */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun HtmlPreviewView(

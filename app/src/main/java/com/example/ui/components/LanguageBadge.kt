@@ -139,9 +139,26 @@ fun getLanguageIcon(category: String): ImageVector {
 }
 
 /**
- * 语言果冻微晶立体徽章组件 (LanguageBadge) - Raycast / Linear 现代轻质感版
- * 适配 120Hz LTPO 渲染铁律，采用自适应极淡微晶透光雾面与原生代码符号体系，
- * 彻底消除浓厚油漆块与死白剪影。
+ * 编程语言果冻微晶立体徽章组件 (LanguageBadge)
+ *
+ * 【架构设计与现代 Android 教学定位】
+ * 借鉴 Raycast 与 Linear 的顶级设计美学，彻底重构传统开发工具中简陋的代码分类图标：
+ * 1. **官方标准矢量规范字典 ([LanguageVisualSpec])**：
+ *    - 维护各主流语言（Kotlin、Python、TypeScript、Rust、Go、SQL、Markdown 等）的官方精确色板与矢量图标，
+ *      告别单调字符缩写与死白剪影；
+ * 2. **自适应极淡微晶透光雾面 (Frosted Glass Surface)**：
+ *    - 浅色模式采用 13%~6% 极低透明度微晶渐变底座，绝不造成视觉噪点；
+ *    - 暗夜模式采用 22%~12% 深邃渐变，配合 45° 迎光微晶切边高光；
+ * 3. **连续圆角几何比例算法**：
+ *    - 默认采用 `size * 0.305f` 黄金比例计算圆角半宽，呈现类苹果 Squircle（超椭圆）温润视觉。
+ *
+ * @param category 代码片段的语言分类字符串
+ * @param modifier 外部布局修饰符
+ * @param size 徽章正方形边长大小（默认 36dp）
+ * @param cornerRadius 徽章圆角半径（默认基于黄金比例动态求值）
+ * @param customColor 外部覆盖自定义色彩（可为 null）
+ * @param onClick 可选的点击事件监听（传入即自动挂载微弹性按压动效）
+ * @param hapticStyle 点击触发的震动风格
  */
 @Composable
 fun LanguageBadge(

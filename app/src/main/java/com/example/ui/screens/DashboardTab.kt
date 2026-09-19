@@ -45,13 +45,29 @@ import com.example.ui.util.bouncyPress
 import com.example.ui.viewmodel.SnippetUiState
 
 /**
- * 仪表盘概览与快捷创作页面 (DashboardTab)
+ * =========================================================================================
+ * 架构分层：UI 特性屏幕层 (Feature Screen Layer)
+ * 模块定位：仪表盘看板与极速创作工作台 (Dashboard & Quick Studio Tab)
  *
- * 核心设计：
- * 1. 顶部操作栏：包含暗黑/白昼模式一键切换、全量 Git 同步触发；
- * 2. 存储概览 Hero 卡片：代码片段总数、星标收藏数、语言分类数及 Git 同步状态概览；
- * 3. 快捷模板创作工作室：动态呈现用户自定义与预设的快捷代码模板，支持一键创建、长按编辑，
- *    并在标题行提供「管理模板」专属入口，彻底移除首页长列表干扰，释放 120Hz LTPO 降频节能优势。
+ * 【新人导读与 Android 原生开发要点】：
+ * 1. 无状态组件与事件提升规范 (Stateless Composable & Event Hoisting)：
+ *    - 注意本 Composable 函数并没有直接注入 `SnippetViewModel`，而是接收纯数据 [uiState]
+ *      以及一系列高阶函数回调（[onToggleThemeMode]、[onSelectTemplate] 等）；
+ *    - 这种「单向数据向下流动、交互事件向上提升」的设计，使得 UI 组件纯度极高，
+ *      无需 Mock 复杂的 ViewModel 即可轻松进行独立单元测试与 Android Studio `@Preview` 预览。
+ * 2. 动态异形屏安全内边距避让 (`WindowInsets.statusBars`)：
+ *    - 在全面屏全通透（Edge-to-Edge）模式下，通过 `WindowInsets.statusBars.asPaddingValues()`
+ *      动态获取当前机型的物理状态栏高度（避免在居中挖孔、药丸屏或大圆角下内容被遮挡）。
+ * =========================================================================================
+ *
+ * @param uiState 当前全局状态只读快照
+ * @param isDarkTheme 当前是否处于深色模式
+ * @param onToggleThemeMode 切换外观深浅色回调
+ * @param onSelectTemplate 选中某个快捷模板启动新建
+ * @param onAddNewTemplate 触发创建新自定义模板
+ * @param onManageTemplates 触发打开模板管理面板
+ * @param onSyncAll 触发一键全量双向同步
+ * @param listState 外部提升的主滚动列表状态
  */
 @Composable
 fun DashboardTab(

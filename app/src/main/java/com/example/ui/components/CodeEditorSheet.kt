@@ -6,7 +6,28 @@ import com.example.data.model.CodeThemeType
 import com.example.data.model.SnippetEntity
 
 /**
- * 兼容性转发组件：将原有的代码编辑入口全面代理到 [FullscreenCodeEditorDialog] 沉浸式全屏编辑器
+ * 代码片段编辑模态代理底纸 (CodeEditorSheet)
+ *
+ * 【架构设计与现代 Android 教学定位】
+ * 本组件运用了软件设计模式中的 **适配器模式 / 代理模式 (Adapter / Proxy Pattern)**：
+ * 1. **向后兼容与平滑渐进式重构**：
+ *    - 在 SnippetStudio 早期版本中，代码编辑采用 Material 3 标准 `ModalBottomSheet` 承载；
+ *    - 随着代码量增多与全面屏演进，底部半屏弹窗在复杂代码编写时受输入法软键盘顶起 (IME resize)、
+ *      横向长代码截断等物理空间限制，体验受阻；
+ *    - 为避免在全工程各调用处发生大规模破坏性修改 (Breaking Change)，保留本组件签名与契约不变，
+ *      内部透明委托给新一代具备独占视窗的 [FullscreenCodeEditorDialog] 沉浸式全屏专业编辑器。
+ * 2. **零运行时开销**：
+ *    - Kotlin 编译器对纯函数代理进行内联与尾调用优化，不产生额外的 Composable 重组开销或内存对象分配。
+ *
+ * @param snippet 当前待编辑的代码片段实体（新建时可为 null）
+ * @param themeType 代码语法高亮主题
+ * @param codeFont 代码编辑器等宽字体
+ * @param localFolderName 当前所属的本地物理文件夹名称（若有）
+ * @param isWordWrap 当前是否激活长代码行自动换行
+ * @param onToggleWordWrap 切换自动换行状态回调
+ * @param onDismiss 退出编辑态回调
+ * @param onOpenSnapshotHistory 打开版本时光机历史快照列表
+ * @param onSave 保存代码修改（包含 id、标题、分类、内容、收藏态、标签）
  */
 @Composable
 fun CodeEditorSheet(

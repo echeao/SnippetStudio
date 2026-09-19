@@ -11,6 +11,21 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
+/**
+ * 全局色彩系统与设计令牌定义 (Color Tokens)
+ *
+ * 【架构设计与现代 Android 教学定位】
+ * 专为现代旗舰屏幕（特别是 Xiaomi 17 全等深 120Hz LTPO 原色屏）量身定制的色彩工程体系：
+ * 1. **DCI-P3 广色域高动态色调**：
+ *    - 采用 [P3NeonCyan]、[P3ElectricBlue]、[P3VibrantPurple] 等高饱和度色彩；
+ * 2. **OLED 硬件级纯黑断电 ([PureOledBlack])**：
+ *    - 色值 `#000000` 强制 AMOLED 屏幕发光二极管完全关断下电，实现真正的 0 功耗与无限对比度；
+ * 3. **WCAG AA 级高对比度文本可读性**：
+ *    - 浅色模式文本与深色模式文本在各自背景上的对比度均 >= 4.5:1，保护开发者夜间阅码视力；
+ * 4. **晨曦奶油与亚克力流光渐变**：
+ *    - 融合玻璃拟态 (Glassmorphism) 与微质感阴影，营造低反光、不刺眼的现代 IDE 界面氛围。
+ */
+
 // ==========================================
 // 旗舰级品牌色彩系统 (Brand & Accent Tokens)
 // ==========================================

@@ -37,6 +37,24 @@ import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
+/**
+ * 现代顶部灵动岛微晶提示条气泡 (AppToast)
+ *
+ * 【架构设计与现代 Android 教学定位】
+ * 彻底替换原生底部老旧的系统 Toast，带来类似 iOS 灵动岛通知的气泡体验：
+ * 1. **屏幕挖孔与状态栏智能避让 (Cutout & StatusBar Safe Insets)**：
+ *    - 针对小米17 居中微孔前摄，动态联合计算 [WindowInsets.statusBars] 与 [WindowInsets.displayCutout]，
+ *      确保通知胶囊恰好悬浮在摄像头开孔下方黄金视线区，绝不发生物理重叠遮挡；
+ * 2. **物理弹簧进退场阻尼动效**：
+ *    - 进场：`slideInVertically` + `scaleIn` (0.92f -> 1.0f)，伴随轻微微晶物理回弹；
+ *    - 退场：`slideOutVertically` + 临界阻尼平滑向顶部收回隐入；
+ * 3. **自动倒计时与单向状态驱动**：
+ *    - 通过 `LaunchedEffect(message)` 开启 2400ms 自动销毁倒计时，触发 [onDismiss] 回调清空全局状态。
+ *
+ * @param message 待展示的提示文本（为 null 时气泡收起）
+ * @param onDismiss 气泡展示完毕关闭回调
+ * @param modifier 外部布局修饰符
+ */
 @Composable
 fun AppToast(
     message: String?,

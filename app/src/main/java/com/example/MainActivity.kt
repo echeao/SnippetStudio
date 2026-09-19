@@ -18,12 +18,43 @@ import com.example.ui.util.QuickSnippetSource
 import com.example.ui.util.ShareIntentParser
 import com.example.ui.viewmodel.SnippetViewModel
 
+/**
+ * =========================================================================================
+ * 架构分层：应用程序入口与生命周期宿主层 (App Entry & Lifecycle Host Layer)
+ * 模块定位：主活动入口与硬件屏幕调优宿主 (Main ComponentActivity)
+ *
+ * 【新人导读与 Android 原生开发要点】：
+ * 1. 单 Activity 架构 (Single-Activity Architecture)：
+ *    - 现代 Jetpack Compose 架构摒弃了传统 Android 每个页面新建一个 Activity 的笨重设计；
+ *    - 全应用以 [MainActivity] 作为唯一宿主容器，通过 Compose 状态机与导航图在同一窗口内无缝调度页面，
+ *      大幅消除页面跳转时的 Window 创建开销与转场白屏卡顿。
+ * 2. 全面屏无边界沉浸 (`enableEdgeToEdge`)：
+ *    - Android 15 起强制实行全边缘贯穿（Edge-to-Edge）；
+ *    - 系统状态栏（Status Bar）与底部手势横条（Navigation Bar）变为半透明或完全悬浮，
+ *      内容区域延伸至物理屏幕的极限像素点，内部组件通过 `WindowInsets` 进行精准安全内边距避让。
+ * 3. 意图共享与单顶启动模式 (`onNewIntent`)：
+ *    - 当用户在浏览器、微信或其他 App 中选中文本点击「分享 -> SnippetStudio」时，
+ *      系统派发 `android.intent.action.SEND` 意图；
+ *    - 若 Activity 已在后台运行，系统不会重新走 `onCreate()`，而是回调 [onNewIntent]；
+ *      必须调用 `setIntent(intent)` 更新活动上下文中的意图对象，并立即触发外部代码极速归档解析。
+ * 4. Xiaomi 17 专属顶级硬件调教 (Hardware Synergy)：
+ *    - 微打孔屏穿透：`LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS` 确保在自由小窗或横屏时不产生黑边；
+ *    - LTPO 1Hz~120Hz 动态帧率：声明 `preferredRefreshRate = 120f` 开放 120Hz 高刷上限，
+ *      同时保留高通平台在静止画面时智能降至 1Hz 的极致低功耗机制。
+ * =========================================================================================
+ */
 class MainActivity : ComponentActivity() {
 
+  /**
+   * 通过 Kotlin 属性委托 `by viewModels()` 绑定生命周期
+   * ViewModel 实例与 Activity 作用域同频生存，并在配置变更（如屏幕旋转、深浅色切换）时自动存活复用
+   */
   private val viewModel: SnippetViewModel by viewModels()
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    
+    // 开启现代 Android Edge-to-Edge 全面屏无边界视窗沉浸
     enableEdgeToEdge()
 
     // 针对小米17旗舰机型微孔屏与高刷屏进行专门针对性优化
@@ -50,14 +81,23 @@ class MainActivity : ComponentActivity() {
     }
   }
 
+  /**
+   * 当 Activity 处于 singleTop / singleTask 运行栈顶时，接收新的外部启动意图 (Intent)
+   *
+   * @param intent 包含外部传入的 Intent 数据载荷
+   */
   override fun onNewIntent(intent: android.content.Intent) {
     super.onNewIntent(intent)
+    // 更新当前 Activity 持有的意图引用
     setIntent(intent)
     handleIncomingShareIntent(intent)
   }
 
   /**
-   * 统一解析来自外部应用的分享数据并调起极速归档抽屉
+   * 统一解析来自外部应用的系统分享数据 (ACTION_SEND / ACTION_SEND_MULTIPLE)，
+   * 并调起悬浮极速归档抽屉 (QuickCreateSheet)
+   *
+   * @param incomingIntent 待解析的 Android 系统级 Intent
    */
   private fun handleIncomingShareIntent(incomingIntent: android.content.Intent?) {
     val parsed = ShareIntentParser.parseIntent(this, incomingIntent) ?: return
@@ -100,5 +140,3 @@ class MainActivity : ComponentActivity() {
     }
   }
 }
-
-

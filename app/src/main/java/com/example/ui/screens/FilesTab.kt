@@ -121,6 +121,60 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.text.style.TextAlign
 
+/**
+ * 代码片段库与文件管理器主屏 (FilesTab)
+ *
+ * 【架构设计与教学定位】
+ * 作为 SnippetStudio 的核心资产浏览中枢，本屏采用了现代 Jetpack Compose 响应式架构与单一真实数据源 (SSOT) 规范：
+ * 1. **状态提升 (State Hoisting) 原则**：
+ *    本组件为纯粹的“受控容器 (Stateless/Controlled Component)”，不直接持有任何持久业务数据，
+ *    所有文件列表、搜索过滤条件、多级目录折叠态均来自 [SnippetUiState] 驱动，
+ *    用户触发的任何交互（点击、收藏、移动、删除）均通过高阶 Lambda 回调向上派发至顶层 ViewModel。
+ * 2. **Xiaomi 17 屏幕几何与单手操作工效学**：
+ *    - 针对 392dp 紧凑单手宽进行了重心下沉设计，高频操作（新建、过滤胶囊）靠近拇指黄金交互热区；
+ *    - 顶部工具栏设计了折叠状态机（默认收起搜索与筛选），首屏释放 100+dp 垂直视界；
+ *    - 左右严格维持 16~18dp 物理防误触边距，完美契合全等深极窄边框屏幕。
+ * 3. **120Hz LTPO 高刷与零 GC 重组调优**：
+ *    - [listState] 作为参数提升，使得外部切换 Tab 时滚动位置得到完美保持；
+ *    - 列表项使用基于 stable ID 的 key 绑定，让局部更新只引发必要项的局域重组；
+ *    - 搜索输入采用本地 [TextFieldValue] 状态缓冲，完美解决异步防抖流 (debounce) 导致的输入法丢焦与跳字卡顿。
+ * 4. **双模多级文件夹管理系统**：
+ *    - 手风琴折叠模式 (ACCORDION)：在单一列表内流式平铺，支持逐级展开/收起；
+ *    - 画廊下钻模式 (MODERN)：支持类似文件管理器的面包屑导航、多级钻取与平滑横向位移过渡。
+ *
+ * @param uiState 全局 UI 状态聚合实体
+ * @param isDarkTheme 当前是否处于暗黑主题
+ * @param onToggleThemeMode 触发主题切换回调
+ * @param onToggleViewMode 触发紧凑极速视图与卡片大图视图切换
+ * @param onToggleModernFolderStyle 触发画廊风格切换
+ * @param onToggleFolderExpansion 触发指定文件夹展开/收起折叠态
+ * @param onNavigateIntoGalleryFolder 画廊模式下钻进入指定子文件夹
+ * @param onNavigateUpGalleryFolder 画廊模式向上返回父级目录
+ * @param onSearchChange 搜索输入文本变更回调
+ * @param onFilterSelect 语法/分类过滤标签选中回调
+ * @param onSortSelect 排序策略选中回调
+ * @param onSnippetClick 点击代码片段卡片打开查看/编辑回调
+ * @param onToggleStar 切换代码星标收藏回调
+ * @param onDeleteSnippet 删除代码片段回调
+ * @param onCopySnippet 复制当前代码回调
+ * @param onNewSnippetClick 点击快速新建代码片段回调
+ * @param onNavigateToGit 导航至 Git 页面回调
+ * @param onLoadSampleSnippets 加载体验示例代码回调
+ * @param onExportSnippetToLocalFolder 导出代码片段至本地 SAF 分区目录回调
+ * @param onRenameSnippet 重命名代码片段回调
+ * @param onSelectFolder 选中指定文件夹过滤回调
+ * @param onCreateFolder 创建新文件夹回调
+ * @param onRenameFolder 重命名文件夹回调
+ * @param onDeleteFolder 删除文件夹回调
+ * @param onMoveSnippetToFolder 移动代码片段至目标文件夹回调
+ * @param onToggleFolderLayoutMode 切换文件夹排版模式（画廊/手风琴）
+ * @param onSetFolderLayoutMode 直接设置文件夹排版模式
+ * @param onSetModernFolderStyle 直接设置画廊展示风格
+ * @param onExpandAllFolders 一键展开全部文件夹回调
+ * @param onCollapseAllFolders 一键折叠全部文件夹回调
+ * @param modifier 外部布局修饰符
+ * @param listState 外部托管的懒加载列表滚动状态，保持切页滚动锚点
+ */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun FilesTab(

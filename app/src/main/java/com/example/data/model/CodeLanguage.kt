@@ -1,7 +1,28 @@
 package com.example.data.model
 
 /**
- * 支持的代码语言定义与开箱即用代表性工业级模板
+ * =========================================================================================
+ * 架构分层：数据模型层 (Data Model Layer)
+ * 模块定位：编程语言元数据枚举 (Language Metadata & Preset Templates)
+ *
+ * 【新人导读与 Android 原生开发要点】：
+ * 1. 语法系统字典映射：
+ *    - 将编程语言的显示名称（如 "Kotlin"）、文件扩展名（如 "kt"）、图标键名（如 "file_kt"）、
+ *      MIME 类型（如 "text/x-kotlin"）与代表性开箱即用工业级模板进行集中绑定。
+ * 2. 跨模块协作：
+ *    - 驱动 [SyntaxHighlighter] 进行正则表达式分词匹配；
+ *    - 驱动 [LocalDiskStorageService] 与 [GitSyncService] 生成物理文件后缀；
+ *    - 驱动 [SoraLanguageHelper] 挂载 TextMate 语法定义。
+ * 3. 性能注意：
+ *    - 枚举遍历在 Kotlin 1.9+ 推荐使用 `entries` 代替旧的 `values()`，
+ *      因为 `entries` 返回预分配的不变列表，消除了每次调用分配新数组的 GC 开销。
+ * =========================================================================================
+ *
+ * @property displayName UI 显示的语言名称
+ * @property extension 物理代码文件标准扩展名（不含点）
+ * @property fileIconName 对应的矢量图标键名
+ * @property mimeType 标准 MIME 内容类型
+ * @property defaultTemplate 新建该语言代码片段时的初始样板代码
  */
 enum class CodeLanguage(
     val displayName: String,
@@ -618,12 +639,24 @@ log_info "所有任务执行成功完成。"
     );
 
     companion object {
+        /**
+         * 根据显示的语言名称（或兼容扩展名）安全解析对应的 [CodeLanguage] 枚举实例。
+         *
+         * @param name 语言名称（例如 "Kotlin", "python", "TypeScript"）或文件扩展名
+         * @return 匹配的 [CodeLanguage]，若无法匹配则保底返回通用富文本格式 [MARKDOWN]
+         */
         fun fromDisplayName(name: String): CodeLanguage {
             return entries.firstOrNull { it.displayName.equals(name, ignoreCase = true) }
                 ?: fromExtension(name)
                 ?: MARKDOWN
         }
 
+        /**
+         * 根据文件扩展名解析对应的 [CodeLanguage] 枚举实例。
+         *
+         * @param ext 文件后缀字符串（可带或不带前导点，如 ".kt" 或 "py"）
+         * @return 匹配的 [CodeLanguage]，若不支持该扩展名则返回 null
+         */
         fun fromExtension(ext: String): CodeLanguage? {
             val cleanExt = ext.removePrefix(".").lowercase()
             return entries.firstOrNull { it.extension.equals(cleanExt, ignoreCase = true) }

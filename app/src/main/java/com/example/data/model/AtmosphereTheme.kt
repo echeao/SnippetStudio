@@ -68,7 +68,15 @@ enum class AtmosphereTheme(
     );
 
     /**
-     * 全景基底渐变画刷
+     * 获取当前氛围主题对应的全景背景渐变画刷 (Brush)
+     *
+     * 【Xiaomi 17 & OLED 硬件调教原则】：
+     * - 当 [isDark] 为 true 时，底部与中间色彩大量收敛至 `#000000` (PureOledBlack)，
+     *   确保在 1.5K LTPO 原色屏上发光二极管完全处于熄灭断电状态，实现极致电量节省；
+     * - 当选定 [PURE_BLACK] 极客模式时，即使在非渐变区域也强制完全关断，彻底消除边缘泛光。
+     *
+     * @param isDark 当前系统/应用是否处于暗黑深色模式
+     * @return 适用于 `Modifier.background()` 的 [Brush.verticalGradient] 线性垂直渐变画刷
      */
     fun getBackgroundBrush(isDark: Boolean): Brush {
         return if (isDark) {
@@ -150,7 +158,13 @@ enum class AtmosphereTheme(
     }
 
     /**
-     * 顶部右上角环境光晕颜色
+     * 获取全景背景顶部右上角环境弥散微光光晕颜色 (Top Orb Color)
+     *
+     * 【WCAG 对比度安全规范】：
+     * - Alpha 严格钳制在 0.08f ~ 0.12f 微光阈值，杜绝高饱和度光晕冲淡前景卡片上的白色文字
+     *
+     * @param isDark 是否处于深色模式
+     * @return 携带预设 Alpha 通道的 [Color]，纯黑模式下为 [Color.Transparent]
      */
     fun getTopOrbColor(isDark: Boolean): Color {
         return if (isDark) {
@@ -173,7 +187,11 @@ enum class AtmosphereTheme(
     }
 
     /**
-     * 底部左下角环境光晕颜色
+     * 获取全景背景底部左下角环境弥散微光光晕颜色 (Bottom Orb Color)
+     * 与顶部光晕形成冷暖互补或同色系渐变呼应
+     *
+     * @param isDark 是否处于深色模式
+     * @return 携带预设 Alpha 通道的 [Color]，纯黑模式下为 [Color.Transparent]
      */
     fun getBottomOrbColor(isDark: Boolean): Color {
         return if (isDark) {

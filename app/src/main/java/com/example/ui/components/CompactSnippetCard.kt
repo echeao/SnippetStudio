@@ -72,14 +72,33 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * 紧凑型代码片段卡片 (CompactSnippetCard) - 高奢微晶连体动作带版 (Scheme A Refined)
+ * 紧凑型代码片段卡片 (CompactSnippetCard) - 高奢微晶连体动作带版
  *
- * 核心美学与防透光标准：
- * 1. 【彻底根除透色漏底】：表层卡片采用 100% 实体纯色垫底，同时底层动作条在未滑动静止状态时透明度强制归零（完全不绘制），杜绝任何物理透色印痕；
- * 2. 【高奢微晶连体动作带】：三段与卡片 100% 齐高的渐变色块（暖金、翠绿、曜石黑），最右侧贴合卡片 18dp 圆角自然闭合；
- * 3. 【图标+精密排版标签 (Icon + Label)】：每个动作块由“19dp 精致白矢图标 + 10.5sp 优雅排版文字”垂直居中排列，彻底告别空洞与生硬感；
- * 4. 【微晶半透明内嵌分割线】：动作块之间配有 0.6dp 的半透白分割线，如同精密折叠工具刀般的严谨秩序感；
- * 5. 【120Hz GPU 硬件位移与触觉卡扣】：位移全量由 graphicsLayer 驱动，跨越 50% 展开门槛精确触发 haptics.tick() 机械反馈。
+ * 【架构设计与现代 Android 教学定位】
+ * 在高信息密度场景（如几百个代码片段快速扫视）下的极速浏览组件：
+ * 1. **Swipe-to-Reveal 侧滑操作带手势机制**：
+ *    - 采用 [detectHorizontalDragGestures] 监听手势，
+ *    - 侧滑位移全量由 [graphicsLayer] 硬件加速驱动，绝不触发 Measure / Layout 重新布局；
+ *    - 当滑移量跨越 50% 门槛时激发 [HapticStyle.TICK] 模拟真实的机械卡扣感；
+ * 2. **互斥自动复位 (Exclusive Expansion)**：
+ *    - [isRevealed] 状态提升至父级列表管理，当用户滚动列表或滑开另一张卡片时，
+ *      当前展开卡片自动以 [AppleSpringSpecs.CriticallyDamped] 临界阻尼平滑复位收回；
+ * 3. **极度紧凑的单行高度**：
+ *    - 高度仅 68dp 左右，首屏可容纳 8~10 个条目，极大提升开发者资产检索效率。
+ *
+ * @param snippet 待渲染的代码实体
+ * @param onClick 点击卡片打开详情回调
+ * @param onToggleStar 点击星标触发收藏回调
+ * @param onDelete 点击删除代码回调
+ * @param onCopy 点击快捷复制代码回调
+ * @param onSyncGit 触发单文件 Git 同步
+ * @param onExportLocalFolder 导出至本地 SAF 物理目录
+ * @param onRename 极速原地重命名触发
+ * @param onMoveToFolder 归类移动至文件夹触发
+ * @param isRevealed 当前卡片侧滑操作带是否处于展开态
+ * @param onExpandedChanged 侧滑展开态变更通知父列表
+ * @param showFolderTag 是否在卡片头部显示文件夹徽章
+ * @param modifier 外部布局修饰符
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

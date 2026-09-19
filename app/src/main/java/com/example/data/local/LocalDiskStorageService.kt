@@ -12,6 +12,40 @@ import kotlinx.coroutines.withContext
 import java.io.BufferedReader
 import java.io.InputStreamReader
 
+/**
+ * =========================================================================================
+ * 架构分层：本地数据与文件系统集成层 (Local Storage & SAF Layer)
+ * 模块定位：Android 存储访问框架服务 (Storage Access Framework - SAF Service)
+ *
+ * 【新人导读与 Android 原生开发要点】：
+ * 1. 现代 Android 分区存储规范 (Scoped Storage)：
+ *    - 自 Android 10 (API 29) 起，Google 废弃了传统的 `WRITE_EXTERNAL_STORAGE` 危险权限，
+ *      禁止应用通过物理绝对路径（如 `/sdcard/Documents/...`）随意读写公共存储。
+ *    - 官方唯一合规的跨应用与用户可见目录操作标准是 **Storage Access Framework (SAF)**。
+ * 2. 文件夹树授权持久化 (`takePersistableUriPermission`)：
+ *    - 用户通过系统文件选择器（`ACTION_OPEN_DOCUMENT_TREE`）选定任意目录后，返回一个 Tree Uri。
+ *    - 该 Uri 授权默认在进程死亡或设备重启后失效；必须通过 `takePersistableUriPermission` 向系统
+ *      申请持久化权限，才能保证应用下次冷启动时依然可以自由读写用户挂载的代码文件夹。
+ * 3. 规避 Android 定制 ROM 踩坑铁律：
+ *    - 踩坑 1：Android 系统 DocumentFile 创建非标准代码文件时若传入 `text/plain`，部分国产 ROM 会强行追加 `.txt`
+ *      变为 `my_code.kt.txt`。解决方案：统一采用二进制流 `application/octet-stream` 创建，并在后置做 `renameTo` 校验剥离。
+ *    - 踩坑 2：使用 `openOutputStream(uri, "w")` 时，若新内容字节数小于旧内容，Android 底层不会截断多余字符，
+ *      导致文件尾部残留陈旧代码乱码。解决方案：强制使用 `"wt"`（Write + Truncate 截断模式）。
+ *    - 踩坑 3：不同系统提供者（如 DocumentsUI vs 厂商文件管理器）对原位改名支持度不同，设计三阶弹性降级容灾机制。
+ * =========================================================================================
+ */
+
+/**
+ * 本地挂载目录递归扫描结果实体
+ *
+ * @property title 代码片段标题（去除后缀的纯文件名）
+ * @property category 语法语言分类（如 "Kotlin", "Python"）
+ * @property content 代码正文字符串
+ * @property fileName 磁盘上的完整物理文件名（含后缀，如 "QuickSort.kt"）
+ * @property fileUriString 物理文件 SAF Uri 字符串
+ * @property lastModified 磁盘物理文件最后修改时间戳
+ * @property folderPath 相对于用户授权根目录的子目录相对路径（空字符串表示根目录）
+ */
 data class LocalFolderScanResult(
     val title: String,
     val category: String,
@@ -19,7 +53,7 @@ data class LocalFolderScanResult(
     val fileName: String,
     val fileUriString: String,
     val lastModified: Long,
-    val folderPath: String = "" // 相对于授权根目录的文件夹相对路径（空字符串表示根目录）
+    val folderPath: String = ""
 )
 
 /**
@@ -27,12 +61,15 @@ data class LocalFolderScanResult(
  *
  * 遵循 Android Storage Access Framework (SAF) 标准，利用 DocumentFile 在用户授权的文件夹树下进行
  * 零权限违规、全隔离的本地文件读写与双向同步，零卡顿流式 IO。
- * 现已全面打通多层子文件夹（Subdirectory）树状映射与递归索引。
+ * 全面打通多层子文件夹（Subdirectory）树状映射与递归索引。
  */
 class LocalDiskStorageService(private val context: Context) {
 
     /**
      * 对用户选定的文件夹树 Uri 进行持久化授权保存
+     * 确保设备重启或应用被杀后，无需用户重复选定文件夹即可静默保持读写能力
+     *
+     * @param treeUri 用户通过 ACTION_OPEN_DOCUMENT_TREE 返回的根目录 Uri
      */
     fun takePersistablePermissions(treeUri: Uri) {
         val takeFlags: Int = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
@@ -44,7 +81,9 @@ class LocalDiskStorageService(private val context: Context) {
     }
 
     /**
-     * 释放持久化授权
+     * 主动释放已持久化的文件夹读写授权（解绑时调用）
+     *
+     * @param treeUri 目标目录 Uri
      */
     fun releasePersistablePermissions(treeUri: Uri) {
         val releaseFlags: Int = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION

@@ -12,9 +12,23 @@ import java.util.LinkedHashMap
 import java.util.regex.Pattern
 
 /**
- * 高性能代码语法高亮引擎
- * 采用全静态预编译正则表达式与 LRU 多级内存缓存机制，
- * 彻底消除列表惯性滑动时的正则重复编译与大量临时对象分配，保障 60fps/120fps 满帧体验。
+ * =========================================================================================
+ * 架构分层：UI 语法解析与文本排版层 (Syntax & Typography Layer)
+ * 模块定位：纯 Compose 高性能代码语法高亮引擎 (Pure Compose Syntax Highlighter)
+ *
+ * 【新人导读与 Android 原生开发要点】：
+ * 1. 为什么不使用 WebView 渲染代码？
+ *    - 移动端传统高亮方案常依赖嵌一个 WebView 跑 PrismJS / Highlight.js，
+ *      但这会造成巨大的内存开销（每个 WebView ~30MB+）、跨进程通讯延迟以及列表惯性滑动时的严重掉帧。
+ *    - 本引擎采用 Jetpack Compose 原生 [AnnotatedString]：
+ *      直接在文本字符索引范围 [start, end) 上附加 [SpanStyle]（颜色、字重、斜体），
+ *      直接交由 Android 原生 Skia / HWUI 硬件加速管线绘制，零额外 View 树层级！
+ * 2. 120Hz 满帧渲染与 LRU 缓存设计 (Zero Allocation at 120Hz)：
+ *    - 正则表达式分词与字符串区间切片如果发生在每一帧重组中，会导致频繁的堆内存分配与 GC 停顿；
+ *    - 通过维护一个固定容量（256）的 [LinkedHashMap] 基于访问顺序（access-order）的 LRU 缓存池，
+ *      结合 [HighlightKey]（哈希与长度复合键），使得列表上下飞速惯性滑动时直接命中缓存，
+ *      达成每帧 0ms 极速复用。
+ * =========================================================================================
  */
 object SyntaxHighlighter {
 

@@ -45,6 +45,25 @@ import androidx.compose.ui.graphics.luminance
 import com.example.ui.theme.CardShapeLarge
 import com.example.ui.theme.tactileCardSurface
 
+/**
+ * 仪表盘核心资产概览巨幕看板 (StorageOverviewHero)
+ *
+ * 【架构设计与现代 Android 教学定位】
+ * 借鉴现代 Bento Grid（便当盒风格）设计语言：
+ * 1. **核心数据资产即时呈现**：
+ *    - 呈现代码片段总数、星标珍藏数、涵盖编程语言格式种类；
+ * 2. **云端 Git 拓扑微光指示徽章 (Pulse Glow Badge)**：
+ *    - 绿色呼吸微光表示云端已连接并处于待命/就绪状态，灰色表示未配置脱机工作；
+ * 3. **双重主题可靠性感知 (Theme Double-Check)**：
+ *    - 结合显式传入主题与 MaterialTheme surface 辉度双重校验，防止切主题瞬态出现色彩脱节。
+ *
+ * @param totalCount 当前本地存储的代码片段总数
+ * @param starredCount 标星收藏的代码总数
+ * @param formatsCount 涵盖的不同语言分类总数
+ * @param gitConfig 当前生效的 Git 远端配置实体
+ * @param modifier 外部布局修饰符
+ * @param isDarkTheme 是否处于深色主题
+ */
 @Composable
 fun StorageOverviewHero(
     totalCount: Int,

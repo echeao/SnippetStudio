@@ -14,6 +14,27 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/**
+ * =========================================================================================
+ * 架构分层：本地数据持久层 (Local Data Layer)
+ * 模块定位：偏好设置与安全凭证持久化仓库 (Preferences & Secrets Repository)
+ *
+ * 【新人导读与 Android 原生开发要点】：
+ * 1. 响应式偏好设计模式 (Reactive SharedPreferences)：
+ *    - 传统的 Android [SharedPreferences] 仅支持同步的键值读取，在配合 Jetpack Compose 时，
+ *      无法在数值改变时自发通知 UI 重组。
+ *    - 本类通过为每个配置项挂载一个内部 [MutableStateFlow] 并向外暴露只读的 [StateFlow]，
+ *      在 `apply()` 写入磁盘的同时发射新状态，使 Compose 组件（如 `collectAsState()`）能够实时捕获配置变更。
+ * 2. 异步提交规范 (`apply()` vs `commit()`)：
+ *    - 所有写入操作强制使用 `apply()`（异步提交到后台磁盘 IO 线程），
+ *      严禁使用会阻塞当前调用线程导致主线程掉帧甚至 ANR 的 `commit()`。
+ * 3. 离线优先中的“墓碑机制” (Tombstone Pattern)：
+ *    - 在弱网或离线环境下，若用户在本地删除了某个已同步至 GitHub 的代码片段，系统不能简单将其擦除；
+ *    - 否则当下一次从云端执行 `Pull` 拉取时，由于云端仍存在该文件，会导致已删除的代码“死而复生”；
+ *    - 本类通过持久化保存“待清理墓碑集合”（[pending_remote_deletions]），
+ *      确保在下一次联网同步时，将删除意图传达给 GitHub API 并在远端彻底销毁。
+ * =========================================================================================
+ */
 class GitPreferences(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("snippet_git_prefs", Context.MODE_PRIVATE)
 
@@ -152,6 +173,11 @@ class GitPreferences(context: Context) {
         }
     }
 
+    /**
+     * 持久化保存最新的 GitHub 账户与同步配置
+     *
+     * @param config 包含 PAT 令牌、用户名与仓库信息的 [GitConfig] 实体
+     */
     fun saveConfig(config: GitConfig) {
         prefs.edit()
             .putString("git_token", config.token)
@@ -171,41 +197,68 @@ class GitPreferences(context: Context) {
         _gitConfigFlow.value = config
     }
 
+    /**
+     * 保存代码语法高亮主题偏好
+     */
     fun saveTheme(theme: CodeThemeType) {
         prefs.edit().putString("app_code_theme", theme.name).apply()
         _themeFlow.value = theme
     }
 
+    /**
+     * 保存等宽字体排版偏好
+     */
     fun saveCodeFont(font: CodeFontType) {
         prefs.edit().putString("app_code_font", font.name).apply()
         _codeFontFlow.value = font
     }
 
+    /**
+     * 保存深浅色全局外观模式（跟随系统/明亮/深色）
+     */
     fun saveAppThemeMode(mode: AppThemeMode) {
         prefs.edit().putString("app_night_mode_setting", mode.name).apply()
         _appThemeModeFlow.value = mode
     }
 
+    /**
+     * 保存全景流光氛围渐变主题偏好
+     */
     fun saveAtmosphereTheme(theme: AtmosphereTheme) {
         prefs.edit().putString("app_atmosphere_theme_setting", theme.name).apply()
         _atmosphereThemeFlow.value = theme
     }
 
+    /**
+     * 保存文件列表紧凑模式开关偏好
+     */
     fun saveIsCompactView(isCompact: Boolean) {
         prefs.edit().putBoolean("files_is_compact_view", isCompact).apply()
         _isCompactViewFlow.value = isCompact
     }
 
+    /**
+     * 保存文件主架构布局（现代化视图 / 极客资源管理器树）
+     */
     fun saveFolderLayoutMode(mode: FolderLayoutMode) {
         prefs.edit().putString("files_folder_layout_mode", mode.name).apply()
         _folderLayoutModeFlow.value = mode
     }
 
+    /**
+     * 保存现代化视图下的子样式（手风琴折叠 / 画廊卡片）
+     */
     fun saveModernFolderStyle(style: ModernFolderStyle) {
         prefs.edit().putString("files_modern_folder_style", style.name).apply()
         _modernFolderStyleFlow.value = style
     }
 
+    /**
+     * 保存用户选定并授权的 SAF 物理根目录 Uri 与目录名称
+     *
+     * @param uriString DocumentFile tree Uri 字符串
+     * @param folderName 目录直观展示名称
+     */
     fun saveLocalFolder(uriString: String, folderName: String) {
         prefs.edit()
             .putString("local_folder_uri", uriString)
@@ -217,6 +270,9 @@ class GitPreferences(context: Context) {
         _isLocalFolderEnabledFlow.value = true
     }
 
+    /**
+     * 启用或停用物理本地磁盘同步模式
+     */
     fun setLocalFolderEnabled(enabled: Boolean) {
         prefs.edit().putBoolean("is_local_folder_enabled", enabled).apply()
         _isLocalFolderEnabledFlow.value = enabled
@@ -243,6 +299,9 @@ class GitPreferences(context: Context) {
         _isWordWrapFlow.value = enabled
     }
 
+    /**
+     * 解绑当前授权的本地文件夹
+     */
     fun clearLocalFolder() {
         prefs.edit()
             .remove("local_folder_uri")
@@ -254,6 +313,9 @@ class GitPreferences(context: Context) {
         _isLocalFolderEnabledFlow.value = false
     }
 
+    /**
+     * 清除本地存储的 GitHub 认证令牌与用户信息
+     */
     fun clearAuth() {
         prefs.edit()
             .remove("git_token")

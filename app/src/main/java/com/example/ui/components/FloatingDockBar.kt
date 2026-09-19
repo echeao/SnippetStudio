@@ -53,6 +53,27 @@ import com.example.ui.util.HapticStyle
 import com.example.ui.util.HyperOsSpringSpecs
 import com.example.ui.util.bouncyClickable
 
+/**
+ * 旗舰级悬浮微晶多功能导航底栏 (FloatingDockBar)
+ *
+ * 【架构设计与现代 Android 教学定位】
+ * 遵循现代移动系统（iOS Dynamic Island / HyperOS Dock）的人机交互美学：
+ * 1. **悬浮微晶气泡形态 (Floating Capsule Surface)**：
+ *    - 摒弃传统铺满底部的生硬底栏，采用带 0.75dp 迎光微晶高光切边的药丸形浮动容器；
+ *    - 高度贴合现代全面屏手机手势横条 (Home Bar)，自动向上抬升避让 `WindowInsets.navigationBars`；
+ * 2. **临界阻尼物理流体游标 (Critically Damped Pill)**：
+ *    - Tab 切换指示药丸采用 [HyperOsSpringSpecs.DockPill]，实现零超调（Zero Overshoot）极速流动吸附；
+ *    - 距离目标点 0.5px 时及时进入休眠收敛，辅助 120Hz LTPO 降频至 1Hz 深度节电；
+ * 3. **集成核心全局新建入口 (Add FAB Integration)**：
+ *    - 居中或顺手集成核心快捷新建按钮，支持单击新建与长按打开模板快捷面板。
+ *
+ * @param activeTab 当前激活选中的 Tab 索引（0: 仪表盘, 1: 文件库, 2: Git同步, 3: 设置）
+ * @param onTabSelected 选中目标 Tab 触发回调
+ * @param onAddClick 单击快速新建按钮回调
+ * @param onAddLongClick 长按新建按钮回调
+ * @param modifier 外部布局修饰符
+ * @param isDarkTheme 是否处于深色模式
+ */
 @Composable
 fun FloatingDockBar(
     activeTab: Int,

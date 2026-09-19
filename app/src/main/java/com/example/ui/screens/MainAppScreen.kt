@@ -61,10 +61,28 @@ import com.example.ui.util.rememberAppHaptics
 import com.example.ui.viewmodel.SnippetViewModel
 
 /**
- * 应用主屏幕架构 (MainAppScreen)
+ * =========================================================================================
+ * 架构分层：UI 顶层脚手架与导航挂载层 (Root UI & Navigation Host Layer)
+ * 模块定位：全应用主屏幕架构容器 (Root Composable Screen)
  *
- * 承载四大核心 Tab 页面的切换、全景微孔屏穿透渲染、沉浸式柔光背景光晕、
- * 底部浮动导航 Dock 栏、代码全屏编辑器/查看器以及快捷模板自定义管理模块。
+ * 【新人导读与 Android 原生开发要点】：
+ * 1. 状态提升模式 (State Hoisting)：
+ *    - 为什么将四个 Tab 的 `LazyListState`（[dashboardListState], [filesListState] 等）
+ *      统一提升并声明在 [MainAppScreen] 顶层？
+ *      若在各自 Tab 内部调用 `rememberLazyListState()`，一旦 Tab 被切换卸载，滚动偏移量会被彻底丢弃；
+ *      通过在父组件中提升状态，用户在不同 Tab 之间来回切换时，每个页面的滚动位置与视口状态均得到完美保持。
+ * 2. 硬件着色器缓存 (`Modifier.drawWithCache`)：
+ *    - 避免在每帧重绘循环中调用 `Brush.radialGradient(...)` 分配新对象；
+ *    - `drawWithCache` 会在布局尺寸未变时持久复用已创建的渐变着色器，
+ *      让 GPU 直接走硬件着色器渲染，从源头消灭 GC 压力，保障 Xiaomi 17 屏幕 120Hz 满帧不掉帧，
+ *      并在画面静止时让 LTPO 屏幕迅速回落至 1Hz 节能。
+ * 3. 弹窗与抽屉路由调度中枢：
+ *    - 作为全局单例 Dialog / ModalBottomSheet 的统一挂载点（代码查看器、全屏编辑、冲突裁决、
+ *      时光机快照恢复、极速新建抽屉），避免在深层子组件中重复声明导致窗口层级错乱。
+ * =========================================================================================
+ *
+ * @param viewModel 全局状态管理中枢实例
+ * @param isDarkTheme 当前应用/系统是否处于暗黑深色模式
  */
 @Composable
 fun MainAppScreen(

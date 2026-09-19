@@ -84,12 +84,22 @@ fun SettingSectionHeader(
 }
 
 /**
- * 设置页面分组大卡片 (SettingGroupCard)
- * 接入全应用统一触感卡片表面系统 (Tactile Card Surface System)：
- * 1. 纯白温润浮雕基底，在白昼模式下彻底去除生硬 1px 细边框；
- * 2. 24dp 旗舰级超椭圆大圆角，与主页 SnippetCard 保持绝对视觉一致；
- * 3. 漫反射环境暖调微光阴影，消除 Android 系统级发灰黑圈；
- * 4. 暗夜模式自适应纯黑关断与纳米微切边。
+ * 设置页面内嵌分组大卡片 (SettingGroupCard)
+ *
+ * 【架构设计与现代 Android 教学定位】
+ * 遵循 iOS 与 HyperOS 的 Grouped Inset List 设计范式：
+ * 1. **全应用统一触感卡片表面系统 (Tactile Card Surface System)**：
+ *    - 纯白温润浮雕基底，在白昼模式下彻底去除生硬的 1px 机械细边框；
+ *    - 24dp 旗舰级超椭圆连续大圆角，与主屏 SnippetCard 维持严格的全局视觉韵律；
+ * 2. **漫反射环境暖调微阴影**：
+ *    - 消除传统 Android 灰色粗糙投影，呈现更通透温润的层次浮空感；
+ * 3. **槽位设计 (Slot API)**：
+ *    - 接受 `@Composable ColumnScope.() -> Unit` 内容插槽，支持内嵌 [SettingRowItem]、
+ *      [SettingSwitchRow] 与 [SettingDivider] 无缝组合。
+ *
+ * @param modifier 外部布局修饰符
+ * @param isDarkTheme 是否处于深色主题
+ * @param content 卡片内部子项插槽作用域
  */
 @Composable
 fun SettingGroupCard(

@@ -6,9 +6,20 @@ import org.json.JSONObject
 import org.json.JSONTokener
 
 /**
- * 现代工业级轻量多语言代码格式化与缩进排版引擎
- * 支持将压缩单行或混乱排版的 HTML、CSS、JSON、JavaScript、Kotlin、Java 等代码
- * 自动拆行并重构为规范、优雅的阶梯层级缩进结构
+ * =========================================================================================
+ * 架构分层：算法引擎与语法处理层 (Syntax & Formatting Layer)
+ * 模块定位：零外部依赖轻量多语言代码美化与缩进格式化器 (Code Beautifier & Indentation Formatter)
+ *
+ * 【新人导读与 Android 原生开发要点】：
+ * 1. 移动端轻量格式化原则：
+ *    - 桌面端常用的 Prettier / clang-format 等工具依赖数十兆的本地二进制或 Node.js 环境，
+ *      无法且不适合直接内嵌到 Android 原生应用中；
+ *    - 本格式化器完全基于 Android 原生标准库与括号栈计数（Bracket Counter）算法，
+ *      针对不同语法形态（大括号语言、JSON 树、HTML/XML 标签闭合、SQL 关键字大写）实现极简重排。
+ * 2. 绝对数据安全与无损容灾原则 (Data Integrity Guard)：
+ *    - 无论格式化解析过程中遇到任何非预期符号或嵌套异常，统一采取「安全兜底」机制：
+ *      返回原始代码，绝对不允许因排版逻辑抛异常而破坏或裁减用户的珍贵代码内容！
+ * =========================================================================================
  */
 object CodeFormatter {
 
@@ -16,7 +27,7 @@ object CodeFormatter {
      * 根据目标编程语言对代码进行智能格式化
      *
      * @param code 原始代码文本
-     * @param language 代码所属语言类型
+     * @param language 代码所属语言类型 [CodeLanguage]
      * @param indentSpaces 每次缩进空格数（默认为 4）
      * @return 格式化与规范缩进后的代码
      */

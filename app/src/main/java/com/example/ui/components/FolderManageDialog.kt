@@ -49,7 +49,21 @@ import com.example.ui.theme.BrandRose
 import com.example.ui.util.rememberAppHaptics
 
 /**
- * 新建或重命名文件夹弹窗 (FolderEditDialog)
+ * 新建或重命名文件夹模态对话框 (FolderEditDialog)
+ *
+ * 【架构设计与现代 Android 教学定位】
+ * 移动端针对文件目录名称输入的人机工程学优化：
+ * 1. **软键盘自动升起与文本全选 (Focus & IME Auto-Pop)**：
+ *    - 挂载 [LaunchedEffect] 触发 [FocusRequester] 抢占输入焦点，无缝调出系统软键盘；
+ *    - 初始化设置光标 Selection 覆盖整个字符串，重命名时用户直接敲击即可快速替换，无需手动双击全选；
+ * 2. **目录路径合规性消毒 (Sanitization)**：
+ *    - 提交前自动调用 [SnippetEntity.sanitizeFolderName]，剥离非法路径字符（如 `/`、`\`、`:` 等），
+ *      确保物理落盘与跨平台 Git 兼容性安全。
+ *
+ * @param initialName 初始文件夹名称（重命名时传入原名，新建时为空）
+ * @param isRename 当前模式是否为重命名（决定文案与防重复检查）
+ * @param onDismiss 对话框取消关闭回调
+ * @param onConfirm 确认提交回调（返回合规清洗后的新文件夹名称）
  */
 @Composable
 fun FolderEditDialog(
@@ -204,7 +218,20 @@ fun FolderEditDialog(
 }
 
 /**
- * 删除/解散文件夹二次确认弹窗
+ * 文件夹删除与解散安全确认对话框 (DeleteFolderConfirmDialog)
+ *
+ * 【架构设计与现代 Android 教学定位】
+ * 在具有资产归属层级的移动应用中，针对容器删除场景提供防呆保护：
+ * 1. **双分支安全退出机制**：
+ *    - **仅解散文件夹 (Dissolve Only)**：保留所有包含的代码片段实体，仅将它们的外键/路径清空移至根目录，零数据损失；
+ *    - **级联彻底删除 (Cascade Delete)**：高危操作，连同内部所有代码文件一同彻底抹除；
+ * 2. **触觉与视觉警示梯度 (Haptic & Visual Gradient)**：
+ *    - 解散按钮使用主色（安全操作，轻触 `confirm` 微震）；
+ *    - 彻底删除使用高警示 BrandRose 洋红警示色（高危操作，触发 `heavy` 强重击阻尼震动）。
+ *
+ * @param folderName 目标操作的文件夹名称
+ * @param onDismiss 取消操作回调
+ * @param onConfirm 确认回调，参数 deleteSnippets: true 表示连同代码彻底删除，false 表示仅解散目录保留文件
  */
 @Composable
 fun DeleteFolderConfirmDialog(

@@ -13,21 +13,70 @@ import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
 import java.util.concurrent.TimeUnit
 
+/**
+ * =========================================================================================
+ * 架构分层：网络与远程同步层 (Remote Sync Engine Layer)
+ * 模块定位：GitHub 双向同步引擎与冲突检测器 (Git Bi-directional Sync Engine)
+ *
+ * 【新人导读与 Android 原生开发要点】：
+ * 1. 为什么移动端代码同步需要「乐观并发控制」(Optimistic Concurrency Control - OCC)？
+ *    - 开发者在多台设备（如手机、平板、桌面 IDE）上可能同时编辑同一个代码片段；
+ *    - 如果手机端盲目将本地内容 `PUT` 强推覆盖 GitHub 远端，会导致用户在桌面端刚提交的高精代码被无情抹掉；
+ *    - 解决方案：引入三方指纹防覆盖算法（3-Way SHA Fingerprinting）：
+ *      记录上次同步时的基准指纹 [SnippetEntity.baseSha]；
+ *      当本次尝试推送时，先向 GitHub 查询远端最新的 [remoteSha]：
+ *      a) 若 `remoteSha == baseSha`：说明期间远端没有任何并发修改，可安全推送；
+ *      b) 若 `remoteSha != baseSha` 且 `localSha != remoteSha`：判定为【真并发冲突 (True Conflict)】！
+ *         抛出 [GitConflictException]，携带云端最新代码暂存，交给 UI 层 [ConflictResolutionDialog] 供用户自主裁决。
+ * 2. 状态驱动密封类 (Sealed Class)：
+ *    - [SyncResult] 利用 Kotlin 密封类表达穷尽的结果状态（Success、Error、Conflict），
+ *      在 ViewModel 中通过 `when (result)` 语法可实现 100% 分支覆盖检查，无需 else 保底。
+ * 3. 网络协议与编码细节：
+ *    - Base64 编码必须指定 `Base64.NO_WRAP`，防止换行符破坏 JSON 序列化；
+ *    - 分页拉取（Pagination）防止超 30/50 条截断造成存量数据被误判删除；
+ *    - 仓库文件重命名在 Git REST 体系下通过「新路径写入 + 旧路径校验删除」的原子两阶段提交实现。
+ * =========================================================================================
+ */
+
+/**
+ * 同步操作结果密封类
+ */
 sealed class SyncResult {
+    /**
+     * 同步成功
+     * @property message 成功提示文案
+     * @property syncedCount 成功同步条目计数
+     */
     data class Success(val message: String, val syncedCount: Int) : SyncResult()
+
+    /**
+     * 同步失败
+     * @property message 失败原因摘要
+     */
     data class Error(val message: String) : SyncResult()
+
+    /**
+     * 发现版本冲突
+     * @property message 冲突警示文案
+     * @property conflictSnippets 发生冲突的代码片段列表
+     */
     data class Conflict(val message: String, val conflictSnippets: List<SnippetEntity>) : SyncResult()
 }
 
 /**
  * 远程冲突保护异常：当远端 SHA 与基准 SHA 不一致且本地也有修改时抛出，携带远端冲突代码供 UI 裁决
+ *
+ * @property message 异常描述
+ * @property conflictSnippet 注入了云端最新代码的片段实体
  */
 class GitConflictException(
     override val message: String,
     val conflictSnippet: SnippetEntity
 ) : Exception(message)
 
-
+/**
+ * GitHub 双向同步服务核心驱动类
+ */
 class GitSyncService {
 
     private val moshi = Moshi.Builder()

@@ -123,10 +123,40 @@ private enum class SettingsActiveSheet {
 }
 
 /**
- * 设置与偏好设置主页面 (SettingsTab)
- * 采用遵循 iOS/HyperOS 规范的 Grouped Inset List 分组内嵌列表结构，
- * 将零散繁杂的单卡片收敛为清晰的“外观”与“数据与存储”两大语义组，
- * 主题切换与字体切换收纳为底部 Sheet 弹窗，大幅提升视觉精致感与操作从容度。
+ * 设置与全局偏好配置中心 (SettingsTab)
+ *
+ * 【架构设计与现代 Android 教学定位】
+ * 本组件遵循 iOS Human Interface Guidelines 与 Xiaomi HyperOS 规范的 Grouped Inset List（内嵌分组列表）设计语言：
+ * 1. **互斥底部抽屉状态机 (Active Sheet State Machine)**：
+ *    - 针对复杂的层叠设置（氛围壁纸、代码着色主题、等宽代码字体、文件夹布局模式、全量数据导出），
+ *    - 摒弃了分散的布尔开关（避免多弹窗层叠冲突与手势穿透），通过单一枚举 [SettingsActiveSheet]
+ *      实现原子化互斥切换，彻底杜绝并发弹窗与内存泄漏。
+ * 2. **数据资产导出与 FileProvider 规范**：
+ *    - 支持将全量本地代码片段序列化为 JSON 规范备份包；
+ *    - 严格遵循 Android 7.0+ 严苛沙箱策略，通过 [FileProvider] 授予目标应用（如微信、邮件、网盘）
+ *      安全的只读临时 Uri 凭据，规避 `FileUriExposedException` 崩溃红线。
+ * 3. **Xiaomi 17 屏幕与硬件节能极致调校**：
+ *    - 主题切换提供跟随系统、浅色模式与【纯黑暗夜 (OLED Pure Black)】三种模式；
+ *    - 纯黑模式强制将发光二极管完全下电断开，配合 120Hz LTPO 静态 1Hz 降频，实现极致续航节电；
+ *    - 触觉反馈开关直接联动底层线性马达的原生振动原语驱动。
+ *
+ * @param uiState 全局 UI 状态聚合实体
+ * @param isDarkTheme 当前是否应用深色色彩系统
+ * @param onToggleThemeMode 快捷触发明暗主题翻转
+ * @param onSetAppThemeMode 设定明确的应用主题模式（跟随系统/浅色/纯黑）
+ * @param onSetAtmosphereTheme 设定全景流光氛围渐变主题
+ * @param onUpdateTheme 设定代码编辑器语法着色主题（VS Code / Monokai / GitHub 等）
+ * @param onUpdateCodeFont 设定代码编辑器等宽字体（JetBrains Mono / Fira Code 等）
+ * @param onSetFolderLayoutMode 设定文件夹排版结构（手风琴/现代画廊）
+ * @param onToggleHapticFeedback 开启/关闭系统微震触觉反馈
+ * @param onNavigateToSync 快捷路由跳转至 Git 同步中枢页面
+ * @param onLoadSampleSnippets 导入系统预置的多语言示范代码库
+ * @param onClearAllData 危险操作：清空本地全部数据库缓存
+ * @param onExportAllSnippets 全量代码备份导出触发回调
+ * @param onImportSnippetsFromJson 本地 JSON 备份数据恢复反序列化
+ * @param onResetToDefaults 重置全局偏好配置至出厂默认
+ * @param modifier 外部布局修饰符
+ * @param listState 外部提升的懒加载滚动状态，切页保持滚动偏移
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -159,15 +159,26 @@ fun parseTemplateColor(colorHex: String): Color {
 }
 
 /**
- * 快捷代码模板自定义管理模块弹窗
+ * 快捷代码模板全生命周期管理对话框 (TemplateManageDialog)
  *
- * 支持：
- * 1. 浏览当前所有模板列表（内置/自定义）；
- * 2. 新增自定义模板（名称、语言、描述、代码样板、主题色、图标）；
- * 3. 编辑已有模板内容；
- * 4. 删除自定义模板；
- * 5. 一键恢复出厂默认预设模板；
- * 6. 直接从弹窗基于模板创建片段。
+ * 【架构设计与现代 Android 教学定位】
+ * 移动端研发效能工具的核心：通过预设高频代码样板 (Boilerplate)，实现 1 秒创建规范项目：
+ * 1. **代码模板工厂模型 (Template Factory Pattern)**：
+ *    - 模板支持定义语言类别、标题、描述、预置样板代码段，并支持自定义矢量图标键与微晶十六进制主题色；
+ * 2. **内置预设与用户自定义数据隔离**：
+ *    - 内置模板具备系统级只读保护或优先排序，用户自定义模板支持灵活的增删改查 (CRUD)；
+ *    - 提供“一键重置默认模板”防呆自愈机制，防止用户误删内置模板后无法恢复；
+ * 3. **单向数据流与弹窗内分步导航**：
+ *    - 列表视图与模板编辑视图通过 [AnimatedContent] 实现类似页面推入滑出的横向位移过渡。
+ *
+ * @param templates 当前模板实体列表
+ * @param editingTemplate 当前被激活编辑的模板实体（可为 null）
+ * @param onDismiss 取消关闭弹窗回调
+ * @param onSaveTemplate 保存模板修改/新建回调
+ * @param onDeleteTemplate 删除指定模板回调
+ * @param onResetDefault 恢复出厂默认预设模板回调
+ * @param onUseTemplate 立即选用该模板创建新代码片段回调
+ * @param modifier 布局修饰符
  */
 @Composable
 fun TemplateManageDialog(

@@ -6,6 +6,25 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
+/**
+ * =========================================================================================
+ * 架构分层：数据模型层 (Data Model Layer)
+ * 模块定位：代码片段核心数据实体 (Room Entity & Compose Immutable Model)
+ *
+ * 【新人导读与 Android 原生开发要点】：
+ * 1. Room 实体设计：
+ *    - 使用 `@Entity` 注解声明 SQLite 关系表映射，通过 `tableName = "snippets"` 指定底层表名。
+ *    - 通过 `indices = [Index(value = ["folder_path"])]` 为文件夹路径添加 B-Tree 索引，
+ *      使得文件层级浏览与按目录过滤查询从全表线性扫描 O(N) 优化为索引二分查找 O(log N)。
+ * 2. Jetpack Compose 性能优化（@Immutable 契约）：
+ *    - 标注 `@Immutable` 告知 Compose 编译器当前 Data Class 实例化后所有字段均为只读（val），
+ *      且任何改变都会产生新实例。这使得 Compose 运行时能够进行高效的「智能重组跳过 (Smart Recomposition Skipping)」，
+ *      当列表项数据未发生实质变化时，避免冗余的 UI 树重绘，是保障 120Hz 满帧滚动的核心基石。
+ * 3. 架构模式与单一职责：
+ *    - 承载业务状态机：本地存储源（INTERNAL/LOCAL_DISK）、Git 同步状态（SYNCED/MODIFIED/ERROR）、
+ *      三向冲突检测基准（baseSha、conflictContent）与文件夹树映射。
+ * =========================================================================================
+ */
 @Immutable
 @Entity(
     tableName = "snippets",
@@ -14,59 +33,128 @@ import androidx.room.PrimaryKey
     ]
 )
 data class SnippetEntity(
+    /**
+     * 主键自增 ID：Room 自动维护主键生成（0 表示未持久化新记录）
+     */
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
     
+    /**
+     * 代码片段标题（如 "快速排序算法" 或 "Retrofit 拦截器配置"）
+     */
     val title: String,
     
-    val category: String, // Language name (e.g. Markdown, JavaScript, Kotlin, etc.)
+    /**
+     * 编程语言/语法分类名称（例如 "Kotlin", "Python", "Markdown", "JavaScript" 等）
+     * 映射到 [CodeLanguage] 枚举以决定高亮着色、物理文件后缀及代码嗅探规则
+     */
+    val category: String,
     
+    /**
+     * 代码片段主体正文内容（纯文本字符串）
+     */
     val content: String,
     
+    /**
+     * 是否加星收藏标记：作为快捷筛选器与列表优先排序的加权依据
+     */
     @ColumnInfo(name = "is_starred")
     val isStarred: Boolean = false,
     
+    /**
+     * 逗号分隔的标签字符串（例如 "android,compose,network"），用于灵活的多维分类与全文检索
+     */
     @ColumnInfo(name = "tags")
-    val tags: String = "", // Comma separated tags
+    val tags: String = "",
     
+    /**
+     * Git 同步状态枚举字符串：
+     * - "LOCAL_ONLY": 仅存在于本地，尚未关联或同步至 GitHub
+     * - "SYNCED": 本地内容与 GitHub 远端版本完全同频，无待提交修改
+     * - "MODIFIED": 本地内容在上次同步后发生修改，有待推送变更
+     * - "ERROR": 同步过程中发生网络或鉴权失败
+     */
     @ColumnInfo(name = "git_sync_status")
-    val gitSyncStatus: String = "LOCAL_ONLY", // "LOCAL_ONLY", "SYNCED", "MODIFIED", "ERROR"
+    val gitSyncStatus: String = "LOCAL_ONLY",
     
+    /**
+     * 绑定的 GitHub Gist 唯一标识码（若同步目标为 Gist 时有效）
+     */
     @ColumnInfo(name = "git_gist_id")
     val gitGistId: String? = null,
     
+    /**
+     * 上次成功同步到 Git 远端时的物理文件名（用于感知用户在本地重命名操作并驱动远端改名协议）
+     */
     @ColumnInfo(name = "git_file_name")
     val gitFileName: String? = null,
     
+    /**
+     * GitHub 远端代码网页访问链接 (HTML URL)，供一键跳转浏览器查看
+     */
     @ColumnInfo(name = "git_html_url")
     val gitHtmlUrl: String? = null,
     
+    /**
+     * 创建时间戳（毫秒级 Epoch 时间戳）
+     */
     @ColumnInfo(name = "created_at")
     val createdAt: Long = System.currentTimeMillis(),
     
+    /**
+     * 最近修改时间戳（毫秒级 Epoch 时间戳），用于按时间倒序排布
+     */
     @ColumnInfo(name = "updated_at")
     val updatedAt: Long = System.currentTimeMillis(),
     
+    /**
+     * 最近一次成功同步完成的时间戳
+     */
     @ColumnInfo(name = "last_synced_at")
     val lastSyncedAt: Long? = null,
 
+    /**
+     * 物理存储介质来源标记：
+     * - "INTERNAL": 应用专属沙盒数据库（私有存储，卸载时清除）
+     * - "LOCAL_DISK": 用户通过 Android SAF 授权挂载的外部存储文件夹（真实物理文件同步落盘）
+     */
     @ColumnInfo(name = "storage_source")
-    val storageSource: String = "INTERNAL", // "INTERNAL" 或 "LOCAL_DISK"
+    val storageSource: String = "INTERNAL",
 
+    /**
+     * SAF 物理文件的 Uri 字符串（仅当 [storageSource] == "LOCAL_DISK" 时有值）
+     */
     @ColumnInfo(name = "local_file_uri")
     val localFileUri: String? = null,
 
+    /**
+     * SAF 物理文件在磁盘上的实际文件名（含扩展名，如 "QuickSort.kt"）
+     */
     @ColumnInfo(name = "local_file_name")
     val localFileName: String? = null,
 
+    /**
+     * 所属层级相对文件夹路径（例如 "algorithms" 或 "backend/services"），
+     * 空字符串 "" 表示位于项目根目录未归档
+     */
     @ColumnInfo(name = "folder_path", defaultValue = "")
-    val folderPath: String = "", // 规范化相对路径，空字符串表示根目录或未归档
+    val folderPath: String = "",
 
+    /**
+     * 上次同步成功时远端 Git Blob 的 SHA-1 校验指纹。
+     * 【三向合并核心原理】：
+     * 当本地发起推送时，若远端当前文件的 SHA-1 与此 [baseSha] 不一致，
+     * 说明远端在此期间被第三方并发修改，系统将判定为冲突并阻断盲目强推覆盖。
+     */
     @ColumnInfo(name = "base_sha")
-    val baseSha: String? = null, // 上次同步成功时的 Git Blob SHA 基准指纹，用于三方防覆盖判断
+    val baseSha: String? = null,
 
+    /**
+     * 冲突发生时，拉取暂存的云端最新正文内容。
+     * 专用于驱动 UI 层 [ConflictResolutionDialog] 进行行级差异比对与裁决。
+     */
     @ColumnInfo(name = "conflict_content")
-    val conflictContent: String? = null // 发生冲突时云端拉回的最新代码暂存，用于驱动 Diff 差异对比组件
+    val conflictContent: String? = null
 ) {
     /**
      * 规范化后的纯净文件夹路径（去除首尾斜杠与非法空白，统一转换为 Linux/Git 格式的正斜杠）

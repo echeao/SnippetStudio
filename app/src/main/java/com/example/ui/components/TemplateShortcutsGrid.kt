@@ -47,10 +47,24 @@ import com.example.ui.util.bouncyClickable
 import com.example.ui.util.bouncyPress
 
 /**
- * 快捷代码模板双列自适应网格组件
+ * 快捷代码模板双列自适应平衡网格组件 (TemplateShortcutsGrid)
  *
- * 动态渲染数据库中的快捷代码模板，并在网格最后提供快捷「+ 自定义」入口卡片。
- * 点击模板卡片直接基于该模板创建代码片段，长按可呼出编辑/管理操作。
+ * 【架构设计与现代 Android 教学定位】
+ * 在仪表盘首页展示高频使用的代码脚手架入口：
+ * 1. **双列平衡排版算法 (Two-Column Balanced Grid)**：
+ *    - 遍历模板集合，按步长 2 成对渲染在 Row 中（每张卡片 `weight(1f)` 均分宽度）；
+ *    - 当模板总数为奇数时，智能将最后一个模板与「+ 自定义模板」虚线卡片配对同行并列，
+ *      彻底杜绝单项孤立占满整行导致的视觉失衡；
+ * 2. **点击与长按双手势驱动**：
+ *    - 单击立即选用该模板创建新代码片段；
+ *    - 长按触发编辑管理弹窗，支持微调模板正文与配色。
+ *
+ * @param templates 模板数据实体列表
+ * @param onSelectTemplate 选中模板创建代码回调
+ * @param onAddNewTemplate 点击末尾新建自定义模板卡片回调
+ * @param onLongClickTemplate 长按模板卡片触发管理回调
+ * @param modifier 外部布局修饰符
+ * @param isDarkTheme 是否处于深色主题
  */
 @Composable
 fun TemplateShortcutsGrid(

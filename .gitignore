@@ -20,5 +20,4 @@ docs
 *.bin
 *.sqlite
 dump_*.py
-
-
+preload.js

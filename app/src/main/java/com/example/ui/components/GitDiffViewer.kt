@@ -44,11 +44,25 @@ import com.example.ui.theme.BrandEmerald
 import com.example.ui.theme.BrandRose
 
 /**
- * 像 Git diff 一样清晰展示变更内容的沉浸式视窗 (GitDiffViewer)
- * 完美复刻 GitHub / VS Code 经典的 Unified Diff 样式：
- * 1. 顶部差异摘要条：统计新增行数（绿色 +X）与删除行数（红色 -Y）；
- * 2. 经典双轨行号（旧行号 / 新行号）；
- * 3. 精准红绿背景衬底，等宽字体横向滚动，暗黑 OLED 纯净黑关断像素。
+ * 现代代码差异比对视窗组件 (GitDiffViewer)
+ *
+ * 【架构设计与现代 Android 教学定位】
+ * 完美复刻 GitHub 与 VS Code 的标准 Unified Diff（统一差异比对）阅读体验：
+ * 1. **异步协程计算与 produceState 响应式桥接**：
+ *    - 当比对长达数千行的代码时，避免在主线程重组循环中执行 Myers LCS 算法；
+ *    - 使用 [produceState] 将计算自动分发至后台 `Dispatchers.Default` 线程池，
+ *      就绪后无缝推回 Compose 响应式流水线，主线程 120Hz 零卡顿；
+ * 2. **双轨行号几何对齐 (Dual-Track Line Numbers)**：
+ *    - 同时呈现原始旧行号与变更后新行号，精准标定变更位置；
+ * 3. **极客红绿色彩语义与 OLED 纯黑衬底**：
+ *    - 严格采用 [BrandEmerald] 翠绿与 [BrandRose] 洋红高光对比度色彩；
+ *    - 纯黑衬底配合 DCI-P3 广色域显示，契合 Xiaomi 17 视觉与功耗调校标准。
+ *
+ * @param oldText 原始基准版本文本内容
+ * @param newText 变更后的目标版本文本内容
+ * @param modifier 外部布局修饰符
+ * @param oldLabel 差异比对头部左侧版本名称（如“云端版本”）
+ * @param newLabel 差异比对头部右侧版本名称（如“本地版本”）
  */
 @Composable
 fun GitDiffViewer(

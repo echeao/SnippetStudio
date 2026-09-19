@@ -15,33 +15,85 @@ import kotlinx.coroutines.Dispatchers
 import com.example.data.model.SnippetSnapshotEntity
 import kotlinx.coroutines.launch
 
+/**
+ * =========================================================================================
+ * 架构分层：本地数据持久层 (Local Data Layer)
+ * 模块定位：Room 数据库核心中枢 (Room Database Hub)
+ *
+ * 【新人导读与 Android 原生开发要点】：
+ * 1. 什么是 Jetpack Room？
+ *    - Room 是 Google 官方推荐的 SQLite 对象关系映射 (ORM) 抽象库。
+ *    - 核心优势：
+ *      a) 编译期 SQL 语法静态检查（在 `ksp` / 编译阶段就捕获拼写错误，杜绝运行时 Crash）；
+ *      b) 原生支持响应式编程（直接返回 Kotlin Coroutines `Flow<T>`，当底层数据变更时自动向 UI 管道推流）；
+ *      c) 简化的数据库版本迁移 (Migration) 与事务抽象。
+ * 2. 数据库版本演进与平滑迁移 (Migration)：
+ *    - 随着业务迭代，表结构增加字段（如 [folder_path]、[base_sha]）或新增表（如 [snippet_snapshots]）；
+ *    - 编写无损 [Migration] 脚本，通过 SQL ALTER TABLE 增量更新，杜绝线上升级时清除用户本地数据。
+ * 3. 线程安全双重校验锁单例模式 (Double-Checked Locking Singleton)：
+ *    - 使用 `@Volatile` 关键字禁止 JVM 指令重排序，保证所有线程读取 [INSTANCE] 时始终看到最新已初始化对象；
+ *    - 通过 `synchronized(this)` 临界区防止多线程并发构建重复的 Database 实例，节省内存开销。
+ * =========================================================================================
+ */
 @Database(
     entities = [SnippetEntity::class, SyncHistoryEntity::class, SnippetTemplateEntity::class, SnippetSnapshotEntity::class],
     version = 6,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
+    /**
+     * 代码片段核心 DAO 接口
+     */
     abstract fun snippetDao(): SnippetDao
+
+    /**
+     * 同步与备份审计历史 DAO 接口
+     */
     abstract fun syncHistoryDao(): SyncHistoryDao
+
+    /**
+     * 快捷代码模板 DAO 接口
+     */
     abstract fun snippetTemplateDao(): SnippetTemplateDao
+
+    /**
+     * 代码版本快照时光机 DAO 接口
+     */
     abstract fun snippetSnapshotDao(): SnippetSnapshotDao
 
     companion object {
+        /**
+         * 进程内全局唯一数据库实例（@Volatile 确保跨 CPU 核心内存可见性）
+         */
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
+        /**
+         * 数据库版本 3 -> 4 升级迁移脚本：
+         * 为 snippets 表新增 folder_path 相对文件夹路径字段，默认值为空字符串
+         */
         val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE snippets ADD COLUMN folder_path TEXT NOT NULL DEFAULT ''")
             }
         }
 
+        /**
+         * 数据库版本 4 -> 5 升级迁移脚本：
+         * 为 folder_path 列建立 B-Tree 索引，将文件夹下钻层级查询提速至 O(log N)
+         */
         val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_snippets_folder_path ON snippets(folder_path)")
             }
         }
 
+        /**
+         * 数据库版本 5 -> 6 升级迁移脚本：
+         * 1. 新增 base_sha 校验指纹字段，支撑 Git 三向冲突检测；
+         * 2. 新增 conflict_content 字段，驱动冲突差异可视化裁决；
+         * 3. 动态创建 snippet_snapshots 轻量历史版本快照时光机表与外键索引。
+         */
         val MIGRATION_5_6 = object : Migration(5, 6) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE snippets ADD COLUMN base_sha TEXT DEFAULT NULL")
@@ -60,6 +112,13 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * 获取全局唯一的 AppDatabase 单例实例
+         *
+         * @param context Android 上下文对象（内部会自动转为 applicationContext 防内存泄漏）
+         * @param scope 绑定应用生命周期的协程作用域，用于执行建库回调与存量数据自愈
+         * @return 线程安全的 [AppDatabase] 单例
+         */
         fun getDatabase(context: Context, scope: CoroutineScope): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(

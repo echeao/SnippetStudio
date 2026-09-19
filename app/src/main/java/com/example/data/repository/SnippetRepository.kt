@@ -37,6 +37,29 @@ import com.example.data.local.SnippetSnapshotDao
 import com.example.data.model.SnippetSnapshotEntity
 import com.example.data.remote.GitConflictException
 
+/**
+ * =========================================================================================
+ * 架构分层：业务领域与数据仓库层 (Domain & Repository Layer)
+ * 模块定位：单一可信数据源核心中枢 (Single Source of Truth - SSOT Hub)
+ *
+ * 【新人导读与 Android 原生开发要点】：
+ * 1. 什么是仓库模式 (Repository Pattern)？
+ *    - 在 Google 官方应用架构指南（Guide to app architecture）中，Repository 协调不同的数据源：
+ *      a) 本地 Room 数据库（应用私有持久化）；
+ *      b) 本地磁盘文件（用户通过 Android SAF 授权挂载的外部目录）；
+ *      c) 云端 Git 远程仓库（GitHub Gist / GitHub Repo）；
+ *      d) 偏好配置（SharedPreferences / GitPreferences）。
+ *    - 对上层（ViewModel / UI）屏蔽所有底层 I/O、协议转化与多源同步的复杂度，向上暴露纯净的只读 Flow。
+ * 2. 协程并发与 SupervisorJob 异常隔离：
+ *    - `repositoryScope = CoroutineScope(Dispatchers.IO + SupervisorJob())`：
+ *      标准 CoroutineScope 中若一个子协程抛出未捕获异常，默认会导致整个 Scope 及其所有兄弟协程被级联取消（Cancellation）。
+ *      使用 [SupervisorJob]，某个后台任务（如静默自动同步失败）发生的异常被完全隔离，
+ *      绝对不会影响主业务数据写入或后续任务的调度。
+ * 3. 响应式冷流聚合 (`combine`)：
+ *    - 例如 [allFolders] 将来自数据库的持久化路径与用户临时创建的空目录流 [customFoldersFlow] 聚合，
+ *      彻底解决了虚拟空目录因尚未包含代码文件而被 SQLite DISTINCT 判定为空的 UI 易失性难题。
+ * =========================================================================================
+ */
 class SnippetRepository(
     private val snippetDao: SnippetDao,
     private val syncHistoryDao: SyncHistoryDao,

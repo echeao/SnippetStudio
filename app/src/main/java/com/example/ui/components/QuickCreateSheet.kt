@@ -98,7 +98,14 @@ import com.example.ui.util.rememberAppHaptics
 import kotlinx.coroutines.launch
 
 /**
- * 极速创建代码草稿模型
+ * 极速创建代码草稿数据载荷 (QuickCreateDraft)
+ *
+ * @property source 代码片段抓取来源（剪贴板嗅探、系统 Intent 分享、主屏浮动按钮等）
+ * @property title 启发式提取或用户输入的默认标题
+ * @property category 语法推断的语言分类（如 Kotlin、Python、Markdown）
+ * @property content 代码原始文本
+ * @property isStarred 初始是否标星收藏
+ * @property tags 关联标签字符串
  */
 data class QuickCreateDraft(
     val source: QuickSnippetSource,
@@ -112,12 +119,24 @@ data class QuickCreateDraft(
 /**
  * 极速归档微晶底抽屉 (QuickCreateSheet)
  *
- * 核心设计：
- * 1. 统一接入剪贴板探测与外部应用系统分享（ACTION_SEND），提供 3 秒极速归档体验；
- * 2. 贴合 Xiaomi 17 OLED 纯黑美学与 P3 广色域边框，迎光微晶高光切边；
- * 3. 启发式语言高亮显示与一键横向纠偏；
- * 4. 提供「⚡ 极速保存」直接入库与「✏️ 详细编辑」深入全屏编辑器双出口；
- * 5. 外部分享场景支持「保存后返回上一应用」选项。
+ * 【架构设计与现代 Android 教学定位】
+ * 作为移动端最高频的资产碎片捕获入口，本组件实现了一站式的闪电归档交互：
+ * 1. **系统级 Intent 分享与剪贴板双通道接入**：
+ *    - 响应 Android 原生 `Intent.ACTION_SEND` 外部调用，以及前台 resume 时的智能剪贴板代码特征探测；
+ *    - 配合启发式嗅探引擎，自动提取首行多级标题或首行代码作为默认标题，识别语言类型；
+ * 2. **3 秒极速归档流 (Fast Path vs Deep Path)**：
+ *    - **极速入库 (Fast Path)**：一键「⚡ 极速保存」，无需打开笨重的编辑器，直接写入 Room 数据库并同步物理文件，
+ *      如果是外部应用分享唤起，支持保存后自动调用 `finish()` 优雅返回前序宿主应用；
+ *    - **深度编辑 (Deep Path)**：一键「✏️ 详细编辑」，携当前草稿状态平滑过渡下钻至全屏编辑器。
+ * 3. **Xiaomi 17 屏幕美学与阻尼手势**：
+ *    - 贴合 Xiaomi 17 OLED 纯黑美学，四周采用 P3 广色域流光迎光切边；
+ *    - 支持跟手下拉滑脱手势与 [AppleSpringSpecs] 物理动量退场。
+ *
+ * @param draft 外部传入的草稿数据载荷
+ * @param onDismiss 关闭抽屉取消创建回调
+ * @param onSave 确认保存回调（提供回传调用宿主标识 returnToCaller）
+ * @param onOpenInFullEditor 下钻进入全功能全屏代码编辑器回调
+ * @param isDarkTheme 是否处于深色主题（null 则根据背景辉度自适应）
  */
 @Composable
 fun QuickCreateSheet(

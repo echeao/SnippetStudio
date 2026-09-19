@@ -137,8 +137,31 @@ fun formatSnippetDate(timestamp: Long): String {
 
 /**
  * 现代高阶玻璃态拟物风格代码卡片组件 (SnippetCard)
- * 采用 120Hz LTPO 极致性能调优架构与双层防透光微晶切边玻璃板，
- * 支持动态语法高亮、独立局部复制按钮与代码字体自由切换。
+ *
+ * 【架构设计与现代 Android 教学定位】
+ * 作为代码片段大图画廊的核心单元，本组件深度融入了现代工业级 UI 渲染标准：
+ * 1. **120Hz LTPO 零 GC 语法高亮预览**：
+ *    - 仅提取前 5~8 行有效代码进行轻量语法着色，并利用 LRU 缓存避免在瀑布流滚动时频繁分词；
+ *    - 使用 [drawWithCache] 硬件绘制阴影与高光，杜绝在每一帧绘制中动态分配临时 Brush 对象；
+ * 2. **昼夜双模自适应代码槽 (Day/Night Harmonious Gutter)**：
+ *    - 白昼浅色模式下自动切换为纯净白瓷微灰槽 ([PorcelainCodeGutter])，消除生硬的“黑白夹心”突兀感；
+ *    - 暗夜模式下采用纯粹黑曜石深度槽 ([DarkCodeGutter])，贴合 OLED 像素关断省电；
+ * 3. **丰富便捷的微交互操作链路**：
+ *    - 独立轻量复制代码按钮、星标收藏微动动画、更多操作上下文菜单（改名、移动目录、本地导出）。
+ *
+ * @param snippet 待渲染的代码片段数据实体
+ * @param themeType 语法高亮配色主题
+ * @param codeFont 渲染等宽字体
+ * @param onClick 点击卡片打开查看器回调
+ * @param onToggleStar 点击星标触发收藏回调
+ * @param onDelete 点击删除代码回调
+ * @param onCopy 点击复制源码回调
+ * @param onSyncGit 触发单文件 Git 同步
+ * @param onExportLocalFolder 导出至本地 SAF 物理目录
+ * @param onRename 极速原地重命名触发
+ * @param onMoveToFolder 归类移动至文件夹触发
+ * @param showFolderTag 是否在卡片头部显示文件夹徽章（下钻进入子目录时可智能降噪隐藏）
+ * @param modifier 外部布局修饰符
  */
 @Composable
 fun SnippetCard(

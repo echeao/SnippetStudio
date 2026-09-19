@@ -64,12 +64,22 @@ import com.example.ui.util.bouncyPress
 import com.example.ui.util.rememberAppHaptics
 
 /**
- * 极速重命名代码片段弹窗
+ * 极速重命名代码片段模态对话框 (RenameSnippetDialog)
  *
- * 遵循 Xiaomi 17 HyperOS 设计与触感规范：
- * 1. 解决用户无需进入繁重全屏编辑页，在卡片或查看模式下即可直接修改标题；
- * 2. 自动提示并保障手机本地文件夹内的物理文件（.md, .kt 等）同步重命名，杜绝内外名称脱节；
- * 3. 自动聚焦输入框并选中全部文本，软键盘回车键即时确认，大幅提升输入效率。
+ * 【架构设计与现代 Android 教学定位】
+ * 遵循 Xiaomi 17 与 HyperOS 人机工程学设计规范：
+ * 1. **免进编辑器的原地无痛改名 (In-Place Renaming)**：
+ *    - 用户在代码卡片长按或查看器菜单中即可直接唤起改名浮窗，无需经历销毁重组进入庞大的全屏编辑器；
+ * 2. **物理磁盘 SAF 文件名协同防脱节**：
+ *    - 界面自动呈现本地物理文件同步感知指示器；
+ *    - 保持文件扩展名（如 `.kt`、`.py`、`.md`）的智能推断与持久化，保障手机磁盘与云端 Git 路径绝对一致；
+ * 3. **软键盘回车即时确认 (IME Action Done)**：
+ *    - 自动聚焦 [FocusRequester] 并全选文本，软键盘配置 [ImeAction.Done]，单手敲击回车即可光速保存退出。
+ *
+ * @param snippet 待重命名的代码片段实体
+ * @param isLocalFolderActive 当前应用是否已挂载并启用了本地 SAF 物理金库同步
+ * @param onDismiss 取消对话框回调
+ * @param onConfirmRename 确认重命名回调（传入经清洗的新标题）
  */
 @Composable
 fun RenameSnippetDialog(
