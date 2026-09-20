@@ -22,6 +22,10 @@ import com.example.data.model.SnippetSnapshotEntity
 import com.example.data.model.SyncHistoryEntity
 import com.example.data.remote.GitConflictException
 import com.example.data.remote.SyncResult
+import com.example.data.local.AiPreferences
+import com.example.data.model.AiConfig
+import com.example.data.model.AiProvider
+import com.example.data.repository.AiAssistantRepository
 import com.example.data.repository.SnippetRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -180,7 +184,9 @@ data class SnippetUiState(
     /** 代码查看器与编辑器自动折行开关 */
     val isWordWrap: Boolean = false,
     /** 代码查看器与编辑器的空格渲染显示模式 (对标 VS Code) */
-    val whitespaceMode: CodeWhitespaceMode = CodeWhitespaceMode.NONE
+    val whitespaceMode: CodeWhitespaceMode = CodeWhitespaceMode.NONE,
+    /** AI 智能伴写配置实体 */
+    val aiConfig: AiConfig = AiConfig()
 )
 
 /**
@@ -306,6 +312,9 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
     // 彻底根除 31 个单体 Flow 混合扁平 Combine 造成的频繁 GC 与跨域震荡
     // =========================================================================
 
+    val aiPreferences = AiPreferences(application)
+    val aiRepository = AiAssistantRepository(aiPreferences)
+
     private data class PreferencesState(
         val gitConfig: GitConfig = GitConfig(),
         val currentTheme: CodeThemeType = CodeThemeType.TOKYO_NIGHT,
@@ -320,7 +329,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         val isLocalFolderEnabled: Boolean = false,
         val isHapticEnabled: Boolean = true,
         val isWordWrap: Boolean = false,
-        val whitespaceMode: CodeWhitespaceMode = CodeWhitespaceMode.NONE
+        val whitespaceMode: CodeWhitespaceMode = CodeWhitespaceMode.NONE,
+        val aiConfig: AiConfig = AiConfig()
     )
 
     private val preferencesStateFlow: StateFlow<PreferencesState> = combine(
@@ -337,7 +347,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         repository.isLocalFolderEnabledFlow,
         repository.isHapticEnabledFlow,
         repository.isWordWrapFlow,
-        repository.whitespaceModeFlow
+        repository.whitespaceModeFlow,
+        aiPreferences.aiConfigFlow
     ) { args: Array<Any?> ->
         PreferencesState(
             gitConfig = args[0] as GitConfig,
@@ -353,7 +364,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             isLocalFolderEnabled = args[10] as Boolean,
             isHapticEnabled = args[11] as Boolean,
             isWordWrap = args[12] as Boolean,
-            whitespaceMode = args[13] as CodeWhitespaceMode
+            whitespaceMode = args[13] as CodeWhitespaceMode,
+            aiConfig = args[14] as AiConfig
         )
     }.distinctUntilChanged().stateIn(
         scope = viewModelScope,
@@ -521,13 +533,48 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             currentSnapshots = modals.currentSnapshots,
             isHapticFeedbackEnabled = prefs.isHapticEnabled,
             isWordWrap = prefs.isWordWrap,
-            whitespaceMode = prefs.whitespaceMode
+            whitespaceMode = prefs.whitespaceMode,
+            aiConfig = prefs.aiConfig
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = SnippetUiState()
     )
+
+    fun updateAiConfig(config: AiConfig) {
+        aiPreferences.saveConfig(config)
+    }
+
+    fun updateAiApiKey(apiKey: String) {
+        aiPreferences.updateApiKey(apiKey)
+    }
+
+    fun updateAiProvider(provider: AiProvider) {
+        aiPreferences.updateProvider(provider)
+    }
+
+    fun updateAiModelName(modelName: String) {
+        aiPreferences.updateModelName(modelName)
+    }
+
+    fun updateAiCustomBaseUrl(baseUrl: String) {
+        aiPreferences.updateCustomBaseUrl(baseUrl)
+    }
+
+    fun toggleAiEnabled(enabled: Boolean) {
+        aiPreferences.toggleEnabled(enabled)
+    }
+
+    fun testAiConnection(onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val result = aiRepository.testConnection()
+            result.fold(
+                onSuccess = { onResult(true, it) },
+                onFailure = { onResult(false, it.localizedMessage ?: "连接失败") }
+            )
+        }
+    }
 
     fun toggleFilesViewMode() {
         val current = uiState.value.isCompactView

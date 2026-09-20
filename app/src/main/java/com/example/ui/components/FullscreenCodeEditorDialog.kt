@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import android.app.Activity
 import android.content.Context
+import com.example.ui.components.ai.AiCopilotSheet
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -50,6 +51,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import com.example.ui.components.icon.AppIcons
 import com.example.ui.components.icon.AnimatedStateIcon
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -96,6 +100,7 @@ import com.example.data.model.SnippetEntity
 import com.example.ui.syntax.CodeFormatter
 import com.example.ui.theme.BrandAmber
 import com.example.ui.theme.BrandBlue
+import com.example.ui.theme.BrandCyan
 import com.example.ui.util.HapticStyle
 import com.example.ui.util.bouncyClickable
 import com.example.ui.util.bouncyPress
@@ -221,6 +226,8 @@ fun FullscreenCodeEditorDialog(
     var isEditorPreviewMode by remember(selectedCategory) { mutableStateOf(false) }
     // 全屏巨幕预览模态框显隐状态
     var isFullscreenPreviewOpen by remember { mutableStateOf(false) }
+    // 🌟 AI 智能伴写微晶浮岛弹窗显隐状态
+    var isAiCopilotOpen by remember { mutableStateOf(false) }
     // 底层 Sora CodeEditor 控件弱引用缓存，用于执行撤销/重做与特定位置文本插入
     var editorRef by remember { mutableStateOf<CodeEditor?>(null) }
     // 语言下拉选单展开状态
@@ -313,9 +320,10 @@ fun FullscreenCodeEditorDialog(
     // 🌟 沉浸式同窗全景浮层根容器 (In-Window Overlay)：
     // 100% 充满宿主 Activity Window，与宿主共享同一个 Edge-to-Edge Window，
     // 完全涂覆 surface 纯净背景色，从物理根源彻底消灭原生 DialogWindow 带来的状态栏色差与镂空透视！
-    Surface(
-        modifier = Modifier
-            .fillMaxSize()
+    Box(modifier = Modifier.fillMaxSize()) {
+        Surface(
+            modifier = Modifier
+                .fillMaxSize()
             .graphicsLayer {
                 // 🚀 120Hz 满帧零 GC：纯 GPU 硬件图层位移、缩放与透明度变换，不触发 Compose Measure/Layout
                 val progress = animProgress.value
@@ -351,7 +359,7 @@ fun FullscreenCodeEditorDialog(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f, fill = false)
+                        modifier = Modifier.weight(1f)
                     ) {
                         IconButton(
                             onClick = {
@@ -382,98 +390,38 @@ fun FullscreenCodeEditorDialog(
                         )
                     }
 
-                    // 右侧工具快捷键组：时光机快照、折行、空格模式、排版、全屏预览与保存提交
+                    // 右侧高频快捷键组（4 槽位弹性布局）：AI 智能伴写、一键格式化、更多选项菜单、保存提交
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        // 快捷工具 1：本地历史快照时光机入口 (仅在编辑既有代码片段且支持快照时呈现)
-                        if (snippet != null && snippet.id > 0 && onOpenSnapshotHistory != null) {
-                            IconButton(
-                                onClick = {
-                                    haptics.tick()
-                                    onOpenSnapshotHistory(snippet)
-                                },
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .bouncyPress(scaleDown = 0.86f)
-                            ) {
-                                Icon(
-                                    imageVector = AppIcons.State.History,
-                                    contentDescription = "历史快照",
-                                    tint = BrandBlue,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
-                        }
-
-                        // 快捷工具 2：代码自动折行开关（在长行自动断行与水平自由滑动之间切换）
+                        // 快捷工具 1：🌟 AI 智能伴写（核心常驻，采用 Material 官方 AI 专用星芒矢量图标 AutoAwesome）
                         IconButton(
                             onClick = {
-                                haptics.tick()
-                                val next = !isWordWrap
-                                if (onToggleWordWrap != null) {
-                                    onToggleWordWrap()
-                                } else {
-                                    preferences.saveIsWordWrap(next)
-                                }
-                                Toast.makeText(
-                                    context,
-                                    if (next) "已开启自动折行" else "已开启横向滚动",
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                haptics.quickRise()
+                                isAiCopilotOpen = true
                             },
                             modifier = Modifier
                                 .size(34.dp)
                                 .bouncyPress(scaleDown = 0.86f)
-                                .testTag("editor_btn_word_wrap")
+                                .testTag("editor_btn_ai_copilot")
                         ) {
                             Icon(
-                                imageVector = AppIcons.Editor.WrapText,
-                                contentDescription = "折行切换",
-                                tint = if (isWordWrap) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                imageVector = Icons.Outlined.AutoAwesome,
+                                contentDescription = "AI 智能伴写",
+                                tint = BrandCyan,
                                 modifier = Modifier.size(19.dp)
                             )
                         }
 
-                        // 快捷工具 2.5：代码空格显示模式切换 (对标 VS Code)
-                        IconButton(
-                            onClick = {
-                                haptics.tick()
-                                if (onCycleWhitespaceMode != null) {
-                                    onCycleWhitespaceMode()
-                                } else {
-                                    val next = whitespaceMode.cycleNext()
-                                    preferences.saveWhitespaceMode(next)
-                                    Toast.makeText(
-                                        context,
-                                        "空格显示：${next.displayName}",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                            },
-                            modifier = Modifier
-                                .size(34.dp)
-                                .bouncyPress(scaleDown = 0.86f)
-                                .testTag("editor_btn_whitespace_mode")
-                        ) {
-                            val isWhitespaceActive = whitespaceMode != CodeWhitespaceMode.NONE
-                            Icon(
-                                imageVector = if (isWhitespaceActive) AppIcons.Editor.Whitespace.filled else AppIcons.Editor.Whitespace.outlined,
-                                contentDescription = "空格显示模式: ${whitespaceMode.displayName}",
-                                tint = if (isWhitespaceActive) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-
-                        // 快捷工具 3：一键代码格式化与缩进对齐美化 (CodeFormatter)
+                        // 快捷工具 2：一键代码格式化与缩进对齐美化 (CodeFormatter)
                         IconButton(
                             onClick = {
                                 haptics.confirm()
                                 val targetLang = CodeLanguage.fromDisplayName(selectedCategory)
                                 val formatted = CodeFormatter.format(content, targetLang)
                                 content = formatted
-                                Toast.makeText(context, "✨ 代码已格式化排版", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "代码已完成排版优化", Toast.LENGTH_SHORT).show()
                             },
                             modifier = Modifier
                                 .size(34.dp)
@@ -488,23 +436,158 @@ fun FullscreenCodeEditorDialog(
                             )
                         }
 
-                        // 快捷工具 4：全屏纯净预览巨幕
-                        IconButton(
-                            onClick = {
-                                haptics.tick()
-                                isFullscreenPreviewOpen = true
-                            },
-                            modifier = Modifier
-                                .size(34.dp)
-                                .bouncyPress(scaleDown = 0.86f)
-                                .testTag("editor_btn_fullscreen")
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.Editor.Fullscreen.outlined,
-                                contentDescription = "全屏预览",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
-                            )
+                        // 快捷工具 3：更多视图与辅助配置（收拢历史快照、自动折行、空格模式、全屏预览）
+                        var isMoreMenuExpanded by remember { mutableStateOf(false) }
+                        Box {
+                            IconButton(
+                                onClick = {
+                                    haptics.tick()
+                                    isMoreMenuExpanded = true
+                                },
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .bouncyPress(scaleDown = 0.86f)
+                                    .testTag("editor_btn_more")
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.Action.More.outlined,
+                                    contentDescription = "更多选项",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+
+                            DropdownMenu(
+                                expanded = isMoreMenuExpanded,
+                                onDismissRequest = { isMoreMenuExpanded = false },
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(MaterialTheme.colorScheme.surface)
+                                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
+                            ) {
+                                // 历史快照时光机
+                                if (snippet != null && snippet.id > 0 && onOpenSnapshotHistory != null) {
+                                    DropdownMenuItem(
+                                        text = { Text("历史快照时光机", fontSize = 13.sp) },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = AppIcons.State.History,
+                                                contentDescription = null,
+                                                tint = BrandBlue,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        },
+                                        onClick = {
+                                            isMoreMenuExpanded = false
+                                            haptics.tick()
+                                            onOpenSnapshotHistory(snippet)
+                                        }
+                                    )
+                                }
+
+                                // 自动折行切换
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text("自动折行", fontSize = 13.sp)
+                                            Spacer(modifier = Modifier.width(16.dp))
+                                            Text(
+                                                text = if (isWordWrap) "开启" else "关闭",
+                                                fontSize = 11.5.sp,
+                                                color = if (isWordWrap) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = AppIcons.Editor.WrapText,
+                                            contentDescription = null,
+                                            tint = if (isWordWrap) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        isMoreMenuExpanded = false
+                                        haptics.tick()
+                                        val next = !isWordWrap
+                                        if (onToggleWordWrap != null) {
+                                            onToggleWordWrap()
+                                        } else {
+                                            preferences.saveIsWordWrap(next)
+                                        }
+                                        Toast.makeText(
+                                            context,
+                                            if (next) "已开启自动折行" else "已开启横向滚动",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                )
+
+                                // 空格显示模式循环切换
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text("空格显示", fontSize = 13.sp)
+                                            Spacer(modifier = Modifier.width(16.dp))
+                                            Text(
+                                                text = whitespaceMode.displayName,
+                                                fontSize = 11.5.sp,
+                                                color = if (whitespaceMode != CodeWhitespaceMode.NONE) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    },
+                                    leadingIcon = {
+                                        val isWhitespaceActive = whitespaceMode != CodeWhitespaceMode.NONE
+                                        Icon(
+                                            imageVector = if (isWhitespaceActive) AppIcons.Editor.Whitespace.filled else AppIcons.Editor.Whitespace.outlined,
+                                            contentDescription = null,
+                                            tint = if (isWhitespaceActive) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        isMoreMenuExpanded = false
+                                        haptics.tick()
+                                        if (onCycleWhitespaceMode != null) {
+                                            onCycleWhitespaceMode()
+                                        } else {
+                                            val next = whitespaceMode.cycleNext()
+                                            preferences.saveWhitespaceMode(next)
+                                            Toast.makeText(
+                                                context,
+                                                "空格显示：${next.displayName}",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    }
+                                )
+
+                                // 全屏纯净网页预览
+                                DropdownMenuItem(
+                                    text = { Text("全屏网页预览", fontSize = 13.sp) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = AppIcons.Editor.Fullscreen.outlined,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        isMoreMenuExpanded = false
+                                        haptics.tick()
+                                        isFullscreenPreviewOpen = true
+                                    }
+                                )
+                            }
                         }
 
                         // 快捷工具 5：保存主操作按钮 —— 激发 success 触感并执行退场与落盘保存
@@ -1041,6 +1124,55 @@ fun FullscreenCodeEditorDialog(
             onSyncGit = { },
             onToast = { }
         )
+    }
+
+    // 🌟 AI 智能伴写悬浮微晶浮岛弹窗挂载
+    if (isAiCopilotOpen) {
+        val aiViewModel = remember {
+            val aiPrefs = com.example.data.local.AiPreferences(context)
+            val aiRepo = com.example.data.repository.AiAssistantRepository(aiPrefs)
+            com.example.ui.viewmodel.AiAssistantViewModel(aiRepo)
+        }
+        val targetSnippetCode = remember(content, editorRef) {
+            val ed = editorRef
+            if (ed != null && ed.cursor.isSelected) {
+                try {
+                    val selText = ed.text.subSequence(ed.cursor.left, ed.cursor.right).toString()
+                    if (selText.isNotBlank()) selText else content
+                } catch (_: Exception) {
+                    content
+                }
+            } else {
+                content
+            }
+        }
+
+        AiCopilotSheet(
+            viewModel = aiViewModel,
+            currentCode = targetSnippetCode,
+            currentLanguage = selectedCategory,
+            onDismiss = { isAiCopilotOpen = false },
+            onInsertCode = { textToInsert ->
+                editorRef?.let { ed ->
+                    try {
+                        ed.insertText(textToInsert, textToInsert.length)
+                    } catch (_: Exception) {
+                        content += "\n$textToInsert"
+                    }
+                } ?: run {
+                    content += "\n$textToInsert"
+                }
+                Toast.makeText(context, "已插入 AI 生成内容", Toast.LENGTH_SHORT).show()
+            },
+            onReplaceCode = { newCode ->
+                content = newCode
+                editorRef?.setText(newCode)
+            },
+            onOpenSettings = {
+                Toast.makeText(context, "请前往主界面「设置」选项卡配置 AI 凭证", Toast.LENGTH_LONG).show()
+            }
+        )
+    }
     }
 }
 

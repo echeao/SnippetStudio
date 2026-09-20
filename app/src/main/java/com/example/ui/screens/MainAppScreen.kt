@@ -527,6 +527,12 @@ fun MainAppScreen(
                         },
                         onToast = { msg ->
                             viewModel.showToast(msg)
+                        },
+                        onUpdateAiConfig = { config ->
+                            viewModel.updateAiConfig(config)
+                        },
+                        onTestAiConnection = { callback ->
+                            viewModel.testAiConnection(callback)
                         }
                     )
                 }

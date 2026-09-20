@@ -22,6 +22,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import com.example.data.model.AiConfig
+import com.example.data.model.AiProvider
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,6 +50,9 @@ import com.example.ui.components.icon.AppIcons
 import com.example.ui.components.icon.AppIconBadge
 import com.example.ui.components.icon.IconBadgeSize
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +61,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import com.example.ui.theme.BrandAmber
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -177,6 +188,8 @@ fun SettingsTab(
     onLoadSampleSnippets: () -> Unit = {},
     onClearAllData: () -> Unit,
     onToast: (String) -> Unit,
+    onUpdateAiConfig: (AiConfig) -> Unit = {},
+    onTestAiConnection: (((Boolean, String) -> Unit) -> Unit) = {},
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState()
 ) {
@@ -595,6 +608,356 @@ fun SettingsTab(
                     onClick = onLoadSampleSnippets,
                     modifier = Modifier.testTag("btn_load_sample_snippets")
                 )
+            }
+        }
+
+        // ==========================================
+        // 分组四：AI 智能伴写中枢 (AI Copilot Hub)
+        // 涵盖模型服务商切换、API Key 安全持久化与一键连通性测试
+        // ==========================================
+        item {
+            SettingSectionHeader(title = "AI 智能伴写 (Copilot)")
+
+            SettingGroupCard(isDarkTheme = isDarkTheme) {
+                // 1. AI 伴写总开关
+                SettingSwitchRow(
+                    title = "启用 AI 代码伴写",
+                    subtitle = if (uiState.aiConfig.isEnabled) {
+                        if (uiState.aiConfig.isReady) "已激活 ${uiState.aiConfig.provider.displayName} · ${uiState.aiConfig.modelName}"
+                        else "已开启服务，尚未填写有效的 API Key"
+                    } else {
+                        "已关闭代码分析、智能重构与排错建议"
+                    },
+                    icon = AppIcons.Editor.Format.outlined,
+                    iconTint = BrandCyan,
+                    checked = uiState.aiConfig.isEnabled,
+                    enabled = true,
+                    onCheckedChange = {
+                        haptics.confirm()
+                        onUpdateAiConfig(uiState.aiConfig.copy(isEnabled = !uiState.aiConfig.isEnabled))
+                    },
+                    modifier = Modifier.testTag("switch_ai_enabled")
+                )
+
+                AnimatedVisibility(
+                    visible = uiState.aiConfig.isEnabled,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        SettingDivider()
+
+                        // 2. 服务商选择（分段控制）
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                            Text(
+                                text = "模型服务商",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            val providers = listOf(
+                                AiProvider.DEEPSEEK to "DeepSeek",
+                                AiProvider.OPENAI to "OpenAI",
+                                AiProvider.CUSTOM to "自定义"
+                            )
+                            val selectedIdx = providers.indexOfFirst { it.first == uiState.aiConfig.provider }.coerceAtLeast(0)
+
+                            AppSegmentedControl(
+                                items = providers,
+                                selectedIndex = selectedIdx,
+                                onItemSelected = { idx ->
+                                    val newProvider = providers[idx].first
+                                    val newModel = if (newProvider != AiProvider.CUSTOM) newProvider.defaultModel else uiState.aiConfig.modelName
+                                    onUpdateAiConfig(uiState.aiConfig.copy(provider = newProvider, modelName = newModel))
+                                },
+                                itemLabel = { it.second }
+                            )
+                        }
+
+                        SettingDivider()
+
+                        // 3. API Key 输入与密码显隐切换
+                        var isApiKeyVisible by remember { mutableStateOf(false) }
+                        var apiKeyInput by remember(uiState.aiConfig.apiKey) { mutableStateOf(uiState.aiConfig.apiKey) }
+
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "API Key 凭证",
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = if (uiState.aiConfig.apiKey.isNotBlank()) "已就绪" else "未配置",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (uiState.aiConfig.apiKey.isNotBlank()) BrandEmerald else BrandAmber
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                BasicTextField(
+                                    value = apiKeyInput,
+                                    onValueChange = {
+                                        apiKeyInput = it
+                                        onUpdateAiConfig(uiState.aiConfig.copy(apiKey = it.trim()))
+                                    },
+                                    textStyle = TextStyle(
+                                        fontSize = 13.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    visualTransformation = if (isApiKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                                    cursorBrush = SolidColor(BrandBlue),
+                                    modifier = Modifier.weight(1f),
+                                    decorationBox = { inner ->
+                                        if (apiKeyInput.isEmpty()) {
+                                            Text(
+                                                text = "sk-xxxxxxxx...",
+                                                fontSize = 12.5.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                            )
+                                        }
+                                        inner()
+                                    }
+                                )
+
+                                IconButton(
+                                    onClick = {
+                                        haptics.tick()
+                                        isApiKeyVisible = !isApiKeyVisible
+                                    },
+                                    modifier = Modifier.size(24.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isApiKeyVisible) AppIcons.Settings.DarkMode.outlined else AppIcons.Settings.LightMode.outlined,
+                                        contentDescription = "切换可见性",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "凭证仅加密持久化保存在当前设备私有沙盒中，绝不上传第三方服务器",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                            )
+                        }
+
+                        // 自定义 Base URL（仅在选择自定义时展示）
+                        if (uiState.aiConfig.provider == AiProvider.CUSTOM) {
+                            SettingDivider()
+                            var customUrlInput by remember(uiState.aiConfig.customBaseUrl) { mutableStateOf(uiState.aiConfig.customBaseUrl) }
+                            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                Text(
+                                    text = "自定义 Base URL",
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    BasicTextField(
+                                        value = customUrlInput,
+                                        onValueChange = {
+                                            customUrlInput = it
+                                            onUpdateAiConfig(uiState.aiConfig.copy(customBaseUrl = it.trim()))
+                                        },
+                                        textStyle = TextStyle(
+                                            fontSize = 13.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        ),
+                                        cursorBrush = SolidColor(BrandBlue),
+                                        modifier = Modifier.weight(1f),
+                                        decorationBox = { inner ->
+                                            if (customUrlInput.isEmpty()) {
+                                                Text(
+                                                    text = "https://api.openai.com/v1/",
+                                                    fontSize = 12.5.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                                )
+                                            }
+                                            inner()
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        // 4. 模型名称选择与切换
+                        SettingDivider()
+                        var modelNameInput by remember(uiState.aiConfig.modelName) { mutableStateOf(uiState.aiConfig.modelName) }
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                            Text(
+                                text = "模型名称 (Model Identifier)",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            // 预设模型快捷药丸按钮
+                            if (uiState.aiConfig.provider.supportedModels.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    uiState.aiConfig.provider.supportedModels.forEach { model ->
+                                        val isSelected = uiState.aiConfig.modelName.equals(model, ignoreCase = true)
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = if (isSelected) BrandCyan.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                                            border = androidx.compose.foundation.BorderStroke(
+                                                0.8.dp,
+                                                if (isSelected) BrandCyan else MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
+                                            ),
+                                            modifier = Modifier.bouncyClickable(
+                                                scaleDown = 0.94f,
+                                                hapticStyle = HapticStyle.TICK,
+                                                onClick = {
+                                                    onUpdateAiConfig(uiState.aiConfig.copy(modelName = model))
+                                                }
+                                            )
+                                        ) {
+                                            Text(
+                                                text = model,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (isSelected) BrandCyan else MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
+                            }
+
+                            // 自由编辑模型名输入框
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                BasicTextField(
+                                    value = modelNameInput,
+                                    onValueChange = {
+                                        modelNameInput = it
+                                        onUpdateAiConfig(uiState.aiConfig.copy(modelName = it.trim()))
+                                    },
+                                    textStyle = TextStyle(
+                                        fontSize = 13.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    cursorBrush = SolidColor(BrandBlue),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+
+                        SettingDivider()
+
+                        // 5. 一键连通性测试 (Test Connection)
+                        var isTesting by remember { mutableStateOf(false) }
+                        var testResultText by remember { mutableStateOf<String?>(null) }
+                        var isTestSuccess by remember { mutableStateOf(false) }
+
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "连通性握手验证",
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = "测试当前 Base URL 与 API Key 是否有效",
+                                        fontSize = 11.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+
+                                FilledTonalButton(
+                                    onClick = {
+                                        haptics.tick()
+                                        isTesting = true
+                                        testResultText = null
+                                        onTestAiConnection { success, message ->
+                                            isTesting = false
+                                            isTestSuccess = success
+                                            testResultText = message
+                                            if (success) haptics.confirm() else haptics.heavy()
+                                        }
+                                    },
+                                    enabled = !isTesting && uiState.aiConfig.apiKey.isNotBlank(),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .height(34.dp)
+                                        .bouncyPress(scaleDown = 0.92f)
+                                ) {
+                                    if (isTesting) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(14.dp),
+                                            strokeWidth = 2.dp,
+                                            color = BrandBlue
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("测试中...", fontSize = 12.sp)
+                                    } else {
+                                        Text("测试连接", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+
+                            testResultText?.let { result ->
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = result,
+                                    fontSize = 11.5.sp,
+                                    color = if (isTestSuccess) BrandEmerald else BrandRose,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background((if (isTestSuccess) BrandEmerald else BrandRose).copy(alpha = 0.1f))
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                        .fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
