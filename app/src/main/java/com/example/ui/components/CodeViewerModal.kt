@@ -74,7 +74,9 @@ import com.example.data.model.SnippetEntity
 import com.example.ui.syntax.SyntaxHighlighter
 import com.example.ui.theme.BrandAmber
 import com.example.ui.theme.BrandBlue
+import com.example.ui.theme.BrandCyan
 import com.example.ui.theme.BrandEmerald
+import com.example.ui.components.ai.AiCopilotSheet
 import com.example.ui.util.HapticStyle
 import com.example.ui.util.bouncyClickable
 import com.example.ui.util.bouncyPress
@@ -199,6 +201,11 @@ fun CodeViewerModal(
         mutableStateOf(false)
     }
 
+    // 🌟 AI 智能伴写悬浮/全屏视窗显隐控制器（非编辑模式免切换直达）
+    var isAiCopilotOpen by remember(snippet.id) {
+        mutableStateOf(false)
+    }
+
     // 更多操作下拉菜单显隐控制器
     var isMenuExpanded by remember { mutableStateOf(false) }
     // 注入触觉反馈调度器
@@ -244,25 +251,59 @@ fun CodeViewerModal(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // 左侧：语言与存储状态一体化双段微晶胶囊（统一锁定 28dp 高度、10dp 圆角，点击右段直达历史时光机）
-                UnifiedLanguageStatusCapsule(
-                    category = snippet.category,
-                    snippet = snippet,
-                    onStatusClick = {
-                        if (onOpenSnapshotHistory != null) {
-                            haptics.tick()
-                            onOpenSnapshotHistory(snippet)
-                        } else {
-                            haptics.subtle()
+                // 左侧：语言与存储状态一体化双段微晶胶囊（增加 weight 保护，防止大字号或长语言名挤占右侧操作区）
+                Box(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .padding(end = 6.dp)
+                ) {
+                    UnifiedLanguageStatusCapsule(
+                        category = snippet.category,
+                        snippet = snippet,
+                        onStatusClick = {
+                            if (onOpenSnapshotHistory != null) {
+                                haptics.tick()
+                                onOpenSnapshotHistory(snippet)
+                            } else {
+                                haptics.subtle()
+                            }
                         }
-                    }
-                )
+                    )
+                }
 
-                // 右侧核心操作组：统一 34dp 高度对称微晶基座 [○ ⛶ 全屏] + [⬭ ✎ 编辑] + [○ ⋮ 更多]
+                // 右侧核心操作组：统一 34dp 高度紧致微晶操作台 [○ ✨ AI] + [○ ⛶ 全屏] + [⬭ ✎ 编辑] + [○ ⋮ 更多]
+                // 间距锁定 6dp，总宽仅 168dp，在 Xiaomi 17（332dp 可用区）下余留 164dp，绝对不换行
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    // 🌟 动作 0：AI 智能伴写（非编辑模式免进入直接呼出，带 BrandCyan 科技渐变微晶光晕）
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(BrandCyan.copy(alpha = 0.16f))
+                            .border(
+                                0.6.dp,
+                                BrandCyan.copy(alpha = 0.35f),
+                                CircleShape
+                            )
+                            .clickable {
+                                haptics.quickRise()
+                                isAiCopilotOpen = true
+                            }
+                            .bouncyPress(scaleDown = 0.86f)
+                            .testTag("viewer_ai_copilot_btn"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Editor.Format.outlined,
+                            contentDescription = "AI 智能伴写",
+                            tint = BrandCyan,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+
                     // 动作 1：全屏沉浸阅读（34dp 圆形微晶底座，触发 quickRise 微震）
                     Box(
                         modifier = Modifier
@@ -302,7 +343,7 @@ fun CodeViewerModal(
                                 containerColor = BrandAmber.copy(alpha = 0.2f),
                                 contentColor = BrandAmber
                             ),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp, vertical = 0.dp),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                             modifier = Modifier
                                 .height(34.dp)
                                 .bouncyPress(scaleDown = 0.90f)
@@ -310,10 +351,10 @@ fun CodeViewerModal(
                             Icon(
                                 imageVector = AppIcons.State.Warning,
                                 contentDescription = null,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(13.dp)
                             )
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text("裁决冲突", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.width(2.dp))
+                            Text("冲突", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -333,7 +374,7 @@ fun CodeViewerModal(
                             0.6.dp,
                             MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
                         ),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 11.dp, vertical = 0.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                         modifier = Modifier
                             .height(34.dp)
                             .bouncyPress(scaleDown = 0.90f)
@@ -342,10 +383,10 @@ fun CodeViewerModal(
                         Icon(
                             imageVector = AppIcons.Action.Edit.outlined,
                             contentDescription = null,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(13.5.dp)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("编辑", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text("编辑", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
 
                     // 3. 优雅收拢的更多操作菜单（34dp 圆形微晶底座，与全屏按钮左右对仗呼应）
@@ -391,6 +432,20 @@ fun CodeViewerModal(
                                     RoundedCornerShape(20.dp)
                                 )
                         ) {
+                            // 🌟 0. AI 智能伴写（微晶魔棒）
+                            DropdownMenuItem(
+                                text = { Text("AI 智能伴写") },
+                                leadingIcon = {
+                                    Icon(AppIcons.Editor.Format.outlined, contentDescription = null, tint = BrandCyan)
+                                },
+                                onClick = {
+                                    isMenuExpanded = false
+                                    haptics.quickRise()
+                                    isAiCopilotOpen = true
+                                },
+                                modifier = Modifier.testTag("viewer_menu_ai_copilot")
+                            )
+
                             // 1. 复制操作
                             DropdownMenuItem(
                                 text = { Text(if (isMarkdownSnippet && isPreviewActive) "复制 Markdown 文本" else "复制代码") },
@@ -880,6 +935,55 @@ fun CodeViewerModal(
             onToggleStar = onToggleStar,
             onSyncGit = onSyncGit,
             onToast = onToast
+        )
+    }
+
+    // =======================================================================
+    // 步骤 4.8：AI 智能伴写微晶浮岛 / 沉浸全屏视窗挂载 (非编辑模式直达)
+    // 允许用户在非编辑查阅状态下直接呼出 AI 伴写展开解释、重构与测试生成，支持闭环自动落盘
+    // =======================================================================
+    if (isAiCopilotOpen) {
+        val aiViewModel = remember {
+            val aiPrefs = com.example.data.local.AiPreferences(context)
+            val aiRepo = com.example.data.repository.AiAssistantRepository(aiPrefs)
+            com.example.ui.viewmodel.AiAssistantViewModel(aiRepo)
+        }
+
+        AiCopilotSheet(
+            viewModel = aiViewModel,
+            fileName = snippet.title.ifBlank { "代码片段" },
+            currentCode = currentContent,
+            currentLanguage = snippet.category,
+            isSelection = false,
+            onDismiss = { isAiCopilotOpen = false },
+            onInsertCode = { textToInsert ->
+                val newContent = currentContent + "\n" + textToInsert
+                currentContent = newContent
+                onSave?.invoke(
+                    snippet.id,
+                    snippet.title,
+                    snippet.category,
+                    newContent,
+                    snippet.isStarred,
+                    snippet.tags
+                )
+                onToast("✨ 已追加插入 AI 代码并自动保存")
+            },
+            onReplaceCode = { newCode ->
+                currentContent = newCode
+                onSave?.invoke(
+                    snippet.id,
+                    snippet.title,
+                    snippet.category,
+                    newCode,
+                    snippet.isStarred,
+                    snippet.tags
+                )
+                onToast("✨ 已应用 AI 代码并自动保存")
+            },
+            onOpenSettings = {
+                // 打开设置提示
+            }
         )
     }
 }

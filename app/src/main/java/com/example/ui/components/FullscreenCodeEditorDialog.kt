@@ -1147,10 +1147,21 @@ fun FullscreenCodeEditorDialog(
             }
         }
 
+        // 🌟 判定当前伴写上下文是局部选区还是整篇代码
+        val isSelection = remember(editorRef, targetSnippetCode, content) {
+            editorRef?.cursor?.isSelected == true && targetSnippetCode != content
+        }
+        // 🌟 提取当前代码文件名/片段标题
+        val effectiveFileName = remember(title, snippet) {
+            if (title.isNotBlank()) title else snippet?.title ?: "代码片段"
+        }
+
         AiCopilotSheet(
             viewModel = aiViewModel,
+            fileName = effectiveFileName,
             currentCode = targetSnippetCode,
             currentLanguage = selectedCategory,
+            isSelection = isSelection,
             onDismiss = { isAiCopilotOpen = false },
             onInsertCode = { textToInsert ->
                 editorRef?.let { ed ->

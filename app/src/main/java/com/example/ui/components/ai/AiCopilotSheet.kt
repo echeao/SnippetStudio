@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -110,8 +111,10 @@ import kotlinx.coroutines.launch
 @Composable
 fun AiCopilotSheet(
     viewModel: AiAssistantViewModel,
+    fileName: String = "",
     currentCode: String,
     currentLanguage: String,
+    isSelection: Boolean = false,
     onDismiss: () -> Unit,
     onInsertCode: (code: String) -> Unit,
     onReplaceCode: (newCode: String) -> Unit,
@@ -216,45 +219,56 @@ fun AiCopilotSheet(
 
     // 🌟 全屏切换动画参数平滑插值
     val cornerRadius by animateDpAsState(
-        targetValue = if (isFullscreen) 20.dp else 30.dp,
+        targetValue = if (isFullscreen) 0.dp else 30.dp,
         animationSpec = HyperOsSpringSpecs.fluidBouncy(),
         label = "cornerRadius"
     )
     val horizontalPadding by animateDpAsState(
-        targetValue = if (isFullscreen) 10.dp else 16.dp,
+        targetValue = if (isFullscreen) 0.dp else 16.dp,
         animationSpec = HyperOsSpringSpecs.fluidBouncy(),
         label = "horizontalPadding"
     )
+    val bottomMargin by animateDpAsState(
+        targetValue = if (isFullscreen) 0.dp else floatingBottomPadding,
+        animationSpec = HyperOsSpringSpecs.fluidBouncy(),
+        label = "bottomMargin"
+    )
 
-    // 🌟 全屏同窗 Overlay 根容器（配置顶部状态栏避让，严禁任何像素顶穿前置挖孔）
+    // 🌟 全屏同窗 Overlay 根容器（全屏时 100% 满屏无缝铺展，浮岛时保留优雅悬浮阴影）
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.62f * animProgress.value))
+            .background(
+                if (isFullscreen) surfaceBg else Color.Black.copy(alpha = 0.62f * animProgress.value)
+            )
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                enabled = !isDismissing
+                enabled = !isDismissing && !isFullscreen
             ) {
                 haptics.tick()
                 dismissWithAnimation()
             }
-            .statusBarsPadding() // 🌟 绝对避让顶部状态栏与居中前置挖孔危险区
-            .padding(top = 10.dp) // 预留 10dp 悬浮安全呼吸区
-            .imePadding(),
+            .then(
+                if (isFullscreen) {
+                    Modifier
+                } else {
+                    Modifier
+                        .statusBarsPadding() // 浮岛模式避让状态栏与挖孔
+                        .padding(top = 10.dp)
+                        .imePadding()
+                }
+            ),
         contentAlignment = Alignment.BottomCenter
     ) {
         val islandModifier = if (isFullscreen) {
-            Modifier
-                .fillMaxSize()
-                .padding(horizontal = horizontalPadding)
-                .padding(bottom = floatingBottomPadding)
+            Modifier.fillMaxSize()
         } else {
             Modifier
                 .widthIn(max = 420.dp)
                 .fillMaxWidth()
                 .padding(horizontal = horizontalPadding)
-                .padding(bottom = floatingBottomPadding)
+                .padding(bottom = bottomMargin)
                 .heightIn(min = 300.dp, max = 590.dp)
         }
 
@@ -272,21 +286,38 @@ fun AiCopilotSheet(
                     indication = null,
                     enabled = false
                 ) {} // 拦截内部点击冒泡
-                .clip(RoundedCornerShape(cornerRadius))
-                .border(
-                    width = 1.dp,
-                    brush = specularBorderBrush,
-                    shape = RoundedCornerShape(cornerRadius)
+                .then(
+                    if (isFullscreen) {
+                        Modifier // 全屏模式去除圆角与边框，直角贴边铺满
+                    } else {
+                        Modifier
+                            .clip(RoundedCornerShape(cornerRadius))
+                            .border(
+                                width = 1.dp,
+                                brush = specularBorderBrush,
+                                shape = RoundedCornerShape(cornerRadius)
+                            )
+                    }
                 ),
             color = surfaceBg,
-            shadowElevation = 24.dp
+            shadowElevation = if (isFullscreen) 0.dp else 24.dp
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .then(
+                        if (isFullscreen) {
+                            Modifier
+                                .statusBarsPadding()
+                                .navigationBarsPadding()
+                                .imePadding()
+                                .padding(horizontal = 14.dp, vertical = 6.dp)
+                        } else {
+                            Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                        }
+                    )
             ) {
-                // 1. 顶部专业微晶标题栏与视窗模式控制组
+                // 1. 顶部专业微晶标题栏与视窗模式控制组 (全屏模式沉浸式 TopAppBar 呈现)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -296,28 +327,51 @@ fun AiCopilotSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(BrandCyan.copy(alpha = 0.15f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.Editor.Format.outlined,
-                                contentDescription = null,
-                                tint = BrandCyan,
-                                modifier = Modifier.size(17.dp)
-                            )
+                        if (isFullscreen) {
+                            // 全屏沉浸模式：左侧显示返回浮岛按键
+                            IconButton(
+                                onClick = {
+                                    haptics.tick()
+                                    isFullscreen = false
+                                },
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .bouncyPress(scaleDown = 0.88f)
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.Action.Back,
+                                    contentDescription = "返回浮岛",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(4.dp))
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(BrandCyan.copy(alpha = 0.15f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.Editor.Format.outlined,
+                                    contentDescription = null,
+                                    tint = BrandCyan,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(9.dp))
                         }
 
-                        Spacer(modifier = Modifier.width(9.dp))
-
                         Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
                                 Text(
                                     text = "AI 智能伴写",
-                                    fontSize = 14.5.sp,
+                                    fontSize = if (isFullscreen) 15.5.sp else 14.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1
@@ -334,11 +388,45 @@ fun AiCopilotSheet(
                                         .background(BrandBlue.copy(alpha = 0.12f))
                                         .padding(horizontal = 5.dp, vertical = 1.5.dp)
                                 )
+                                // 🌟 方案 A：顶栏常驻代码文件名胶囊徽章（超长弹性省略）
+                                if (fileName.isNotBlank()) {
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .weight(1f, fill = false)
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(
+                                                if (isDark) Color.White.copy(alpha = 0.08f)
+                                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
+                                            )
+                                            .padding(horizontal = 5.dp, vertical = 1.5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = AppIcons.Editor.Code.outlined,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                                            modifier = Modifier.size(10.5.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(3.dp))
+                                        Text(
+                                            text = fileName,
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
                             }
 
+                            // 🌟 方案 A：副标题融合模型信息与当前代码规模（选区/全文行数）
                             val cleanProvider = aiConfig.provider.displayName.substringBefore(" (")
+                            val lineCount = remember(currentCode) { currentCode.lines().size }
+                            val scopeInfo = if (isSelection) "选区 $lineCount 行" else "全文 $lineCount 行"
                             Text(
-                                text = if (aiConfig.isReady) "$cleanProvider · ${aiConfig.modelName}" else "未配置 API Key (点击前往设置)",
+                                text = if (aiConfig.isReady) "$cleanProvider · ${aiConfig.modelName} · $scopeInfo" else "未配置 API Key (点击前往设置)",
                                 fontSize = 10.5.sp,
                                 color = if (aiConfig.isReady) MaterialTheme.colorScheme.onSurfaceVariant else BrandAmber,
                                 maxLines = 1,
@@ -390,7 +478,7 @@ fun AiCopilotSheet(
                         ) {
                             Icon(
                                 imageVector = if (isFullscreen) AppIcons.Editor.FullscreenExit.outlined else AppIcons.Editor.Fullscreen.outlined,
-                                contentDescription = if (isFullscreen) "还原视窗" else "全屏视界",
+                                contentDescription = if (isFullscreen) "还原为浮岛" else "全屏视界",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(17.dp)
                             )
@@ -428,8 +516,13 @@ fun AiCopilotSheet(
                     }
                 }
 
-                Box(
-                    modifier = Modifier
+                val middleBoxModifier = if (isFullscreen) {
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(vertical = 4.dp)
+                } else {
+                    Modifier
                         .fillMaxWidth()
                         .weight(1f)
                         .clip(RoundedCornerShape(16.dp))
@@ -440,27 +533,113 @@ fun AiCopilotSheet(
                             shape = RoundedCornerShape(16.dp)
                         )
                         .padding(horizontal = 10.dp, vertical = 8.dp)
-                ) {
+                }
+
+                Box(modifier = middleBoxModifier) {
                     if (chatMessages.isEmpty()) {
-                        // 引导性空态视界
+                        // 🌟 方案 B：空状态首屏微晶代码上下文微卡与引导
                         Column(
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 16.dp),
                             verticalArrangement = Arrangement.Center,
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Icon(
-                                imageVector = AppIcons.Editor.Code.outlined,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-                                modifier = Modifier.size(36.dp)
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (isDark) Color.White.copy(alpha = 0.04f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                border = BorderStroke(
+                                    width = 1.dp,
+                                    color = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp)
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(32.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(BrandBlue.copy(alpha = 0.15f)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = AppIcons.Editor.Code.outlined,
+                                                    contentDescription = null,
+                                                    tint = BrandBlue,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.width(10.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = if (fileName.isNotBlank()) fileName else "当前代码片段",
+                                                    fontSize = 13.5.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = "$currentLanguage · ${if (isSelection) "局部选区模式" else "完整文件模式"}",
+                                                    fontSize = 10.5.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+
+                                        // 上下文就绪状态指示标
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(BrandEmerald.copy(alpha = 0.12f))
+                                                .padding(horizontal = 7.dp, vertical = 3.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(6.dp)
+                                                    .clip(CircleShape)
+                                                    .background(BrandEmerald)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = "上下文已就绪",
+                                                fontSize = 9.5.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = BrandEmerald
+                                            )
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    val charCount = currentCode.length
+                                    val lineCount = remember(currentCode) { currentCode.lines().size }
+                                    Text(
+                                        text = "代码规模：$lineCount 行 · $charCount 字符",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(14.dp))
                             Text(
-                                text = if (aiConfig.isReady) "轻点下方快捷胶囊或输入自定义要求，AI 伴写将为您展开连续深度分析" else "请先前往设置中心配置 API Key",
-                                fontSize = 12.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                text = if (aiConfig.isReady) "轻点下方快捷胶囊或输入自定义要求，AI 伴写将围绕上述代码展开连续深度分析" else "请先前往设置中心配置 API Key",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                modifier = Modifier.padding(horizontal = 24.dp)
+                                modifier = Modifier.padding(horizontal = 16.dp)
                             )
                         }
                     } else {
@@ -470,6 +649,54 @@ fun AiCopilotSheet(
                             modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
+                            // 🌟 方案 B：多轮对话顶部常驻轻量上下文锚点卡片
+                            item(key = "context_anchor_header") {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isDark) Color.White.copy(alpha = 0.03f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                    border = BorderStroke(
+                                        width = 0.6.dp,
+                                        color = if (isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f)
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 2.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Icon(
+                                                imageVector = AppIcons.Editor.Code.outlined,
+                                                contentDescription = null,
+                                                tint = BrandBlue,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "锚定代码：${if (fileName.isNotBlank()) fileName else "当前代码片段"}",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        val lineCount = remember(currentCode) { currentCode.lines().size }
+                                        Text(
+                                            text = if (isSelection) "选区 $lineCount 行" else "全文 $lineCount 行",
+                                            fontSize = 10.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                                        )
+                                    }
+                                }
+                            }
+
                             items(chatMessages, key = { it.id }) { message ->
                                 when (message) {
                                     is AiMessage.User -> {
@@ -526,7 +753,7 @@ fun AiCopilotSheet(
                                                     bottomStart = 14.dp,
                                                     bottomEnd = 14.dp
                                                 ),
-                                                color = surfaceBg,
+                                                color = if (isFullscreen) (if (isDark) Color(0xFF101623) else Color(0xFFF8FAFC)) else surfaceBg,
                                                 border = BorderStroke(
                                                     width = 0.8.dp,
                                                     color = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f)

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -87,6 +88,12 @@ sealed class MarkdownBlock {
 
     /** 有序列表（每个条目为纯文本，支持行内样式） */
     data class OrderedList(val items: List<String>) : MarkdownBlock()
+
+    /** 数据表格（含表头列与数据行矩阵，单元格支持行内样式） */
+    data class Table(
+        val headers: List<String>,
+        val rows: List<List<String>>
+    ) : MarkdownBlock()
 }
 
 // ──────────────────────────────────────────────────
@@ -112,10 +119,11 @@ fun parseMarkdown(markdown: String): List<MarkdownBlock> {
     var codeLanguage = ""              // 当前代码块的语言标签
     val codeLines = mutableListOf<String>()  // 当前代码块累积的行内容
 
-    // 段落/列表累积缓冲区
+    // 段落/列表/表格累积缓冲区
     val paragraphBuffer = mutableListOf<String>()  // 当前段落累积的行
     var listItems = mutableListOf<String>()          // 当前列表累积的条目
     var isOrderedList = false                        // 当前列表是否为有序列表
+    val tableLines = mutableListOf<String>()         // 当前表格累积的行
 
     // 辅助函数：将段落缓冲区刷出为 Paragraph Block
     fun flushParagraph() {
@@ -138,6 +146,35 @@ fun parseMarkdown(markdown: String): List<MarkdownBlock> {
             }
             listItems = mutableListOf()
         }
+    }
+
+    // 辅助函数：将表格缓冲区刷出为 Table Block
+    fun flushTable() {
+        if (tableLines.size >= 2) {
+            val firstLine = tableLines[0]
+            val secondLine = tableLines[1]
+            val isSecondDivider = secondLine.trim().let {
+                it.startsWith("|") && it.contains("-") && it.replace(Regex("[|\\-\\s:]"), "").isEmpty()
+            }
+            fun parseCells(rowLine: String): List<String> {
+                val clean = rowLine.trim().removePrefix("|").removeSuffix("|")
+                return clean.split("|").map { it.trim() }
+            }
+            if (isSecondDivider) {
+                val headers = parseCells(firstLine)
+                val rows = tableLines.drop(2).map { parseCells(it) }
+                if (headers.isNotEmpty()) {
+                    blocks.add(MarkdownBlock.Table(headers = headers, rows = rows))
+                }
+            } else {
+                tableLines.forEach { paragraphBuffer.add(it) }
+                flushParagraph()
+            }
+        } else if (tableLines.isNotEmpty()) {
+            tableLines.forEach { paragraphBuffer.add(it) }
+            flushParagraph()
+        }
+        tableLines.clear()
     }
 
     for (line in lines) {
@@ -163,7 +200,17 @@ fun parseMarkdown(markdown: String): List<MarkdownBlock> {
 
         val trimmed = line.trimStart()
 
-        // 2a. 围栏代码块开启 ```language
+        // 2a. 表格行检测（以 | 开头且以 | 结尾）
+        if (trimmed.startsWith("|") && trimmed.endsWith("|")) {
+            flushParagraph()
+            flushList()
+            tableLines.add(trimmed)
+            continue
+        } else if (tableLines.isNotEmpty()) {
+            flushTable()
+        }
+
+        // 2b. 围栏代码块开启 ```language
         if (trimmed.startsWith("```")) {
             flushParagraph()
             flushList()
@@ -172,7 +219,7 @@ fun parseMarkdown(markdown: String): List<MarkdownBlock> {
             continue
         }
 
-        // 2b. 标题行 # / ## / ###
+        // 2c. 标题行 # / ## / ###
         val headingMatch = HEADING_REGEX.matchEntire(trimmed)
         if (headingMatch != null) {
             flushParagraph()
@@ -183,7 +230,7 @@ fun parseMarkdown(markdown: String): List<MarkdownBlock> {
             continue
         }
 
-        // 2c. 无序列表条目 - / * / +
+        // 2d. 无序列表条目 - / * / +
         val unorderedMatch = UNORDERED_LIST_REGEX.matchEntire(trimmed)
         if (unorderedMatch != null) {
             flushParagraph()
@@ -196,7 +243,7 @@ fun parseMarkdown(markdown: String): List<MarkdownBlock> {
             continue
         }
 
-        // 2d. 有序列表条目 1. / 2.
+        // 2e. 有序列表条目 1. / 2.
         val orderedMatch = ORDERED_LIST_REGEX.matchEntire(trimmed)
         if (orderedMatch != null) {
             flushParagraph()
@@ -209,14 +256,14 @@ fun parseMarkdown(markdown: String): List<MarkdownBlock> {
             continue
         }
 
-        // 2e. 空行 — 段落分隔符
+        // 2f. 空行 — 段落分隔符
         if (trimmed.isBlank()) {
             flushParagraph()
             flushList()
             continue
         }
 
-        // 2f. 普通文本行 — 累积到段落缓冲区
+        // 2g. 普通文本行 — 累积到段落缓冲区
         // 先将前面的列表刷出（列表后跟文本表示列表结束）
         flushList()
         paragraphBuffer.add(trimmed)
@@ -232,6 +279,7 @@ fun parseMarkdown(markdown: String): List<MarkdownBlock> {
             )
         )
     }
+    flushTable()
     flushParagraph()
     flushList()
 
@@ -459,6 +507,107 @@ fun MarkdownContent(
                                 )
                             }
                         }
+                    }
+                }
+
+                is MarkdownBlock.Table -> {
+                    MarkdownTable(
+                        table = block,
+                        textColor = textColor,
+                        inlineCodeBg = inlineCodeBg,
+                        isDark = isDark
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ──────────────────────────────────────────────────
+// 第五部分（追加）：原生轻量表格渲染组件
+// ──────────────────────────────────────────────────
+
+/**
+ * 原生 Markdown 数据表格组件
+ *
+ * 将结构化的 Table Block 渲染为带精致微晶边框、表头加权背景与行内富文本的高级数据表。
+ * 支持横向滚动避免多列文本挤压换行。
+ *
+ * @param table 解析得到的表格数据实体
+ * @param textColor 基础正文颜色
+ * @param inlineCodeBg 行内代码块底色
+ * @param isDark 是否处于暗色主题
+ * @param modifier 外部修饰符
+ */
+@Composable
+fun MarkdownTable(
+    table: MarkdownBlock.Table,
+    textColor: Color,
+    inlineCodeBg: Color,
+    isDark: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val borderColor = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f)
+    val headerBg = if (isDark) Color.White.copy(alpha = 0.07f) else Color(0xFFF1F5F9)
+    val tableBg = if (isDark) Color(0xFF090D15) else Color(0xFFFAFAFA)
+    val dividerColor = if (isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.06f)
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(tableBg)
+            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+            .horizontalScroll(rememberScrollState())
+    ) {
+        // 1. 表头行
+        Row(
+            modifier = Modifier
+                .background(headerBg)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            table.headers.forEachIndexed { index, header ->
+                Box(
+                    modifier = Modifier
+                        .widthIn(min = 90.dp, max = 240.dp)
+                        .padding(end = 12.dp)
+                ) {
+                    Text(
+                        text = header,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textColor
+                    )
+                }
+            }
+        }
+
+        // 2. 数据行
+        table.rows.forEachIndexed { rowIndex, row ->
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(0.8.dp)
+                    .background(dividerColor)
+            )
+            Row(
+                modifier = Modifier
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                row.forEachIndexed { colIndex, cell ->
+                    Box(
+                        modifier = Modifier
+                            .widthIn(min = 90.dp, max = 240.dp)
+                            .padding(end = 12.dp)
+                    ) {
+                        Text(
+                            text = buildInlineMarkdown(cell, textColor, inlineCodeBg),
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp,
+                            color = textColor
+                        )
                     }
                 }
             }
