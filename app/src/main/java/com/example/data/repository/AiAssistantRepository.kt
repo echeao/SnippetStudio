@@ -3,6 +3,7 @@ package com.example.data.repository
 import com.example.data.local.AiPreferences
 import com.example.data.model.AiActionType
 import com.example.data.model.AiConfig
+import com.example.data.model.AiMessage
 import com.example.data.remote.ai.AiStreamClient
 import com.example.data.remote.ai.ChatMessage
 import kotlinx.coroutines.flow.Flow
@@ -68,6 +69,82 @@ class AiAssistantRepository(
             messages = messages,
             temperature = config.temperature
         )
+    }
+
+    /**
+     * 发起支持多轮历史记忆的连续会话流式请求
+     *
+     * @param history 已发生的历史消息序列
+     * @param code 当前上下文代码（选区或全文）
+     * @param language 代码所属编程语言
+     * @param maxContextTurns 滑动窗口最大保留消息轮数（默认最近 6 条）
+     * @return 发射流式文本分片的 [Flow]
+     */
+    fun streamConversation(
+        history: List<AiMessage>,
+        code: String,
+        language: String,
+        maxContextTurns: Int = 6
+    ): Flow<String> {
+        val config = currentConfig
+        val systemPrompt = buildSystemPromptForConversation(code, language)
+
+        val windowMessages = if (history.size > maxContextTurns) {
+            history.takeLast(maxContextTurns)
+        } else {
+            history
+        }
+
+        val requestMessages = mutableListOf<ChatMessage>()
+        requestMessages.add(ChatMessage(role = "system", content = systemPrompt))
+
+        windowMessages.forEach { msg ->
+            when (msg) {
+                is AiMessage.User -> {
+                    val promptText = if (msg.action != null && msg.action != AiActionType.CUSTOM_PROMPT) {
+                        "【${msg.action.title}】 ${msg.text}"
+                    } else {
+                        msg.text
+                    }
+                    if (promptText.isNotBlank()) {
+                        requestMessages.add(ChatMessage(role = "user", content = promptText))
+                    }
+                }
+                is AiMessage.Assistant -> {
+                    if (msg.content.isNotBlank() && msg.errorMessage == null) {
+                        requestMessages.add(ChatMessage(role = "assistant", content = msg.content))
+                    }
+                }
+            }
+        }
+
+        return client.streamChat(
+            config = config,
+            messages = requestMessages,
+            temperature = config.temperature
+        )
+    }
+
+    /**
+     * 构建多轮对话专用的系统指令（融合当前代码上下文与追问约束）
+     */
+    private fun buildSystemPromptForConversation(code: String, language: String): String {
+        return buildString {
+            appendLine("你是一名嵌入在移动端代码管理工具（SnippetStudio）中的专业代码助手。")
+            appendLine("当前处理的编程语言为: $language。")
+            if (code.isNotBlank()) {
+                appendLine("【当前正在编辑的参考代码上下文 ($language)】：")
+                appendLine("```${language.lowercase()}")
+                appendLine(code)
+                appendLine("```")
+                appendLine()
+            }
+            appendLine("【输出规则约束】：")
+            appendLine("1. 严禁冗长无意义的寒暄，直接给出关键分析、代码或追问答复；")
+            appendLine("2. 若提供代码，必须使用标准 Markdown 代码块包裹，并明确声明语言标识（例如 ```${language.lowercase()} ... ```）；")
+            appendLine("3. 所有文字解释一律使用规范专业的简体中文；")
+            appendLine("4. 在连续追问场景下，请基于前文探讨与用户最新要求给出优化后的代码或针对性解释。")
+        }
     }
 
     /**
