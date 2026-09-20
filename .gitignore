@@ -21,3 +21,4 @@ docs
 *.sqlite
 dump_*.py
 preload.js
+scratch/
