@@ -7,13 +7,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
@@ -25,10 +28,13 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -70,6 +76,28 @@ fun AiDiffReviewDialog(
     onApplyAccept: (acceptedCode: String) -> Unit
 ) {
     val haptics = rememberAppHaptics()
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val dialogBg = if (isDark) Color(0xFF0C111C) else Color(0xFFFFFFFF)
+    val specularBorderBrush = remember(isDark) {
+        if (isDark) {
+            Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.28f),
+                    Color.White.copy(alpha = 0.08f),
+                    Color(0x15FFFFFF),
+                    Color(0x05000000)
+                )
+            )
+        } else {
+            Brush.linearGradient(
+                colors = listOf(
+                    Color.White,
+                    Color(0xFFE2E8F0),
+                    Color(0xFFCBD5E1)
+                )
+            )
+        }
+    }
 
     Dialog(
         onDismissRequest = {
@@ -90,15 +118,17 @@ fun AiDiffReviewDialog(
         ) {
             Surface(
                 modifier = Modifier
+                    .widthIn(max = 440.dp)
                     .fillMaxWidth()
-                    .fillMaxHeight(0.88f)
+                    .heightIn(min = 360.dp, max = 640.dp)
                     .clip(RoundedCornerShape(28.dp))
                     .border(
                         width = 1.dp,
-                        color = Color.White.copy(alpha = 0.12f),
+                        brush = specularBorderBrush,
                         shape = RoundedCornerShape(28.dp)
                     ),
-                color = MaterialTheme.colorScheme.surface,
+                color = dialogBg,
+                shadowElevation = 24.dp,
                 tonalElevation = 6.dp
             ) {
                 Column(
@@ -184,7 +214,7 @@ fun AiDiffReviewDialog(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // 3. 底部决策操作栏
+                    // 3. 底部决策操作栏（紧凑微晶质感，防折行排版）
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
@@ -195,12 +225,13 @@ fun AiDiffReviewDialog(
                                 haptics.tick()
                                 onDismiss()
                             },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                             modifier = Modifier
-                                .height(40.dp)
+                                .height(38.dp)
                                 .bouncyPress(scaleDown = 0.94f)
                         ) {
-                            Text("放弃变更", fontSize = 13.5.sp)
+                            Text("放弃变更", fontSize = 13.sp, maxLines = 1, softWrap = false)
                         }
 
                         Spacer(modifier = Modifier.width(10.dp))
@@ -210,22 +241,23 @@ fun AiDiffReviewDialog(
                                 haptics.confirm()
                                 onApplyAccept(aiOptimizedCode)
                             },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                             colors = ButtonDefaults.filledTonalButtonColors(
                                 containerColor = BrandBlue,
                                 contentColor = Color.White
                             ),
                             modifier = Modifier
-                                .height(40.dp)
+                                .height(38.dp)
                                 .bouncyPress(scaleDown = 0.94f)
                         ) {
                             Icon(
                                 imageVector = AppIcons.Action.Check,
                                 contentDescription = null,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(15.dp)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("采纳此建议", fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text("采纳此建议", fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         }
                     }
                 }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,6 +33,7 @@ import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -201,22 +203,37 @@ fun GitDiffViewer(
             // 🌟 工业级架构：共享单一横向滚动状态，使所有代码行的文本区左右同频联动，同时左侧双轨行号永远冻结居左
             val sharedHorizontalScroll = rememberScrollState()
 
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color(0xFF000000)) // 贴合 Xiaomi 17 PureOledBlack 关断像素
-            ) {
-                // 显式指定行索引 key 与类型标记，保障长文件 Diff 滚动下 120Hz 零卡顿
-                itemsIndexed(
-                    items = diffResult.lines,
-                    key = { index, _ -> "diff_line_$index" },
-                    contentType = { _, line -> "diff_line_${line.type.name}" }
-                ) { _, line ->
-                    DiffLineRow(line = line, horizontalScrollState = sharedHorizontalScroll)
+            Box(modifier = Modifier.fillMaxSize()) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xFF000000)) // 贴合 Xiaomi 17 PureOledBlack 关断像素
+                ) {
+                    // 显式指定行索引 key 与类型标记，保障长文件 Diff 滚动下 120Hz 零卡顿
+                    itemsIndexed(
+                        items = diffResult.lines,
+                        key = { index, _ -> "diff_line_$index" },
+                        contentType = { _, line -> "diff_line_${line.type.name}" }
+                    ) { _, line ->
+                        DiffLineRow(line = line, horizontalScrollState = sharedHorizontalScroll)
+                    }
+                    item(key = "diff_bottom_spacer", contentType = "spacer") {
+                        Spacer(modifier = Modifier.height(20.dp))
+                    }
                 }
-                item(key = "diff_bottom_spacer", contentType = "spacer") {
-                    Spacer(modifier = Modifier.height(20.dp))
-                }
+
+                // 🌟 右侧代码边缘渐变淡出遮罩（提供横向滑动视觉隐喻，且不阻断用户手势交互）
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .width(18.dp)
+                        .fillMaxHeight()
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(Color.Transparent, Color(0xFF000000).copy(alpha = 0.85f))
+                            )
+                        )
+                )
             }
         }
     }

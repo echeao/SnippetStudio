@@ -640,7 +640,7 @@ fun SettingsTab(
                     title = "AI 智能伴写",
                     subtitle = when {
                         !isEnabled -> "服务已暂停 · 轻触配置"
-                        isReady -> "$providerShortName · 代码补全与排错"
+                        isReady -> "代码补全与排错"
                         else -> "未配置密钥 · 轻触设置"
                     },
                     icon = Icons.Outlined.AutoAwesome,
@@ -761,7 +761,8 @@ fun SettingsTab(
                         scaleDown = 0.96f,
                         hapticStyle = HapticStyle.CONFIRM,
                         onClick = {
-                            val diagnosticInfo = "SnippetStudio v${com.example.BuildConfig.APP_VERSION_NAME} | HyperOS 3 & Xiaomi 17 | Theme: ${uiState.currentTheme.name} | Font: ${uiState.codeFont.name} | Snippets: ${uiState.snippets.size}"
+                            val diagnosticInfo =
+                                "SnippetStudio v${com.example.BuildConfig.APP_VERSION_NAME} | HyperOS 3 & Xiaomi 17 | Theme: ${uiState.currentTheme.name} | Font: ${uiState.codeFont.name} | Snippets: ${uiState.snippets.size}"
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             clipboard.setPrimaryClip(ClipData.newPlainText("snippet_diag", diagnosticInfo))
                             onToast("已复制系统诊断信息至剪贴板")
@@ -825,7 +826,9 @@ fun SettingsTab(
                             else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                             border = androidx.compose.foundation.BorderStroke(
                                 1.dp,
-                                if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
+                                if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(
+                                    alpha = 0.12f
+                                )
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1091,7 +1094,9 @@ fun SettingsTab(
                                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
                                     border = androidx.compose.foundation.BorderStroke(
                                         0.5.dp,
-                                        if (isSelected) BrandCyan.copy(alpha = 0.3f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
+                                        if (isSelected) BrandCyan.copy(alpha = 0.3f) else MaterialTheme.colorScheme.outline.copy(
+                                            alpha = 0.15f
+                                        )
                                     ),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
@@ -1531,7 +1536,8 @@ fun SettingsTab(
                                     coroutineScope.launch(Dispatchers.IO) {
                                         val bundle = buildExportMarkdown(uiState.snippets)
                                         withContext(Dispatchers.Main) {
-                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            val clipboard =
+                                                context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                             val clip = ClipData.newPlainText("snippets_backup", bundle)
                                             clipboard.setPrimaryClip(clip)
                                             haptics.confirm()
@@ -1650,10 +1656,14 @@ fun SettingsTab(
                     // 0. AI 伴写服务总开关微晶卡片 (Master Switch Card)
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = if (isDarkTheme) Color(0xFF141A24) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        color = if (isDarkTheme) Color(0xFF141A24) else MaterialTheme.colorScheme.surfaceVariant.copy(
+                            alpha = 0.45f
+                        ),
                         border = androidx.compose.foundation.BorderStroke(
                             0.8.dp,
-                            if (uiState.aiConfig.isEnabled) BrandCyan.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
+                            if (uiState.aiConfig.isEnabled) BrandCyan.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outline.copy(
+                                alpha = 0.12f
+                            )
                         ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -1665,7 +1675,9 @@ fun SettingsTab(
                                 "已暂停伴写辅助，密钥与参数仍安全保留"
                             },
                             icon = Icons.Outlined.AutoAwesome,
-                            iconTint = if (uiState.aiConfig.isEnabled) BrandCyan else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                            iconTint = if (uiState.aiConfig.isEnabled) BrandCyan else MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                alpha = 0.5f
+                            ),
                             checked = uiState.aiConfig.isEnabled,
                             enabled = true,
                             onCheckedChange = {
@@ -1702,14 +1714,16 @@ fun SettingsTab(
                             AiProvider.OPENAI to "OpenAI",
                             AiProvider.CUSTOM to "自定义"
                         )
-                        val selectedIdx = providers.indexOfFirst { it.first == uiState.aiConfig.provider }.coerceAtLeast(0)
+                        val selectedIdx =
+                            providers.indexOfFirst { it.first == uiState.aiConfig.provider }.coerceAtLeast(0)
 
                         AppSegmentedControl(
                             items = providers,
                             selectedIndex = selectedIdx,
                             onItemSelected = { idx ->
                                 val newProvider = providers[idx].first
-                                val newModel = if (newProvider != AiProvider.CUSTOM) newProvider.defaultModel else uiState.aiConfig.modelName
+                                val newModel =
+                                    if (newProvider != AiProvider.CUSTOM) newProvider.defaultModel else uiState.aiConfig.modelName
                                 onUpdateAiConfig(uiState.aiConfig.copy(provider = newProvider, modelName = newModel))
                             },
                             itemLabel = { it.second }
@@ -1733,7 +1747,9 @@ fun SettingsTab(
                                     .background(if (isDarkTheme) Color(0xFF131A26) else Color(0xFFF1F5F9))
                                     .border(
                                         width = 1.dp,
-                                        color = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f),
+                                        color = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(
+                                            alpha = 0.08f
+                                        ),
                                         shape = RoundedCornerShape(10.dp)
                                     )
                                     .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -1791,7 +1807,12 @@ fun SettingsTab(
                         }
 
                         if (uiState.aiConfig.provider.supportedModels.isNotEmpty()) {
-                            val isOtherSelected = !uiState.aiConfig.provider.supportedModels.any { it.equals(uiState.aiConfig.modelName, ignoreCase = true) }
+                            val isOtherSelected = !uiState.aiConfig.provider.supportedModels.any {
+                                it.equals(
+                                    uiState.aiConfig.modelName,
+                                    ignoreCase = true
+                                )
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1801,7 +1822,9 @@ fun SettingsTab(
                                     val isSelected = uiState.aiConfig.modelName.equals(model, ignoreCase = true)
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
-                                        color = if (isSelected) BrandCyan.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                        color = if (isSelected) BrandCyan.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant.copy(
+                                            alpha = 0.45f
+                                        ),
                                         border = androidx.compose.foundation.BorderStroke(
                                             0.8.dp,
                                             if (isSelected) BrandCyan else Color.Transparent
@@ -1828,7 +1851,9 @@ fun SettingsTab(
                                 // 其他模型入口微晶胶囊
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
-                                    color = if (isOtherSelected || isCustomModelExpanded) BrandBlue.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                    color = if (isOtherSelected || isCustomModelExpanded) BrandBlue.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant.copy(
+                                        alpha = 0.35f
+                                    ),
                                     border = androidx.compose.foundation.BorderStroke(
                                         0.8.dp,
                                         if (isOtherSelected || isCustomModelExpanded) BrandBlue else Color.Transparent
@@ -1859,7 +1884,9 @@ fun SettingsTab(
                                         .background(if (isDarkTheme) Color(0xFF131A26) else Color(0xFFF1F5F9))
                                         .border(
                                             width = 1.dp,
-                                            color = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f),
+                                            color = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(
+                                                alpha = 0.08f
+                                            ),
                                             shape = RoundedCornerShape(10.dp)
                                         )
                                         .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -1900,7 +1927,9 @@ fun SettingsTab(
                                     .background(if (isDarkTheme) Color(0xFF131A26) else Color(0xFFF1F5F9))
                                     .border(
                                         width = 1.dp,
-                                        color = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f),
+                                        color = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(
+                                            alpha = 0.08f
+                                        ),
                                         shape = RoundedCornerShape(10.dp)
                                     )
                                     .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -2071,7 +2100,9 @@ fun SettingsTab(
                                         .background(if (isDarkTheme) Color(0xFF131A26) else Color(0xFFF1F5F9))
                                         .border(
                                             width = 0.8.dp,
-                                            color = if (isDarkTheme) Color.White.copy(alpha = 0.1f) else Color.Black.copy(alpha = 0.1f),
+                                            color = if (isDarkTheme) Color.White.copy(alpha = 0.1f) else Color.Black.copy(
+                                                alpha = 0.1f
+                                            ),
                                             shape = RoundedCornerShape(8.dp)
                                         )
                                         .padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
@@ -2171,7 +2202,9 @@ fun SettingsTab(
                             ) {
                                 Surface(
                                     shape = RoundedCornerShape(7.dp),
-                                    color = if (uiState.aiConfig.apiKey.isNotBlank()) BrandBlue.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                    color = if (uiState.aiConfig.apiKey.isNotBlank()) BrandBlue.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(
+                                        alpha = 0.35f
+                                    ),
                                     border = androidx.compose.foundation.BorderStroke(
                                         0.8.dp,
                                         if (uiState.aiConfig.apiKey.isNotBlank()) BrandBlue.copy(alpha = 0.25f) else Color.Transparent
@@ -2213,14 +2246,18 @@ fun SettingsTab(
                                             Icon(
                                                 imageVector = AppIcons.Nav.GitSync.outlined,
                                                 contentDescription = null,
-                                                tint = if (uiState.aiConfig.apiKey.isNotBlank()) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                                                tint = if (uiState.aiConfig.apiKey.isNotBlank()) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                                    alpha = 0.45f
+                                                ),
                                                 modifier = Modifier.size(13.dp)
                                             )
                                             Text(
                                                 text = "测试连接",
                                                 fontSize = 11.5.sp,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = if (uiState.aiConfig.apiKey.isNotBlank()) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                                                color = if (uiState.aiConfig.apiKey.isNotBlank()) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                                    alpha = 0.45f
+                                                )
                                             )
                                         }
                                     }

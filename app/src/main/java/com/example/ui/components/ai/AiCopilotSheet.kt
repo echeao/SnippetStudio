@@ -17,16 +17,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -194,11 +197,13 @@ fun AiCopilotSheet(
         dismissWithAnimation()
     }
 
-    // 严格计算系统底部手势横条安全避让距离（悬浮于小白条上方 14dp，彻底杜绝按钮裁切）
+    // 严格计算系统底部手势横条与软键盘避让间距
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val floatingBottomPadding = maxOf(navBarBottom + 14.dp, 16.dp)
+    val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+    val isImeVisible = imeBottom > 0.dp
+    val floatingBottomPadding = if (isImeVisible) 10.dp else maxOf(navBarBottom + 14.dp, 16.dp)
 
-    // 🌟 全屏同窗 Overlay 根容器
+    // 🌟 全屏同窗 Overlay 根容器（配置顶部状态栏避让，严禁任何像素顶穿前置挖孔）
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -211,6 +216,8 @@ fun AiCopilotSheet(
                 haptics.tick()
                 dismissWithAnimation()
             }
+            .statusBarsPadding() // 🌟 绝对避让顶部状态栏与居中前置挖孔危险区
+            .padding(top = 14.dp) // 预留 14dp 悬浮安全呼吸区，严禁任何像素顶穿挖孔
             .imePadding(),
         contentAlignment = Alignment.BottomCenter
     ) {
@@ -220,7 +227,7 @@ fun AiCopilotSheet(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .padding(bottom = floatingBottomPadding)
-                .heightIn(min = 360.dp, max = 580.dp)
+                .heightIn(min = 260.dp, max = 580.dp)
                 .graphicsLayer {
                     translationY = (1f - animProgress.value) * 160.dp.toPx()
                     val s = 0.94f + 0.06f * animProgress.value
@@ -274,20 +281,22 @@ fun AiCopilotSheet(
 
                         Spacer(modifier = Modifier.width(10.dp))
 
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = "AI 智能伴写",
-                                    fontSize = 15.5.sp,
+                                    fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = currentLanguage,
-                                    fontSize = 11.sp,
+                                    fontSize = 10.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = BrandBlue,
+                                    maxLines = 1,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
                                         .background(BrandBlue.copy(alpha = 0.12f))
@@ -295,9 +304,10 @@ fun AiCopilotSheet(
                                 )
                             }
 
+                            val cleanProvider = aiConfig.provider.displayName.substringBefore(" (")
                             Text(
-                                text = if (aiConfig.isReady) "${aiConfig.provider.displayName} · ${aiConfig.modelName}" else "未配置 API Key (点击前往设置)",
-                                fontSize = 11.5.sp,
+                                text = if (aiConfig.isReady) "$cleanProvider · ${aiConfig.modelName}" else "未配置 API Key (点击前往设置)",
+                                fontSize = 11.sp,
                                 color = if (aiConfig.isReady) MaterialTheme.colorScheme.onSurfaceVariant else BrandAmber,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -549,13 +559,26 @@ fun AiCopilotSheet(
                         }
 
                         is AiStreamState.Success -> {
+                            val displayText = remember(state.fullText) {
+                                val trimmed = state.fullText.trim()
+                                if (trimmed.startsWith("```") && trimmed.endsWith("```")) {
+                                    val firstLineEnd = trimmed.indexOf('\n')
+                                    if (firstLineEnd != -1) {
+                                        trimmed.substring(firstLineEnd + 1).removeSuffix("```").trim()
+                                    } else {
+                                        trimmed
+                                    }
+                                } else {
+                                    state.fullText
+                                }
+                            }
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .verticalScroll(scrollState)
                             ) {
                                 Text(
-                                    text = state.fullText,
+                                    text = displayText,
                                     fontSize = 12.5.sp,
                                     fontFamily = FontFamily.Monospace,
                                     lineHeight = 19.sp,
@@ -583,7 +606,7 @@ fun AiCopilotSheet(
                                     text = "AI 伴写遇到问题",
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = BrandRose
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
@@ -600,7 +623,7 @@ fun AiCopilotSheet(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // 5. 底部决策操作栏（层级分明：Primary CTA 审阅替换 + Secondary 复制与重置）
+                // 5. 底部操作决策栏（紧凑弹性防折行设计，消除文字换行与省略号截瘫）
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -614,11 +637,12 @@ fun AiCopilotSheet(
                                 viewModel.stopStreaming()
                             },
                             shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                             modifier = Modifier
                                 .height(38.dp)
                                 .bouncyPress(scaleDown = 0.94f)
                         ) {
-                            Text("停止生成", fontSize = 12.5.sp, color = BrandRose)
+                            Text("停止", fontSize = 12.sp, color = BrandRose, maxLines = 1, softWrap = false)
                         }
                     } else if (streamState is AiStreamState.Success || streamState is AiStreamState.Error) {
                         OutlinedButton(
@@ -627,11 +651,12 @@ fun AiCopilotSheet(
                                 viewModel.reset()
                             },
                             shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                             modifier = Modifier
                                 .height(38.dp)
                                 .bouncyPress(scaleDown = 0.94f)
                         ) {
-                            Text("清空重置", fontSize = 12.5.sp)
+                            Text("重置", fontSize = 12.sp, maxLines = 1, softWrap = false)
                         }
                     } else {
                         Spacer(modifier = Modifier.width(1.dp))
@@ -639,7 +664,7 @@ fun AiCopilotSheet(
 
                     // 右侧决策按钮组：复制与采纳替换
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         val successState = streamState as? AiStreamState.Success
@@ -656,6 +681,7 @@ fun AiCopilotSheet(
                                     Toast.makeText(context, "已复制全部回复内容", Toast.LENGTH_SHORT).show()
                                 },
                                 shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                 modifier = Modifier
                                     .height(38.dp)
                                     .bouncyPress(scaleDown = 0.94f)
@@ -663,14 +689,14 @@ fun AiCopilotSheet(
                                 Icon(
                                     imageVector = AppIcons.Action.Copy.outlined,
                                     contentDescription = null,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(13.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("复制", fontSize = 12.5.sp)
+                                Text("复制", fontSize = 12.sp, maxLines = 1, softWrap = false)
                             }
                         }
 
-                        // 核心 Primary CTA：审阅并替换（呼起 Diff 审阅比对弹窗）
+                        // 核心 Primary CTA：审阅替换（呼起 Diff 审阅比对弹窗）
                         if (extractedCode != null && extractedCode.isNotBlank()) {
                             FilledTonalButton(
                                 onClick = {
@@ -678,6 +704,7 @@ fun AiCopilotSheet(
                                     codeForDiffReview = extractedCode
                                 },
                                 shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 0.dp),
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = BrandBlue,
                                     contentColor = Color.White
