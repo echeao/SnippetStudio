@@ -27,6 +27,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
 import com.example.data.model.AiConfig
 import com.example.data.model.AiProvider
 import androidx.compose.foundation.layout.fillMaxSize
@@ -628,7 +630,7 @@ fun SettingsTab(
                     } else {
                         "已关闭代码分析、智能重构与排错建议"
                     },
-                    icon = AppIcons.Editor.Format.outlined,
+                    icon = Icons.Outlined.AutoAwesome,
                     iconTint = BrandCyan,
                     checked = uiState.aiConfig.isEnabled,
                     enabled = true,
@@ -678,7 +680,7 @@ fun SettingsTab(
 
                         SettingDivider()
 
-                        // 3. API Key 输入与密码显隐切换
+                        // 3. API Key 输入与密码显隐切换（规范小眼睛图标与微晶边框）
                         var isApiKeyVisible by remember { mutableStateOf(false) }
                         var apiKeyInput by remember(uiState.aiConfig.apiKey) { mutableStateOf(uiState.aiConfig.apiKey) }
 
@@ -707,7 +709,12 @@ fun SettingsTab(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                    .background(if (isDarkTheme) Color(0xFF131A26) else Color(0xFFF1F5F9))
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f),
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -742,13 +749,13 @@ fun SettingsTab(
                                         haptics.tick()
                                         isApiKeyVisible = !isApiKeyVisible
                                     },
-                                    modifier = Modifier.size(24.dp)
+                                    modifier = Modifier.size(26.dp)
                                 ) {
                                     Icon(
-                                        imageVector = if (isApiKeyVisible) AppIcons.Settings.DarkMode.outlined else AppIcons.Settings.LightMode.outlined,
-                                        contentDescription = "切换可见性",
+                                        imageVector = if (isApiKeyVisible) AppIcons.Cloud.Visibility else AppIcons.Cloud.VisibilityOff,
+                                        contentDescription = if (isApiKeyVisible) "隐藏密码" else "显示密码",
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(16.dp)
+                                        modifier = Modifier.size(17.dp)
                                     )
                                 }
                             }
@@ -776,7 +783,12 @@ fun SettingsTab(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                        .background(if (isDarkTheme) Color(0xFF131A26) else Color(0xFFF1F5F9))
+                                        .border(
+                                            width = 1.dp,
+                                            color = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f),
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
                                         .padding(horizontal = 12.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -808,9 +820,11 @@ fun SettingsTab(
                             }
                         }
 
-                        // 4. 模型名称选择与切换
+                        // 4. 模型名称选择与切换（收敛预设胶囊，消除视觉重复）
                         SettingDivider()
                         var modelNameInput by remember(uiState.aiConfig.modelName) { mutableStateOf(uiState.aiConfig.modelName) }
+                        var isCustomModelExpanded by remember { mutableStateOf(false) }
+
                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                             Text(
                                 text = "模型名称 (Model Identifier)",
@@ -824,7 +838,8 @@ fun SettingsTab(
                             if (uiState.aiConfig.provider.supportedModels.isNotEmpty()) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     uiState.aiConfig.provider.supportedModels.forEach { model ->
                                         val isSelected = uiState.aiConfig.modelName.equals(model, ignoreCase = true)
@@ -839,6 +854,7 @@ fun SettingsTab(
                                                 scaleDown = 0.94f,
                                                 hapticStyle = HapticStyle.TICK,
                                                 onClick = {
+                                                    isCustomModelExpanded = false
                                                     onUpdateAiConfig(uiState.aiConfig.copy(modelName = model))
                                                 }
                                             )
@@ -852,33 +868,117 @@ fun SettingsTab(
                                             )
                                         }
                                     }
-                                }
-                                Spacer(modifier = Modifier.height(8.dp))
-                            }
 
-                            // 自由编辑模型名输入框
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                BasicTextField(
-                                    value = modelNameInput,
-                                    onValueChange = {
-                                        modelNameInput = it
-                                        onUpdateAiConfig(uiState.aiConfig.copy(modelName = it.trim()))
-                                    },
-                                    textStyle = TextStyle(
-                                        fontSize = 13.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    ),
-                                    cursorBrush = SolidColor(BrandBlue),
-                                    modifier = Modifier.weight(1f)
-                                )
+                                    // 预设外拓展：自定义模型胶囊
+                                    val isOtherSelected = !uiState.aiConfig.provider.supportedModels.any { it.equals(uiState.aiConfig.modelName, ignoreCase = true) }
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (isOtherSelected || isCustomModelExpanded) BrandBlue.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
+                                        border = androidx.compose.foundation.BorderStroke(
+                                            0.8.dp,
+                                            if (isOtherSelected || isCustomModelExpanded) BrandBlue else MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
+                                        ),
+                                        modifier = Modifier.bouncyClickable(
+                                            scaleDown = 0.94f,
+                                            hapticStyle = HapticStyle.TICK,
+                                            onClick = {
+                                                haptics.tick()
+                                                isCustomModelExpanded = !isCustomModelExpanded
+                                            }
+                                        )
+                                    ) {
+                                        Text(
+                                            text = "其他模型",
+                                            fontSize = 11.5.sp,
+                                            color = if (isOtherSelected || isCustomModelExpanded) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                }
+
+                                // 仅在自定义展开或选中非预设模型时展示输入框，彻底消除重复
+                                val isOtherSelected = !uiState.aiConfig.provider.supportedModels.any { it.equals(uiState.aiConfig.modelName, ignoreCase = true) }
+                                if (isOtherSelected || isCustomModelExpanded) {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(if (isDarkTheme) Color(0xFF131A26) else Color(0xFFF1F5F9))
+                                            .border(
+                                                width = 1.dp,
+                                                color = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f),
+                                                shape = RoundedCornerShape(12.dp)
+                                            )
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        BasicTextField(
+                                            value = modelNameInput,
+                                            onValueChange = {
+                                                modelNameInput = it
+                                                onUpdateAiConfig(uiState.aiConfig.copy(modelName = it.trim()))
+                                            },
+                                            textStyle = TextStyle(
+                                                fontSize = 13.sp,
+                                                fontFamily = FontFamily.Monospace,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            ),
+                                            cursorBrush = SolidColor(BrandBlue),
+                                            modifier = Modifier.weight(1f),
+                                            decorationBox = { inner ->
+                                                if (modelNameInput.isEmpty()) {
+                                                    Text(
+                                                        text = "输入自定义模型标识...",
+                                                        fontSize = 12.sp,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                                    )
+                                                }
+                                                inner()
+                                            }
+                                        )
+                                    }
+                                }
+                            } else {
+                                // 自定义服务商场景：直接常驻输入框
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (isDarkTheme) Color(0xFF131A26) else Color(0xFFF1F5F9))
+                                        .border(
+                                            width = 1.dp,
+                                            color = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f),
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    BasicTextField(
+                                        value = modelNameInput,
+                                        onValueChange = {
+                                            modelNameInput = it
+                                            onUpdateAiConfig(uiState.aiConfig.copy(modelName = it.trim()))
+                                        },
+                                        textStyle = TextStyle(
+                                            fontSize = 13.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        ),
+                                        cursorBrush = SolidColor(BrandBlue),
+                                        modifier = Modifier.weight(1f),
+                                        decorationBox = { inner ->
+                                            if (modelNameInput.isEmpty()) {
+                                                Text(
+                                                    text = "例如：llama3.1 / mistral / deepseek-chat",
+                                                    fontSize = 12.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                                )
+                                            }
+                                            inner()
+                                        }
+                                    )
+                                }
                             }
                         }
 
