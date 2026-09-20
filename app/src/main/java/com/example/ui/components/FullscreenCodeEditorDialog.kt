@@ -3,6 +3,7 @@ package com.example.ui.components
 import android.app.Activity
 import android.content.Context
 import com.example.ui.components.ai.AiCopilotSheet
+import com.example.ui.components.ai.AiCopilotMinimizedPill
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -72,6 +73,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -228,6 +230,16 @@ fun FullscreenCodeEditorDialog(
     var isFullscreenPreviewOpen by remember { mutableStateOf(false) }
     // 🌟 AI 智能伴写微晶浮岛弹窗显隐状态
     var isAiCopilotOpen by remember { mutableStateOf(false) }
+    // 🌟 AI 智能伴写最小化微晶呼吸胶囊状态 (以 snippet?.id 作用域隔离)
+    var isAiMinimized by rememberSaveable(snippet?.id) { mutableStateOf(false) }
+
+    // 🌟 状态生命周期提升 (State Hoisting)：将 aiViewModel 提升至全屏编辑器根级作用域 (以 snippet?.id 为键缓存)
+    // 彻底根除「关闭 AI 弹窗查看代码效果后，重新打开对话历史全部丢失」的根本缺陷
+    val aiViewModel = remember(snippet?.id) {
+        val aiPrefs = com.example.data.local.AiPreferences(context)
+        val aiRepo = com.example.data.repository.AiAssistantRepository(aiPrefs)
+        com.example.ui.viewmodel.AiAssistantViewModel(aiRepo)
+    }
     // 底层 Sora CodeEditor 控件弱引用缓存，用于执行撤销/重做与特定位置文本插入
     var editorRef by remember { mutableStateOf<CodeEditor?>(null) }
     // 语言下拉选单展开状态
@@ -341,14 +353,15 @@ fun FullscreenCodeEditorDialog(
             ),
         color = MaterialTheme.colorScheme.surface
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(
-                    WindowInsets.statusBars.union(WindowInsets.displayCutout)
-                )
-                .imePadding()
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(
+                        WindowInsets.statusBars.union(WindowInsets.displayCutout)
+                    )
+                    .imePadding()
+            ) {
                 // 1. 顶部操作栏（精简且功能完备：返回/保存/格式化/折行/预览）
                 Row(
                     modifier = Modifier
@@ -400,6 +413,7 @@ fun FullscreenCodeEditorDialog(
                             onClick = {
                                 haptics.quickRise()
                                 isAiCopilotOpen = true
+                                isAiMinimized = false
                             },
                             modifier = Modifier
                                 .size(34.dp)
@@ -1126,13 +1140,8 @@ fun FullscreenCodeEditorDialog(
         )
     }
 
-    // 🌟 AI 智能伴写悬浮微晶浮岛弹窗挂载
+    // 🌟 AI 智能伴写悬浮微晶浮岛弹窗挂载 (复用提升到根级作用域的 aiViewModel，永不丢失会话上下文)
     if (isAiCopilotOpen) {
-        val aiViewModel = remember {
-            val aiPrefs = com.example.data.local.AiPreferences(context)
-            val aiRepo = com.example.data.repository.AiAssistantRepository(aiPrefs)
-            com.example.ui.viewmodel.AiAssistantViewModel(aiRepo)
-        }
         val targetSnippetCode = remember(content, editorRef) {
             val ed = editorRef
             if (ed != null && ed.cursor.isSelected) {
@@ -1162,7 +1171,14 @@ fun FullscreenCodeEditorDialog(
             currentCode = targetSnippetCode,
             currentLanguage = selectedCategory,
             isSelection = isSelection,
-            onDismiss = { isAiCopilotOpen = false },
+            onDismiss = {
+                isAiCopilotOpen = false
+                isAiMinimized = false
+            },
+            onMinimize = {
+                isAiCopilotOpen = false
+                isAiMinimized = true
+            },
             onInsertCode = { textToInsert ->
                 editorRef?.let { ed ->
                     try {
@@ -1184,7 +1200,28 @@ fun FullscreenCodeEditorDialog(
             }
         )
     }
+    } // 关闭 Column
+
+    // 🌟 路线 2：微晶悬浮呼吸胶囊（当 AI 对话被最小化时，浮动在屏幕右下方）
+    // 用户可在编辑器内自由滑动查看代码、验证改动；再次轻触瞬间满血恢复展开
+    if (isAiMinimized && !isAiCopilotOpen) {
+        AiCopilotMinimizedPill(
+            viewModel = aiViewModel,
+            onExpand = {
+                isAiMinimized = false
+                isAiCopilotOpen = true
+            },
+            onClose = {
+                isAiMinimized = false
+            },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = 86.dp)
+                .navigationBarsPadding()
+                .imePadding()
+        )
     }
+    } // 关闭 Box
 }
 
 /**

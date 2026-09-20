@@ -206,6 +206,13 @@ fun CodeViewerModal(
         mutableStateOf(false)
     }
 
+    // 🌟 状态提升 (State Hoisting)：以 snippet.id 为键将 aiViewModel 提升至查看器顶层
+    val aiViewModel = remember(snippet.id) {
+        val aiPrefs = com.example.data.local.AiPreferences(context)
+        val aiRepo = com.example.data.repository.AiAssistantRepository(aiPrefs)
+        com.example.ui.viewmodel.AiAssistantViewModel(aiRepo)
+    }
+
     // 更多操作下拉菜单显隐控制器
     var isMenuExpanded by remember { mutableStateOf(false) }
     // 注入触觉反馈调度器
@@ -943,12 +950,6 @@ fun CodeViewerModal(
     // 采用 Material 3 标准 ModalBottomSheet 呈现，统一遮罩与触感原语
     // =======================================================================
     if (isAiCopilotOpen) {
-        val aiViewModel = remember {
-            val aiPrefs = com.example.data.local.AiPreferences(context)
-            val aiRepo = com.example.data.repository.AiAssistantRepository(aiPrefs)
-            com.example.ui.viewmodel.AiAssistantViewModel(aiRepo)
-        }
-
         AiCopilotSheet(
             viewModel = aiViewModel,
             fileName = snippet.title.ifBlank { "代码片段" },

@@ -141,6 +141,7 @@ fun AiCopilotSheet(
     currentLanguage: String,
     isSelection: Boolean = false,
     onDismiss: () -> Unit,
+    onMinimize: (() -> Unit)? = null, // 🌟 收起为微晶悬浮胶囊回调 (保持流式生成不中断)
     onInsertCode: (code: String) -> Unit,
     onReplaceCode: (newCode: String) -> Unit,
     onOpenSettings: () -> Unit
@@ -179,7 +180,7 @@ fun AiCopilotSheet(
         skipPartiallyExpanded = true
     )
 
-    // 平滑关闭逻辑
+    // 平滑关闭逻辑 (主动停止后台流式生成)
     val dismissWithAnimation: () -> Unit = {
         coroutineScope.launch {
             viewModel.stopStreaming()
@@ -187,6 +188,22 @@ fun AiCopilotSheet(
                 sheetState.hide()
             } finally {
                 onDismiss()
+            }
+        }
+    }
+
+    // 🌟 平滑收起为微晶胶囊逻辑 (注意：保持后台流式生成不中断！)
+    val minimizeWithAnimation: () -> Unit = {
+        if (isFullscreen) {
+            isFullscreen = false
+            onMinimize?.invoke()
+        } else {
+            coroutineScope.launch {
+                try {
+                    sheetState.hide()
+                } finally {
+                    onMinimize?.invoke()
+                }
             }
         }
     }
@@ -279,6 +296,7 @@ fun AiCopilotSheet(
                         viewModel.stopStreaming()
                         onDismiss()
                     },
+                    onMinimize = if (onMinimize != null) minimizeWithAnimation else null,
                     viewModel = viewModel,
                     fileName = fileName,
                     currentCode = currentCode,
@@ -334,6 +352,7 @@ fun AiCopilotSheet(
                         isFullscreen = true
                     },
                     onDismiss = dismissWithAnimation,
+                    onMinimize = if (onMinimize != null) minimizeWithAnimation else null,
                     viewModel = viewModel,
                     fileName = fileName,
                     currentCode = currentCode,
@@ -379,6 +398,7 @@ private fun AiCopilotSheetContent(
     isFullscreen: Boolean,
     onToggleFullscreen: () -> Unit,
     onDismiss: () -> Unit,
+    onMinimize: (() -> Unit)? = null, // 🌟 收起为微晶胶囊回调
     viewModel: AiAssistantViewModel,
     fileName: String,
     currentCode: String,
@@ -554,6 +574,26 @@ private fun AiCopilotSheetContent(
                         Icon(
                             imageVector = AppIcons.Action.DeleteSweep.outlined,
                             contentDescription = "清空对话",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+
+                // 🌟 收起为微晶悬浮胶囊 (保持后台流式生成持续进行)
+                if (onMinimize != null) {
+                    IconButton(
+                        onClick = {
+                            haptics.tick()
+                            onMinimize()
+                        },
+                        modifier = Modifier
+                            .size(30.dp)
+                            .bouncyPress(scaleDown = 0.88f)
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Action.ArrowDown,
+                            contentDescription = "收起为悬浮胶囊",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(17.dp)
                         )

@@ -1,0 +1,253 @@
+package com.example.ui.components.ai
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Warning
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.ui.theme.BrandAmber
+import com.example.ui.theme.BrandCyan
+import com.example.ui.theme.BrandEmerald
+import com.example.ui.theme.BrandRose
+import com.example.ui.util.HyperOsSpringSpecs
+import com.example.ui.util.bouncyPress
+import com.example.ui.util.rememberAppHaptics
+import com.example.ui.viewmodel.AiAssistantViewModel
+import com.example.ui.viewmodel.AiStreamState
+
+/**
+ * =========================================================================================
+ * 架构分层：UI 交互组件层 (Interactive UI Component Layer)
+ * 模块定位：AI 伴写微晶最小化悬浮胶囊 (Floating Mini Pill / Bubble)
+ *
+ * 【业务背景与解决痛点】：
+ * 1. 解决「关闭 AI 弹窗去编辑页看效果，重新打开后对话历史彻底丢失」的问题；
+ * 2. 用户在 AI 窗口生成代码后，可一键将其「最小化」收纳为屏幕右侧边缘的微晶胶囊；
+ * 3. 胶囊在后台持续监听流式打字机状态：
+ *    - Streaming: 显示极细环形进度与实时字数，外环伴有柔和呼吸律动；
+ *    - Success: 绿色成功徽标，提示已生成完毕；
+ *    - Error: 琥珀色告警徽标；
+ *    - Idle: 常规星芒徽标，显示“AI 伴写中”；
+ * 4. 用户在代码编辑器中核对效果或修改代码时，无需关闭会话；再次轻触胶囊即可瞬间满血恢复展开；
+ * 5. 支持点击右侧微型叉号彻底关闭。
+ *
+ * 【Xiaomi 17 & HyperOS 软硬件调校规范】：
+ * - 位移与呼吸走 [Modifier.graphicsLayer]，杜绝触发底层编辑器重新重排（120Hz 满帧保护）；
+ * - 左右安全内边距 16~18dp，避让曲面/窄边框边缘误触区；
+ * - 触觉反馈：展开派发 [quickRise]，彻底关闭派发 [subtle]。
+ * =========================================================================================
+ *
+ * @param viewModel AI 伴写视图状态中枢
+ * @param onExpand 触发恢复展开全屏/浮岛对话视窗回调
+ * @param onClose 触发彻底关闭悬浮胶囊回调
+ * @param modifier 外部定位与边距修饰符
+ */
+@Composable
+fun AiCopilotMinimizedPill(
+    viewModel: AiAssistantViewModel,
+    onExpand: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptics = rememberAppHaptics()
+    val streamState by viewModel.streamState.collectAsState()
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+
+    // 🌟 仅在流式生成中时启动微晶外边框渐变呼吸，避免闲置时占用 GPU/LTPO 刷新率
+    val isStreaming = streamState is AiStreamState.Streaming
+    val breathAnim = remember { Animatable(0.4f) }
+
+    LaunchedEffect(isStreaming) {
+        if (isStreaming) {
+            breathAnim.animateTo(
+                targetValue = 1.0f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 900, easing = LinearEasing),
+                    repeatMode = RepeatMode.Reverse
+                )
+            )
+        } else {
+            breathAnim.snapTo(0.4f)
+        }
+    }
+
+    // 动态确定当前主色彩调性
+    val accentColor = when (streamState) {
+        is AiStreamState.Streaming -> BrandCyan
+        is AiStreamState.Success -> BrandEmerald
+        is AiStreamState.Error -> BrandAmber
+        is AiStreamState.Idle -> BrandCyan
+    }
+
+    // 微晶半透明底板色彩（支持纯黑关断像素与浅色毛玻璃）
+    val pillBgColor = if (isDark) {
+        Color(0xEE0D131F)
+    } else {
+        Color(0xF5FFFFFF)
+    }
+
+    // 边框描边笔刷（流式打字中动态注入呼吸透明度）
+    val borderAlpha = if (isStreaming) breathAnim.value else 0.45f
+    val borderBrush = Brush.horizontalGradient(
+        colors = listOf(
+            accentColor.copy(alpha = borderAlpha),
+            BrandCyan.copy(alpha = borderAlpha * 0.7f)
+        )
+    )
+
+    Surface(
+        modifier = modifier
+            .bouncyPress(scaleDown = 0.94f)
+            .graphicsLayer {
+                shadowElevation = 10.dp.toPx()
+            },
+        shape = RoundedCornerShape(22.dp),
+        color = pillBgColor,
+        border = BorderStroke(1.dp, borderBrush),
+        shadowElevation = 8.dp
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .height(42.dp)
+                .padding(start = 12.dp, end = 6.dp)
+        ) {
+            // 🌟 核心点击热区：点击图标与文字部分瞬时展开大视窗
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        haptics.quickRise()
+                        onExpand()
+                    }
+                    .padding(vertical = 4.dp)
+            ) {
+                // 左侧状态徽标
+                when (val state = streamState) {
+                    is AiStreamState.Streaming -> {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(15.dp),
+                            color = BrandCyan,
+                            strokeWidth = 2.dp
+                        )
+                    }
+                    is AiStreamState.Success -> {
+                        Icon(
+                            imageVector = Icons.Filled.CheckCircle,
+                            contentDescription = "已完成",
+                            tint = BrandEmerald,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    is AiStreamState.Error -> {
+                        Icon(
+                            imageVector = Icons.Outlined.Warning,
+                            contentDescription = "出错",
+                            tint = BrandAmber,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    is AiStreamState.Idle -> {
+                        Icon(
+                            imageVector = Icons.Outlined.AutoAwesome,
+                            contentDescription = "待命",
+                            tint = BrandCyan,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(7.dp))
+
+                // 中间信息文本描述
+                val statusTitle = when (val state = streamState) {
+                    is AiStreamState.Streaming -> "生成中 · ${state.fullText.length}字"
+                    is AiStreamState.Success -> "已生成完毕"
+                    is AiStreamState.Error -> "生成中断"
+                    is AiStreamState.Idle -> "AI 伴写"
+                }
+
+                Text(
+                    text = statusTitle,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Spacer(modifier = Modifier.width(4.dp))
+
+            // 🌟 彻底关闭小叉号（独立点击响应，不触发展开）
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        haptics.subtle()
+                        onClose()
+                    }
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = "关闭微晶胶囊",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
+    }
+}
