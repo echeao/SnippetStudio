@@ -179,6 +179,8 @@ fun FullscreenCodeEditorDialog(
 
     // 记录初始标题，用于判断新建时用户是否主动改写过标题
     val initialTitle = remember(snippet) { snippet?.title ?: "" }
+    // 记录用户是否主动修改过标题（用于新建代码时，切换语言自动联动同步默认占位标题）
+    var hasUserEditedTitle by remember(snippet) { mutableStateOf(false) }
 
     // 🌟 退出自动保存函数：若存在变动或新建有效内容则自动落盘并排队触发静默推送备份，绝不丢数据
     val handleExitWithAutoSave: () -> Unit = {
@@ -552,7 +554,10 @@ fun FullscreenCodeEditorDialog(
                 ) {
                     BasicTextField(
                         value = title,
-                        onValueChange = { title = it },
+                        onValueChange = {
+                            title = it
+                            hasUserEditedTitle = true
+                        },
                         textStyle = TextStyle(
                             fontSize = 15.5.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -648,8 +653,30 @@ fun FullscreenCodeEditorDialog(
                                     } else null,
                                     onClick = {
                                         haptics.confirm()
-                                        selectedCategory = lang.displayName
+                                        val oldCategory = selectedCategory
+                                        val newCategory = lang.displayName
+                                        selectedCategory = newCategory
                                         isLanguageMenuExpanded = false
+
+                                        // 🌟 核心智能联动：新建片段且用户尚未手动编辑过标题时，标题与标签随语言自动同步更新
+                                        val isNewSnippet = snippet == null || snippet.id == 0L
+                                        val isDefaultTitle = !hasUserEditedTitle && (
+                                            title.isBlank() ||
+                                            title == initialTitle ||
+                                            title.startsWith("${oldCategory}_", ignoreCase = true) ||
+                                            title.equals(oldCategory, ignoreCase = true)
+                                        )
+                                        if (isNewSnippet && isDefaultTitle) {
+                                            val suffix = when {
+                                                title.startsWith("${oldCategory}_", ignoreCase = true) -> title.substringAfter("${oldCategory}_")
+                                                initialTitle.startsWith("${oldCategory}_", ignoreCase = true) -> initialTitle.substringAfter("${oldCategory}_")
+                                                else -> System.currentTimeMillis().toString().takeLast(4)
+                                            }
+                                            title = "${newCategory}_$suffix"
+                                            if (tags.isBlank() || tags.equals(oldCategory, ignoreCase = true)) {
+                                                tags = newCategory
+                                            }
+                                        }
                                     },
                                     modifier = Modifier.testTag("menu_lang_${lang.displayName.lowercase()}")
                                 )
@@ -1055,29 +1082,18 @@ fun CodeSymbolAccessoryBar(
             cat.contains("python") || cat == "py" -> {
                 listOf(":", "def ", "self.", "in ", "==", "!=", "+=", "(", ")", "[", "]", "{", "}", "\"", "'", "->", "_", "Tab")
             }
-            // Kotlin / Java：声明关键字、空安全操作符 ?.、Elvis 操作符 ?:、作用域大括号与分号
-            cat.contains("kotlin") || cat == "kt" || cat.contains("java") -> {
+            // 🌟 JavaScript / TypeScript：必须优先于包含 "java" 的分支匹配，防止 "javascript" 错误截胡！
+            // 专属符号：const、let、function 声明、ES6 箭头、严格全等、解构、反引号模板字符串与 Tab
+            cat.contains("javascript") || cat.contains("typescript") || cat == "js" || cat == "ts" -> {
+                listOf("const ", "let ", "function ", "=>", "===", "!==", "{", "}", "(", ")", "[", "]", ";", "`", "\"", "'", "$", "Tab")
+            }
+            // 🌟 Kotlin：现代移动端声明关键字（val/var）、fun 函数定义、空安全 ?. 与 Elvis ?: 操作符、方法引用 ::
+            cat.contains("kotlin") || cat == "kt" -> {
                 listOf("val ", "var ", "fun ", "?. ", "?:", "::", "->", "{", "}", "(", ")", "[", "]", ";", "=", "\"", "'", "$", "Tab")
             }
-            // HTML / XML：开闭标签闭合符号、常用容器、属性等
-            cat.contains("html") || cat.contains("xml") -> {
-                listOf("</", "/>", ">", "<", "div", "span", "class=\"\"", "id=\"\"", "<!--", "-->", "=", "\"", "!", "Tab")
-            }
-            // SQL：标准 DML/DQL 关键字与逗号分号
-            cat.contains("sql") -> {
-                listOf("SELECT ", "FROM ", "WHERE ", "AND ", "OR ", "INSERT ", "UPDATE ", "DELETE ", "*", ",", "'", ";", "=", "(", ")")
-            }
-            // JSON：键值对引号、冒号、结构大括号与布尔字面量
-            cat.contains("json") -> {
-                listOf("\"", ":", ",", "{", "}", "[", "]", "true", "false", "null")
-            }
-            // CSS：属性冒号、分号、选择器前缀与尺寸单位
-            cat.contains("css") -> {
-                listOf(":", ";", "{", "}", "#", ".", "px", "%", "rem", "!", "rgba", "/* */", "Tab")
-            }
-            // JavaScript / TypeScript：ES6 箭头、严格全等、解构与模板字符串反引号
-            cat.contains("javascript") || cat.contains("typescript") || cat == "js" || cat == "ts" -> {
-                listOf("const ", "let ", "=>", "===", "!==", "{", "}", "(", ")", "[", "]", ";", "`", "\"", "'", "$", "Tab")
+            // 🌟 Java：面向对象强类型经典语法（访问修饰符 public/private、类关键字 class、构造 new、返回与数据类型、注解 @ 与分号）
+            cat == "java" -> {
+                listOf("public ", "private ", "class ", "new ", "void ", "return ", "String ", "@", "->", ";", "{", "}", "(", ")", "[", "]", "=", "\"", "Tab")
             }
             // Rust：所有权修饰 let mut、生命周期、路径限定 :: 与引用 &
             cat.contains("rust") || cat == "rs" -> {
