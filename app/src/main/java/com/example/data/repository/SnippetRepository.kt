@@ -11,6 +11,7 @@ import com.example.data.model.AtmosphereTheme
 import com.example.data.model.CodeFontType
 import com.example.data.model.CodeLanguage
 import com.example.data.model.CodeThemeType
+import com.example.data.model.CodeWhitespaceMode
 import com.example.data.model.FolderLayoutMode
 import com.example.data.model.ModernFolderStyle
 import com.example.data.model.GitConfig
@@ -101,6 +102,7 @@ class SnippetRepository(
     val isLocalFolderEnabledFlow: Flow<Boolean> = gitPreferences.isLocalFolderEnabledFlow
     val isHapticEnabledFlow: Flow<Boolean> = gitPreferences.isHapticEnabledFlow
     val isWordWrapFlow: Flow<Boolean> = gitPreferences.isWordWrapFlow
+    val whitespaceModeFlow: Flow<CodeWhitespaceMode> = gitPreferences.whitespaceModeFlow
 
     fun setCompactView(isCompact: Boolean) {
         gitPreferences.saveIsCompactView(isCompact)
@@ -120,6 +122,14 @@ class SnippetRepository(
 
     fun setWordWrap(enabled: Boolean) {
         gitPreferences.saveIsWordWrap(enabled)
+    }
+
+    fun setWhitespaceMode(mode: CodeWhitespaceMode) {
+        gitPreferences.saveWhitespaceMode(mode)
+    }
+
+    suspend fun updateWhitespaceMode(mode: CodeWhitespaceMode) = withContext(Dispatchers.IO) {
+        gitPreferences.saveWhitespaceMode(mode)
     }
 
     /**

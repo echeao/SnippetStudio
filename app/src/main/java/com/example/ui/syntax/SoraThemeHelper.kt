@@ -56,6 +56,12 @@ object SoraThemeHelper {
         scheme.setColor(EditorColorScheme.BLOCK_LINE, blockLineColor)
         scheme.setColor(EditorColorScheme.BLOCK_LINE_CURRENT, theme.keyword.toArgb())
 
+        // 不可见空白字符色彩（NON_PRINTABLE_CHAR）：针对 Xiaomi 17 OLED 纯黑与明亮模式精细调谐
+        // 取注释色与 25%~30% 透明度结合，保证清晰可辨又兼顾专注阅读，无视觉噪点
+        val nonPrintableAlpha = if (themeType == CodeThemeType.CLEAN_LIGHT) 0x38 else 0x48
+        val nonPrintableColor = (nonPrintableAlpha shl 24) or (theme.comment.toArgb() and 0x00FFFFFF)
+        scheme.setColor(EditorColorScheme.NON_PRINTABLE_CHAR, nonPrintableColor)
+
         // 3. 光标与选区色彩
         scheme.setColor(EditorColorScheme.SELECTION_INSERT, theme.keyword.toArgb())
         scheme.setColor(EditorColorScheme.SELECTION_HANDLE, theme.keyword.toArgb())

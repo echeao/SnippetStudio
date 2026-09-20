@@ -502,6 +502,10 @@ fun MainAppScreen(
                             haptics.tick()
                             viewModel.updateCodeFont(font)
                         },
+                        onUpdateWhitespaceMode = { mode ->
+                            haptics.tick()
+                            viewModel.updateWhitespaceMode(mode)
+                        },
                         onSetFolderLayoutMode = { mode ->
                             haptics.confirm()
                             viewModel.setFolderLayoutMode(mode)
@@ -613,6 +617,8 @@ fun MainAppScreen(
                 localFolderName = if (uiState.isLocalFolderEnabled) uiState.localFolderName else null,
                 isWordWrap = uiState.isWordWrap,
                 onToggleWordWrap = { viewModel.toggleWordWrap() },
+                whitespaceMode = uiState.whitespaceMode,
+                onCycleWhitespaceMode = { viewModel.cycleWhitespaceMode() },
                 onDismiss = { viewModel.closeEditor() },
                 onOpenSnapshotHistory = { snippet ->
                     viewModel.openSnapshotHistory(snippet)
@@ -639,6 +645,7 @@ fun MainAppScreen(
                 codeFont = uiState.codeFont,
                 isWordWrap = uiState.isWordWrap,
                 onToggleWordWrap = { viewModel.toggleWordWrap() },
+                whitespaceMode = uiState.whitespaceMode,
                 onDismiss = { viewModel.closeViewer() },
                 onEdit = { snippet ->
                     viewModel.openEditEditor(snippet)

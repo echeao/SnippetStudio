@@ -91,6 +91,7 @@ import com.example.data.model.CodeFontType
 import com.example.data.model.CodeLanguage
 import com.example.data.model.CodeThemeType
 import com.example.data.model.CodeThemes
+import com.example.data.model.CodeWhitespaceMode
 import com.example.data.model.SnippetEntity
 import com.example.ui.syntax.CodeFormatter
 import com.example.ui.theme.BrandAmber
@@ -123,6 +124,8 @@ fun FullscreenCodeEditorDialog(
     localFolderName: String? = null,
     isWordWrap: Boolean = false,
     onToggleWordWrap: (() -> Unit)? = null,
+    whitespaceMode: CodeWhitespaceMode = CodeWhitespaceMode.NONE,
+    onCycleWhitespaceMode: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onOpenSnapshotHistory: ((SnippetEntity) -> Unit)? = null,
     onSave: (id: Long, title: String, category: String, content: String, isStarred: Boolean, tags: String) -> Unit
@@ -344,7 +347,10 @@ fun FullscreenCodeEditorDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f, fill = false)
+                    ) {
                         IconButton(
                             onClick = {
                                 handleExitWithAutoSave()
@@ -368,11 +374,13 @@ fun FullscreenCodeEditorDialog(
                             text = if (snippet?.id != null && snippet.id > 0) "编辑代码" else "新建代码",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
-                    // 右侧工具快捷键组：时光机快照、折行、排版、全屏预览与保存提交
+                    // 右侧工具快捷键组：时光机快照、折行、空格模式、排版、全屏预览与保存提交
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -422,6 +430,36 @@ fun FullscreenCodeEditorDialog(
                                 imageVector = AppIcons.Editor.WrapText,
                                 contentDescription = "折行切换",
                                 tint = if (isWordWrap) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+
+                        // 快捷工具 2.5：代码空格显示模式切换 (对标 VS Code)
+                        IconButton(
+                            onClick = {
+                                haptics.tick()
+                                if (onCycleWhitespaceMode != null) {
+                                    onCycleWhitespaceMode()
+                                } else {
+                                    val next = whitespaceMode.cycleNext()
+                                    preferences.saveWhitespaceMode(next)
+                                    Toast.makeText(
+                                        context,
+                                        "空格显示：${next.displayName}",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            },
+                            modifier = Modifier
+                                .size(34.dp)
+                                .bouncyPress(scaleDown = 0.86f)
+                                .testTag("editor_btn_whitespace_mode")
+                        ) {
+                            val isWhitespaceActive = whitespaceMode != CodeWhitespaceMode.NONE
+                            Icon(
+                                imageVector = if (isWhitespaceActive) AppIcons.Editor.Whitespace.filled else AppIcons.Editor.Whitespace.outlined,
+                                contentDescription = "空格显示模式: ${whitespaceMode.displayName}",
+                                tint = if (isWhitespaceActive) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(19.dp)
                             )
                         }
@@ -831,6 +869,7 @@ fun FullscreenCodeEditorDialog(
                             isDarkTheme = themeType != CodeThemeType.CLEAN_LIGHT,
                             isReadOnly = false,
                             isWordWrap = isWordWrap,
+                            whitespaceMode = whitespaceMode,
                             hasBorder = false,
                             hasRoundedCorners = false,
                             // 用户键入变动回调：实时更新 Compose 状态机

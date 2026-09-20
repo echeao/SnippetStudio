@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.runtime.Composable
 import com.example.data.model.CodeFontType
 import com.example.data.model.CodeThemeType
+import com.example.data.model.CodeWhitespaceMode
 import com.example.data.model.SnippetEntity
 
 /**
@@ -25,6 +26,8 @@ import com.example.data.model.SnippetEntity
  * @param localFolderName 当前所属的本地物理文件夹名称（若有）
  * @param isWordWrap 当前是否激活长代码行自动换行
  * @param onToggleWordWrap 切换自动换行状态回调
+ * @param whitespaceMode 代码空格渲染显示模式 (对标 VS Code)
+ * @param onCycleWhitespaceMode 快捷循环切换空格显示模式回调
  * @param onDismiss 退出编辑态回调
  * @param onOpenSnapshotHistory 打开版本时光机历史快照列表
  * @param onSave 保存代码修改（包含 id、标题、分类、内容、收藏态、标签）
@@ -37,6 +40,8 @@ fun CodeEditorSheet(
     localFolderName: String? = null,
     isWordWrap: Boolean = false,
     onToggleWordWrap: (() -> Unit)? = null,
+    whitespaceMode: CodeWhitespaceMode = CodeWhitespaceMode.NONE,
+    onCycleWhitespaceMode: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onOpenSnapshotHistory: ((SnippetEntity) -> Unit)? = null,
     onSave: (id: Long, title: String, category: String, content: String, isStarred: Boolean, tags: String) -> Unit
@@ -48,6 +53,8 @@ fun CodeEditorSheet(
         localFolderName = localFolderName,
         isWordWrap = isWordWrap,
         onToggleWordWrap = onToggleWordWrap,
+        whitespaceMode = whitespaceMode,
+        onCycleWhitespaceMode = onCycleWhitespaceMode,
         onDismiss = onDismiss,
         onOpenSnapshotHistory = onOpenSnapshotHistory,
         onSave = onSave

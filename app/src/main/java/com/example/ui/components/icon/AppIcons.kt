@@ -69,6 +69,7 @@ import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.SpaceBar
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Storage
@@ -125,6 +126,7 @@ import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.SpaceBar
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Storage
@@ -269,6 +271,7 @@ object AppIcons {
         val FastBolt = IconPair(Icons.Filled.Bolt, Icons.Outlined.Bolt)
         val Desktop = IconPair(Icons.Filled.DesktopWindows, Icons.Outlined.DesktopWindows)
         val Mobile = IconPair(Icons.Filled.PhoneAndroid, Icons.Outlined.PhoneAndroid)
+        val Whitespace = IconPair(Icons.Filled.SpaceBar, Icons.Outlined.SpaceBar)
     }
 
     /**

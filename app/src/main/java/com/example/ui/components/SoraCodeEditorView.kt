@@ -17,6 +17,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.example.data.model.CodeFontType
 import com.example.data.model.CodeLanguage
 import com.example.data.model.CodeThemeType
+import com.example.data.model.CodeWhitespaceMode
 import com.example.ui.syntax.SoraLanguageHelper
 import com.example.ui.syntax.SoraThemeHelper
 import io.github.rosemoe.sora.event.ContentChangeEvent
@@ -50,6 +51,7 @@ fun SoraCodeEditorView(
     codeFont: CodeFontType = CodeFontType.SYSTEM_MONOSPACE,
     isReadOnly: Boolean = false,
     isWordWrap: Boolean = false,
+    whitespaceMode: CodeWhitespaceMode = CodeWhitespaceMode.NONE,
     hasBorder: Boolean = true,
     hasRoundedCorners: Boolean = true,
     onContentChange: ((String) -> Unit)? = null,
@@ -83,6 +85,7 @@ fun SoraCodeEditorView(
                 isHighlightBracketPair = true
                 setBlockLineEnabled(true) // 缩进对齐参考线
                 isWordwrap = isWordWrap // 控制横向滚动或自动折行
+                nonPrintablePaintingFlags = whitespaceMode.toPaintingFlags() // 🌟 空格与不可见字符渲染模式 (VS Code 风格)
 
                 // 3. 配色方案与语言词法引擎
                 this.colorScheme = colorScheme
@@ -142,6 +145,12 @@ fun SoraCodeEditorView(
             // 响应自动折行状态切换
             if (editor.isWordwrap != isWordWrap) {
                 editor.isWordwrap = isWordWrap
+            }
+
+            // 响应空格与不可见空白字符模式切换（比对位掩码，只在变动时刷新原生画布，零 GC 临时开销）
+            val targetFlags = whitespaceMode.toPaintingFlags()
+            if (editor.nonPrintablePaintingFlags != targetFlags) {
+                editor.nonPrintablePaintingFlags = targetFlags
             }
 
             // 响应字体排版实时切换

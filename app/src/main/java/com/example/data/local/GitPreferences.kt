@@ -6,6 +6,7 @@ import com.example.data.model.AppThemeMode
 import com.example.data.model.AtmosphereTheme
 import com.example.data.model.CodeFontType
 import com.example.data.model.CodeThemeType
+import com.example.data.model.CodeWhitespaceMode
 import com.example.data.model.FolderLayoutMode
 import com.example.data.model.ModernFolderStyle
 import com.example.data.model.GitConfig
@@ -77,6 +78,9 @@ class GitPreferences(context: Context) {
     private val _isWordWrapFlow = MutableStateFlow(loadIsWordWrap())
     val isWordWrapFlow: StateFlow<Boolean> = _isWordWrapFlow.asStateFlow()
 
+    private val _whitespaceModeFlow = MutableStateFlow(loadWhitespaceMode())
+    val whitespaceModeFlow: StateFlow<CodeWhitespaceMode> = _whitespaceModeFlow.asStateFlow()
+
     init {
         // 启动时将本地持久化的触觉开关偏好同步至仿生触觉引擎全局总闸
         com.example.ui.util.AppHapticFeedback.isGlobalHapticsEnabled = loadIsHapticEnabled()
@@ -88,6 +92,11 @@ class GitPreferences(context: Context) {
 
     private fun loadIsWordWrap(): Boolean {
         return prefs.getBoolean("code_editor_word_wrap", false)
+    }
+
+    private fun loadWhitespaceMode(): CodeWhitespaceMode {
+        val modeStr = prefs.getString("code_editor_whitespace_mode", CodeWhitespaceMode.NONE.id)
+        return CodeWhitespaceMode.fromId(modeStr)
     }
 
     private fun loadFolderLayoutMode(): FolderLayoutMode {
@@ -297,6 +306,16 @@ class GitPreferences(context: Context) {
     fun saveIsWordWrap(enabled: Boolean) {
         prefs.edit().putBoolean("code_editor_word_wrap", enabled).apply()
         _isWordWrapFlow.value = enabled
+    }
+
+    /**
+     * 保存代码编辑区与查看区的空格渲染模式偏好 (对标 VS Code)
+     *
+     * @param mode 空格显示模式 [CodeWhitespaceMode]
+     */
+    fun saveWhitespaceMode(mode: CodeWhitespaceMode) {
+        prefs.edit().putString("code_editor_whitespace_mode", mode.id).apply()
+        _whitespaceModeFlow.value = mode
     }
 
     /**

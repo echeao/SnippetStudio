@@ -91,6 +91,7 @@ import com.example.ui.theme.BrandRose
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.core.content.FileProvider
 import com.example.data.model.CodeFontType
+import com.example.data.model.CodeWhitespaceMode
 import com.example.data.model.SnippetEntity
 import com.example.ui.util.HapticStyle
 import com.example.ui.util.bouncyClickable
@@ -118,6 +119,7 @@ private enum class SettingsActiveSheet {
     ATMOSPHERE,
     THEME,
     FONT,
+    WHITESPACE_MODE,
     FOLDER_LAYOUT,
     EXPORT
 }
@@ -168,6 +170,7 @@ fun SettingsTab(
     onSetAtmosphereTheme: (AtmosphereTheme) -> Unit = {},
     onUpdateTheme: (CodeThemeType) -> Unit,
     onUpdateCodeFont: (CodeFontType) -> Unit = {},
+    onUpdateWhitespaceMode: (CodeWhitespaceMode) -> Unit = {},
     onSetFolderLayoutMode: (FolderLayoutMode) -> Unit = {},
     onToggleHapticFeedback: () -> Unit = {},
     onNavigateToSync: () -> Unit = {},
@@ -187,6 +190,7 @@ fun SettingsTab(
     val atmosphereSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val themeSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val fontSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val whitespaceSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val folderLayoutSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val exportSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -377,6 +381,24 @@ fun SettingsTab(
                         )
                     },
                     onClick = { activeSheet = SettingsActiveSheet.FONT }
+                )
+
+                SettingDivider()
+
+                // 3.5 代码空格显示模式 (对标 VS Code)
+                SettingRowItem(
+                    title = "代码空格显示模式",
+                    subtitle = "当前：${uiState.whitespaceMode.displayName}",
+                    icon = AppIcons.Editor.Whitespace.outlined,
+                    iconTint = BrandBlue,
+                    trailingContent = {
+                        SettingChipBadge(
+                            text = uiState.whitespaceMode.vsCodeKey,
+                            tint = BrandBlue,
+                            isMonospace = true
+                        )
+                    },
+                    onClick = { activeSheet = SettingsActiveSheet.WHITESPACE_MODE }
                 )
 
                 SettingDivider()
@@ -989,6 +1011,108 @@ fun SettingsTab(
                                         maxLines = 1
                                     )
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 抽屉 3.5：代码空格显示模式底纸 (Whitespace Mode Sheet)
+        // 对标桌面级 VS Code 的 editor.renderWhitespace 配置项
+        SettingsActiveSheet.WHITESPACE_MODE -> {
+            SettingsFloatingIslandSheet(
+                onDismissRequest = { activeSheet = SettingsActiveSheet.NONE },
+                sheetState = whitespaceSheetState,
+                isDarkTheme = isDarkTheme
+            ) {
+                Text(
+                    text = "代码空格显示模式",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "对标 VS Code (editor.renderWhitespace)，精准控制不可见缩进与空格点绘制",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CodeWhitespaceMode.entries.forEach { mode ->
+                        val isSelected = uiState.whitespaceMode == mode
+
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                if (isSelected) BrandBlue else MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .bouncyClickable(
+                                    scaleDown = 0.98f,
+                                    hapticStyle = HapticStyle.TICK,
+                                    onClick = {
+                                        haptics.confirm()
+                                        onUpdateWhitespaceMode(mode)
+                                        activeSheet = SettingsActiveSheet.NONE
+                                    }
+                                )
+                                .testTag("whitespace_item_${mode.id.lowercase()}")
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 13.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (isSelected) {
+                                            Icon(
+                                                imageVector = AppIcons.Action.Check,
+                                                contentDescription = "已选择",
+                                                tint = BrandBlue,
+                                                modifier = Modifier.size(17.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(10.dp))
+                                        }
+                                        Text(
+                                            text = mode.displayName,
+                                            fontSize = 14.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) BrandBlue else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+
+                                    SettingChipBadge(
+                                        text = mode.vsCodeKey,
+                                        tint = if (isSelected) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        isMonospace = true
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = mode.subtitle,
+                                    fontSize = 11.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }

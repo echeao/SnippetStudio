@@ -84,6 +84,7 @@ import java.util.Date
 import java.util.Locale
 
 import com.example.data.model.CodeFontType
+import com.example.data.model.CodeWhitespaceMode
 
 /**
  * 现代代码片段沉浸式查看器模态底纸 (CodeViewerModal)
@@ -131,6 +132,7 @@ fun CodeViewerModal(
     codeFont: CodeFontType = CodeFontType.SYSTEM_MONOSPACE,
     isWordWrap: Boolean = false,
     onToggleWordWrap: (() -> Unit)? = null,
+    whitespaceMode: CodeWhitespaceMode = CodeWhitespaceMode.NONE,
     onDismiss: () -> Unit,
     onEdit: (SnippetEntity) -> Unit,
     onSave: ((id: Long, title: String, category: String, content: String, isStarred: Boolean, tags: String) -> Unit)? = null,
@@ -846,6 +848,7 @@ fun CodeViewerModal(
                     isDarkTheme = themeType != CodeThemeType.CLEAN_LIGHT,
                     isReadOnly = true,
                     isWordWrap = isWordWrap,
+                    whitespaceMode = whitespaceMode,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
@@ -866,6 +869,7 @@ fun CodeViewerModal(
             initialIsDesktopMode = isDesktopMode,
             isWordWrap = isWordWrap,
             onToggleWordWrap = onToggleWordWrap,
+            whitespaceMode = whitespaceMode,
             onDismiss = { isFullscreenOpen = false },
             onEdit = { snip ->
                 isFullscreenOpen = false

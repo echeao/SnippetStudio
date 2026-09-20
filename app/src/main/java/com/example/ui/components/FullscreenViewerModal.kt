@@ -99,6 +99,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.example.data.model.CodeLanguage
 import com.example.data.model.CodeThemeType
 import com.example.data.model.CodeThemes
+import com.example.data.model.CodeWhitespaceMode
 import com.example.data.model.SnippetEntity
 import com.example.ui.util.bouncyPress
 import com.example.ui.util.rememberAppHaptics
@@ -170,6 +171,7 @@ fun FullscreenViewerModal(
     initialIsDesktopMode: Boolean = false,
     isWordWrap: Boolean = false,
     onToggleWordWrap: (() -> Unit)? = null,
+    whitespaceMode: CodeWhitespaceMode = CodeWhitespaceMode.NONE,
     onDismiss: () -> Unit,
     onEdit: (SnippetEntity) -> Unit = {},
     onSave: ((id: Long, title: String, category: String, content: String, isStarred: Boolean, tags: String) -> Unit)? = null,
@@ -527,6 +529,7 @@ fun FullscreenViewerModal(
                             isDarkTheme = initialThemeType != CodeThemeType.CLEAN_LIGHT,
                             isReadOnly = !isEditingMode,
                             isWordWrap = isWordWrap,
+                            whitespaceMode = whitespaceMode,
                             hasBorder = false,
                             hasRoundedCorners = false,
                             onContentChange = { newText ->

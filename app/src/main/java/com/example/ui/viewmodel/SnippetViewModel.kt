@@ -12,6 +12,7 @@ import com.example.data.model.AtmosphereTheme
 import com.example.data.model.CodeFontType
 import com.example.data.model.CodeLanguage
 import com.example.data.model.CodeThemeType
+import com.example.data.model.CodeWhitespaceMode
 import com.example.data.model.FolderLayoutMode
 import com.example.data.model.ModernFolderStyle
 import com.example.data.model.GitConfig
@@ -177,7 +178,9 @@ data class SnippetUiState(
     /** 仿生线性马达触觉反馈是否启用 */
     val isHapticFeedbackEnabled: Boolean = true,
     /** 代码查看器与编辑器自动折行开关 */
-    val isWordWrap: Boolean = false
+    val isWordWrap: Boolean = false,
+    /** 代码查看器与编辑器的空格渲染显示模式 (对标 VS Code) */
+    val whitespaceMode: CodeWhitespaceMode = CodeWhitespaceMode.NONE
 )
 
 /**
@@ -316,7 +319,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         val localFolderName: String? = null,
         val isLocalFolderEnabled: Boolean = false,
         val isHapticEnabled: Boolean = true,
-        val isWordWrap: Boolean = false
+        val isWordWrap: Boolean = false,
+        val whitespaceMode: CodeWhitespaceMode = CodeWhitespaceMode.NONE
     )
 
     private val preferencesStateFlow: StateFlow<PreferencesState> = combine(
@@ -332,7 +336,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         repository.localFolderNameFlow,
         repository.isLocalFolderEnabledFlow,
         repository.isHapticEnabledFlow,
-        repository.isWordWrapFlow
+        repository.isWordWrapFlow,
+        repository.whitespaceModeFlow
     ) { args: Array<Any?> ->
         PreferencesState(
             gitConfig = args[0] as GitConfig,
@@ -347,7 +352,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             localFolderName = args[9] as? String,
             isLocalFolderEnabled = args[10] as Boolean,
             isHapticEnabled = args[11] as Boolean,
-            isWordWrap = args[12] as Boolean
+            isWordWrap = args[12] as Boolean,
+            whitespaceMode = args[13] as CodeWhitespaceMode
         )
     }.distinctUntilChanged().stateIn(
         scope = viewModelScope,
@@ -514,7 +520,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             snapshotHistorySnippet = modals.snapshotHistorySnippet,
             currentSnapshots = modals.currentSnapshots,
             isHapticFeedbackEnabled = prefs.isHapticEnabled,
-            isWordWrap = prefs.isWordWrap
+            isWordWrap = prefs.isWordWrap,
+            whitespaceMode = prefs.whitespaceMode
         )
     }.stateIn(
         scope = viewModelScope,
@@ -1504,6 +1511,34 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             repository.setWordWrap(enabled)
             showToast(if (enabled) "已开启自动折行" else "已切换横向滚动")
         }
+    }
+
+    /**
+     * 快捷循环切换代码空格渲染模式 (对标 VS Code)
+     * 切换路径：关闭 -> 边界缩进 (推荐) -> 全部显示 -> 关闭
+     */
+    fun cycleWhitespaceMode() {
+        val next = uiState.value.whitespaceMode.cycleNext()
+        setWhitespaceMode(next)
+    }
+
+    /**
+     * 设置代码空格渲染模式并持久化
+     *
+     * @param mode 空格显示模式 [CodeWhitespaceMode]
+     */
+    fun setWhitespaceMode(mode: CodeWhitespaceMode) {
+        viewModelScope.launch {
+            repository.setWhitespaceMode(mode)
+            showToast("空格显示：${mode.displayName}")
+        }
+    }
+
+    /**
+     * 别名方法：与 Settings 页面参数签名对齐
+     */
+    fun updateWhitespaceMode(mode: CodeWhitespaceMode) {
+        setWhitespaceMode(mode)
     }
 
     fun showToast(msg: String) {
