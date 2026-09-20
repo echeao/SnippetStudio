@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.model.AiActionType
 import com.example.data.model.AiConfig
 import com.example.data.repository.AiAssistantRepository
+import com.example.data.repository.CodeBlockInfo
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -53,11 +54,11 @@ sealed class AiStreamState {
      * 流式生成完毕
      *
      * @property fullText 最终完整的 Markdown 内容
-     * @property extractedCode 从中提取出的纯代码块（若有）
+     * @property extractedCodeBlocks 从中提取出的所有围栏代码块信息列表
      */
     data class Success(
         val fullText: String,
-        val extractedCode: String?
+        val extractedCodeBlocks: List<CodeBlockInfo>
     ) : AiStreamState()
 
     /**
@@ -86,6 +87,13 @@ class AiAssistantViewModel(
     private val textBuffer = StringBuilder()
 
     /**
+     * 流式生成开始时间戳（毫秒），用于 UI 层计算生成耗时
+     * 作为独立字段暴露，避免每个 Streaming 状态实例都携带不变的时间戳
+     */
+    var streamStartTime: Long = 0L
+        private set
+
+    /**
      * 触发特定 AI 动作（解释、重构、排错、注释或自由提问）
      */
     fun executeAction(
@@ -98,6 +106,7 @@ class AiAssistantViewModel(
         stopStreaming()
 
         textBuffer.clear()
+        streamStartTime = System.currentTimeMillis()
 
         activeJob = viewModelScope.launch {
             repository.streamPrompt(action, code, language, extraPrompt)
@@ -112,10 +121,10 @@ class AiAssistantViewModel(
                 .onCompletion { cause ->
                     if (cause == null) {
                         val full = textBuffer.toString()
-                        val extracted = repository.extractCodeBlock(full)
+                        val blocks = repository.extractAllCodeBlocks(full)
                         _streamState.value = AiStreamState.Success(
                             fullText = full,
-                            extractedCode = extracted
+                            extractedCodeBlocks = blocks
                         )
                     }
                 }
@@ -137,10 +146,10 @@ class AiAssistantViewModel(
             activeJob?.cancel()
             val partial = textBuffer.toString()
             if (partial.isNotBlank()) {
-                val extracted = repository.extractCodeBlock(partial)
+                val blocks = repository.extractAllCodeBlocks(partial)
                 _streamState.value = AiStreamState.Success(
                     fullText = partial,
-                    extractedCode = extracted
+                    extractedCodeBlocks = blocks
                 )
             } else {
                 _streamState.value = AiStreamState.Idle

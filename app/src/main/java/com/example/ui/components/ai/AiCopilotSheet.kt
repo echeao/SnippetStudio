@@ -81,6 +81,7 @@ import com.example.ui.util.bouncyPress
 import com.example.ui.util.rememberAppHaptics
 import com.example.ui.viewmodel.AiAssistantViewModel
 import com.example.ui.viewmodel.AiStreamState
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -406,6 +407,21 @@ fun AiCopilotSheet(
                             )
                         }
                     )
+
+                    ActionChip(
+                        icon = AppIcons.Action.Check,
+                        title = "生成测试",
+                        tint = BrandAmber,
+                        enabled = streamState !is AiStreamState.Streaming,
+                        onClick = {
+                            haptics.tick()
+                            viewModel.executeAction(
+                                action = AiActionType.GENERATE_UNIT_TEST,
+                                code = currentCode,
+                                language = currentLanguage
+                            )
+                        }
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -527,6 +543,16 @@ fun AiCopilotSheet(
                         }
 
                         is AiStreamState.Streaming -> {
+                            // 流式生成期间保持纯文本等宽渲染（性能安全：避免每帧 Markdown 重解析）
+                            // 耗时统计：每 500ms 刷新一次
+                            var elapsedText by remember { mutableStateOf("") }
+                            LaunchedEffect(Unit) {
+                                while (true) {
+                                    val elapsed = (System.currentTimeMillis() - viewModel.streamStartTime) / 1000
+                                    elapsedText = "${state.fullText.length} 字 · ${elapsed}s"
+                                    delay(500L)
+                                }
+                            }
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -550,7 +576,7 @@ fun AiCopilotSheet(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "正在实时生成中...",
+                                        text = "已生成 $elapsedText",
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -559,30 +585,22 @@ fun AiCopilotSheet(
                         }
 
                         is AiStreamState.Success -> {
-                            val displayText = remember(state.fullText) {
-                                val trimmed = state.fullText.trim()
-                                if (trimmed.startsWith("```") && trimmed.endsWith("```")) {
-                                    val firstLineEnd = trimmed.indexOf('\n')
-                                    if (firstLineEnd != -1) {
-                                        trimmed.substring(firstLineEnd + 1).removeSuffix("```").trim()
-                                    } else {
-                                        trimmed
-                                    }
-                                } else {
-                                    state.fullText
-                                }
-                            }
+                            // 生成完毕后一次性 Markdown 富文本渲染
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .verticalScroll(scrollState)
                             ) {
-                                Text(
-                                    text = displayText,
-                                    fontSize = 12.5.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    lineHeight = 19.sp,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                MarkdownContent(
+                                    markdownText = state.fullText,
+                                    onCopyCode = { code ->
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        val clip = ClipData.newPlainText("Code", code)
+                                        clipboard.setPrimaryClip(clip)
+                                        Toast.makeText(context, "已复制代码", Toast.LENGTH_SHORT).show()
+                                    },
+                                    onInsertCode = { code -> onInsertCode(code) },
+                                    onReviewCode = { code -> codeForDiffReview = code }
                                 )
                             }
                         }
@@ -668,9 +686,10 @@ fun AiCopilotSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         val successState = streamState as? AiStreamState.Success
-                        val extractedCode = successState?.extractedCode
+                        // 取最后一个代码块作为「主代码块」（通常是 AI 的最终输出版本）
+                        val primaryCode = successState?.extractedCodeBlocks?.lastOrNull()?.code
 
-                        // 辅助按钮：复制全部内容
+                        // 辅助按钮：复制全部回复内容
                         if (successState != null) {
                             OutlinedButton(
                                 onClick = {
@@ -696,12 +715,12 @@ fun AiCopilotSheet(
                             }
                         }
 
-                        // 核心 Primary CTA：审阅替换（呼起 Diff 审阅比对弹窗）
-                        if (extractedCode != null && extractedCode.isNotBlank()) {
+                        // 核心 Primary CTA：审阅替换主代码块（取最后一个代码块）
+                        if (primaryCode != null && primaryCode.isNotBlank()) {
                             FilledTonalButton(
                                 onClick = {
                                     haptics.tick()
-                                    codeForDiffReview = extractedCode
+                                    codeForDiffReview = primaryCode
                                 },
                                 shape = RoundedCornerShape(12.dp),
                                 contentPadding = PaddingValues(horizontal = 11.dp, vertical = 0.dp),

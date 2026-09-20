@@ -99,6 +99,13 @@ enum class AiActionType(
         systemPromptInstruction = "请为提供的代码补充规范、详尽的中文注释。涵盖模块职责、函数入参出参说明以及关键条件分支判断逻辑。保留原有代码结构，直接输出带有完备注释的完整代码。"
     ),
 
+    /** 生成单元测试：为当前代码自动生成对应的单元测试用例与断言 */
+    GENERATE_UNIT_TEST(
+        title = "生成测试",
+        description = "自动生成单元测试用例与边界覆盖",
+        systemPromptInstruction = "请为提供的代码生成完整的单元测试用例。使用该语言最主流的测试框架（如 Kotlin 用 JUnit5 + MockK，Java 用 JUnit5 + Mockito，Python 用 pytest），覆盖正常路径、边界条件与异常场景。输出可直接运行的完整测试代码。"
+    ),
+
     /** 自由指令：根据用户即兴自然语言指令处理代码 */
     CUSTOM_PROMPT(
         title = "自由指令",

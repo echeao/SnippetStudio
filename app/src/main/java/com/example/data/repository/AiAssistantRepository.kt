@@ -121,6 +121,7 @@ class AiAssistantRepository(
                 AiActionType.REFACTOR -> appendLine("请重构并优化上述代码，输出优化后的完整代码及要点。")
                 AiActionType.FIX_BUG -> appendLine("请指出上述代码中的 Bug 或隐患，并输出修正后的代码。")
                 AiActionType.ADD_COMMENTS -> appendLine("请为上述代码补充规范详尽的中文注释。")
+                AiActionType.GENERATE_UNIT_TEST -> appendLine("请为上述代码生成完整可运行的单元测试用例，覆盖正常路径、边界条件与异常场景。")
                 AiActionType.CUSTOM_PROMPT -> {
                     if (extraPrompt.isBlank() && code.isNotBlank()) {
                         appendLine("请对上述代码进行分析。")
@@ -131,22 +132,55 @@ class AiAssistantRepository(
     }
 
     /**
-     * 实例代理方法：从 AI 输出的 Markdown 文本中提取代码块
+     * 实例代理方法：从 AI 输出的 Markdown 文本中提取首个代码块（向后兼容）
      */
     fun extractCodeBlock(markdown: String): String? = Companion.extractCodeBlock(markdown)
 
+    /**
+     * 实例代理方法：从 AI 输出的 Markdown 文本中提取全部代码块（含语言标签）
+     */
+    fun extractAllCodeBlocks(markdown: String): List<CodeBlockInfo> = Companion.extractAllCodeBlocks(markdown)
+
     companion object {
+        /** 围栏代码块正则：捕获语言标签（可选）与代码正文 */
+        private val CODE_BLOCK_REGEX = Regex("```([a-zA-Z0-9_-]*)\\s*\\n([\\s\\S]*?)```")
+
         /**
-         * 从 AI 输出的 Markdown 文本中自动解析提取代码块
-         * 优先提取标明了语言的代码块，若无则提取任意首个代码块
+         * 从 AI 输出的 Markdown 文本中自动解析提取首个代码块（向后兼容）
          *
          * @param markdown AI 生成的原始 Markdown 字符串
          * @return 纯净的代码正文，若未找到代码块则返回 null
          */
         fun extractCodeBlock(markdown: String): String? {
-            val codeBlockRegex = Regex("```(?:[a-zA-Z0-9_-]+)?\\s*\\n([\\s\\S]*?)```")
-            val match = codeBlockRegex.find(markdown)
-            return match?.groups?.get(1)?.value?.trimEnd()
+            val match = CODE_BLOCK_REGEX.find(markdown)
+            return match?.groups?.get(2)?.value?.trimEnd()
+        }
+
+        /**
+         * 从 AI 输出的 Markdown 文本中提取全部围栏代码块
+         * 保留每个代码块的语言标签与纯代码正文，供 UI 层逐块渲染操作按钮
+         *
+         * @param markdown AI 生成的原始 Markdown 字符串
+         * @return 按出现顺序排列的代码块信息列表，空列表表示无围栏代码块
+         */
+        fun extractAllCodeBlocks(markdown: String): List<CodeBlockInfo> {
+            return CODE_BLOCK_REGEX.findAll(markdown).map { match ->
+                CodeBlockInfo(
+                    language = match.groups[1]?.value?.trim().orEmpty(),
+                    code = match.groups[2]?.value?.trimEnd().orEmpty()
+                )
+            }.toList()
         }
     }
 }
+
+/**
+ * AI 生成内容中提取的单个代码块信息
+ *
+ * @property language 代码块声明的编程语言标签（可能为空字符串表示未声明）
+ * @property code 纯净的代码正文（不含围栏标记）
+ */
+data class CodeBlockInfo(
+    val language: String,
+    val code: String
+)
