@@ -27,6 +27,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import com.example.data.model.AiConfig
@@ -680,9 +681,11 @@ fun SettingsTab(
 
                         SettingDivider()
 
-                        // 3. API Key 输入与密码显隐切换（规范小眼睛图标与微晶边框）
+                        // 3. API Key 凭证：双态安全凭据舱 (Secured Key Vault，彻底杜绝滑动误触唤起软键盘)
                         var isApiKeyVisible by remember { mutableStateOf(false) }
+                        var isEditingApiKey by remember { mutableStateOf(false) }
                         var apiKeyInput by remember(uiState.aiConfig.apiKey) { mutableStateOf(uiState.aiConfig.apiKey) }
+                        val isApiKeyLocked = uiState.aiConfig.apiKey.isNotBlank() && !isEditingApiKey
 
                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                             Row(
@@ -697,7 +700,7 @@ fun SettingsTab(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = if (uiState.aiConfig.apiKey.isNotBlank()) "已就绪" else "未配置",
+                                    text = if (uiState.aiConfig.apiKey.isNotBlank()) "已加密保护" else "未配置",
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = if (uiState.aiConfig.apiKey.isNotBlank()) BrandEmerald else BrandAmber
@@ -705,58 +708,194 @@ fun SettingsTab(
                             }
                             Spacer(modifier = Modifier.height(6.dp))
 
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (isDarkTheme) Color(0xFF131A26) else Color(0xFFF1F5F9))
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f),
-                                        shape = RoundedCornerShape(12.dp)
+                            if (isApiKeyLocked) {
+                                // 🌟 态一：安全锁定态（只读微晶安全舱，无可聚焦输入框，100% 阻断软键盘误触与篡改）
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (isDarkTheme) Color(0x1510B981) else Color(0x0A10B981))
+                                        .border(
+                                            width = 1.dp,
+                                            color = if (isDarkTheme) BrandEmerald.copy(alpha = 0.35f) else BrandEmerald.copy(alpha = 0.25f),
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    // 翡翠绿安全锁图标
+                                    Icon(
+                                        imageVector = AppIcons.Cloud.Lock.outlined,
+                                        contentDescription = "已加密存储",
+                                        tint = BrandEmerald,
+                                        modifier = Modifier.size(16.dp)
                                     )
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                BasicTextField(
-                                    value = apiKeyInput,
-                                    onValueChange = {
-                                        apiKeyInput = it
-                                        onUpdateAiConfig(uiState.aiConfig.copy(apiKey = it.trim()))
-                                    },
-                                    textStyle = TextStyle(
+                                    Spacer(modifier = Modifier.width(8.dp))
+
+                                    // 凭据脱敏安全文本（纯文本展示，不触发输入焦点）
+                                    val maskedText = remember(uiState.aiConfig.apiKey, isApiKeyVisible) {
+                                        if (isApiKeyVisible) {
+                                            uiState.aiConfig.apiKey
+                                        } else {
+                                            val raw = uiState.aiConfig.apiKey
+                                            if (raw.length > 8) {
+                                                "${raw.take(3)}••••••••••••••••${raw.takeLast(4)}"
+                                            } else {
+                                                "••••••••••••••••"
+                                            }
+                                        }
+                                    }
+                                    Text(
+                                        text = maskedText,
                                         fontSize = 13.sp,
                                         fontFamily = FontFamily.Monospace,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    ),
-                                    visualTransformation = if (isApiKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                                    cursorBrush = SolidColor(BrandBlue),
-                                    modifier = Modifier.weight(1f),
-                                    decorationBox = { inner ->
-                                        if (apiKeyInput.isEmpty()) {
-                                            Text(
-                                                text = "sk-xxxxxxxx...",
-                                                fontSize = 12.5.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                                            )
-                                        }
-                                        inner()
-                                    }
-                                )
-
-                                IconButton(
-                                    onClick = {
-                                        haptics.tick()
-                                        isApiKeyVisible = !isApiKeyVisible
-                                    },
-                                    modifier = Modifier.size(26.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = if (isApiKeyVisible) AppIcons.Cloud.Visibility else AppIcons.Cloud.VisibilityOff,
-                                        contentDescription = if (isApiKeyVisible) "隐藏密码" else "显示密码",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(17.dp)
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
                                     )
+
+                                    // 显隐核对图标
+                                    IconButton(
+                                        onClick = {
+                                            haptics.tick()
+                                            isApiKeyVisible = !isApiKeyVisible
+                                        },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isApiKeyVisible) AppIcons.Cloud.Visibility else AppIcons.Cloud.VisibilityOff,
+                                            contentDescription = if (isApiKeyVisible) "隐藏密钥" else "查看密钥",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.width(4.dp))
+
+                                    // 「更换」微晶胶囊按键
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                                        modifier = Modifier.bouncyClickable(
+                                            scaleDown = 0.92f,
+                                            hapticStyle = HapticStyle.TICK,
+                                            onClick = {
+                                                apiKeyInput = uiState.aiConfig.apiKey
+                                                isEditingApiKey = true
+                                            }
+                                        )
+                                    ) {
+                                        Text(
+                                            text = "更换",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = BrandBlue,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.5.dp)
+                                        )
+                                    }
+                                }
+                            } else {
+                                // 🌟 态二：编辑录入态（用户按需输入或更换，带微晶边框与快捷保存/取消操作）
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (isDarkTheme) Color(0xFF131A26) else Color(0xFFF1F5F9))
+                                        .border(
+                                            width = 1.dp,
+                                            color = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f),
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    BasicTextField(
+                                        value = apiKeyInput,
+                                        onValueChange = {
+                                            apiKeyInput = it
+                                            onUpdateAiConfig(uiState.aiConfig.copy(apiKey = it.trim()))
+                                        },
+                                        textStyle = TextStyle(
+                                            fontSize = 13.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        ),
+                                        visualTransformation = if (isApiKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                                        cursorBrush = SolidColor(BrandBlue),
+                                        modifier = Modifier.weight(1f),
+                                        decorationBox = { inner ->
+                                            if (apiKeyInput.isEmpty()) {
+                                                Text(
+                                                    text = "sk-xxxxxxxx...",
+                                                    fontSize = 12.5.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                                )
+                                            }
+                                            inner()
+                                        }
+                                    )
+
+                                    // 密码显隐图标
+                                    IconButton(
+                                        onClick = {
+                                            haptics.tick()
+                                            isApiKeyVisible = !isApiKeyVisible
+                                        },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isApiKeyVisible) AppIcons.Cloud.Visibility else AppIcons.Cloud.VisibilityOff,
+                                            contentDescription = if (isApiKeyVisible) "隐藏密码" else "显示密码",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+
+                                    // 若此前已配置过 Key，提供取消按键一键恢复
+                                    if (uiState.aiConfig.apiKey.isNotBlank()) {
+                                        Spacer(modifier = Modifier.width(2.dp))
+                                        Text(
+                                            text = "取消",
+                                            fontSize = 11.5.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier
+                                                .bouncyClickable(
+                                                    scaleDown = 0.92f,
+                                                    hapticStyle = HapticStyle.TICK,
+                                                    onClick = {
+                                                        apiKeyInput = uiState.aiConfig.apiKey
+                                                        isEditingApiKey = false
+                                                    }
+                                                )
+                                                .padding(horizontal = 6.dp, vertical = 4.5.dp)
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.width(4.dp))
+
+                                    // 「完成/锁定」微晶胶囊按键
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = BrandBlue.copy(alpha = 0.15f),
+                                        modifier = Modifier.bouncyClickable(
+                                            scaleDown = 0.92f,
+                                            hapticStyle = HapticStyle.CONFIRM,
+                                            onClick = {
+                                                val trimmed = apiKeyInput.trim()
+                                                onUpdateAiConfig(uiState.aiConfig.copy(apiKey = trimmed))
+                                                isEditingApiKey = false
+                                            }
+                                        )
+                                    ) {
+                                        Text(
+                                            text = "锁定",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = BrandBlue,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.5.dp)
+                                        )
+                                    }
                                 }
                             }
                             Spacer(modifier = Modifier.height(4.dp))
