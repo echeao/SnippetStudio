@@ -166,6 +166,11 @@ fun SoraCodeEditorView(
                 } catch (_: Exception) {}
             }
         },
+        onRelease = { editor ->
+            // 【生命周期安全管理】：当编辑器组件离开 Compose 组合树时，显式调用 release()
+            // 及时注销内部事件监听器并释放后台词法分析线程与大文本缓冲区，杜绝内存泄漏
+            editor.release()
+        },
         modifier = modifier
             .fillMaxSize()
             .then(

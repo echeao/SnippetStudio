@@ -1355,10 +1355,6 @@ fun SettingsTab(
                 }
             }
         }
-
-        SettingsActiveSheet.NONE -> {
-            // 空闲状态，不渲染任何底部抽屉
-        }
     }
 }
 

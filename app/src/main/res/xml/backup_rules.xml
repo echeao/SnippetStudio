@@ -1,13 +1,9 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
-   See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older than API 31
-   See https://developer.android.com/about/versions/12/backup-restore
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Android 6.0 ~ Android 11 (API 23~30) 自动全量备份排除规则
+    关键防护：排除包含敏感 GitHub PAT Token 的偏好文件，防御自动云同步外泄
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <!-- 排除存储 Git Token 与鉴权凭据的私有 SharedPreferences -->
+    <exclude domain="sharedpref" path="snippet_git_prefs.xml" />
 </full-backup-content>
