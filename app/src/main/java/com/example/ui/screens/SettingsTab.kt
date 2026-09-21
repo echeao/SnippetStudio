@@ -133,6 +133,7 @@ import android.content.Context
  */
 private enum class SettingsActiveSheet {
     NONE,
+    THEME_HUB, // 🌟 全新聚合：个性化与主题中枢（主题套装、色彩方案、流光氛围、代码语法）
     ATMOSPHERE,
     THEME,
     FONT,
@@ -212,6 +213,7 @@ fun SettingsTab(
     var showClearDialog by remember { mutableStateOf(false) }
     // 底部半屏弹窗统一互斥状态机（保证同一时刻至多只有一个面板处于激活状态，杜绝多弹窗并发冲突）
     var activeSheet by remember { mutableStateOf(SettingsActiveSheet.NONE) }
+    val themeHubSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val atmosphereSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val themeSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val fontSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -315,7 +317,8 @@ fun SettingsTab(
         }
 
         // ==========================================
-        // 分组一：外观偏好 (Appearance Group)
+        // ==========================================
+        // 分组一：外观与个性化 (Appearance & Themes)
         // ==========================================
         item {
             SettingSectionHeader(title = "外观")
@@ -355,111 +358,56 @@ fun SettingsTab(
                     )
                 }
 
-                // Material You 动态壁纸取色开关（仅 Android 12+ 设备可用）
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    SettingDivider()
-                    SettingSwitchRow(
-                        title = "Material You 动态取色",
-                        subtitle = if (uiState.isDynamicColor) {
-                            "已从壁纸提取色彩（Android 12+）"
-                        } else {
-                            "使用品牌定制科技配色方案"
-                        },
-                        icon = AppIcons.Settings.Palette.outlined,
-                        iconTint = if (uiState.isDynamicColor) BrandEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
-                        checked = uiState.isDynamicColor,
-                        enabled = true,
-                        onCheckedChange = { enabled ->
-                            haptics.confirm()
-                            onSetDynamicColor(enabled)
-                        }
-                    )
-                }
-
                 SettingDivider()
 
-                // 🌟 全局品牌配色主题选择入口（单行，点击呼出底部抽屉色板选择器）
+                // 2. 🌟 主题与个性化中枢单行入口 (全维度聚合，微晶胶囊指示，呼出专属浮岛抽屉)
+                val matchingBundle = ThemeBundle.PRESETS.firstOrNull { bundle ->
+                    !uiState.isDynamicColor &&
+                        uiState.appColorTheme == bundle.colorTheme &&
+                        uiState.atmosphereTheme == bundle.atmosphereTheme &&
+                        uiState.currentTheme == bundle.codeTheme
+                }
+                val themeSummarySubtitle = when {
+                    uiState.isDynamicColor -> "壁纸动态取色 · ${uiState.atmosphereTheme.displayName}"
+                    matchingBundle != null -> "套装：${matchingBundle.displayName}"
+                    else -> "${uiState.appColorTheme.displayName} · ${uiState.atmosphereTheme.displayName}"
+                }
+                val currentColors = CodeThemes.getTheme(uiState.currentTheme)
+
                 SettingRowItem(
-                    title = "品牌配色主题",
-                    subtitle = if (uiState.isDynamicColor) {
-                        "当前由壁纸主导 · 轻触接管"
-                    } else {
-                        "当前：${uiState.appColorTheme.displayName}"
-                    },
+                    title = "主题与个性化",
+                    subtitle = themeSummarySubtitle,
                     icon = AppIcons.Settings.Palette.outlined,
                     iconTint = if (uiState.isDynamicColor) MaterialTheme.colorScheme.primary else uiState.appColorTheme.previewPrimary,
+                    showChevron = true,
                     trailingContent = {
-                        // 双色预览色卡
-                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            SwatchCircle(uiState.appColorTheme.previewPrimary)
-                            SwatchCircle(uiState.appColorTheme.previewSecondary)
-                        }
-                    },
-                    onClick = {
-                        haptics.tick()
-                        activeSheet = SettingsActiveSheet.COLOR_THEME
-                    }
-                )
-
-                SettingDivider()
-
-                // 🌟 主题套装一键联动入口（整体风格一键切换）
-                SettingRowItem(
-                    title = "主题套装",
-                    subtitle = "一键切换整体视觉风格",
-                    icon = AppIcons.Settings.Palette.outlined,
-                    iconTint = BrandAmber,
-                    trailingContent = {
-                        SettingChipBadge(text = "NEW", tint = BrandAmber)
-                    },
-                    onClick = {
-                        haptics.tick()
-                        activeSheet = SettingsActiveSheet.THEME_BUNDLE
-                    }
-                )
-
-                SettingDivider()
-
-                // 2. 🌟 环境流光氛围（方案1：极简高级单行入口，微色标指示，呼出专属高奢半屏底纸）
-                SettingRowItem(
-                    title = "环境流光氛围",
-                    subtitle = "当前：${uiState.atmosphereTheme.displayName}",
-                    icon = AppIcons.Settings.Palette.outlined,
-                    iconTint = uiState.atmosphereTheme.previewPrimary,
-                    trailingContent = {
-                        // 氛围双色微晶流光指示小圆点
-                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            SwatchCircle(uiState.atmosphereTheme.previewPrimary)
+                        // 组合微晶双色指示与代码微色标
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            SwatchCircle(if (uiState.isDynamicColor) MaterialTheme.colorScheme.primary else uiState.appColorTheme.previewPrimary)
                             SwatchCircle(uiState.atmosphereTheme.previewSecondary)
-                        }
-                    },
-                    onClick = { activeSheet = SettingsActiveSheet.ATMOSPHERE }
-                )
-
-                SettingDivider()
-
-                // 3. 代码高亮语法主题（单行入口，点击呼出选择弹窗）
-                val currentColors = CodeThemes.getTheme(uiState.currentTheme)
-                SettingRowItem(
-                    title = "代码高亮主题",
-                    subtitle = "当前：${uiState.currentTheme.displayName}",
-                    icon = AppIcons.Settings.Palette.outlined,
-                    iconTint = BrandPurple,
-                    trailingContent = {
-                        // 语法高亮微色盘指示小圆点
-                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            SwatchCircle(currentColors.background)
                             SwatchCircle(currentColors.keyword)
-                            SwatchCircle(currentColors.string)
-                            SwatchCircle(currentColors.function)
                         }
                     },
-                    onClick = { activeSheet = SettingsActiveSheet.THEME }
+                    onClick = {
+                        haptics.tick()
+                        activeSheet = SettingsActiveSheet.THEME_HUB
+                    },
+                    modifier = Modifier.testTag("btn_open_theme_hub")
                 )
+            }
+        }
 
-                SettingDivider()
+        // ==========================================
+        // 分组二：代码编辑器偏好 (Editor Preferences)
+        // ==========================================
+        item {
+            SettingSectionHeader(title = "代码编辑器")
 
-                // 3. 代码显示字体（单行入口，支持系统等宽、现代无衬线、典雅衬线与粗体等宽切换）
+            SettingGroupCard(isDarkTheme = isDarkTheme) {
+                // 1. 代码显示字体（单行入口，支持系统等宽、现代无衬线、典雅衬线与粗体等宽切换）
                 SettingRowItem(
                     title = "代码显示字体",
                     subtitle = "当前：${uiState.codeFont.displayName}",
@@ -471,12 +419,14 @@ fun SettingsTab(
                             tint = BrandCyan
                         )
                     },
-                    onClick = { activeSheet = SettingsActiveSheet.FONT }
+                    showChevron = true,
+                    onClick = { activeSheet = SettingsActiveSheet.FONT },
+                    modifier = Modifier.testTag("btn_open_code_font")
                 )
 
                 SettingDivider()
 
-                // 3.5 代码空格显示模式 (对标 VS Code)
+                // 2. 代码空格显示模式 (对标 VS Code)
                 SettingRowItem(
                     title = "代码空格显示模式",
                     subtitle = "当前：${uiState.whitespaceMode.displayName}",
@@ -489,12 +439,24 @@ fun SettingsTab(
                             isMonospace = true
                         )
                     },
-                    onClick = { activeSheet = SettingsActiveSheet.WHITESPACE_MODE }
+                    showChevron = true,
+                    onClick = { activeSheet = SettingsActiveSheet.WHITESPACE_MODE },
+                    modifier = Modifier.testTag("btn_open_whitespace_mode")
                 )
+            }
+        }
 
-                SettingDivider()
+        // ==========================================
+        // 分组三：视图与仿生触觉 (View & Interactions)
+        // ==========================================
+        item {
+            SettingSectionHeader(title = "视图与仿生触觉")
 
-                // 4. 文件仓库展示模式（单行入口，精炼文案杜绝换行挤压）
+            SettingGroupCard(
+                isDarkTheme = isDarkTheme,
+                modifier = Modifier.testTag("card_haptic_settings")
+            ) {
+                // 1. 文件仓库排布风格
                 SettingRowItem(
                     title = "文件仓库排布风格",
                     subtitle = when (uiState.folderLayoutMode) {
@@ -509,21 +471,12 @@ fun SettingsTab(
                             tint = BrandEmerald
                         )
                     },
-                    onClick = { activeSheet = SettingsActiveSheet.FOLDER_LAYOUT }
+                    showChevron = true,
+                    onClick = { activeSheet = SettingsActiveSheet.FOLDER_LAYOUT },
+                    modifier = Modifier.testTag("btn_open_folder_layout")
                 )
-            }
-        }
 
-        // ==========================================
-        // 分组二：交互与触觉 (Haptics & Motion)
-        // ==========================================
-        item {
-            SettingSectionHeader(title = "交互与触觉")
-
-            SettingGroupCard(
-                isDarkTheme = isDarkTheme,
-                modifier = Modifier.testTag("card_haptic_settings")
-            ) {
+                SettingDivider()
                 // 系统仿生触觉反馈总开关
                 SettingSwitchRow(
                     title = "系统触觉反馈",
@@ -860,6 +813,26 @@ fun SettingsTab(
     // =======================================================================
     when (activeSheet) {
         SettingsActiveSheet.NONE -> {}
+
+        // 🌟 核心聚合抽屉：个性化与主题中枢全景浮岛抽屉 (Personalization Hub)
+        SettingsActiveSheet.THEME_HUB -> {
+            SettingsFloatingIslandSheet(
+                onDismissRequest = { activeSheet = SettingsActiveSheet.NONE },
+                sheetState = themeHubSheetState,
+                isDarkTheme = isDarkTheme
+            ) {
+                PersonalizationHubContent(
+                    uiState = uiState,
+                    isDarkTheme = isDarkTheme,
+                    onSetDynamicColor = onSetDynamicColor,
+                    onSetAppColorTheme = onSetAppColorTheme,
+                    onSetAtmosphereTheme = onSetAtmosphereTheme,
+                    onUpdateTheme = onUpdateTheme,
+                    onApplyThemeBundle = onApplyThemeBundle,
+                    onClose = { activeSheet = SettingsActiveSheet.NONE }
+                )
+            }
+        }
 
         // 抽屉 1：全景环境流光氛围切换底纸 (Atmosphere Sheet)
         SettingsActiveSheet.ATMOSPHERE -> {
@@ -2850,3 +2823,547 @@ private fun SettingsFloatingIslandSheet(
         )
     }
 }
+
+/**
+ * 🌟 个性化与主题中枢全景浮岛面板内容 (PersonalizationHubContent)
+ *
+ * 【三层收敛与渐进式展开架构】：
+ * 1. **顶部精选主题套装 (Theme Presets)**：联动品牌色、全景流光与代码语法高亮，一键极速换装；
+ * 2. **高级细节自定义 (Advanced Customization)**：支持 Material You 动态壁纸、品牌强调色、全景流光光晕、语法着色独立微调；
+ * 3. **极佳手势工效学与触觉反馈**：配备 CyberEngine tick / confirm 语义化触感，深浅模式与 OLED 纯黑自适应。
+ *
+ * @param uiState 全局 UI 状态实体
+ * @param isDarkTheme 是否处于深色主题
+ * @param onSetDynamicColor 切换动态壁纸取色
+ * @param onSetAppColorTheme 切换品牌色彩主题
+ * @param onSetAtmosphereTheme 切换全景背景流光
+ * @param onUpdateTheme 切换代码高亮着色方案
+ * @param onApplyThemeBundle 一键应用主题套装联动
+ * @param onClose 关闭浮岛抽屉回调
+ */
+@Composable
+private fun PersonalizationHubContent(
+    uiState: SnippetUiState,
+    isDarkTheme: Boolean,
+    onSetDynamicColor: (Boolean) -> Unit,
+    onSetAppColorTheme: (AppColorTheme) -> Unit,
+    onSetAtmosphereTheme: (AtmosphereTheme) -> Unit,
+    onUpdateTheme: (CodeThemeType) -> Unit,
+    onApplyThemeBundle: (ThemeBundle) -> Unit,
+    onClose: () -> Unit
+) {
+    val haptics = rememberAppHaptics()
+
+    // 顶部标题栏与“完成”微晶按键
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = AppIcons.Settings.Palette.outlined,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = "主题与个性化",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = "精选套装一键换装 · 深度细节自选调校",
+                fontSize = 11.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        // 右上角微晶“完成”按键
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+            border = androidx.compose.foundation.BorderStroke(
+                0.8.dp,
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
+            ),
+            modifier = Modifier.bouncyClickable(
+                scaleDown = 0.92f,
+                hapticStyle = HapticStyle.CONFIRM,
+                onClick = onClose
+            )
+        ) {
+            Text(
+                text = "完成",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+            )
+        }
+    }
+
+    // 抽屉内部可垂直滑动的主内容区
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        // ==========================================
+        // 第一层：官方精选主题套装 (Theme Presets)
+        // ==========================================
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "官方精选套装",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    SettingChipBadge(text = "一键联动", tint = BrandAmber)
+                }
+                Text(
+                    text = "色彩 · 流光 · 语法整体联动",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // 套装列表（垂直整行紧凑卡片，单手操作极其舒适）
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ThemeBundle.PRESETS.forEach { bundle ->
+                    val isSelected = !uiState.isDynamicColor &&
+                        uiState.appColorTheme == bundle.colorTheme &&
+                        uiState.atmosphereTheme == bundle.atmosphereTheme &&
+                        uiState.currentTheme == bundle.codeTheme
+
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = if (isDarkTheme) 0.12f else 0.08f)
+                        } else if (isDarkTheme) {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        },
+                        border = androidx.compose.foundation.BorderStroke(
+                            width = if (isSelected) 1.8.dp else 0.8.dp,
+                            color = if (isSelected) bundle.previewPrimary else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .bouncyClickable(
+                                scaleDown = 0.97f,
+                                hapticStyle = HapticStyle.CONFIRM,
+                                onClick = {
+                                    onApplyThemeBundle(bundle)
+                                }
+                            )
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            // 双色微晶流光预览块
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 30.dp, height = 20.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(
+                                        Brush.linearGradient(listOf(bundle.previewPrimary, bundle.previewSecondary))
+                                    )
+                                    .border(
+                                        0.6.dp,
+                                        if (isDarkTheme) Color(0x33FFFFFF) else Color(0x18000000),
+                                        RoundedCornerShape(6.dp)
+                                    )
+                            )
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = bundle.displayName,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = if (isSelected) bundle.previewPrimary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    bundle.tags.take(2).forEach { tag ->
+                                        SettingChipBadge(text = tag, tint = bundle.previewPrimary)
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = bundle.description,
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = AppIcons.Action.Check,
+                                    contentDescription = "当前已应用",
+                                    tint = bundle.previewPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ==========================================
+        // 第二层：高级细节自定义 (Advanced Customization)
+        // ==========================================
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "高级细节自定义",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    SettingChipBadge(text = "自由调配", tint = BrandCyan)
+                }
+                Text(
+                    text = "独立微调各维度",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // 自定义细节微晶容器卡片
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = if (isDarkTheme) Color(0xFF131A24) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                border = androidx.compose.foundation.BorderStroke(
+                    0.8.dp,
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    // 1. Material You 动态壁纸取色开关（仅 Android 12+ 设备可用）
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        SettingSwitchRow(
+                            title = "Material You 动态壁纸取色",
+                            subtitle = if (uiState.isDynamicColor) "已从系统壁纸提取色彩" else "使用下方品牌主题色彩",
+                            icon = AppIcons.Settings.Palette.outlined,
+                            iconTint = if (uiState.isDynamicColor) BrandEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                            checked = uiState.isDynamicColor,
+                            enabled = true,
+                            onCheckedChange = { enabled ->
+                                haptics.confirm()
+                                onSetDynamicColor(enabled)
+                            }
+                        )
+
+                        SettingDivider()
+                    }
+
+                    // 2. 品牌强调色彩 (Brand Color)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "品牌强调色彩",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (uiState.isDynamicColor) "当前由壁纸主导" else "当前：${uiState.appColorTheme.displayName}",
+                                fontSize = 11.sp,
+                                color = if (uiState.isDynamicColor) BrandAmber else MaterialTheme.colorScheme.primary
+                            )
+                        }
+
+                        // 品牌强调色网格 (自适应双列)
+                        AppColorTheme.entries.chunked(2).forEach { rowThemes ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                rowThemes.forEach { theme ->
+                                    val isSelected = !uiState.isDynamicColor && uiState.appColorTheme == theme
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (isSelected) theme.previewPrimary.copy(alpha = 0.12f)
+                                        else MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
+                                        border = androidx.compose.foundation.BorderStroke(
+                                            width = if (isSelected) 1.5.dp else 0.6.dp,
+                                            color = if (isSelected) theme.previewPrimary else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .bouncyClickable(
+                                                scaleDown = 0.95f,
+                                                hapticStyle = HapticStyle.TICK,
+                                                onClick = {
+                                                    onSetAppColorTheme(theme)
+                                                }
+                                            )
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            SwatchCircle(theme.previewPrimary)
+                                            Text(
+                                                text = theme.displayName,
+                                                fontSize = 12.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (isSelected) theme.previewPrimary else MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.weight(1f),
+                                                maxLines = 1
+                                            )
+                                            if (isSelected) {
+                                                Icon(
+                                                    imageVector = AppIcons.Action.Check,
+                                                    contentDescription = null,
+                                                    tint = theme.previewPrimary,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                if (rowThemes.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+
+                    SettingDivider()
+
+                    // 3. 全景背景流光氛围 (Atmosphere Background)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "全景背景流光氛围",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "当前：${uiState.atmosphereTheme.displayName}",
+                                fontSize = 11.sp,
+                                color = uiState.atmosphereTheme.previewPrimary
+                            )
+                        }
+
+                        // 流光氛围选项列表
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            AtmosphereTheme.entries.forEach { theme ->
+                                val isSelected = uiState.atmosphereTheme == theme
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+                                    else MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
+                                    border = androidx.compose.foundation.BorderStroke(
+                                        width = if (isSelected) 1.5.dp else 0.6.dp,
+                                        color = if (isSelected) theme.previewPrimary else MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .bouncyClickable(
+                                            scaleDown = 0.98f,
+                                            hapticStyle = HapticStyle.TICK,
+                                            onClick = {
+                                                onSetAtmosphereTheme(theme)
+                                            }
+                                        )
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(width = 28.dp, height = 18.dp)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(
+                                                    Brush.linearGradient(
+                                                        listOf(theme.previewPrimary, theme.previewSecondary)
+                                                    )
+                                                )
+                                                .border(
+                                                    0.5.dp,
+                                                    if (isDarkTheme) Color(0x33FFFFFF) else Color(0x18000000),
+                                                    RoundedCornerShape(4.dp)
+                                                )
+                                        )
+
+                                        Text(
+                                            text = theme.displayName,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) theme.previewPrimary else MaterialTheme.colorScheme.onSurface
+                                        )
+
+                                        Spacer(modifier = Modifier.width(4.dp))
+
+                                        Text(
+                                            text = theme.description,
+                                            fontSize = 10.5.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+
+                                        if (isSelected) {
+                                            Icon(
+                                                imageVector = AppIcons.Action.Check,
+                                                contentDescription = null,
+                                                tint = theme.previewPrimary,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    SettingDivider()
+
+                    // 4. 代码语法高亮引擎主题 (Syntax Theme)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "代码高亮语法主题",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "当前：${uiState.currentTheme.displayName}",
+                                fontSize = 11.sp,
+                                color = BrandPurple
+                            )
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            CodeThemeType.entries.forEach { theme ->
+                                val isSelected = uiState.currentTheme == theme
+                                val colors = CodeThemes.getTheme(theme)
+
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+                                    else MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
+                                    border = androidx.compose.foundation.BorderStroke(
+                                        width = if (isSelected) 1.5.dp else 0.6.dp,
+                                        color = if (isSelected) BrandPurple else MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .bouncyClickable(
+                                            scaleDown = 0.98f,
+                                            hapticStyle = HapticStyle.TICK,
+                                            onClick = {
+                                                onUpdateTheme(theme)
+                                            }
+                                        )
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            if (isSelected) {
+                                                Icon(
+                                                    imageVector = AppIcons.Action.Check,
+                                                    contentDescription = null,
+                                                    tint = BrandPurple,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                            }
+                                            Text(
+                                                text = theme.displayName,
+                                                fontSize = 12.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (isSelected) BrandPurple else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+
+                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            SwatchCircle(colors.background)
+                                            SwatchCircle(colors.keyword)
+                                            SwatchCircle(colors.string)
+                                            SwatchCircle(colors.function)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+    }
+}
+
