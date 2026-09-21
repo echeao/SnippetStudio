@@ -81,6 +81,28 @@ class GitPreferences(context: Context) {
     private val _whitespaceModeFlow = MutableStateFlow(loadWhitespaceMode())
     val whitespaceModeFlow: StateFlow<CodeWhitespaceMode> = _whitespaceModeFlow.asStateFlow()
 
+    // Material You 动态壁纸取色开关（Android 12+ 专属）
+    private val _isDynamicColorFlow = MutableStateFlow(loadIsDynamicColor())
+    val isDynamicColorFlow: StateFlow<Boolean> = _isDynamicColorFlow.asStateFlow()
+
+    /**
+     * 从持久化存储读取 Material You 动态取色开关状态
+     * 默认关闭，以维持 SnippetStudio 定制科技感调性；用户可在设置页主动开启
+     */
+    private fun loadIsDynamicColor(): Boolean {
+        return prefs.getBoolean("app_dynamic_color_enabled", false)
+    }
+
+    /**
+     * 保存 Material You 动态壁纸取色开关状态
+     *
+     * @param enabled true 开启 Android 12+ 动态壁纸色彩提取；false 使用品牌自定义配色
+     */
+    fun saveIsDynamicColor(enabled: Boolean) {
+        prefs.edit().putBoolean("app_dynamic_color_enabled", enabled).apply()
+        _isDynamicColorFlow.value = enabled
+    }
+
     init {
         // 启动时将本地持久化的触觉开关偏好同步至仿生触觉引擎全局总闸
         com.example.ui.util.AppHapticFeedback.isGlobalHapticsEnabled = loadIsHapticEnabled()

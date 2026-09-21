@@ -507,6 +507,10 @@ fun MainAppScreen(
                             haptics.confirm()
                             viewModel.setFolderLayoutMode(mode)
                         },
+                        onSetDynamicColor = { enabled ->
+                            haptics.confirm()
+                            viewModel.setDynamicColor(enabled)
+                        },
                         onToggleHapticFeedback = {
                             viewModel.toggleHapticFeedback()
                         },

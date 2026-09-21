@@ -104,6 +104,14 @@ class SnippetRepository(
     val isWordWrapFlow: Flow<Boolean> = gitPreferences.isWordWrapFlow
     val whitespaceModeFlow: Flow<CodeWhitespaceMode> = gitPreferences.whitespaceModeFlow
 
+    /** Material You 动态壁纸取色开关 Flow */
+    val isDynamicColorFlow: Flow<Boolean> = gitPreferences.isDynamicColorFlow
+
+    /** 设置 Material You 动态取色开关并持久化 */
+    fun setDynamicColor(enabled: Boolean) {
+        gitPreferences.saveIsDynamicColor(enabled)
+    }
+
     fun setCompactView(isCompact: Boolean) {
         gitPreferences.saveIsCompactView(isCompact)
     }

@@ -72,7 +72,11 @@ class MainActivity : ComponentActivity() {
         AppThemeMode.DARK -> true
       }
 
-      MyApplicationTheme(darkTheme = isDark) {
+      // 透传 Material You 动态取色开关（由 SnippetUiState 驱动，响应用户设置页偏好）
+      MyApplicationTheme(
+        darkTheme = isDark,
+        dynamicColor = uiState.isDynamicColor
+      ) {
         MainAppScreen(
           viewModel = viewModel,
           isDarkTheme = isDark

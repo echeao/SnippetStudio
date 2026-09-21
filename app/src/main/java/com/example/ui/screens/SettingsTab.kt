@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.os.Build
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -187,6 +188,7 @@ fun SettingsTab(
     onUpdateCodeFont: (CodeFontType) -> Unit = {},
     onUpdateWhitespaceMode: (CodeWhitespaceMode) -> Unit = {},
     onSetFolderLayoutMode: (FolderLayoutMode) -> Unit = {},
+    onSetDynamicColor: (Boolean) -> Unit = {},
     onToggleHapticFeedback: () -> Unit = {},
     onNavigateToSync: () -> Unit = {},
     onLoadSampleSnippets: () -> Unit = {},
@@ -341,6 +343,27 @@ fun SettingsTab(
                                 AppThemeMode.LIGHT -> AppIcons.Settings.LightMode.outlined
                                 AppThemeMode.DARK -> AppIcons.Settings.DarkMode.outlined
                             }
+                        }
+                    )
+                }
+
+                // Material You 动态壁纸取色开关（仅 Android 12+ 设备可用）
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    SettingDivider()
+                    SettingSwitchRow(
+                        title = "Material You 动态取色",
+                        subtitle = if (uiState.isDynamicColor) {
+                            "已从壁纸提取色彩（Android 12+）"
+                        } else {
+                            "使用品牌定制科技配色方案"
+                        },
+                        icon = AppIcons.Settings.Palette.outlined,
+                        iconTint = if (uiState.isDynamicColor) BrandEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                        checked = uiState.isDynamicColor,
+                        enabled = true,
+                        onCheckedChange = { enabled ->
+                            haptics.confirm()
+                            onSetDynamicColor(enabled)
                         }
                     )
                 }

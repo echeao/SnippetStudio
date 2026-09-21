@@ -111,6 +111,8 @@ data class SnippetUiState(
     val appThemeMode: AppThemeMode = AppThemeMode.SYSTEM,
     /** 全景流光环境氛围主题 */
     val atmosphereTheme: AtmosphereTheme = AtmosphereTheme.DAWN,
+    /** Material You 动态壁纸取色是否启用（Android 12+ 专属功能） */
+    val isDynamicColor: Boolean = false,
     /** 最近的同步与备份审计日志列表 */
     val syncHistory: List<SyncHistoryEntity> = emptyList(),
     /** 当前激活的主导航 Tab 索引 (0:仪表盘, 1:文件库, 2:Git同步, 3:设置) */
@@ -330,7 +332,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         val isHapticEnabled: Boolean = true,
         val isWordWrap: Boolean = false,
         val whitespaceMode: CodeWhitespaceMode = CodeWhitespaceMode.NONE,
-        val aiConfig: AiConfig = AiConfig()
+        val aiConfig: AiConfig = AiConfig(),
+        val isDynamicColor: Boolean = false
     )
 
     private val preferencesStateFlow: StateFlow<PreferencesState> = combine(
@@ -348,7 +351,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         repository.isHapticEnabledFlow,
         repository.isWordWrapFlow,
         repository.whitespaceModeFlow,
-        aiPreferences.aiConfigFlow
+        aiPreferences.aiConfigFlow,
+        repository.isDynamicColorFlow
     ) { args: Array<Any?> ->
         PreferencesState(
             gitConfig = args[0] as GitConfig,
@@ -365,7 +369,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             isHapticEnabled = args[11] as Boolean,
             isWordWrap = args[12] as Boolean,
             whitespaceMode = args[13] as CodeWhitespaceMode,
-            aiConfig = args[14] as AiConfig
+            aiConfig = args[14] as AiConfig,
+            isDynamicColor = args[15] as Boolean
         )
     }.distinctUntilChanged().stateIn(
         scope = viewModelScope,
@@ -498,6 +503,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             codeFont = prefs.codeFont,
             appThemeMode = prefs.appThemeMode,
             atmosphereTheme = prefs.atmosphereTheme,
+            isDynamicColor = prefs.isDynamicColor,
             syncHistory = syncHistory,
             activeTab = activeTab,
             searchQuery = _searchQuery.value,
@@ -1511,6 +1517,18 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.updateAtmosphereTheme(theme)
             showToast("已应用「${theme.displayName}」环境流光")
+        }
+    }
+
+    /**
+     * 设置 Material You 动态壁纸取色开关
+     *
+     * @param enabled true 启用（Android 12+ 设备专享）；false 回归定制品牌配色
+     */
+    fun setDynamicColor(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setDynamicColor(enabled)
+            showToast(if (enabled) "已启用 Material You 动态壁纸取色" else "已恢复品牌定制配色方案")
         }
     }
 
