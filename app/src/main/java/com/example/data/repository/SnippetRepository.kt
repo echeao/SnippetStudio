@@ -6,6 +6,7 @@ import com.example.data.local.LocalDiskStorageService
 import com.example.data.local.SnippetDao
 import com.example.data.local.SnippetTemplateDao
 import com.example.data.local.SyncHistoryDao
+import com.example.data.model.AppColorTheme
 import com.example.data.model.AppThemeMode
 import com.example.data.model.AtmosphereTheme
 import com.example.data.model.CodeFontType
@@ -110,6 +111,14 @@ class SnippetRepository(
     /** 设置 Material You 动态取色开关并持久化 */
     fun setDynamicColor(enabled: Boolean) {
         gitPreferences.saveIsDynamicColor(enabled)
+    }
+
+    /** 全局品牌配色主题 Flow */
+    val appColorThemeFlow: Flow<AppColorTheme> = gitPreferences.appColorThemeFlow
+
+    /** 更新全局品牌配色主题并持久化 */
+    fun updateAppColorTheme(theme: AppColorTheme) {
+        gitPreferences.saveAppColorTheme(theme)
     }
 
     fun setCompactView(isCompact: Boolean) {

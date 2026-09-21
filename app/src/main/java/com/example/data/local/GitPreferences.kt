@@ -2,6 +2,7 @@ package com.example.data.local
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.example.data.model.AppColorTheme
 import com.example.data.model.AppThemeMode
 import com.example.data.model.AtmosphereTheme
 import com.example.data.model.CodeFontType
@@ -101,6 +102,33 @@ class GitPreferences(context: Context) {
     fun saveIsDynamicColor(enabled: Boolean) {
         prefs.edit().putBoolean("app_dynamic_color_enabled", enabled).apply()
         _isDynamicColorFlow.value = enabled
+    }
+
+    // 全局品牌配色主题偏好
+    private val _appColorThemeFlow = MutableStateFlow(loadAppColorTheme())
+    val appColorThemeFlow: StateFlow<AppColorTheme> = _appColorThemeFlow.asStateFlow()
+
+    /**
+     * 从持久化存储读取用户选定的全局品牌配色方案
+     * 默认使用 NEON_GEEK（霓虹极客）科技蓝青主题
+     */
+    private fun loadAppColorTheme(): AppColorTheme {
+        val themeStr = prefs.getString("app_color_theme", AppColorTheme.NEON_GEEK.name)
+        return try {
+            AppColorTheme.valueOf(themeStr ?: AppColorTheme.NEON_GEEK.name)
+        } catch (e: Exception) {
+            AppColorTheme.NEON_GEEK
+        }
+    }
+
+    /**
+     * 持久化保存用户选定的全局品牌配色方案
+     *
+     * @param theme 目标品牌配色方案枚举
+     */
+    fun saveAppColorTheme(theme: AppColorTheme) {
+        prefs.edit().putString("app_color_theme", theme.name).apply()
+        _appColorThemeFlow.value = theme
     }
 
     init {

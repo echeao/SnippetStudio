@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.local.AppDatabase
 import com.example.data.local.GitPreferences
 import com.example.data.local.LocalDiskStorageService
+import com.example.data.model.AppColorTheme
 import com.example.data.model.AppThemeMode
 import com.example.data.model.AtmosphereTheme
 import com.example.data.model.CodeFontType
@@ -113,6 +114,8 @@ data class SnippetUiState(
     val atmosphereTheme: AtmosphereTheme = AtmosphereTheme.DAWN,
     /** Material You 动态壁纸取色是否启用（Android 12+ 专属功能） */
     val isDynamicColor: Boolean = false,
+    /** 全局品牌配色主题（控制整体应用主色调/容器色等 Material3 颜色体系） */
+    val appColorTheme: AppColorTheme = AppColorTheme.NEON_GEEK,
     /** 最近的同步与备份审计日志列表 */
     val syncHistory: List<SyncHistoryEntity> = emptyList(),
     /** 当前激活的主导航 Tab 索引 (0:仪表盘, 1:文件库, 2:Git同步, 3:设置) */
@@ -378,6 +381,15 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         initialValue = PreferencesState()
     )
 
+    /** 品牌配色主题独立状态流（避免超过 combine 16 参数限制）*/
+    val colorThemeStateFlow: StateFlow<AppColorTheme> = repository.appColorThemeFlow
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = AppColorTheme.NEON_GEEK
+        )
+
     private data class ModalState(
         val isEditorOpen: Boolean = false,
         val editingSnippet: SnippetEntity? = null,
@@ -473,7 +485,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         _selectedFilterTag,
         _sortOption,
         _isSyncing,
-        _isTestingAuth
+        _isTestingAuth,
+        colorThemeStateFlow
     ) { args: Array<Any?> ->
         val filteredData = args[0] as FilteredData
         val prefs = args[1] as PreferencesState
@@ -490,6 +503,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         val sort = args[9] as SortOption
         val isSyncing = args[10] as Boolean
         val isTestingAuth = args[11] as Boolean
+        val colorTheme = args[12] as AppColorTheme
 
         SnippetUiState(
             snippets = filteredData.allSnippets,
@@ -504,6 +518,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             appThemeMode = prefs.appThemeMode,
             atmosphereTheme = prefs.atmosphereTheme,
             isDynamicColor = prefs.isDynamicColor,
+            appColorTheme = colorTheme,
             syncHistory = syncHistory,
             activeTab = activeTab,
             searchQuery = _searchQuery.value,
@@ -1529,6 +1544,18 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.setDynamicColor(enabled)
             showToast(if (enabled) "已启用 Material You 动态壁纸取色" else "已恢复品牌定制配色方案")
+        }
+    }
+
+    /**
+     * 切换全局品牌配色主题
+     *
+     * @param theme 目标配色方案（5 套预设之一）
+     */
+    fun setAppColorTheme(theme: AppColorTheme) {
+        viewModelScope.launch {
+            repository.updateAppColorTheme(theme)
+            showToast("已切换为「${theme.displayName}」配色方案")
         }
     }
 
