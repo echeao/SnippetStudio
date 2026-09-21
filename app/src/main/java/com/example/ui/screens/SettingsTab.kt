@@ -33,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import com.example.data.model.AiConfig
 import com.example.data.model.AiProvider
+import com.example.data.model.AppColorTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -137,7 +138,8 @@ private enum class SettingsActiveSheet {
     WHITESPACE_MODE,
     FOLDER_LAYOUT,
     EXPORT,
-    AI_CONFIG // 🌟 步骤 1：新增 AI 伴写大模型配置与凭据安全抽屉
+    AI_CONFIG, // 🌟 步骤 1：新增 AI 伴写大模型配置与凭据安全抽屉
+    COLOR_THEME // 🌟 全局品牌配色方案选择器抽屉
 }
 
 /**
@@ -189,6 +191,7 @@ fun SettingsTab(
     onUpdateWhitespaceMode: (CodeWhitespaceMode) -> Unit = {},
     onSetFolderLayoutMode: (FolderLayoutMode) -> Unit = {},
     onSetDynamicColor: (Boolean) -> Unit = {},
+    onSetAppColorTheme: (AppColorTheme) -> Unit = {},
     onToggleHapticFeedback: () -> Unit = {},
     onNavigateToSync: () -> Unit = {},
     onLoadSampleSnippets: () -> Unit = {},
@@ -213,6 +216,7 @@ fun SettingsTab(
     val folderLayoutSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val exportSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val aiConfigSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val colorThemeSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     // SAF 导出 Markdown 物理文件选择器 Launcher (彻底杜绝 Binder 内存溢出与闪退)
     val exportDocumentLauncher = rememberLauncherForActivityResult(
@@ -367,6 +371,27 @@ fun SettingsTab(
                         }
                     )
                 }
+
+                SettingDivider()
+
+                // 🌟 全局品牌配色主题选择入口（单行，点击呼出底部抽屉色板选择器）
+                SettingRowItem(
+                    title = "品牌配色主题",
+                    subtitle = "当前：${uiState.appColorTheme.displayName}",
+                    icon = AppIcons.Settings.Palette.outlined,
+                    iconTint = uiState.appColorTheme.previewPrimary,
+                    trailingContent = {
+                        // 双色预览色卡
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            SwatchCircle(uiState.appColorTheme.previewPrimary)
+                            SwatchCircle(uiState.appColorTheme.previewSecondary)
+                        }
+                    },
+                    onClick = {
+                        haptics.tick()
+                        activeSheet = SettingsActiveSheet.COLOR_THEME
+                    }
+                )
 
                 SettingDivider()
 
@@ -2328,6 +2353,119 @@ fun SettingsTab(
                         }
                     }
                 }
+            }
+        }
+
+        // 抽屉 N：全局品牌配色方案色板选择器 (Color Theme Sheet)
+        SettingsActiveSheet.COLOR_THEME -> {
+            SettingsFloatingIslandSheet(
+                onDismissRequest = { activeSheet = SettingsActiveSheet.NONE },
+                sheetState = colorThemeSheetState,
+                isDarkTheme = isDarkTheme
+            ) {
+                Text(
+                    text = "品牌配色主题",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+                )
+                Text(
+                    text = "选择整体应用的主色调与配色风格",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp)
+                )
+
+                // 色板网格选择区：每行两列，共三行（5 个选项，最后一行左对齐）
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    AppColorTheme.entries.chunked(2).forEach { rowThemes ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            rowThemes.forEach { theme ->
+                                val isSelected = uiState.appColorTheme == theme
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = if (isDarkTheme) {
+                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surface
+                                    },
+                                    border = androidx.compose.foundation.BorderStroke(
+                                        width = if (isSelected) 2.dp else 0.8.dp,
+                                        color = if (isSelected) theme.previewPrimary else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .bouncyClickable(
+                                            scaleDown = 0.94f,
+                                            hapticStyle = HapticStyle.TICK,
+                                            onClick = {
+                                                onSetAppColorTheme(theme)
+                                                activeSheet = SettingsActiveSheet.NONE
+                                            }
+                                        )
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        // 色板预览双色点
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(20.dp)
+                                                    .background(theme.previewPrimary, CircleShape)
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(20.dp)
+                                                    .background(theme.previewSecondary, CircleShape)
+                                            )
+                                            if (isSelected) {
+                                                Spacer(Modifier.weight(1f))
+                                                Icon(
+                                                    imageVector = AppIcons.Action.Check,
+                                                    contentDescription = null,
+                                                    tint = theme.previewPrimary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                        // 主题名称
+                                        Text(
+                                            text = theme.displayName,
+                                            fontSize = 13.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) theme.previewPrimary else MaterialTheme.colorScheme.onSurface
+                                        )
+                                        // 描述文案
+                                        Text(
+                                            text = theme.description,
+                                            fontSize = 11.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                            // 如果当行只有 1 个（最后奇数项），补充空 weight
+                            if (rowThemes.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
             }
         }
     }

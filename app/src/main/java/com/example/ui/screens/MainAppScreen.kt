@@ -511,6 +511,10 @@ fun MainAppScreen(
                             haptics.confirm()
                             viewModel.setDynamicColor(enabled)
                         },
+                        onSetAppColorTheme = { theme ->
+                            haptics.confirm()
+                            viewModel.setAppColorTheme(theme)
+                        },
                         onToggleHapticFeedback = {
                             viewModel.toggleHapticFeedback()
                         },
