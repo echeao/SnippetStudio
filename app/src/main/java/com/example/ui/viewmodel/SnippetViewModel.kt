@@ -19,6 +19,7 @@ import com.example.data.model.ModernFolderStyle
 import com.example.data.model.GitConfig
 import com.example.data.model.SnippetEntity
 import com.example.data.model.SnippetTemplateEntity
+import com.example.data.model.ThemeBundle
 import com.example.data.model.SnippetSnapshotEntity
 import com.example.data.model.SyncHistoryEntity
 import com.example.data.remote.GitConflictException
@@ -1556,6 +1557,22 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             repository.updateAppColorTheme(theme)
             showToast("已切换为「${theme.displayName}」配色方案")
+        }
+    }
+
+    /**
+     * 一键应用主题套装联动包
+     * 同时更新品牌配色、环境氛围与代码高亮三个维度，提供整体一致的视觉体验
+     *
+     * @param bundle 目标主题套装 [ThemeBundle]
+     */
+    fun applyThemeBundle(bundle: ThemeBundle) {
+        viewModelScope.launch {
+            // 并行触发三个维度的持久化，响应式管道会自动下发至 UI
+            repository.updateAppColorTheme(bundle.colorTheme)
+            repository.updateAtmosphereTheme(bundle.atmosphereTheme)
+            repository.updateTheme(bundle.codeTheme)
+            showToast("已应用「${bundle.displayName}」主题套装")
         }
     }
 
