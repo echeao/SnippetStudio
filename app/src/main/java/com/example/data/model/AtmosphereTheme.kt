@@ -65,6 +65,26 @@ enum class AtmosphereTheme(
         description = "薄荷冷翠与幽深松针，清新舒缓",
         previewPrimary = Color(0xFF10B981),
         previewSecondary = Color(0xFF059669)
+    ),
+
+    /**
+     * 极光紫幻 - 深邃北极紫罗兰与霓虹蔷薇，梦幻奇异感
+     */
+    AURORA(
+        displayName = "极光紫幻",
+        description = "深邃北极紫罗兰与霓虹蔷薇，梦幻奇异",
+        previewPrimary = Color(0xFFA855F7),
+        previewSecondary = Color(0xFFEC4899)
+    ),
+
+    /**
+     * 深海墨渊 - 午夜靛蓝与幽暗海军蓝，沉稳专注极客风
+     */
+    DEEP_OCEAN(
+        displayName = "深海墨渊",
+        description = "午夜靛蓝与幽暗深海蓝，沉稳专注极客",
+        previewPrimary = Color(0xFF3730A3),
+        previewSecondary = Color(0xFF1E40AF)
     );
 
     /**
@@ -115,6 +135,20 @@ enum class AtmosphereTheme(
                         Color(0xFF000000)
                     )
                 )
+                AURORA -> Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFF0D0818), // 顶部深邃紫罗兰黑
+                        Color(0xFF040208),
+                        Color(0xFF000000)  // 底部 OLED 纯黑关断
+                    )
+                )
+                DEEP_OCEAN -> Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFF060B18), // 顶部午夜靛蓝
+                        Color(0xFF020508),
+                        Color(0xFF000000)  // 底部 OLED 纯黑关断
+                    )
+                )
             }
         } else {
             when (this) {
@@ -153,6 +187,20 @@ enum class AtmosphereTheme(
                         Color(0xFFEAF5EE)  // 底部薄荷竹青
                     )
                 )
+                AURORA -> Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFFF5F0FD), // 顶部浅紫薰衣草
+                        Color(0xFFFAF7FE), // 中部微白
+                        Color(0xFFF0EBF8)  // 底部淡粉紫尾
+                    )
+                )
+                DEEP_OCEAN -> Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFFEEF2FF), // 顶部浅靛蓝
+                        Color(0xFFF5F7FF), // 中部微白
+                        Color(0xFFE8EEFF)  // 底部浅海军蓝
+                    )
+                )
             }
         }
     }
@@ -174,6 +222,8 @@ enum class AtmosphereTheme(
                 PURE_BLACK -> Color.Transparent // 纯黑彻底关断
                 SUNSET -> Color(0xFFEA580C).copy(alpha = 0.11f) // 火珀暗橙
                 FOREST -> Color(0xFF10B981).copy(alpha = 0.10f) // 冷翠微光
+                AURORA -> Color(0xFFA855F7).copy(alpha = 0.11f)    // P3 极光紫微光
+                DEEP_OCEAN -> Color(0xFF6366F1).copy(alpha = 0.10f) // 星云靛蓝微光
             }
         } else {
             when (this) {
@@ -182,6 +232,8 @@ enum class AtmosphereTheme(
                 PURE_BLACK -> Color.Transparent
                 SUNSET -> Color(0x35FB923C) // 珊瑚暖橙
                 FOREST -> Color(0x3034D399) // 林泉翡翠
+                AURORA -> Color(0x32A855F7)    // 浅色紫幻
+                DEEP_OCEAN -> Color(0x306366F1) // 浅色靛蓝
             }
         }
     }
@@ -201,6 +253,8 @@ enum class AtmosphereTheme(
                 PURE_BLACK -> Color.Transparent // 纯黑彻底关断
                 SUNSET -> Color(0xFFE11D48).copy(alpha = 0.09f) // 晚霞微红
                 FOREST -> Color(0xFF059669).copy(alpha = 0.08f) // 幽深松绿
+                AURORA -> Color(0xFFEC4899).copy(alpha = 0.09f)    // 蔷薇粉微芒
+                DEEP_OCEAN -> Color(0xFF1D4ED8).copy(alpha = 0.08f) // 深海钴蓝底光
             }
         } else {
             when (this) {
@@ -209,6 +263,8 @@ enum class AtmosphereTheme(
                 PURE_BLACK -> Color.Transparent
                 SUNSET -> Color(0x28F43F5E) // 柔玫瑰粉
                 FOREST -> Color(0x26A7F3D0) // 晨露浅苔
+                AURORA -> Color(0x26EC4899)    // 浅色蔷薇
+                DEEP_OCEAN -> Color(0x243B82F6) // 浅色海蓝
             }
         }
     }
