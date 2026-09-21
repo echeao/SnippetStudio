@@ -11,6 +11,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.activity.viewModels
+import com.example.data.model.AppColorTheme
 import com.example.data.model.AppThemeMode
 import com.example.ui.screens.MainAppScreen
 import com.example.ui.theme.MyApplicationTheme
@@ -65,6 +66,7 @@ class MainActivity : ComponentActivity() {
 
     setContent {
       val uiState by viewModel.uiState.collectAsState()
+      val colorTheme by viewModel.colorThemeStateFlow.collectAsState()
       val systemDark = isSystemInDarkTheme()
       val isDark = when (uiState.appThemeMode) {
         AppThemeMode.SYSTEM -> systemDark
@@ -72,10 +74,11 @@ class MainActivity : ComponentActivity() {
         AppThemeMode.DARK -> true
       }
 
-      // 透传 Material You 动态取色开关（由 SnippetUiState 驱动，响应用户设置页偏好）
+      // 透传 Material You 动态取色开关与品牌配色方案
       MyApplicationTheme(
         darkTheme = isDark,
-        dynamicColor = uiState.isDynamicColor
+        dynamicColor = uiState.isDynamicColor,
+        colorTheme = colorTheme
       ) {
         MainAppScreen(
           viewModel = viewModel,
