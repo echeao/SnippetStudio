@@ -2,6 +2,7 @@ package com.example.ui.theme
 
 import android.app.Activity
 import android.os.Build
+import com.example.data.model.AppColorTheme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -87,21 +88,209 @@ private val LightColorScheme = lightColorScheme(
     error = BrandRose
 )
 
+// ─────────────────────────────────────────────────────────
+// 珊瑚橙焰 深色方案 (Coral Flame Dark)
+// 背景强制锁定 PureOledBlack，确保 OLED 像素完全关断节能
+// ─────────────────────────────────────────────────────────
+private val CoralFlameDarkScheme = darkColorScheme(
+    primary = CoralPrimary,
+    onPrimary = Color(0xFF4A1500),
+    primaryContainer = CoralContainer,
+    onPrimaryContainer = CoralOnContainer,
+    secondary = CoralSecondary,
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFF7F1D1D),
+    onSecondaryContainer = Color(0xFFFFDAD6),
+    tertiary = BrandAmber,
+    onTertiary = Color(0xFF452B00),
+    background = PureOledBlack,         // 🔴 OLED 纯黑强制锁定
+    onBackground = DarkTextPrimary,
+    surface = Color(0xFF1A0B06),
+    onSurface = DarkTextPrimary,
+    surfaceVariant = Color(0xFF261410),
+    onSurfaceVariant = DarkTextSecondary,
+    outline = DarkBorderSubtle,
+    error = BrandRose
+)
+
+// 珊瑚橙焰 浅色方案
+private val CoralFlameLightScheme = lightColorScheme(
+    primary = CoralPrimaryDark,
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFFFDBC2),
+    onPrimaryContainer = Color(0xFF4A1500),
+    secondary = CoralSecondary,
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFFFDAD6),
+    onSecondaryContainer = Color(0xFF7F1D1D),
+    tertiary = BrandAmber,
+    onTertiary = Color.White,
+    background = LightBgMain,
+    onBackground = LightTextPrimary,
+    surface = Color(0xFFFFFFFF),
+    onSurface = LightTextPrimary,
+    surfaceVariant = Color(0xFFF5F0ED),
+    onSurfaceVariant = LightTextSecondary,
+    outline = LightCardBorder,
+    error = BrandRose
+)
+
+// ─────────────────────────────────────────────────────────
+// 翡翠极简 深色方案 (Emerald Zen Dark)
+// ─────────────────────────────────────────────────────────
+private val EmeraldZenDarkScheme = darkColorScheme(
+    primary = EmeraldPrimary,
+    onPrimary = Color(0xFF003824),
+    primaryContainer = EmeraldContainer,
+    onPrimaryContainer = EmeraldOnContainer,
+    secondary = EmeraldSecondary,
+    onSecondary = Color(0xFF003544),
+    secondaryContainer = Color(0xFF004D5E),
+    onSecondaryContainer = Color(0xFFBDE9F5),
+    tertiary = BrandAmber,
+    onTertiary = Color(0xFF452B00),
+    background = PureOledBlack,         // 🔴 OLED 纯黑强制锁定
+    onBackground = DarkTextPrimary,
+    surface = Color(0xFF071410),
+    onSurface = DarkTextPrimary,
+    surfaceVariant = Color(0xFF101F1A),
+    onSurfaceVariant = DarkTextSecondary,
+    outline = DarkBorderSubtle,
+    error = BrandRose
+)
+
+// 翡翠极简 浅色方案
+private val EmeraldZenLightScheme = lightColorScheme(
+    primary = EmeraldPrimary,
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFA7F3D0),
+    onPrimaryContainer = Color(0xFF003824),
+    secondary = EmeraldSecondary,
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFCBF3FA),
+    onSecondaryContainer = Color(0xFF003544),
+    tertiary = BrandAmber,
+    onTertiary = Color.White,
+    background = LightBgMain,
+    onBackground = LightTextPrimary,
+    surface = Color(0xFFFFFFFF),
+    onSurface = LightTextPrimary,
+    surfaceVariant = Color(0xFFEEF9F4),
+    onSurfaceVariant = LightTextSecondary,
+    outline = LightCardBorder,
+    error = BrandRose
+)
+
+// ─────────────────────────────────────────────────────────
+// 商务蓝钻 深色方案 (Business Blue Dark)
+// ─────────────────────────────────────────────────────────
+private val BusinessBlueDarkScheme = darkColorScheme(
+    primary = BusinessPrimary,
+    onPrimary = Color(0xFF001A4A),
+    primaryContainer = BusinessContainer,
+    onPrimaryContainer = BusinessOnContainer,
+    secondary = BusinessSecondary,
+    onSecondary = Color(0xFF1E1465),
+    secondaryContainer = Color(0xFF2D227A),
+    onSecondaryContainer = Color(0xFFE0DEFF),
+    tertiary = BrandAmber,
+    onTertiary = Color(0xFF452B00),
+    background = PureOledBlack,         // 🔴 OLED 纯黑强制锁定
+    onBackground = DarkTextPrimary,
+    surface = Color(0xFF07090F),
+    onSurface = DarkTextPrimary,
+    surfaceVariant = Color(0xFF0F1428),
+    onSurfaceVariant = DarkTextSecondary,
+    outline = DarkBorderSubtle,
+    error = BrandRose
+)
+
+// 商务蓝钻 浅色方案
+private val BusinessBlueLightScheme = lightColorScheme(
+    primary = BusinessPrimary,
+    onPrimary = Color.White,
+    primaryContainer = BusinessOnContainer,
+    onPrimaryContainer = BusinessContainer,
+    secondary = BusinessSecondary,
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE0DEFF),
+    onSecondaryContainer = Color(0xFF1E1465),
+    tertiary = BrandAmber,
+    onTertiary = Color.White,
+    background = LightBgMain,
+    onBackground = LightTextPrimary,
+    surface = Color(0xFFFFFFFF),
+    onSurface = LightTextPrimary,
+    surfaceVariant = Color(0xFFF0F4FF),
+    onSurfaceVariant = LightTextSecondary,
+    outline = LightCardBorder,
+    error = BrandRose
+)
+
+// ─────────────────────────────────────────────────────────
+// 樱花粉紫 深色方案 (Sakura Pink Dark)
+// ─────────────────────────────────────────────────────────
+private val SakuraPinkDarkScheme = darkColorScheme(
+    primary = SakuraPrimary,
+    onPrimary = Color(0xFF5A0028),
+    primaryContainer = SakuraContainer,
+    onPrimaryContainer = SakuraOnContainer,
+    secondary = SakuraSecondary,
+    onSecondary = Color(0xFF3B0764),
+    secondaryContainer = Color(0xFF5B21B6),
+    onSecondaryContainer = Color(0xFFEDE9FE),
+    tertiary = BrandAmber,
+    onTertiary = Color(0xFF452B00),
+    background = PureOledBlack,         // 🔴 OLED 纯黑强制锁定
+    onBackground = DarkTextPrimary,
+    surface = Color(0xFF130810),
+    onSurface = DarkTextPrimary,
+    surfaceVariant = Color(0xFF1E0E1C),
+    onSurfaceVariant = DarkTextSecondary,
+    outline = DarkBorderSubtle,
+    error = BrandRose
+)
+
+// 樱花粉紫 浅色方案
+private val SakuraPinkLightScheme = lightColorScheme(
+    primary = SakuraPrimary,
+    onPrimary = Color.White,
+    primaryContainer = SakuraOnContainer,
+    onPrimaryContainer = SakuraContainer,
+    secondary = SakuraSecondary,
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFF3E8FF),
+    onSecondaryContainer = Color(0xFF3B0764),
+    tertiary = BrandAmber,
+    onTertiary = Color.White,
+    background = LightBgMain,
+    onBackground = LightTextPrimary,
+    surface = Color(0xFFFFFFFF),
+    onSurface = LightTextPrimary,
+    surfaceVariant = Color(0xFFFDF2F8),
+    onSurfaceVariant = LightTextSecondary,
+    outline = LightCardBorder,
+    error = BrandRose
+)
+
 /**
  * 应用程序全局设计主题入口 (MyApplicationTheme)
  * 整合 Material 3 规范与 SnippetStudio 专属视觉调优：
  * - 集中注入自定义字体排版 Typography
  * - 动态接管 Android 系统状态栏与导航栏的前景色反差
  * - 提供可选的 Android 12+ Material You 动态壁纸取色适配
+ * - 支持 5 大品牌配色主题自由切换与 OLED 像素纯黑关断
  *
  * @param darkTheme 是否启用暗黑模式，默认根据系统当前全局外观自动侦测
  * @param dynamicColor 是否启用 Android 12+ (API 31) Material You 动态色彩壁纸提取，默认设为 false 以维系定制科技感设计调性
+ * @param colorTheme 全局品牌配色方案枚举，默认采用霓虹极客 (NEON_GEEK)
  * @param content 挂载在当前主题上下文下的 Compose UI 组件树
  */
 @Composable
 fun MyApplicationTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = false, // 默认关闭动态壁纸取色，保持 SnippetStudio 定制设计师冷色科技调性
+    colorTheme: AppColorTheme = AppColorTheme.NEON_GEEK,
     content: @Composable () -> Unit,
 ) {
     // 步骤一：根据系统版本与配置裁决当前激活的 ColorScheme
@@ -112,10 +301,22 @@ fun MyApplicationTheme(
             // 提取基于壁纸的动态配色
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-        // 分支 B：深色模式使用专门调优的 OLED 纯黑科技配色
-        darkTheme -> DarkColorScheme
-        // 分支 C：浅色模式使用护眼高对比度配色
-        else -> LightColorScheme
+        // 分支 B：根据用户选择的品牌主题与深浅模式匹配 ColorScheme
+        darkTheme -> when (colorTheme) {
+            AppColorTheme.NEON_GEEK -> DarkColorScheme
+            AppColorTheme.CORAL_FLAME -> CoralFlameDarkScheme
+            AppColorTheme.EMERALD_ZEN -> EmeraldZenDarkScheme
+            AppColorTheme.BUSINESS_BLUE -> BusinessBlueDarkScheme
+            AppColorTheme.SAKURA_PINK -> SakuraPinkDarkScheme
+        }
+        // 分支 C：浅色模式
+        else -> when (colorTheme) {
+            AppColorTheme.NEON_GEEK -> LightColorScheme
+            AppColorTheme.CORAL_FLAME -> CoralFlameLightScheme
+            AppColorTheme.EMERALD_ZEN -> EmeraldZenLightScheme
+            AppColorTheme.BUSINESS_BLUE -> BusinessBlueLightScheme
+            AppColorTheme.SAKURA_PINK -> SakuraPinkLightScheme
+        }
     }
 
     // 步骤二：利用 SideEffect 在界面重绘时同步配置沉浸式系统栏外观

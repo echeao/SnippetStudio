@@ -143,6 +143,39 @@ val BrandHeroGradient = Brush.linearGradient(
 val PulseGreenBg = Color(0x1F10B981)
 val PulseGreenText = Color(0xFF059669)
 
+// ==========================================
+// 珊瑚橙焰主题专属色彩令牌 (Coral Flame Theme Tokens)
+// ==========================================
+val CoralPrimary = Color(0xFFF97316)        // 主橙色
+val CoralPrimaryDark = Color(0xFFEA580C)    // 深橙主色
+val CoralSecondary = Color(0xFFF43F5E)      // 玫瑰辅助
+val CoralContainer = Color(0xFF7C2D12)      // 深色容器
+val CoralOnContainer = Color(0xFFFFDBC2)    // 深色容器内文本
+
+// ==========================================
+// 翡翠极简主题专属色彩令牌 (Emerald Zen Theme Tokens)
+// ==========================================
+val EmeraldPrimary = Color(0xFF10B981)      // 翡翠主色
+val EmeraldSecondary = Color(0xFF06B6D4)    // 冷翠辅助
+val EmeraldContainer = Color(0xFF064E3B)    // 深色容器
+val EmeraldOnContainer = Color(0xFFA7F3D0)  // 深色容器内文本
+
+// ==========================================
+// 商务蓝钻主题专属色彩令牌 (Business Blue Theme Tokens)
+// ==========================================
+val BusinessPrimary = Color(0xFF2563EB)     // 商务蓝主色
+val BusinessSecondary = Color(0xFF4F46E5)   // 靛蓝辅助
+val BusinessContainer = Color(0xFF1E3A8A)   // 深色容器
+val BusinessOnContainer = Color(0xFFDBEAFE) // 深色容器内文本
+
+// ==========================================
+// 樱花粉紫主题专属色彩令牌 (Sakura Pink Theme Tokens)
+// ==========================================
+val SakuraPrimary = Color(0xFFEC4899)       // 樱花粉主色
+val SakuraSecondary = Color(0xFFA855F7)     // 紫罗兰辅助
+val SakuraContainer = Color(0xFF831843)     // 深色容器
+val SakuraOnContainer = Color(0xFFFCE7F3)   // 深色容器内文本
+
 /**
  * 旗舰级微光骨架屏动效画刷 (Shimmer Brush for Skeleton Loading)
  */
