@@ -141,19 +141,17 @@ fun Modifier.bouncyPress(
 }
 
 /**
- * 整合了 Apple Design 瞬时响应原则 (Kill Latency) 的物理弹簧按压反馈与机械触觉扩展：
- * 1. 【即时响应 - Pointer-Down 零延迟】：在用户手指触碰接触面的第一帧（按下瞬间），
- *    立即触发物理形变下沉与马达微震，彻底消除等待抬手 (Click-up) 判定的数十毫秒感知迟滞；
- * 2. 【多模态双段实体微动协同】：支持 DUAL_PHASE 双段式物理按键模拟（按下微压 + 抬手卡扣）；
- * 3. 【无缝防误触】：若用户按下后手指滑移出控件安全范围，弹簧优雅复位且不触发点击回调；
- * 4. 【零重组渲染】：避免使用属性委托拆包，缩放矩阵完全交由 GPU 消费；
- * 5. 【稳定回调隔离】：防止频繁状态更新穿透破坏列表缓存。
+ * 整合了 Apple WWDC Fluid Interfaces 物理弹簧按压反馈与 Xiaomi 17 CyberEngine 仿生触觉系统：
+ * 1. 【物理视觉跟随】：按压时通过 GPU graphicsLayer 瞬态微缩沉降，松手弹性回弹，120Hz 零重组；
+ * 2. 【滑动零误震 (Zero Phantom Haptics)】：彻底剥离 Pointer-Down 盲目震动，列表滑动时马达保持绝对物理静默；
+ * 3. 【单点单震利落闭环】：当且仅当发生有效点击确认 (onClick) 时发射单次清脆机械卡扣，彻底消灭双重“打嗝”连震；
+ * 4. 【全链路仲裁协同】：DUAL_PHASE 在触控屏上智能收敛为单次精密机械卡扣 (Confirm)，干净利落、急刹到位。
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun Modifier.bouncyClickable(
     enabled: Boolean = true,
     scaleDown: Float = 0.95f,
-    hapticStyle: HapticStyle = HapticStyle.TICK,
+    hapticStyle: HapticStyle = HapticStyle.LIGHT_IMPACT,
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ): Modifier = composed {
@@ -161,67 +159,64 @@ fun Modifier.bouncyClickable(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
-    // 🚀 Xiaomi 17 革命性突破：Pointer-Down 零延迟直击触控管线
-    // 彻底废除基于 LaunchedEffect(isPressed) 的异步调度（消灭 30ms~50ms 的 Flow、重组与协程排队调度滞后）；
-    // 直接在指针触碰屏幕第一微秒 (Down-stroke)，在触摸事件派发调用栈中同步击发 CyberEngine 硬件马达！
-    val hapticPointerModifier = if (enabled && hapticStyle != HapticStyle.NONE) {
-        Modifier.pointerInput(enabled, hapticStyle) {
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false)
-                // 🚀 指尖触碰第一帧（0ms 零延迟同步击发）
-                when (hapticStyle) {
-                    HapticStyle.DUAL_PHASE -> haptics.pressDown()
-                    HapticStyle.SELECTION_TICK -> haptics.selectionTick()
-                    HapticStyle.LIGHT_IMPACT -> haptics.lightImpact()
-                    HapticStyle.TICK -> haptics.tick()
-                    HapticStyle.SUBTLE -> haptics.subtle()
-                    HapticStyle.CONFIRM -> haptics.confirm()
-                    HapticStyle.SPIN -> haptics.spin()
-                    HapticStyle.QUICK_RISE -> haptics.quickRise()
-                    HapticStyle.HEAVY -> haptics.heavy()
-                    HapticStyle.SUCCESS -> haptics.success()
-                    HapticStyle.NONE -> Unit
-                }
-                // 等待手指松开（如果启用了 DUAL_PHASE，松手时激发 releaseUp 卡扣回弹）
-                val up = waitForUpOrCancellation()
-                if (up != null && hapticStyle == HapticStyle.DUAL_PHASE) {
-                    haptics.releaseUp()
-                }
-            }
-        }
-    } else {
-        Modifier
-    }
-
-    // 保持 State 引用，延迟到 Draw/GraphicsLayer 阶段消费，彻底隔离重组
+    // 保持 State 引用，延迟到 Draw/GraphicsLayer 阶段消费，彻底隔离重组与 GC
     val scaleState = animateFloatAsState(
         targetValue = if (isPressed && enabled) scaleDown else 1f,
         animationSpec = AppleSpringSpecs.BouncyPress,
         label = "bouncy_clickable_scale"
     )
 
-    val layeredModifier = this
-        .then(hapticPointerModifier)
-        .graphicsLayer {
-            val s = scaleState.value
-            scaleX = s
-            scaleY = s
+    val layeredModifier = this.graphicsLayer {
+        val s = scaleState.value
+        scaleX = s
+        scaleY = s
+    }
+
+    // 🌟 核心调优：有效点击单次机械卡扣触发中枢（消灭滑动走火误震与内外重复连震）
+    val performClickHaptic = {
+        if (enabled && hapticStyle != HapticStyle.NONE) {
+            when (hapticStyle) {
+                HapticStyle.SELECTION_TICK -> haptics.selectionTick()
+                HapticStyle.LIGHT_IMPACT -> haptics.lightImpact()
+                HapticStyle.TICK -> haptics.tick()
+                HapticStyle.SUBTLE -> haptics.subtle()
+                HapticStyle.CONFIRM -> haptics.confirm()
+                // 触控表面收敛为单次干脆扎实的机械轴体触底确认，告别按下抬起双震拖沓
+                HapticStyle.DUAL_PHASE -> haptics.confirm()
+                HapticStyle.SPIN -> haptics.spin()
+                HapticStyle.QUICK_RISE -> haptics.quickRise()
+                HapticStyle.HEAVY -> haptics.heavy()
+                HapticStyle.SUCCESS -> haptics.success()
+                HapticStyle.NONE -> Unit
+            }
         }
+    }
 
     if (onLongClick != null) {
         layeredModifier.combinedClickable(
             interactionSource = interactionSource,
             indication = null,
             enabled = enabled,
-            onLongClick = onLongClick,
-            onClick = onClick
+            onLongClick = {
+                if (enabled) {
+                    haptics.heavy()
+                    onLongClick()
+                }
+            },
+            onClick = {
+                performClickHaptic()
+                onClick()
+            }
         )
     } else {
         layeredModifier.clickable(
             interactionSource = interactionSource,
             indication = null, // 使用物理缩放作为主触控形变反馈，避免与原生水波纹冲突
             enabled = enabled,
-            onClick = onClick
+            onClick = {
+                performClickHaptic()
+                onClick()
+            }
         )
     }
 }

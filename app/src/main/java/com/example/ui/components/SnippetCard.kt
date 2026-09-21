@@ -236,12 +236,10 @@ fun SnippetCard(
                 shape = CardShapeLarge,
                 elevation = 5.dp
             )
-            // 遵循 Apple Design 物理人机工程学：
-            // 主卡片采用温润 0.985f 物理微沉降，按下瞬态发射 pressDown() 微震，
-            // 抬手触发 releaseUp() 清脆回弹卡扣，彻底消除等待抬手判定的感知迟滞！
+            // 遵循精密机械人机工程学：主卡片采用温润 0.985f 物理微沉降，点击确认时发射单次清脆扎实的机械卡扣
             .bouncyClickable(
                 scaleDown = 0.985f,
-                hapticStyle = HapticStyle.DUAL_PHASE,
+                hapticStyle = HapticStyle.CONFIRM,
                 onClick = onClick
             )
             .testTag("snippet_card_${snippet.id}"),

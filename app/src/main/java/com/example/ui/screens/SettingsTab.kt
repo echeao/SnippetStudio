@@ -453,11 +453,11 @@ fun SettingsTab(
             ) {
                 // 系统仿生触觉反馈总开关
                 SettingSwitchRow(
-                    title = "系统仿生触觉反馈",
+                    title = "系统触觉反馈",
                     subtitle = if (uiState.isHapticFeedbackEnabled) {
-                        "已启用 Xiaomi 17 线性马达高拟真物理微动与按键阻尼"
+                        "触觉反馈已启用"
                     } else {
-                        "已关闭所有按键微动、滚动刻度与手势触感"
+                        "触觉反馈已关闭"
                     },
                     icon = AppIcons.Settings.Vibration.outlined,
                     iconTint = BrandPurple,
@@ -533,7 +533,7 @@ fun SettingsTab(
                                             .weight(1f)
                                             .bouncyClickable(
                                                 scaleDown = 0.92f,
-                                                hapticStyle = style,
+                                                hapticStyle = HapticStyle.NONE,
                                                 onClick = action
                                             )
                                     ) {
@@ -733,7 +733,6 @@ fun SettingsTab(
                         scaleDown = 0.95f,
                         hapticStyle = HapticStyle.CONFIRM,
                         onClick = {
-                            haptics.confirm()
                             onToast("SnippetStudio Pro · 灵感代码工坊")
                         }
                     )
@@ -804,7 +803,7 @@ fun SettingsTab(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "多层环境弥散微光与柔和基底，深度协同 Xiaomi 17 原色屏阶调",
+                    text = "背景渐变光效，即时生效",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1013,7 +1012,7 @@ fun SettingsTab(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "选择代码查看与编辑排版字体，Compose 与底层编辑器全端同步生效",
+                    text = "选择编辑器排版字体，全端同步生效",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1042,7 +1041,7 @@ fun SettingsTab(
                                 .clip(RoundedCornerShape(14.dp))
                                 .bouncyClickable(
                                     scaleDown = 0.98f,
-                                    hapticStyle = HapticStyle.TICK,
+                                    hapticStyle = HapticStyle.NONE,
                                     onClick = {
                                         haptics.confirm()
                                         onUpdateCodeFont(font)
@@ -1133,7 +1132,7 @@ fun SettingsTab(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "对标 VS Code (editor.renderWhitespace)，精准控制不可见缩进与空格点绘制",
+                    text = "控制缩进与空格的可见性（同 VS Code）",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1162,7 +1161,7 @@ fun SettingsTab(
                                 .clip(RoundedCornerShape(14.dp))
                                 .bouncyClickable(
                                     scaleDown = 0.98f,
-                                    hapticStyle = HapticStyle.TICK,
+                                    hapticStyle = HapticStyle.NONE,
                                     onClick = {
                                         haptics.confirm()
                                         onUpdateWhitespaceMode(mode)
@@ -1235,7 +1234,7 @@ fun SettingsTab(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "选择适合您操作习惯的文件仓库结构组织模式",
+                    text = "选择文件仓库的展示风格",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1258,7 +1257,7 @@ fun SettingsTab(
                             .clip(RoundedCornerShape(16.dp))
                             .bouncyClickable(
                                 scaleDown = 0.98f,
-                                hapticStyle = HapticStyle.TICK,
+                                hapticStyle = HapticStyle.NONE,
                                 onClick = {
                                     haptics.confirm()
                                     onSetFolderLayoutMode(FolderLayoutMode.MODERN)
@@ -1303,7 +1302,7 @@ fun SettingsTab(
                                 }
                                 Spacer(modifier = Modifier.height(3.dp))
                                 Text(
-                                    text = "双列微晶大卡片网格与面包屑沉浸下钻，零视觉过载，专为移动端单手浏览调优",
+                                    text = "卡片网格布局，单手操作友好",
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     lineHeight = 16.sp
@@ -1336,7 +1335,7 @@ fun SettingsTab(
                             .clip(RoundedCornerShape(16.dp))
                             .bouncyClickable(
                                 scaleDown = 0.98f,
-                                hapticStyle = HapticStyle.TICK,
+                                hapticStyle = HapticStyle.NONE,
                                 onClick = {
                                     haptics.confirm()
                                     onSetFolderLayoutMode(FolderLayoutMode.CLASSIC_TREE)
@@ -1366,7 +1365,7 @@ fun SettingsTab(
                                 )
                                 Spacer(modifier = Modifier.height(3.dp))
                                 Text(
-                                    text = "经典 IDE 资源管理器折叠缩进树，层次分明深度嵌套，适合桌面大屏或重度极客",
+                                    text = "经典树形目录，层次清晰，适合深度结构浏览",
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     lineHeight = 16.sp
@@ -1403,7 +1402,7 @@ fun SettingsTab(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "共 ${uiState.snippets.size} 个代码片段，提供全量离线文件保存与安全分享双重机制",
+                    text = "共 ${uiState.snippets.size} 个片段，支持存文件或分享至其他应用",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1454,7 +1453,7 @@ fun SettingsTab(
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = "调起系统存储选择器，保存到下载或手机目录，流式写入零内存风险",
+                                    text = "系统文件选择器选择保存位置",
                                     fontSize = 11.5.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1509,7 +1508,7 @@ fun SettingsTab(
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = "通过临时缓存文件与系统选择器安全分发，内置剪贴板防崩兜底",
+                                    text = "通过系统分享面板发送至其他应用",
                                     fontSize = 11.5.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1530,7 +1529,7 @@ fun SettingsTab(
                             .clip(RoundedCornerShape(14.dp))
                             .bouncyClickable(
                                 scaleDown = 0.98f,
-                                hapticStyle = HapticStyle.TICK,
+                                hapticStyle = HapticStyle.NONE,
                                 onClick = {
                                     activeSheet = SettingsActiveSheet.NONE
                                     coroutineScope.launch(Dispatchers.IO) {
@@ -1569,7 +1568,7 @@ fun SettingsTab(
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = "直接将所有代码合集文本放入系统剪贴板，随处自由粘贴",
+                                    text = "将全部代码复制至剪贴板，随处粘贴",
                                     fontSize = 11.5.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1615,7 +1614,7 @@ fun SettingsTab(
                         }
                         Spacer(modifier = Modifier.height(3.dp))
                         Text(
-                            text = "模型服务商切换 · 硬件沙盒凭据与即时连通测试",
+                            text = "服务商 · API Key · 连通性测试",
                             fontSize = 11.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1670,9 +1669,9 @@ fun SettingsTab(
                         SettingSwitchRow(
                             title = "启用 AI 伴写服务",
                             subtitle = if (uiState.aiConfig.isEnabled) {
-                                "代码补全、智能重构与排错建议已激活"
+                                "代码补全与智能排错已激活"
                             } else {
-                                "已暂停伴写辅助，密钥与参数仍安全保留"
+                                "已暂停 · 配置与密钥保留不变"
                             },
                             icon = Icons.Outlined.AutoAwesome,
                             iconTint = if (uiState.aiConfig.isEnabled) BrandCyan else MaterialTheme.colorScheme.onSurfaceVariant.copy(

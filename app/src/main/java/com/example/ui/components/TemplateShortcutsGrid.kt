@@ -385,7 +385,7 @@ private fun AddTemplateCard(
             .background(frostedBgBrush)
             .bouncyClickable(
                 scaleDown = 0.96f,
-                hapticStyle = HapticStyle.CONFIRM,
+                hapticStyle = HapticStyle.NONE,
                 onClick = onClick
             )
             .testTag("template_btn_add_custom"),

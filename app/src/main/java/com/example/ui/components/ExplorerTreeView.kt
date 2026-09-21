@@ -1222,7 +1222,7 @@ private fun TreeSnippetRow(
             .clip(RoundedCornerShape(10.dp))
             .bouncyClickable(
                 scaleDown = 0.985f,
-                hapticStyle = HapticStyle.DUAL_PHASE,
+                hapticStyle = HapticStyle.CONFIRM,
                 onClick = onClick
             )
             .testTag("tree_snippet_row_${snippet.id}")

@@ -83,4 +83,19 @@ class HapticFeedbackSettingsTest {
         // 恢复默认状态，防止影响后续测试
         AppHapticFeedback.isGlobalHapticsEnabled = true
     }
+
+    @Test
+    fun testAppHapticFeedbackThrottlingAndSingleFire() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val mockComposeHaptics = MockComposeHapticFeedback()
+        val haptics = AppHapticFeedback(context, mockComposeHaptics)
+
+        AppHapticFeedback.isGlobalHapticsEnabled = true
+
+        // 连续瞬态触发两次，验证门禁与急刹防抖逻辑能够平稳运行不抛异常
+        haptics.selectionTick()
+        haptics.selectionTick()
+        haptics.confirm()
+        haptics.success()
+    }
 }

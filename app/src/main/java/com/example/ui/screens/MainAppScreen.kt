@@ -366,11 +366,9 @@ fun MainAppScreen(
                             viewModel.setSortOption(sort)
                         },
                         onSnippetClick = { snippet ->
-                            haptics.tick()
                             viewModel.openViewer(snippet)
                         },
                         onToggleStar = { id ->
-                            haptics.confirm()
                             viewModel.toggleStar(id)
                         },
                         onDeleteSnippet = { snippet ->
@@ -474,7 +472,6 @@ fun MainAppScreen(
                             viewModel.showToast(msg)
                         },
                         onSnippetClick = { snippet ->
-                            haptics.tick()
                             viewModel.openViewer(snippet)
                         }
                     )

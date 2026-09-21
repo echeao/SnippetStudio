@@ -89,18 +89,32 @@ class AppHapticFeedback(
 
     // =========================================================================
     // 🌟 Xiaomi 17 专属预编译硬件波形 (Pre-compiled Vibration Primitives)
-    // 彻底消除每次触碰现场 new Builder() 与 JNI 动态解析耗时，达到 0ms 零延迟跟手
+    // 彻底消除每次触碰现场 new Builder() 与 JNI 动态解析耗时，达到 0ms 零延迟跟手与极致急刹
     // =========================================================================
 
     private val precompiledLowTickEffect: VibrationEffect? by lazy {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && isPrimitiveSupported) {
                 VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.42f)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.35f)
                     .compose()
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
                 VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.38f)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.32f)
+                    .compose()
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                VibrationEffect.createOneShot(3, 35)
+            } else null
+        } catch (_: Throwable) { null }
+    }
+
+    private val precompiledTickEffect: VibrationEffect? by lazy {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
+                VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.42f)
                     .compose()
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK)
@@ -110,30 +124,16 @@ class AppHapticFeedback(
         } catch (_: Throwable) { null }
     }
 
-    private val precompiledTickEffect: VibrationEffect? by lazy {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
-                VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.55f)
-                    .compose()
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK)
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                VibrationEffect.createOneShot(5, 70)
-            } else null
-        } catch (_: Throwable) { null }
-    }
-
     private val precompiledClickEffect: VibrationEffect? by lazy {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
                 VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.80f)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.62f)
                     .compose()
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                VibrationEffect.createOneShot(8, 130)
+                VibrationEffect.createOneShot(6, 90)
             } else null
         } catch (_: Throwable) { null }
     }
@@ -142,14 +142,14 @@ class AppHapticFeedback(
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && isPrimitiveSupported) {
                 VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.38f)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.25f)
                     .compose()
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
                 VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.34f)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.22f)
                     .compose()
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                VibrationEffect.createOneShot(4, 42)
+                VibrationEffect.createOneShot(3, 30)
             } else null
         } catch (_: Throwable) { null }
     }
@@ -158,18 +158,18 @@ class AppHapticFeedback(
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
                 VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.65f)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.52f)
                     .compose()
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                VibrationEffect.createOneShot(7, 95)
+                VibrationEffect.createOneShot(5, 75)
             } else null
         } catch (_: Throwable) { null }
     }
 
     /**
-     * 纳秒级高频防堆积节流时间戳（毫秒），仅用于手势连续滑动/拖拽，杜绝马达共振积压
+     * 纳秒级高频防堆积节流时间戳（毫秒），杜绝短周期内多源并发震动引起的马达泛音共振与拖沓
      */
     private var lastHapticTimestamp = 0L
 
@@ -203,9 +203,11 @@ class AppHapticFeedback(
     }
 
     /**
-     * 极速节流门禁：仅用于滑动手势防积压，常规独立点击跳过节流
+     * 极速节流门禁与单次震动仲裁器：
+     * 默认 45ms 黄金窗口内静默同类/次级震动，彻底消除内外层重复触发导致的双重“打嗝”连震；
+     * 对连续滑动微刻度则放宽至 24ms 保持跟手丝滑。
      */
-    private fun shouldThrottle(minIntervalMs: Long = 24L): Boolean {
+    private fun shouldThrottle(minIntervalMs: Long = 45L): Boolean {
         val now = SystemClock.uptimeMillis()
         if (now - lastHapticTimestamp < minIntervalMs) {
             return true
@@ -290,9 +292,9 @@ class AppHapticFeedback(
     fun confirm() = mediumImpact()
 
     /**
-     * 重度质感冲击 (Heavy Impact / Thud)
-     * 模拟实体大质量结构撞击，沉稳深邃且绝不散乱
-     * 适用于：删除代码片段、清空数据资产、断开账户绑定
+     * 重度质感冲击 (Heavy Impact)
+     * 采用紧致的高能瞬态卡扣与硬件急刹制动，沉稳深邃且绝不散乱轰鸣
+     * 适用于：删除代码片段、清空数据资产、危险确认
      */
     fun heavy() {
         if (!isGlobalHapticsEnabled) return
@@ -300,13 +302,13 @@ class AppHapticFeedback(
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
                 val composition = VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 1.0f)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.78f)
                     .compose()
                 playEffect(composition)
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 playEffect(VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK))
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                playEffect(VibrationEffect.createOneShot(20, 210))
+                playEffect(VibrationEffect.createOneShot(10, 150))
             } else {
                 runFallbackHeavy()
             }
@@ -352,77 +354,78 @@ class AppHapticFeedback(
     // =========================================================================
 
     /**
-     * 经典 35ms 机械双联卡扣 (Success Double-Pulse)
-     * 还原 Apple 经典“笃-哒”双连卡扣：前段轻微刻度 (0.45f) -> 精确 35ms 间隔 -> 后段确认击打 (0.85f)
+     * 经典 18ms 黄金机械双联卡扣 (Success Double-Pulse)
+     * 升级 Apple 经典“笃-哒”双连卡扣：前段清脆刻度 (0.32f) -> 精确 18ms 黄金紧凑间隔 -> 后段实体打击 (0.58f)
+     * 节奏紧密一体，无迟滞拖尾，如精工相机快门瞬间咬合
      * 适用于：Git 同步成功、代码片段保存成功、复制到剪贴板成功
      */
     fun success() {
+        if (!isGlobalHapticsEnabled) return
+        if (shouldThrottle(minIntervalMs = 90L)) return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
+                val composition = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.32f)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.58f, 18)
+                    .compose()
+                playEffect(composition)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val timings = longArrayOf(0, 6, 18, 10)
+                val amplitudes = intArrayOf(0, 60, 0, 130)
+                playEffect(VibrationEffect.createWaveform(timings, amplitudes, -1))
+            } else {
+                runFallbackConfirm()
+            }
+        } catch (_: Throwable) {
+            runFallbackConfirm()
+        }
+    }
+
+    /**
+     * 机械警报急刹脉冲 (Warning / Alert Pulse)
+     * 适用于：未保存退出警告、危险操作提示
+     */
+    fun warning() {
+        if (!isGlobalHapticsEnabled) return
+        if (shouldThrottle(minIntervalMs = 80L)) return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
+                val composition = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, 0.55f)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.42f, 18)
+                    .compose()
+                playEffect(composition)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val timings = longArrayOf(0, 8, 18, 6)
+                val amplitudes = intArrayOf(0, 100, 0, 60)
+                playEffect(VibrationEffect.createWaveform(timings, amplitudes, -1))
+            } else {
+                runFallbackConfirm()
+            }
+        } catch (_: Throwable) {
+            runFallbackConfirm()
+        }
+    }
+
+    /**
+     * 故障受控三联短刹击打 (Error Alert)
+     * 3 次递减的高频紧凑敲击，严肃警告但绝不产生漫无目的的低频泛音与松散空腔共振
+     * 适用于：Git 鉴权失败、语法校验报错、写入磁盘失败
+     */
+    fun error() {
         if (!isGlobalHapticsEnabled) return
         if (shouldThrottle(minIntervalMs = 120L)) return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
                 val composition = VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.45f)
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.85f, 35)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_FALL, 0.70f)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.55f, 20)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.35f, 20)
                     .compose()
                 playEffect(composition)
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val timings = longArrayOf(0, 8, 35, 12)
-                val amplitudes = intArrayOf(0, 90, 0, 160)
-                playEffect(VibrationEffect.createWaveform(timings, amplitudes, -1))
-            } else {
-                runFallbackConfirm()
-            }
-        } catch (_: Throwable) {
-            runFallbackConfirm()
-        }
-    }
-
-    /**
-     * 机械警报多段急刹脉冲 (Warning / Alert Pulse)
-     * 适用于：未保存退出警告、危险操作提示
-     */
-    fun warning() {
-        if (!isGlobalHapticsEnabled) return
-        if (shouldThrottle(minIntervalMs = 100L)) return
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
-                val composition = VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, 0.70f)
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.60f, 25)
-                    .compose()
-                playEffect(composition)
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val timings = longArrayOf(0, 14, 25, 8)
-                val amplitudes = intArrayOf(0, 140, 0, 90)
-                playEffect(VibrationEffect.createWaveform(timings, amplitudes, -1))
-            } else {
-                runFallbackConfirm()
-            }
-        } catch (_: Throwable) {
-            runFallbackConfirm()
-        }
-    }
-
-    /**
-     * 故障受控三联刹车击打 (Error Alert)
-     * 3 次递减的高频干脆敲击，严肃警告但绝不产生漫无目的的廉价轰鸣
-     * 适用于：Git 鉴权失败、语法校验报错、写入磁盘失败
-     */
-    fun error() {
-        if (!isGlobalHapticsEnabled) return
-        if (shouldThrottle(minIntervalMs = 150L)) return
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
-                val composition = VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_FALL, 0.85f)
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 0.75f, 28)
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 0.55f, 28)
-                    .compose()
-                playEffect(composition)
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val timings = longArrayOf(0, 16, 28, 12, 28, 8)
-                val amplitudes = intArrayOf(0, 180, 0, 130, 0, 80)
+                val timings = longArrayOf(0, 10, 20, 8, 20, 6)
+                val amplitudes = intArrayOf(0, 140, 0, 90, 0, 60)
                 playEffect(VibrationEffect.createWaveform(timings, amplitudes, -1))
             } else {
                 runFallbackHeavy()
@@ -445,7 +448,7 @@ class AppHapticFeedback(
         if (!isGlobalHapticsEnabled) return
         if (shouldThrottle(minIntervalMs = 38L)) return
         val clampedRatio = stretchRatio.coerceIn(0f, 1f)
-        val amplitude = 0.25f + clampedRatio * 0.40f // 动态映射 0.25f -> 0.65f
+        val amplitude = 0.20f + clampedRatio * 0.30f // 动态映射 0.20f -> 0.50f，更紧致细腻
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && isPrimitiveSupported) {
                 val composition = VibrationEffect.startComposition()
@@ -458,7 +461,7 @@ class AppHapticFeedback(
                     .compose()
                 playEffect(composition)
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                playEffect(VibrationEffect.createOneShot(4, (amplitude * 120).toInt().coerceAtLeast(30)))
+                playEffect(VibrationEffect.createOneShot(3, (amplitude * 100).toInt().coerceAtLeast(25)))
             } else {
                 runFallbackTick()
             }
@@ -473,16 +476,16 @@ class AppHapticFeedback(
      */
     fun spin() {
         if (!isGlobalHapticsEnabled) return
-        if (shouldThrottle(minIntervalMs = 28L)) return
+        if (shouldThrottle(minIntervalMs = 26L)) return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && isPrimitiveSupported) {
                 val composition = VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_SPIN, 0.50f)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_SPIN, 0.38f)
                     .compose()
                 playEffect(composition)
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
                 val composition = VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.45f)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.35f)
                     .compose()
                 playEffect(composition)
             } else {
@@ -499,16 +502,16 @@ class AppHapticFeedback(
      */
     fun quickRise() {
         if (!isGlobalHapticsEnabled) return
-        if (shouldThrottle(minIntervalMs = 60L)) return
+        if (shouldThrottle(minIntervalMs = 50L)) return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isPrimitiveSupported) {
                 val composition = VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, 0.70f)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, 0.52f)
                     .compose()
                 playEffect(composition)
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val timings = longArrayOf(0, 8, 16, 12)
-                val amplitudes = intArrayOf(0, 60, 0, 130)
+                val timings = longArrayOf(0, 6, 14, 10)
+                val amplitudes = intArrayOf(0, 50, 0, 100)
                 playEffect(VibrationEffect.createWaveform(timings, amplitudes, -1))
             } else {
                 runFallbackConfirm()
@@ -533,7 +536,7 @@ class AppHapticFeedback(
                     VibrationEffect.Composition.PRIMITIVE_QUICK_FALL
                 }
                 val composition = VibrationEffect.startComposition()
-                    .addPrimitive(primitive, if (checked) 0.65f else 0.50f)
+                    .addPrimitive(primitive, if (checked) 0.55f else 0.45f)
                     .compose()
                 playEffect(composition)
             } else {
