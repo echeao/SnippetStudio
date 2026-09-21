@@ -1550,24 +1550,37 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
 
     /**
      * 切换全局品牌配色主题
+     * 若当前处于 Material You 壁纸取色状态，主动切换品牌配色时自动退出壁纸取色，确保所选主题即刻生效
      *
      * @param theme 目标配色方案（5 套预设之一）
      */
     fun setAppColorTheme(theme: AppColorTheme) {
         viewModelScope.launch {
-            repository.updateAppColorTheme(theme)
-            showToast("已切换为「${theme.displayName}」配色方案")
+            val wasDynamicColor = uiState.value.isDynamicColor
+            if (wasDynamicColor) {
+                // 自动解除壁纸动态取色短路，使品牌色无缝接管
+                repository.setDynamicColor(false)
+                repository.updateAppColorTheme(theme)
+                showToast("已切换为「${theme.displayName}」（已退出壁纸动态取色）")
+            } else {
+                repository.updateAppColorTheme(theme)
+                showToast("已切换为「${theme.displayName}」配色方案")
+            }
         }
     }
 
     /**
      * 一键应用主题套装联动包
      * 同时更新品牌配色、环境氛围与代码高亮三个维度，提供整体一致的视觉体验
+     * 若当前处于壁纸取色状态，自动联动退出以确保套装色彩 100% 完整生效
      *
      * @param bundle 目标主题套装 [ThemeBundle]
      */
     fun applyThemeBundle(bundle: ThemeBundle) {
         viewModelScope.launch {
+            if (uiState.value.isDynamicColor) {
+                repository.setDynamicColor(false)
+            }
             // 并行触发三个维度的持久化，响应式管道会自动下发至 UI
             repository.updateAppColorTheme(bundle.colorTheme)
             repository.updateAtmosphereTheme(bundle.atmosphereTheme)

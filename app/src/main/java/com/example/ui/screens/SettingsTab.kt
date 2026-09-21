@@ -381,9 +381,13 @@ fun SettingsTab(
                 // 🌟 全局品牌配色主题选择入口（单行，点击呼出底部抽屉色板选择器）
                 SettingRowItem(
                     title = "品牌配色主题",
-                    subtitle = "当前：${uiState.appColorTheme.displayName}",
+                    subtitle = if (uiState.isDynamicColor) {
+                        "当前由壁纸主导 · 轻触接管"
+                    } else {
+                        "当前：${uiState.appColorTheme.displayName}"
+                    },
                     icon = AppIcons.Settings.Palette.outlined,
-                    iconTint = uiState.appColorTheme.previewPrimary,
+                    iconTint = if (uiState.isDynamicColor) MaterialTheme.colorScheme.primary else uiState.appColorTheme.previewPrimary,
                     trailingContent = {
                         // 双色预览色卡
                         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -2392,9 +2396,13 @@ fun SettingsTab(
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
                 )
                 Text(
-                    text = "选择整体应用的主色调与配色风格",
+                    text = if (uiState.isDynamicColor) {
+                        "当前正使用壁纸动态取色，轻触任意主题即可无缝切换为专属配色"
+                    } else {
+                        "选择整体应用的主色调与配色风格"
+                    },
                     fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (uiState.isDynamicColor) BrandAmber else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp)
                 )
 
@@ -2608,9 +2616,10 @@ fun SettingsTab(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
+                                    val capsuleBg = if (isDarkTheme) Color(0xFF1E2638) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f)
                                     Surface(
                                         shape = RoundedCornerShape(6.dp),
-                                        color = if (isDarkTheme) Color(0xFF1E2638) else Color(0xFFE2E8F0)
+                                        color = capsuleBg
                                     ) {
                                         Text(
                                             text = "品牌: ${bundle.colorTheme.displayName}",
@@ -2621,7 +2630,7 @@ fun SettingsTab(
                                     }
                                     Surface(
                                         shape = RoundedCornerShape(6.dp),
-                                        color = if (isDarkTheme) Color(0xFF1E2638) else Color(0xFFE2E8F0)
+                                        color = capsuleBg
                                     ) {
                                         Text(
                                             text = "氛围: ${bundle.atmosphereTheme.displayName}",
@@ -2632,7 +2641,7 @@ fun SettingsTab(
                                     }
                                     Surface(
                                         shape = RoundedCornerShape(6.dp),
-                                        color = if (isDarkTheme) Color(0xFF1E2638) else Color(0xFFE2E8F0)
+                                        color = capsuleBg
                                     ) {
                                         Text(
                                             text = "代码: ${bundle.codeTheme.displayName}",
