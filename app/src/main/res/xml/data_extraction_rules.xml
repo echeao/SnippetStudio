@@ -5,11 +5,13 @@
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- 包含其余所有私有配置，但明确排除存储 Git Token 的偏好文件 -->
+        <!-- 包含其余所有私有配置，但明确排除存储 Git Token 与 AI API Key 的偏好文件 -->
         <exclude domain="sharedpref" path="snippet_git_prefs.xml" />
+        <exclude domain="sharedpref" path="snippet_ai_prefs.xml" />
     </cloud-backup>
     <device-transfer>
-        <!-- 设备间传输排除敏感 Token -->
+        <!-- 设备间传输排除敏感 Token 与 API Key -->
         <exclude domain="sharedpref" path="snippet_git_prefs.xml" />
+        <exclude domain="sharedpref" path="snippet_ai_prefs.xml" />
     </device-transfer>
 </data-extraction-rules>

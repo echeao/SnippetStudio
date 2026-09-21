@@ -166,6 +166,7 @@ class AiAssistantViewModel(
         _chatMessages.value = updatedList
 
         activeJob = viewModelScope.launch {
+            var lastUiUpdateTime = 0L
             repository.streamConversation(
                 history = updatedList.dropLast(1), // 排除刚创建的空白 Assistant 占位项
                 code = code,
@@ -205,16 +206,22 @@ class AiAssistantViewModel(
                 }
                 .collect { chunk ->
                     textBuffer.append(chunk)
-                    val currentFull = textBuffer.toString()
-                    _streamState.value = AiStreamState.Streaming(
-                        fullText = currentFull,
-                        latestChunk = chunk
-                    )
-                    updateLastAssistantMessage { current ->
-                        current.copy(
-                            content = currentFull,
-                            isStreaming = true
+                    val now = System.currentTimeMillis()
+                    // 🌟 Xiaomi 17 性能调校：以 40ms 帧率节奏向 UI 管道推流（25 FPS 视力级打字流畅感），
+                    // 彻底消灭密集字符脉冲爆发引发的过度重组与高频全量列表深拷贝 GC 压力
+                    if (now - lastUiUpdateTime >= 40L) {
+                        lastUiUpdateTime = now
+                        val currentFull = textBuffer.toString()
+                        _streamState.value = AiStreamState.Streaming(
+                            fullText = currentFull,
+                            latestChunk = chunk
                         )
+                        updateLastAssistantMessage { current ->
+                            current.copy(
+                                content = currentFull,
+                                isStreaming = true
+                            )
+                        }
                     }
                 }
         }
@@ -257,14 +264,58 @@ class AiAssistantViewModel(
                 }
             } else {
                 _streamState.value = AiStreamState.Idle
-                // 若内容为空则移除该未完成的占位项
-                val list = _chatMessages.value
-                if (list.isNotEmpty() && list.last() is AiMessage.Assistant) {
-                    _chatMessages.value = list.dropLast(1)
+                // 🌟 若在首字到达前被主动取消，将末尾占位项更新为明确的已停止提示，杜绝残留孤儿 User 提问气泡
+                updateLastAssistantMessage { current ->
+                    current.copy(
+                        content = "*(已停止生成)*",
+                        isStreaming = false,
+                        durationSeconds = (System.currentTimeMillis() - streamStartTime) / 1000
+                    )
                 }
             }
         }
         activeJob = null
+    }
+
+    /**
+     * 原地重试或重新生成最后一条回复 (Retry / Regenerate)
+     *
+     * 【容灾与交互闭环】：
+     * 当遇到偶发网络断连、API 异常或用户对最后一次回答不满意时，一键自动提取最后一次提问的指令、
+     * 选区上下文与 Prompt，原地丢弃出错回答并重新向 AI 大模型发起对话，提升移动端弱网操作弹性。
+     *
+     * @param fallbackCode 若首轮历史中未持久化代码切片，则采用传入的当前编辑器代码保底
+     * @param language 代码所属编程语言
+     * @return 若成功找到可重试的消息并触发则返回 true，历史为空或无对应提问则返回 false
+     */
+    fun retryLastMessage(
+        fallbackCode: String = "",
+        language: String = ""
+    ): Boolean {
+        stopStreaming()
+
+        val currentList = _chatMessages.value
+        if (currentList.isEmpty()) return false
+
+        // 寻找时间线中最后一个用户提问气泡
+        val lastUserIndex = currentList.indexOfLast { it is AiMessage.User }
+        if (lastUserIndex < 0) return false
+
+        val lastUserMsg = currentList[lastUserIndex] as AiMessage.User
+        val targetCode = lastUserMsg.codeSnippet ?: fallbackCode
+        val userPrompt = lastUserMsg.text
+        val action = lastUserMsg.action
+
+        // 将时间线截断至该提问项之前（丢弃这轮未完成/出错的对话项），重新发起请求
+        _chatMessages.value = currentList.subList(0, lastUserIndex)
+
+        sendMessage(
+            userText = userPrompt,
+            code = targetCode,
+            language = language,
+            action = action
+        )
+        return true
     }
 
     /**

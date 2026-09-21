@@ -380,12 +380,14 @@ class SnippetRepository(
                         localFileName = created.second
                     )
                 }
-            } else if (isFolderChanged && !oldSnippet?.localFileUri.isNullOrBlank() && !oldSnippet?.localFileName.isNullOrBlank()) {
+            } else if (isFolderChanged && !oldSnippet.localFileUri.isNullOrBlank() && !oldSnippet.localFileName.isNullOrBlank()) {
                 // 分支 B：若发生了所属文件夹目录变更，调用 SAF 跨子目录物理迁移
+                val oldUri = oldSnippet.localFileUri
+                val oldName = oldSnippet.localFileName
                 val moved = localDiskStorageService.moveSnippetFile(
                     treeUriString = localFolderUri,
-                    currentUriString = oldSnippet!!.localFileUri!!,
-                    currentFileName = oldSnippet.localFileName!!,
+                    currentUriString = oldUri,
+                    currentFileName = oldName,
                     targetFolder = targetSnippet.folderPath,
                     category = targetSnippet.category,
                     content = targetSnippet.content
@@ -403,11 +405,13 @@ class SnippetRepository(
                 val sanitizedBase = SnippetEntity.sanitizeFileName(targetSnippet.title)
                 val expectedFileName = if (sanitizedBase.endsWith(".$ext", ignoreCase = true)) sanitizedBase else "$sanitizedBase.$ext"
 
-                if (!targetSnippet.localFileName.isNullOrBlank() && !targetSnippet.localFileName.equals(expectedFileName, ignoreCase = true)) {
+                val curUri = targetSnippet.localFileUri
+                val curName = targetSnippet.localFileName
+                if (!curName.isNullOrBlank() && !curName.equals(expectedFileName, ignoreCase = true)) {
                     val renamed = localDiskStorageService.renameSnippetFile(
                         treeUriString = localFolderUri,
-                        fileUriString = targetSnippet.localFileUri!!,
-                        currentFileName = targetSnippet.localFileName,
+                        fileUriString = curUri,
+                        currentFileName = curName,
                         newTitle = targetSnippet.title,
                         category = targetSnippet.category,
                         content = targetSnippet.content,
@@ -422,10 +426,12 @@ class SnippetRepository(
                 }
 
                 // 物理文件内容就地覆盖更新
-                localDiskStorageService.updateSnippetFile(
-                    fileUriString = targetSnippet.localFileUri!!,
-                    content = targetSnippet.content
-                )
+                targetSnippet.localFileUri?.let { validUri ->
+                    localDiskStorageService.updateSnippetFile(
+                        fileUriString = validUri,
+                        content = targetSnippet.content
+                    )
+                }
             }
         }
 

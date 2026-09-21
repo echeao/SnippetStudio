@@ -4,6 +4,7 @@
     关键防护：排除包含敏感 GitHub PAT Token 的偏好文件，防御自动云同步外泄
 -->
 <full-backup-content>
-    <!-- 排除存储 Git Token 与鉴权凭据的私有 SharedPreferences -->
+    <!-- 排除存储 Git Token 与 AI API Key 鉴权凭据的私有 SharedPreferences -->
     <exclude domain="sharedpref" path="snippet_git_prefs.xml" />
+    <exclude domain="sharedpref" path="snippet_ai_prefs.xml" />
 </full-backup-content>

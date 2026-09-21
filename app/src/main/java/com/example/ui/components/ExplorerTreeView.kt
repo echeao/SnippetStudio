@@ -359,7 +359,7 @@ fun ExplorerTreeView(
     LazyColumn(
         state = listState,
         contentPadding = contentPadding,
-        verticalArrangement = if (showHeader) Arrangement.spacedBy(10.dp) else Arrangement.spacedBy(0.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
         modifier = modifier
             .fillMaxSize()
             .testTag("explorer_tree_view")
@@ -370,7 +370,9 @@ fun ExplorerTreeView(
         if (showHeader) {
             item(key = "tree_main_header") {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -552,6 +554,7 @@ fun ExplorerTreeView(
                     shadowElevation = 0.dp,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(bottom = 12.dp)
                         .tactileCardSurface(
                             isDark = isDarkTheme,
                             shape = CardShapeSmall,
@@ -638,7 +641,7 @@ fun ExplorerTreeView(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 2.dp),
+                    .padding(start = 2.dp, end = 2.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -800,6 +803,7 @@ fun ExplorerTreeView(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(bottom = 12.dp)
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -998,7 +1002,7 @@ private fun TreeFolderRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(42.dp)
+                .height(44.dp)
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1012,25 +1016,38 @@ private fun TreeFolderRow(
                 )
             }
 
-            // 折叠/展开 Chevron 箭头（宽 20dp，居中对齐在导轨主轴；展开时自中心向下延伸主干竖线无缝贯通子项）
+            // 🌟 折叠/展开 Chevron 箭头（宽 20dp，高度撑满整行 44dp，居中对齐在导轨主轴；展开时自中心向下延伸主干竖线无缝贯通子项；子文件夹接收水平接驳线）
             Box(
                 modifier = Modifier
-                    .size(20.dp)
-                    .then(
+                    .width(20.dp)
+                    .fillMaxHeight()
+                    .drawBehind {
+                        val strokeWidthPx = 1.2.dp.toPx()
+                        val centerX = size.width / 2f
+                        val centerY = size.height / 2f
+                        val guideColor = if (isDark) Color.White.copy(alpha = 0.22f) else Color(0xFF64748B).copy(alpha = 0.48f)
+
+                        // 🌟 子文件夹层级：绘制来自左侧上一级导轨的向右水平连接线 (0f -> centerX)
+                        if (folderNode.depth > 0) {
+                            drawLine(
+                                color = guideColor,
+                                start = Offset(0f, centerY),
+                                end = Offset(centerX, centerY),
+                                strokeWidth = strokeWidthPx,
+                                cap = StrokeCap.Round
+                            )
+                        }
+
+                        // 🌟 展开态：自 Chevron 中心向下无缝延伸主干垂直线直至当前行底线 (centerY -> size.height)
                         if (folderNode.isExpanded) {
-                            Modifier.drawBehind {
-                                val strokeWidthPx = 1.2.dp.toPx()
-                                val centerX = size.width / 2f
-                                val centerY = size.height / 2f
-                                drawLine(
-                                    color = if (isDark) Color.White.copy(alpha = 0.10f) else Color(0xFF94A3B8).copy(alpha = 0.38f),
-                                    start = Offset(centerX, centerY),
-                                    end = Offset(centerX, size.height),
-                                    strokeWidth = strokeWidthPx
-                                )
-                            }
-                        } else Modifier
-                    ),
+                            drawLine(
+                                color = guideColor,
+                                start = Offset(centerX, centerY),
+                                end = Offset(centerX, size.height),
+                                strokeWidth = strokeWidthPx
+                            )
+                        }
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -1213,7 +1230,7 @@ private fun TreeSnippetRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(42.dp)
+                .height(44.dp)
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1358,16 +1375,29 @@ private fun TreeIndentGuides(
 
     // =======================================================================
     // 步骤 4.1：精密工程微晶导轨绘制 (Canvas Tree Indent Guides)
-    // 根据当前节点的 depth 深度，使用纯 Canvas 绘制连续贯通的垂直导轨主轴与连接分支：
-    // - 祖先层级 (not current)：绘制贯穿整行的连续垂直基准线；
-    // - 当前层级末尾项 (isLastChild)：绘制带平滑圆角的 L 型拐角分支 (└──)；
-    // - 当前层级中间项 (not lastChild)：绘制 T 型分支连接线 (├──)，垂直主干继续贯穿至底部。
+    // 🌟 Xiaomi 17 120Hz 零 GC 铁律改造：
+    // 1. 将 Stroke、Path 与尺寸预先通过 remember 缓存，严禁在 DrawScope 内部每一帧动态分配堆对象；
+    // 2. 绘制分支线时调用 reusablePath.rewind() 复用几何管道，从物理底层杜绝滚动 GC 停顿与掉帧。
     // =======================================================================
-    val guideLineColor = if (isDark) {
-        Color.White.copy(alpha = 0.10f)
-    } else {
-        Color(0xFF94A3B8).copy(alpha = 0.38f)
+    val guideLineColor = remember(isDark) {
+        if (isDark) {
+            Color.White.copy(alpha = 0.22f)
+        } else {
+            Color(0xFF64748B).copy(alpha = 0.48f)
+        }
     }
+
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val strokeWidthPx = remember(density) { with(density) { 1.2.dp.toPx() } }
+    val cornerRadius = remember(density) { with(density) { 5.dp.toPx() } }
+    val guideStroke = remember(strokeWidthPx) {
+        Stroke(
+            width = strokeWidthPx,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round
+        )
+    }
+    val reusablePath = remember { Path() }
 
     Row(
         modifier = Modifier.fillMaxHeight(),
@@ -1381,10 +1411,8 @@ private fun TreeIndentGuides(
                     .fillMaxHeight()
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val strokeWidthPx = 1.2.dp.toPx()
                     val centerX = size.width / 2f
                     val centerY = size.height / 2f
-                    val cornerRadius = 5.dp.toPx()
 
                     if (!isCurrentLevel) {
                         // 祖先层级：绘制贯穿整行高度的垂直导轨主干
@@ -1398,21 +1426,16 @@ private fun TreeIndentGuides(
                         // 当前层级逻辑判断：区分叶子代码项与可折叠文件夹目录
                         if (isLeafItem) {
                             if (isLastChild) {
-                                // 最后一个叶子节点：绘制 L 型柔滑圆角拐角分支线 (└──)，到底即止，不再向下延伸
-                                val path = Path().apply {
-                                    moveTo(centerX, 0f)
-                                    lineTo(centerX, (centerY - cornerRadius).coerceAtLeast(0f))
-                                    quadraticTo(centerX, centerY, centerX + cornerRadius, centerY)
-                                    lineTo(size.width, centerY)
-                                }
+                                // 最后一个叶子节点：复用 Path 绘制 L 型柔滑圆角拐角分支线 (└──)，到底即止，不再向下延伸
+                                reusablePath.rewind()
+                                reusablePath.moveTo(centerX, 0f)
+                                reusablePath.lineTo(centerX, (centerY - cornerRadius).coerceAtLeast(0f))
+                                reusablePath.quadraticTo(centerX, centerY, centerX + cornerRadius, centerY)
+                                reusablePath.lineTo(size.width, centerY)
                                 drawPath(
-                                    path = path,
+                                    path = reusablePath,
                                     color = guideLineColor,
-                                    style = Stroke(
-                                        width = strokeWidthPx,
-                                        cap = StrokeCap.Round,
-                                        join = StrokeJoin.Round
-                                    )
+                                    style = guideStroke
                                 )
                             } else {
                                 // 中间叶子节点：垂直主轴贯穿到底部 (├──)，分支带柔滑过渡向右引出连接卡片
@@ -1422,19 +1445,14 @@ private fun TreeIndentGuides(
                                     end = Offset(centerX, size.height),
                                     strokeWidth = strokeWidthPx
                                 )
-                                val branchPath = Path().apply {
-                                    moveTo(centerX, (centerY - cornerRadius).coerceAtLeast(0f))
-                                    quadraticTo(centerX, centerY, centerX + cornerRadius, centerY)
-                                    lineTo(size.width, centerY)
-                                }
+                                reusablePath.rewind()
+                                reusablePath.moveTo(centerX, (centerY - cornerRadius).coerceAtLeast(0f))
+                                reusablePath.quadraticTo(centerX, centerY, centerX + cornerRadius, centerY)
+                                reusablePath.lineTo(size.width, centerY)
                                 drawPath(
-                                    path = branchPath,
+                                    path = reusablePath,
                                     color = guideLineColor,
-                                    style = Stroke(
-                                        width = strokeWidthPx,
-                                        cap = StrokeCap.Round,
-                                        join = StrokeJoin.Round
-                                    )
+                                    style = guideStroke
                                 )
                             }
                         } else {
@@ -1614,16 +1632,21 @@ private fun TreeEmptyFolderRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(34.dp)
+            .height(44.dp)
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // 阶梯导轨：严格与普通代码片段对齐，保持树形主干视觉连贯性
+        // 阶梯导轨：严格与普通代码片段对齐，作为空目录唯一的子项闭合导线
         if (node.depth > 0) {
-            TreeIndentGuides(depth = node.depth, isDark = isDark)
+            TreeIndentGuides(
+                depth = node.depth,
+                isDark = isDark,
+                isLeafItem = true,
+                isLastChild = true
+            )
         }
 
-        Spacer(modifier = Modifier.width(14.dp))
+        Spacer(modifier = Modifier.width(6.dp))
 
         // 轻量微晶底座与斜体提示文本
         Surface(

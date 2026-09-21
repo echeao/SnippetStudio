@@ -643,10 +643,23 @@ private fun AiCopilotSheetContent(
         // 2. 核心中间展示视区：多轮对话时间线 (LazyColumn)
         val listState = rememberLazyListState()
 
-        // 当新消息产生或流式输出时平滑贴底滚动
-        LaunchedEffect(chatMessages.size, (chatMessages.lastOrNull() as? AiMessage.Assistant)?.content?.length) {
+        // 🌟 Xiaomi 17 120Hz 流式滚动性能调校：
+        // 1. 当新气泡项挂载（size 变化）或生成完成状态突变时，触发一次平滑阻尼动画贴底；
+        // 2. 在流式生成期间（字符 length 频繁递增），使用瞬时 scrollToItem 紧贴底部，
+        //    彻底消灭每秒数十次 animateScrollToItem 引起的协程频繁打断与 Choreographer 掉帧。
+        val lastAssistant = chatMessages.lastOrNull() as? AiMessage.Assistant
+        val isLastStreaming = lastAssistant?.isStreaming == true
+        val lastContentLength = lastAssistant?.content?.length ?: 0
+
+        LaunchedEffect(chatMessages.size, isLastStreaming) {
             if (chatMessages.isNotEmpty()) {
                 listState.animateScrollToItem(chatMessages.size - 1)
+            }
+        }
+
+        LaunchedEffect(lastContentLength) {
+            if (chatMessages.isNotEmpty() && isLastStreaming) {
+                listState.scrollToItem(chatMessages.size - 1)
             }
         }
 
