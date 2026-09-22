@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -341,6 +342,7 @@ fun SettingSwitchRow(
     icon: ImageVector? = null,
     iconTint: Color = MaterialTheme.colorScheme.primary,
     iconContainerColor: Color = iconTint.copy(alpha = 0.12f),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 11.dp),
     enabled: Boolean = true
 ) {
     // 步骤一：外层整行点击包装（点击行任意位置均能切换开关，并触发 CONFIRM 机械卡扣震动）
@@ -353,7 +355,7 @@ fun SettingSwitchRow(
                 hapticStyle = HapticStyle.CONFIRM,
                 onClick = { onCheckedChange(!checked) }
             )
-            .padding(horizontal = 16.dp, vertical = 11.dp),
+            .padding(contentPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -376,7 +378,7 @@ fun SettingSwitchRow(
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (!subtitle.isNullOrBlank()) {
