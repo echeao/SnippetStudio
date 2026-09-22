@@ -2,7 +2,7 @@ package com.example.ui.components.ai
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
@@ -42,8 +42,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
@@ -105,9 +110,9 @@ fun AiCopilotMinimizedPill(
     LaunchedEffect(isStreaming) {
         if (isStreaming) {
             breathAnim.animateTo(
-                targetValue = 1.0f,
+                targetValue = 0.95f,
                 animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 900, easing = LinearEasing),
+                    animation = tween(durationMillis = 1100, easing = FastOutSlowInEasing),
                     repeatMode = RepeatMode.Reverse
                 )
             )
@@ -131,24 +136,40 @@ fun AiCopilotMinimizedPill(
         Color(0xF5FFFFFF)
     }
 
-    // 边框描边笔刷（流式打字中动态注入呼吸透明度）
-    val borderAlpha = if (isStreaming) breathAnim.value else 0.45f
-    val borderBrush = Brush.horizontalGradient(
-        colors = listOf(
-            accentColor.copy(alpha = borderAlpha),
-            BrandCyan.copy(alpha = borderAlpha * 0.7f)
+    // 边框描边笔刷（仅在 accentColor 改变时生成，流式期间全生命周期仅分配 1 次，零高频 GC）
+    val borderBrush = remember(accentColor) {
+        Brush.horizontalGradient(
+            colors = listOf(
+                accentColor,
+                BrandCyan.copy(alpha = 0.7f)
+            )
         )
-    )
+    }
 
     Surface(
         modifier = modifier
             .bouncyPress(scaleDown = 0.94f)
             .graphicsLayer {
                 shadowElevation = 10.dp.toPx()
+            }
+            .drawWithContent {
+                drawContent()
+                // 🌟 Draw 阶段按 120Hz 满帧平滑读取 breathAnim.value，零组合重组、零 Brush 分配，彻底杜绝粗暴量化带来的频闪
+                val alpha = if (isStreaming) breathAnim.value else 0.45f
+                val strokeWidth = 1.dp.toPx()
+                val halfStroke = strokeWidth / 2f
+                val cornerRadiusPx = 22.dp.toPx()
+                drawRoundRect(
+                    brush = borderBrush,
+                    topLeft = Offset(halfStroke, halfStroke),
+                    size = Size(size.width - strokeWidth, size.height - strokeWidth),
+                    cornerRadius = CornerRadius(cornerRadiusPx - halfStroke),
+                    style = Stroke(width = strokeWidth),
+                    alpha = alpha
+                )
             },
         shape = RoundedCornerShape(22.dp),
         color = pillBgColor,
-        border = BorderStroke(1.dp, borderBrush),
         shadowElevation = 8.dp
     ) {
         Row(

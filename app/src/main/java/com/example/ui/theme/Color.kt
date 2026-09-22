@@ -7,9 +7,13 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TileMode
 
 /**
  * 全局色彩系统与设计令牌定义 (Color Tokens)
@@ -176,24 +180,50 @@ val SakuraSecondary = Color(0xFFA855F7)     // 紫罗兰辅助
 val SakuraContainer = Color(0xFF831843)     // 深色容器
 val SakuraOnContainer = Color(0xFFFCE7F3)   // 深色容器内文本
 
+private const val SHIMMER_PERIOD_PX = 600f
+
 /**
- * 旗舰级微光骨架屏动效画刷 (Shimmer Brush for Skeleton Loading)
+ * 旗舰级微光骨架屏共享状态 (Shimmer State)
+ *
+ * 【零 GC 契约】：[brush] 以 [TileMode.Repeated] 预记忆，全生命周期仅分配一次；
+ * [currentOffset] 仅允许在 Draw 阶段（drawBehind / graphicsLayer）读取，
+ * 绝不在组合期消费，从而杜绝每帧 Brush 分配与骨架屏整体重组。
+ */
+@Stable
+class ShimmerState internal constructor(
+    private val offsetState: State<Float>,
+    val brush: Brush,
+    val periodPx: Float
+) {
+    /**
+     * 当前微光扫掠的平移偏移标量（供 Draw 阶段消费，零组合重组）
+     */
+    val currentOffset: Float
+        get() = offsetState.value
+}
+
+/**
+ * 旗舰级微光骨架屏动效状态工厂 (Shimmer Brush for Skeleton Loading)
+ *
+ * 多个骨架占位块应共享同一 [ShimmerState] 实例，将无限动画合并为单一调度管线。
+ * 采用 [LinearEasing] 配合 [TileMode.Repeated]，使微光扫掠在跨越周期边界时保持速度与加速度守恒，
+ * 消除非线性缓动在接缝处的突兀顿挫感。
  */
 @Composable
-fun rememberShimmerBrush(isDark: Boolean): Brush {
+fun rememberShimmerState(isDark: Boolean): ShimmerState {
     val transition = rememberInfiniteTransition(label = "shimmer_infinite")
-    val translateAnim = transition.animateFloat(
+    val offset = transition.animateFloat(
         initialValue = 0f,
-        targetValue = 1000f,
+        targetValue = SHIMMER_PERIOD_PX,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 1200, easing = androidx.compose.animation.core.LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "shimmer_translate"
     )
 
-    val colors = androidx.compose.runtime.remember(isDark) {
-        if (isDark) {
+    val brush = remember(isDark) {
+        val colors = if (isDark) {
             listOf(
                 Color(0xFF131B2A),
                 Color(0xFF222F46),
@@ -206,12 +236,16 @@ fun rememberShimmerBrush(isDark: Boolean): Brush {
                 Color(0xFFE2E8F0)
             )
         }
+        Brush.linearGradient(
+            colors = colors,
+            start = Offset.Zero,
+            end = Offset(x = SHIMMER_PERIOD_PX, y = SHIMMER_PERIOD_PX),
+            tileMode = TileMode.Repeated
+        )
     }
 
-    return Brush.linearGradient(
-        colors = colors,
-        start = Offset.Zero,
-        end = Offset(x = translateAnim.value, y = translateAnim.value)
-    )
+    return remember(offset, brush) {
+        ShimmerState(offsetState = offset, brush = brush, periodPx = SHIMMER_PERIOD_PX)
+    }
 }
 

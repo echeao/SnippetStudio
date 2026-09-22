@@ -40,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -50,6 +51,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.invisibleToUser
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -230,17 +233,24 @@ fun CompactSnippetCard(
         // 层级 1：底层 3 颗独立微晶柔光悬浮胶囊 (Floating Glass Capsules)
         // 彻底消灭连体直角拼缝，每颗胶囊自带 13dp 圆角与微晶高光切边，独立悬浮灵动透气
         // =========================================================================
-        val progress = (-offsetX.value / revealWidthPx).coerceIn(0f, 1f)
+        // 🌟 侧滑进度仅在 Draw/Layer 阶段通过 lambda 消费 offsetX，拖动全程零组合重组
+        val progress: () -> Float = { (-offsetX.value / revealWidthPx).coerceIn(0f, 1f) }
 
-        if (progress > 0.001f) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .graphicsLayer {
-                        alpha = progress
-                    },
-                contentAlignment = Alignment.CenterEnd
-            ) {
+        @OptIn(ExperimentalComposeUiApi::class)
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .graphicsLayer {
+                    alpha = progress()
+                }
+                .semantics {
+                    // 🌟 无障碍安全隔离：未侧滑拉出时从无障碍语义树中剔除，杜绝 TalkBack 朗读底层幽灵按钮
+                    if (progress() <= 0.05f) {
+                        invisibleToUser()
+                    }
+                },
+            contentAlignment = Alignment.CenterEnd
+        ) {
                 Row(
                     modifier = Modifier
                         .padding(end = 8.dp)
@@ -315,7 +325,6 @@ fun CompactSnippetCard(
                         testTag = "compact_card_swipe_more_${snippet.id}"
                     )
                 }
-            }
         }
 
         // 挂载统一的高奢微晶动作浮岛 (彻底替代旧 DropdownMenu)
@@ -595,7 +604,7 @@ private fun FloatingActionCapsule(
     backgroundColor: Color,
     borderColor: Color,
     contentColor: Color,
-    progress: Float,
+    progress: () -> Float,
     onClick: () -> Unit,
     testTag: String,
     modifier: Modifier = Modifier
@@ -605,9 +614,10 @@ private fun FloatingActionCapsule(
             .width(40.dp)
             .height(46.dp)
             .graphicsLayer {
-                alpha = progress
-                scaleX = 0.84f + 0.16f * progress
-                scaleY = 0.84f + 0.16f * progress
+                val p = progress()
+                alpha = p
+                scaleX = 0.84f + 0.16f * p
+                scaleY = 0.84f + 0.16f * p
             }
             .bouncyPress(scaleDown = 0.88f)
             .testTag(testTag),
@@ -615,7 +625,12 @@ private fun FloatingActionCapsule(
         color = backgroundColor,
         border = androidx.compose.foundation.BorderStroke(0.8.dp, borderColor),
         shadowElevation = 0.dp,
-        onClick = onClick
+        onClick = {
+            // 🌟 点击安全阻尼：仅在卡片真正侧滑展开（progress > 0.3f）后才响应点击，彻底阻断闭合状态下的误触穿透
+            if (progress() > 0.3f) {
+                onClick()
+            }
+        }
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,

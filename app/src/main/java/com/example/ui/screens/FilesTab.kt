@@ -55,12 +55,9 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import android.app.Activity
-import android.os.Build
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -74,7 +71,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -211,7 +209,6 @@ fun FilesTab(
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState()
 ) {
-    val context = LocalContext.current
     val haptics = rememberAppHaptics()
     var isDisplayOptionsMenuOpen by remember { mutableStateOf(false) }
 
@@ -279,33 +276,6 @@ fun FilesTab(
         }
     }
 
-    // 🌟 步骤 6：HyperOS & Xiaomi 17 动态甜点刷新率调度器 (Smart 90Hz Frame Rate Scheduler)
-    // 性能调优原理：
-    // 当检测到列表处于用户手指滑动或惯性甩动 (isScrolling == true) 时，
-    // 通过 Window.preferredRefreshRate 主动向 HyperOS 申请 90Hz 刷新率：
-    // 单帧绘制时间预算从 120Hz 下的 8.33ms 放宽至 11.11ms（增加 33% 黄金安全裕量），
-    // 结合 Compose 列表重组优化，实现 100% 毫无波动的满血流畅滑动，彻底消灭微卡顿；
-    // 一旦滚动停止，立即还原为 0f 移交系统 LTPO 原生硬件控制，允许手机自适应降频至 1Hz 关断功耗！
-    DisposableEffect(isScrolling) {
-        val window = (context as? Activity)?.window
-        val layoutParams = window?.attributes
-        if (layoutParams != null) {
-            val targetRate = if (isScrolling) 90f else 0f
-            if (layoutParams.preferredRefreshRate != targetRate) {
-                layoutParams.preferredRefreshRate = targetRate
-                window.attributes = layoutParams
-            }
-        }
-        onDispose {
-            val win = (context as? Activity)?.window
-            val lp = win?.attributes
-            if (lp != null && lp.preferredRefreshRate != 0f) {
-                lp.preferredRefreshRate = 0f
-                win.attributes = lp
-            }
-        }
-    }
-
     // 步骤 7：数据预处理 - 手风琴折叠模式下的分组聚类（未归档根目录置顶，其余子目录字母序）
     val foldersWithSnippets = remember(uiState.filteredSnippets, uiState.allFolders) {
         val map = uiState.filteredSnippets.groupBy { it.normalizedFolderPath }
@@ -370,17 +340,6 @@ fun FilesTab(
         }
     }
 
-    // 🌟 HyperOS 级大标题滑动平滑压缩插值控制器 (Collapsing Large Title)
-    val scrollProgress by remember {
-        derivedStateOf {
-            if (listState.firstVisibleItemIndex > 0) 1f
-            else (listState.firstVisibleItemScrollOffset / 120f).coerceIn(0f, 1f)
-        }
-    }
-
-    val titleFontSize = (24f - 5f * scrollProgress).sp
-    val statsAlpha = (1f - scrollProgress * 1.8f).coerceIn(0f, 1f)
-
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -398,30 +357,14 @@ fun FilesTab(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(
+                CollapsingRepoTitle(
+                    listState = listState,
+                    snippetCount = uiState.snippets.size,
+                    folderCount = uiState.allFolders.size,
                     modifier = Modifier
                         .weight(1f)
                         .padding(end = 8.dp)
-                ) {
-                    Text(
-                        text = "文件仓库",
-                        fontSize = titleFontSize,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        letterSpacing = (-0.5).sp
-                    )
-                    if (statsAlpha > 0.01f) {
-                        Spacer(modifier = Modifier.height(3.dp))
-                        val folderCount = remember(uiState.allFolders) { uiState.allFolders.size }
-                        Text(
-                            text = "共 ${uiState.snippets.size} 个片段 · $folderCount 个目录",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f * statsAlpha),
-                            letterSpacing = 0.15.sp
-                        )
-                    }
-                }
+                )
 
                 // 🌟 顶部 4 黄金操作按钮 (34dp 黄金比例，间距 5dp，高奢微晶圆角)
                 val defaultBtnBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
@@ -896,7 +839,11 @@ fun FilesTab(
                 if (uiState.isLoading) {
                     if (uiState.isCompactView) {
                         // 紧凑单行骨架屏
-                        items(6) {
+                        items(
+                            count = 6,
+                            key = { index -> "skeleton_compact_$index" },
+                            contentType = { "skeleton_compact" }
+                        ) {
                             CompactSnippetCardSkeleton(
                                 isDark = isDarkTheme,
                                 modifier = Modifier.animateItem()
@@ -904,7 +851,11 @@ fun FilesTab(
                         }
                     } else {
                         // 卡片大图骨架屏
-                        items(3) {
+                        items(
+                            count = 3,
+                            key = { index -> "skeleton_card_$index" },
+                            contentType = { "skeleton_card" }
+                        ) {
                             SnippetCardSkeleton(
                                 isDark = isDarkTheme,
                                 modifier = Modifier.animateItem()
@@ -1708,5 +1659,59 @@ private fun FilesDisplayOptionsSheet(
                 }
             }
         }
+    }
+}
+
+/**
+ * HyperOS 级大标题滑动平滑压缩控制器（纯 GPU 图层隔离）
+ *
+ * 【极致渲染与性能设计】：
+ * 1. 标题文字保持固定 24sp，利用 [Modifier.graphicsLayer] 进行纯 GPU 硬件栅格等比微缩，彻底跳过 Text 的 Measure/Layout 文本重排；
+ * 2. 次级统计信息通过 [Modifier.graphicsLayer] 独立控制透明度淡出与 Y 轴微位移，避免条件分支引起的组合树变化；
+ * 3. 隔离在独立子组合内且每帧状态消费完全推迟至 Layer/Draw 阶段，滚动期间整个 FilesTab 与子标题 Composable 重组次数严格为 0，100% 满血 120Hz。
+ */
+@Composable
+private fun CollapsingRepoTitle(
+    listState: LazyListState,
+    snippetCount: Int,
+    folderCount: Int,
+    modifier: Modifier = Modifier
+) {
+    val scrollProgress = remember {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) 1f
+            else (listState.firstVisibleItemScrollOffset / 120f).coerceIn(0f, 1f)
+        }
+    }
+
+    Column(modifier = modifier) {
+        Text(
+            text = "文件仓库",
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            letterSpacing = (-0.5).sp,
+            modifier = Modifier.graphicsLayer {
+                val progress = scrollProgress.value
+                val scale = 1f - 0.208f * progress // 24sp 等比微缩至 19sp
+                scaleX = scale
+                scaleY = scale
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+            }
+        )
+        Text(
+            text = "共 $snippetCount 个片段 · $folderCount 个目录",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Normal,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+            letterSpacing = 0.15.sp,
+            modifier = Modifier
+                .padding(top = 3.dp)
+                .graphicsLayer {
+                    val progress = scrollProgress.value
+                    alpha = (1f - progress * 1.8f).coerceIn(0f, 1f)
+                    translationY = -progress * 4.dp.toPx()
+                }
+        )
     }
 }
