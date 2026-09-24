@@ -555,12 +555,32 @@ export const DropdownTrigger: React.FC<{ children: React.ReactElement<{ onClick?
   });
 };
 
-export const DropdownMenu: React.FC<{ children: React.ReactNode; 'aria-label'?: string }> = ({ children }) => {
+export interface DropdownMenuProps {
+  children: React.ReactNode;
+  'aria-label'?: string;
+  placement?: 'bottom-end' | 'top-end' | 'bottom-start' | 'top-start';
+  className?: string;
+}
+
+export const DropdownMenu: React.FC<DropdownMenuProps> = ({
+  children,
+  placement = 'bottom-end',
+  className = '',
+}) => {
   const { isOpen } = React.useContext(DropdownContext);
   if (!isOpen) return null;
 
+  const placementClasses = {
+    'bottom-end': 'top-full right-0 mt-1.5',
+    'bottom-start': 'top-full left-0 mt-1.5',
+    'top-end': 'bottom-full right-0 mb-1.5',
+    'top-start': 'bottom-full left-0 mb-1.5',
+  }[placement];
+
   return (
-    <div className="absolute right-0 bottom-full mb-1.5 w-40 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1 shadow-xl z-50 animate-in fade-in zoom-in-95 duration-100">
+    <div
+      className={`absolute w-52 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1 shadow-xl z-50 animate-in fade-in zoom-in-95 duration-100 ${placementClasses} ${className}`}
+    >
       {children}
     </div>
   );

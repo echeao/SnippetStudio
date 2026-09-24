@@ -4,12 +4,59 @@
 /* ========================================
  * Snippet Studio Web 伴侣端 — 全局样式
  * 补充 HeroUI/Tailwind 之外的自定义样式
+ * 全面支持 2K / 4K 超高分屏流体阶梯缩放
  * ======================================== */
 
 /* 全局字体配置：正文使用 Inter，代码使用 JetBrains Mono */
 :root {
   --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace;
+}
+
+/* ── 4K / 2K 超高清视口流体根字号阶梯机制 (Fluid Base Scaling) ── */
+/* 默认常规 1080p（< 1920px）基准为 16px */
+html {
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* 2K / 大屏视口（>= 1920px）：字号平滑过渡至 17.5px */
+@media (min-width: 1920px) {
+  html:not([data-ui-scale]) {
+    font-size: 17.5px;
+  }
+}
+
+/* 2.5K / 3K 宽屏视口（>= 2560px）：字号提升至 19px */
+@media (min-width: 2560px) {
+  html:not([data-ui-scale]) {
+    font-size: 19px;
+  }
+}
+
+/* 4K 超高清视口（>= 3440px / 3840px）：字号提升至 21px，带来开阔舒适的物理阅读体验 */
+@media (min-width: 3440px) {
+  html:not([data-ui-scale]) {
+    font-size: 21px;
+  }
+}
+
+/* ── 手动缩放偏好覆盖支持 (data-ui-scale) ── */
+html[data-ui-scale="compact"] {
+  font-size: 14.5px !important;
+}
+html[data-ui-scale="standard"] {
+  font-size: 16px !important;
+}
+html[data-ui-scale="comfortable"] {
+  font-size: 18px !important;
+}
+html[data-ui-scale="large"] {
+  font-size: 20.5px !important;
+}
+html[data-ui-scale="xlarge"] {
+  font-size: 23px !important;
 }
 
 body {

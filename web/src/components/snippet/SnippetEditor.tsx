@@ -18,7 +18,12 @@ import { useAppStore } from '@/stores/appStore';
 import { getMonacoLanguage, getAllLanguages, getExtensionFromLanguage } from '@/utils/language';
 import type { Snippet } from '@/types/snippet';
 
-export default function SnippetEditor() {
+interface SnippetEditorProps {
+  /** 是否作为三栏工作台的分屏内嵌模式使用 */
+  isInline?: boolean;
+}
+
+export default function SnippetEditor({ isInline = false }: SnippetEditorProps) {
   const selectedSnippet = useAppStore((s) => s.selectedSnippet);
   const isCreating = useAppStore((s) => s.isCreating);
   const isSaving = useAppStore((s) => s.isSaving);
@@ -26,6 +31,20 @@ export default function SnippetEditor() {
   const saveSnippet = useAppStore((s) => s.saveSnippet);
   const deleteSnippet = useAppStore((s) => s.deleteSnippet);
   const closeEditor = useAppStore((s) => s.closeEditor);
+
+  // 初始代码字号：支持根据 2K/4K 视口智能推断并从本地恢复
+  const getInitialFontSize = () => {
+    try {
+      const saved = localStorage.getItem('snippet-studio-editor-font-size');
+      if (saved) return Number(saved);
+    } catch { /* 静默忽略 */ }
+    if (typeof window !== 'undefined') {
+      if (window.innerWidth >= 3440) return 18;
+      if (window.innerWidth >= 2560) return 16;
+      if (window.innerWidth >= 1920) return 14.5;
+    }
+    return 13.5;
+  };
 
   // 编辑器表单状态
   const [title, setTitle] = useState('');
@@ -35,12 +54,32 @@ export default function SnippetEditor() {
   const [folderPath, setFolderPath] = useState('');
   const [isDirty, setIsDirty] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [editorFontSize, setEditorFontSize] = useState<number>(getInitialFontSize);
 
-  // 根据深浅模式选择编辑器主题
-  const editorTheme = typeof document !== 'undefined' &&
-    document.documentElement.classList.contains('dark')
-    ? 'vs-dark'
-    : 'light';
+  /** 调节代码字号并持久化保存 */
+  const handleFontSizeChange = (delta: number) => {
+    setEditorFontSize((prev) => {
+      const next = Math.max(11, Math.min(26, prev + delta));
+      try { localStorage.setItem('snippet-studio-editor-font-size', String(next)); } catch { /* 忽略 */ }
+      return next;
+    });
+  };
+
+  // 实时监听深浅模式变动，自动无缝同步 Monaco 编辑器主题
+  const [isDarkMode, setIsDarkMode] = useState(() =>
+    typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
+  );
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const observer = new MutationObserver(() => {
+      setIsDarkMode(document.documentElement.classList.contains('dark'));
+    });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, []);
+
+  const editorTheme = isDarkMode ? 'vs-dark' : 'light';
 
   /** 初始化表单数据 */
   useEffect(() => {
@@ -116,15 +155,28 @@ export default function SnippetEditor() {
       {/* 顶部工具栏 */}
       <div className="flex items-center justify-between border-b border-default-200 px-4 py-3 dark:border-default-100">
         <div className="flex items-center gap-2">
-          <Button
-            isIconOnly
-            variant="light"
-            size="sm"
-            onPress={closeEditor}
-            aria-label="返回"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
+          {!isInline ? (
+            <Button
+              isIconOnly
+              variant="light"
+              size="sm"
+              onPress={closeEditor}
+              aria-label="返回"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </Button>
+          ) : (
+            <Button
+              isIconOnly
+              variant="light"
+              size="sm"
+              onPress={closeEditor}
+              title="关闭工作台 (Esc)"
+              aria-label="关闭工作台"
+            >
+              <X className="h-4 w-4 text-default-400 hover:text-default-700 dark:hover:text-default-200" />
+            </Button>
+          )}
           <h2 className="text-sm font-semibold">
             {isCreating ? '新建代码片段' : '编辑代码片段'}
           </h2>
@@ -135,6 +187,29 @@ export default function SnippetEditor() {
           )}
         </div>
         <div className="flex items-center gap-2">
+          {/* 代码字号微调器 */}
+          <div className="flex items-center rounded-lg bg-default-100 p-0.5 dark:bg-default-50/10 text-xs select-none">
+            <button
+              type="button"
+              onClick={() => handleFontSizeChange(-1)}
+              className="px-2 py-0.5 rounded hover:bg-background text-default-600 dark:text-default-400 font-medium transition-colors cursor-pointer"
+              title="缩小代码字号"
+            >
+              A-
+            </button>
+            <span className="px-1.5 font-mono text-[0.72rem] text-default-500">
+              {editorFontSize}px
+            </span>
+            <button
+              type="button"
+              onClick={() => handleFontSizeChange(1)}
+              className="px-2 py-0.5 rounded hover:bg-background text-default-600 dark:text-default-400 font-medium transition-colors cursor-pointer"
+              title="放大代码字号"
+            >
+              A+
+            </button>
+          </div>
+
           {selectedSnippet && !isCreating && (
             <Button
               size="sm"
@@ -221,7 +296,8 @@ export default function SnippetEditor() {
           }}
           options={{
             minimap: { enabled: false },
-            fontSize: 13,
+            fontSize: editorFontSize,
+            lineHeight: Math.round(editorFontSize * 1.55),
             fontFamily: 'var(--font-mono)',
             lineNumbers: 'on',
             roundedSelection: true,

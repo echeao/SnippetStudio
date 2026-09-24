@@ -50,7 +50,7 @@ interface AppStore {
   selectedLanguage: string | null;
   selectedFolder: string | null;
   showStarredOnly: boolean;
-  viewMode: 'list' | 'grid';
+  viewMode: 'list' | 'grid' | 'split';
   isEditorOpen: boolean;
   isCreating: boolean;
   error: string | null;
@@ -68,7 +68,7 @@ interface AppStore {
   deleteSnippet: (snippet: Snippet) => Promise<void>;
   /** 切换收藏状态 */
   toggleStar: (snippet: Snippet) => Promise<void>;
-  /** 选中一个片段打开编辑器 */
+  /** 选中一个片段打开编辑器（分屏模式下右侧即时加载，其他模式下全屏打开） */
   selectSnippet: (snippet: Snippet | null) => void;
   /** 进入创建新片段模式 */
   startCreating: () => void;
@@ -82,8 +82,10 @@ interface AppStore {
   setSelectedFolder: (folder: string | null) => void;
   /** 切换仅收藏筛选 */
   toggleStarredOnly: () => void;
-  /** 切换列表/网格视图 */
+  /** 切换视图模式（网格 / 列表 / 三栏工作台循环切换） */
   toggleViewMode: () => void;
+  /** 指定设置视图模式 */
+  setViewMode: (mode: 'list' | 'grid' | 'split') => void;
   /** 清除错误信息 */
   clearError: () => void;
   /** 初始化：尝试从本地存储恢复登录态 */
@@ -288,17 +290,20 @@ export const useAppStore = create<AppStore>((set, get) => ({
   },
 
   selectSnippet: (snippet) => {
+    const { viewMode } = get();
+    // 分屏模式下右侧面板内嵌展示与编辑，无需全屏弹开；网格/列表模式下点击卡片全屏弹开
     set({
       selectedSnippet: snippet,
-      isEditorOpen: !!snippet,
+      isEditorOpen: viewMode === 'split' ? false : !!snippet,
       isCreating: false,
     });
   },
 
   startCreating: () => {
+    const { viewMode } = get();
     set({
       selectedSnippet: null,
-      isEditorOpen: true,
+      isEditorOpen: viewMode === 'split' ? false : true,
       isCreating: true,
     });
   },
@@ -315,7 +320,16 @@ export const useAppStore = create<AppStore>((set, get) => ({
   setSelectedLanguage: (lang) => set({ selectedLanguage: lang }),
   setSelectedFolder: (folder) => set({ selectedFolder: folder }),
   toggleStarredOnly: () => set((s) => ({ showStarredOnly: !s.showStarredOnly })),
-  toggleViewMode: () => set((s) => ({ viewMode: s.viewMode === 'grid' ? 'list' : 'grid' })),
+  toggleViewMode: () =>
+    set((s) => {
+      const nextMode: Record<'grid' | 'list' | 'split', 'grid' | 'list' | 'split'> = {
+        grid: 'list',
+        list: 'split',
+        split: 'grid',
+      };
+      return { viewMode: nextMode[s.viewMode] };
+    }),
+  setViewMode: (mode) => set({ viewMode: mode }),
   clearError: () => set({ error: null }),
 
   initialize: async () => {

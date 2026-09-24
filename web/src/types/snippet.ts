@@ -91,8 +91,8 @@ export interface AppState {
   selectedFolder: string | null;
   /** 是否仅显示收藏 */
   showStarredOnly: boolean;
-  /** 当前视图模式 */
-  viewMode: 'list' | 'grid';
+  /** 当前视图模式：grid 网格卡片 / list 紧凑列表 / split 三栏工作台 */
+  viewMode: 'list' | 'grid' | 'split';
   /** 是否显示编辑器 */
   isEditorOpen: boolean;
   /** 是否为创建新片段模式 */

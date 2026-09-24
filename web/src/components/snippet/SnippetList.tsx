@@ -1,7 +1,7 @@
 /**
  * ========================================
  * 片段列表组件
- * 支持网格/列表双视图切换
+ * 支持黄金网格 / 超紧凑单行 / 分屏列表三种视图
  * ========================================
  */
 
@@ -10,9 +10,11 @@ import { Spinner } from '@/components/ui';
 import { Inbox } from 'lucide-react';
 import { useAppStore } from '@/stores/appStore';
 import SnippetCard from './SnippetCard';
+import SnippetDenseRow from './SnippetDenseRow';
 
 export default function SnippetList() {
   const snippets = useAppStore((s) => s.snippets);
+  const selectedSnippet = useAppStore((s) => s.selectedSnippet);
   const isLoading = useAppStore((s) => s.isLoading);
   const searchQuery = useAppStore((s) => s.searchQuery);
   const selectedLanguage = useAppStore((s) => s.selectedLanguage);
@@ -81,16 +83,31 @@ export default function SnippetList() {
     );
   }
 
+  // 1. 网格视图：黄金自适应网格 auto-fill, minmax(21.5rem, 1fr)，随 4K 根字号等比扩展
+  if (viewMode === 'grid') {
+    return (
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(21.5rem,1fr))] gap-5 max-w-[2600px]">
+        {filteredSnippets.map((snippet) => (
+          <SnippetCard
+            key={snippet.path}
+            snippet={snippet}
+            isSelected={selectedSnippet?.path === snippet.path}
+          />
+        ))}
+      </div>
+    );
+  }
+
+  // 2. 紧凑单行行视图 (List) 或 分屏工作台列表流 (Split)
   return (
-    <div
-      className={
-        viewMode === 'grid'
-          ? 'grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3'
-          : 'flex flex-col gap-3'
-      }
-    >
+    <div className={`flex flex-col gap-2 ${viewMode === 'list' ? 'max-w-[1400px]' : ''}`}>
       {filteredSnippets.map((snippet) => (
-        <SnippetCard key={snippet.path} snippet={snippet} />
+        <SnippetDenseRow
+          key={snippet.path}
+          snippet={snippet}
+          isSelected={selectedSnippet?.path === snippet.path}
+          compact={viewMode === 'split'}
+        />
       ))}
     </div>
   );
