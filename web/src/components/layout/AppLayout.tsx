@@ -6,7 +6,7 @@
  * ========================================
  */
 
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import {
   Button, Input, Chip, Avatar, Tooltip,
   Dropdown, DropdownTrigger, DropdownMenu, DropdownItem,
@@ -78,6 +78,76 @@ export default function AppLayout() {
       delete document.documentElement.dataset.uiScale;
     }
   }, [uiScale]);
+
+  // ── 分屏模式代码片段流宽度与跨界拖拽管理 ──
+  const splitContainerRef = useRef<HTMLDivElement>(null);
+  const DEFAULT_STREAM_WIDTH = 384; // 默认黄金宽度 384px (约 w-96)
+  const MIN_STREAM_WIDTH = 260; // 最小宽度 260px，防止内容严重拥挤
+
+  const [streamWidth, setStreamWidth] = useState<number>(() => {
+    try {
+      const saved = localStorage.getItem('snippet-studio-split-stream-width');
+      if (saved) {
+        const num = Number(saved);
+        if (!isNaN(num) && num >= MIN_STREAM_WIDTH && num <= 1200) {
+          return num;
+        }
+      }
+    } catch { /* 忽略本地存储访问异常 */ }
+    return DEFAULT_STREAM_WIDTH;
+  });
+
+  const [isDraggingSplit, setIsDraggingSplit] = useState(false);
+  const isDraggingSplitRef = useRef(false);
+  const currentStreamWidthRef = useRef(streamWidth);
+  currentStreamWidthRef.current = streamWidth;
+
+  /** 双击手柄快速平滑复位为黄金默认宽度 */
+  const handleResetStreamWidth = useCallback(() => {
+    setStreamWidth(DEFAULT_STREAM_WIDTH);
+    currentStreamWidthRef.current = DEFAULT_STREAM_WIDTH;
+    try {
+      localStorage.setItem('snippet-studio-split-stream-width', String(DEFAULT_STREAM_WIDTH));
+    } catch { /* 忽略 */ }
+  }, []);
+
+  /** 开始拖拽手柄：捕获全局指针，防穿透与文本选区 */
+  const handleSplitPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDraggingSplit(true);
+    isDraggingSplitRef.current = true;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch { /* 忽略 */ }
+  }, []);
+
+  /** 移动拖拽手柄：实时动态夹逼计算并更新宽度 */
+  const handleSplitPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDraggingSplitRef.current || !splitContainerRef.current) return;
+    const containerRect = splitContainerRef.current.getBoundingClientRect();
+    const rawWidth = e.clientX - containerRect.left;
+    // 约束最大宽度：保证右侧工作台 Monaco 编辑器保留至少 380px 宽度，且中栏不超过容器的 70% 或 860px
+    const dynamicMaxWidth = Math.max(
+      MIN_STREAM_WIDTH,
+      Math.min(containerRect.width - 380, containerRect.width * 0.7, 860)
+    );
+    const clampedWidth = Math.max(MIN_STREAM_WIDTH, Math.min(rawWidth, dynamicMaxWidth));
+    setStreamWidth(clampedWidth);
+    currentStreamWidthRef.current = clampedWidth;
+  }, []);
+
+  /** 松开拖拽手柄：释放全局指针并持久化至 LocalStorage */
+  const handleSplitPointerUp = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDraggingSplitRef.current) return;
+    setIsDraggingSplit(false);
+    isDraggingSplitRef.current = false;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch { /* 忽略 */ }
+    try {
+      localStorage.setItem('snippet-studio-split-stream-width', String(Math.round(currentStreamWidthRef.current)));
+    } catch { /* 忽略 */ }
+  }, []);
 
   /** 从片段列表中提取所有唯一语言 */
   const languages = useMemo(() => {
@@ -453,10 +523,16 @@ export default function AppLayout() {
 
         {/* ── 视图模式分发 ── */}
         {viewMode === 'split' ? (
-          /* 阶段 2 核心：三栏分屏即时工作台模式 */
-          <div className="flex flex-1 overflow-hidden">
-            {/* 中栏：片段紧凑流（晶体磨砂背景） */}
-            <section className="w-80 xl:w-96 2xl:w-[26rem] 3xl:w-[29rem] shrink-0 border-r border-slate-200/80 dark:border-white/8 flex flex-col h-full overflow-hidden bg-slate-50/50 dark:bg-black/40">
+          /* 阶段 2 核心：三栏分屏即时工作台模式（支持跨界拖拽调整分栏宽度） */
+          <div
+            ref={splitContainerRef}
+            className={`flex flex-1 overflow-hidden relative ${isDraggingSplit ? 'select-none cursor-col-resize' : ''}`}
+          >
+            {/* 中栏：片段紧凑流（晶体磨砂背景，宽度受拖拽动态调控） */}
+            <section
+              style={{ width: `${streamWidth}px` }}
+              className="shrink-0 border-r border-slate-200/80 dark:border-white/8 flex flex-col h-full overflow-hidden bg-slate-50/50 dark:bg-black/40"
+            >
               <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200/60 dark:border-white/6 text-xs text-slate-600 dark:text-slate-400 select-none">
                 <span className="font-bold text-slate-800 dark:text-slate-200">代码片段流</span>
                 <span className="font-tabular font-medium">{snippets.length} 个项目</span>
@@ -466,8 +542,48 @@ export default function AppLayout() {
               </div>
             </section>
 
+            {/* 跨界拖拽手柄 (Split Resizer Bar) */}
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-valuenow={streamWidth}
+              aria-valuemin={MIN_STREAM_WIDTH}
+              title="双击重置默认宽度，按住左右拖动调整分栏比例"
+              onPointerDown={handleSplitPointerDown}
+              onPointerMove={handleSplitPointerMove}
+              onPointerUp={handleSplitPointerUp}
+              onDoubleClick={handleResetStreamWidth}
+              className={`group relative z-20 flex w-2 -ml-1 cursor-col-resize select-none items-center justify-center transition-colors touch-none ${
+                isDraggingSplit ? 'bg-blue-500/30' : 'hover:bg-blue-500/20'
+              }`}
+            >
+              {/* 纵向中心贯穿高亮线 */}
+              <div
+                className={`h-full w-px transition-colors duration-150 ${
+                  isDraggingSplit
+                    ? 'bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.9)]'
+                    : 'bg-transparent group-hover:bg-blue-400/80'
+                }`}
+              />
+
+              {/* 居中晶体触感手柄（胶囊药丸微纹理） */}
+              <div
+                className={`absolute flex h-8 w-3.5 items-center justify-center rounded-full border shadow-sm transition-all duration-150 ${
+                  isDraggingSplit
+                    ? 'scale-110 border-blue-400 bg-blue-600 text-white shadow-blue-500/50 opacity-100'
+                    : 'border-slate-300/80 bg-white/90 text-slate-400 opacity-0 group-hover:opacity-100 dark:border-white/20 dark:bg-slate-800/90 dark:text-slate-300'
+                }`}
+              >
+                <div className="flex flex-col gap-0.5">
+                  <span className="h-0.5 w-0.5 rounded-full bg-current" />
+                  <span className="h-0.5 w-0.5 rounded-full bg-current" />
+                  <span className="h-0.5 w-0.5 rounded-full bg-current" />
+                </div>
+              </div>
+            </div>
+
             {/* 右栏：即时 Monaco Editor 或极致工匠空态引导 */}
-            <section className="flex-1 h-full overflow-hidden flex flex-col oled-canvas">
+            <section className={`flex-1 h-full overflow-hidden flex flex-col oled-canvas ${isDraggingSplit ? 'pointer-events-none' : ''}`}>
               {selectedSnippet || isCreating ? (
                 <SnippetEditor isInline={true} />
               ) : (

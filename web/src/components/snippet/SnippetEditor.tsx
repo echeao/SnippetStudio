@@ -56,6 +56,33 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [editorFontSize, setEditorFontSize] = useState<number>(getInitialFontSize);
 
+  // ── 实时读取与同步设置中心偏好配置 (Minimap, TabSize, WordWrap) ──
+  const [editorPrefs, setEditorPrefs] = useState(() => {
+    try {
+      return {
+        minimap: localStorage.getItem('snippet-studio-editor-minimap') === 'true',
+        tabSize: Number(localStorage.getItem('snippet-studio-editor-tabsize')) || 2,
+        wordWrap: (localStorage.getItem('snippet-studio-editor-wordwrap') as 'on' | 'off') || 'on',
+      };
+    } catch {
+      return { minimap: false, tabSize: 2, wordWrap: 'on' as const };
+    }
+  });
+
+  useEffect(() => {
+    const handlePrefsChange = () => {
+      try {
+        setEditorPrefs({
+          minimap: localStorage.getItem('snippet-studio-editor-minimap') === 'true',
+          tabSize: Number(localStorage.getItem('snippet-studio-editor-tabsize')) || 2,
+          wordWrap: (localStorage.getItem('snippet-studio-editor-wordwrap') as 'on' | 'off') || 'on',
+        });
+      } catch { /* 忽略 */ }
+    };
+    window.addEventListener('snippet-studio-editor-prefs-changed', handlePrefsChange);
+    return () => window.removeEventListener('snippet-studio-editor-prefs-changed', handlePrefsChange);
+  }, []);
+
   /** 调节代码字号并持久化保存 */
   const handleFontSizeChange = (delta: number) => {
     setEditorFontSize((prev) => {
@@ -295,7 +322,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
             setIsDirty(true);
           }}
           options={{
-            minimap: { enabled: false },
+            minimap: { enabled: editorPrefs.minimap },
             fontSize: editorFontSize,
             lineHeight: Math.round(editorFontSize * 1.55),
             fontFamily: 'var(--font-mono)',
@@ -304,8 +331,8 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
             scrollBeyondLastLine: false,
             automaticLayout: true,
             padding: { top: 12, bottom: 12 },
-            tabSize: 2,
-            wordWrap: 'on',
+            tabSize: editorPrefs.tabSize,
+            wordWrap: editorPrefs.wordWrap,
             bracketPairColorization: { enabled: true },
             renderLineHighlight: 'all',
             smoothScrolling: true,

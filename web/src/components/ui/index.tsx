@@ -41,10 +41,27 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(({
   onClick,
   ...props
 }, ref) => {
-  // 处理 color 映射到 variant 样式
-  let resolvedVariant = variant;
-  if (color === 'primary' && variant === 'flat') resolvedVariant = 'primary';
-  if (color === 'danger') resolvedVariant = 'danger';
+  // 处理 color 与 variant 样式的正交组合映射
+  let customStyle = '';
+  if (color === 'danger') {
+    if (variant === 'light' || variant === 'ghost') {
+      customStyle = 'hover:bg-rose-500/10 text-rose-600 dark:text-rose-400 font-medium';
+    } else if (variant === 'flat') {
+      customStyle = 'bg-rose-500/10 hover:bg-rose-500/20 active:bg-rose-500/25 text-rose-600 dark:text-rose-400 font-medium border border-rose-500/20';
+    } else {
+      customStyle = 'bg-rose-600 hover:bg-rose-500 active:bg-rose-700 text-white font-medium border border-rose-500/30';
+    }
+  } else if (color === 'success') {
+    if (variant === 'light' || variant === 'ghost') {
+      customStyle = 'hover:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-medium';
+    } else if (variant === 'flat') {
+      customStyle = 'bg-emerald-500/10 hover:bg-emerald-500/20 active:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 font-medium border border-emerald-500/20';
+    } else {
+      customStyle = 'bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white font-medium border border-emerald-500/30';
+    }
+  } else if (color === 'primary' && variant === 'flat') {
+    customStyle = 'bg-blue-500/10 hover:bg-blue-500/20 active:bg-blue-500/25 text-blue-600 dark:text-blue-400 font-medium border border-blue-500/20';
+  }
 
   // 尺寸样式
   const sizeStyles = {
@@ -53,7 +70,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(({
     lg: isIconOnly ? 'h-11 w-11 p-3 text-base' : 'h-11 px-5 text-base gap-2.5',
   }[size];
 
-  // 变体样式
+  // 基础变体样式
   const variantStyles = {
     primary: 'bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white shadow-sm font-medium border border-blue-500/30',
     secondary: 'bg-slate-800/80 hover:bg-slate-700/80 active:bg-slate-900 text-slate-100 border border-slate-700/60 font-medium',
@@ -62,7 +79,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(({
     ghost: 'hover:bg-slate-100 dark:hover:bg-slate-800/70 text-slate-700 dark:text-slate-300 font-medium',
     light: 'hover:bg-slate-100 dark:hover:bg-slate-800/70 text-slate-700 dark:text-slate-300 font-medium',
     outline: 'border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800/60 text-slate-800 dark:text-slate-200 font-medium',
-  }[resolvedVariant] || '';
+  }[variant] || '';
+
+  const finalVariantStyle = customStyle || variantStyles;
 
   const disabled = isDisabled || isLoading;
 
@@ -81,7 +100,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(({
         disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none
         ${fullWidth ? 'w-full' : ''}
         ${sizeStyles}
-        ${variantStyles}
+        ${finalVariantStyle}
         ${className}
       `}
       {...props}
