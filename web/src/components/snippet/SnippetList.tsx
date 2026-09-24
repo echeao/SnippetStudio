@@ -1,0 +1,97 @@
+/**
+ * ========================================
+ * 片段列表组件
+ * 支持网格/列表双视图切换
+ * ========================================
+ */
+
+import { useMemo } from 'react';
+import { Spinner } from '@/components/ui';
+import { Inbox } from 'lucide-react';
+import { useAppStore } from '@/stores/appStore';
+import SnippetCard from './SnippetCard';
+
+export default function SnippetList() {
+  const snippets = useAppStore((s) => s.snippets);
+  const isLoading = useAppStore((s) => s.isLoading);
+  const searchQuery = useAppStore((s) => s.searchQuery);
+  const selectedLanguage = useAppStore((s) => s.selectedLanguage);
+  const selectedFolder = useAppStore((s) => s.selectedFolder);
+  const showStarredOnly = useAppStore((s) => s.showStarredOnly);
+  const viewMode = useAppStore((s) => s.viewMode);
+
+  /** 根据当前过滤条件筛选片段列表 */
+  const filteredSnippets = useMemo(() => {
+    let result = [...snippets];
+
+    // 搜索关键词过滤（标题、内容、标签）
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      result = result.filter(
+        (s) =>
+          s.title.toLowerCase().includes(q) ||
+          s.content.toLowerCase().includes(q) ||
+          s.tags.toLowerCase().includes(q)
+      );
+    }
+
+    // 语言过滤
+    if (selectedLanguage) {
+      result = result.filter((s) => s.language === selectedLanguage);
+    }
+
+    // 文件夹过滤
+    if (selectedFolder !== null) {
+      result = result.filter((s) => s.folderPath === selectedFolder);
+    }
+
+    // 仅收藏过滤
+    if (showStarredOnly) {
+      result = result.filter((s) => s.starred);
+    }
+
+    return result;
+  }, [snippets, searchQuery, selectedLanguage, selectedFolder, showStarredOnly]);
+
+  // 加载状态
+  if (isLoading) {
+    return (
+      <div className="flex h-64 items-center justify-center">
+        <Spinner size="lg" label="正在从 GitHub 拉取代码片段..." />
+      </div>
+    );
+  }
+
+  // 空状态
+  if (filteredSnippets.length === 0) {
+    return (
+      <div className="flex h-64 flex-col items-center justify-center gap-3 text-default-400">
+        <Inbox className="h-12 w-12" />
+        <p className="text-sm">
+          {snippets.length === 0
+            ? '仓库中暂无代码片段'
+            : '没有匹配的代码片段'}
+        </p>
+        <p className="text-xs">
+          {snippets.length === 0
+            ? '点击左上角 ＋ 创建你的第一个片段'
+            : '尝试调整搜索条件或清除过滤器'}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={
+        viewMode === 'grid'
+          ? 'grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3'
+          : 'flex flex-col gap-3'
+      }
+    >
+      {filteredSnippets.map((snippet) => (
+        <SnippetCard key={snippet.path} snippet={snippet} />
+      ))}
+    </div>
+  );
+}

@@ -22,3 +22,5 @@ docs
 dump_*.py
 preload.js
 scratch/
+node_modules/
+web/dist/
