@@ -273,4 +273,176 @@ body {
   letter-spacing: 0.025em;
 }
 
+/* ========================================
+ * 11. Markdown 渲染引擎专用排版规范 (.markdown-body)
+ * 遵循 GitHub / Notion / Linear 极简流，完美自适应深浅色与 OLED 纯黑
+ * ======================================== */
+.markdown-body {
+  word-break: break-word;
+}
+
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3,
+.markdown-body h4,
+.markdown-body h5,
+.markdown-body h6 {
+  font-weight: 700;
+  line-height: 1.35;
+  margin-top: 1.5em;
+  margin-bottom: 0.6em;
+  color: #0f172a;
+}
+.dark .markdown-body h1,
+.dark .markdown-body h2,
+.dark .markdown-body h3,
+.dark .markdown-body h4,
+.dark .markdown-body h5,
+.dark .markdown-body h6 {
+  color: #f8fafc;
+}
+
+.markdown-body h1 {
+  font-size: 1.65rem;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid rgba(226, 232, 240, 0.8);
+}
+.dark .markdown-body h1 {
+  border-bottom-color: rgba(255, 255, 255, 0.1);
+}
+
+.markdown-body h2 {
+  font-size: 1.35rem;
+  padding-bottom: 0.25em;
+  border-bottom: 1px solid rgba(226, 232, 240, 0.5);
+}
+.dark .markdown-body h2 {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+.markdown-body h3 { font-size: 1.15rem; }
+.markdown-body h4 { font-size: 1rem; }
+
+.markdown-body p {
+  margin-top: 0.5em;
+  margin-bottom: 0.8em;
+  line-height: 1.7;
+}
+
+.markdown-body ul,
+.markdown-body ol {
+  padding-left: 1.5em;
+  margin-top: 0.4em;
+  margin-bottom: 0.8em;
+}
+.markdown-body ul { list-style-type: disc; }
+.markdown-body ol { list-style-type: decimal; }
+.markdown-body li {
+  margin-top: 0.25em;
+  margin-bottom: 0.25em;
+  line-height: 1.6;
+}
+
+/* 待办任务列表样式 */
+.markdown-body ul:has(.task-list-checkbox) {
+  list-style-type: none;
+  padding-left: 0.2em;
+}
+.markdown-body li:has(.task-list-checkbox) {
+  display: flex;
+  align-items: center;
+  margin-top: 0.35em;
+  margin-bottom: 0.35em;
+}
+
+/* 引用块 (Callout) */
+.markdown-body blockquote {
+  margin: 1em 0;
+  padding: 0.6em 1em;
+  color: #475569;
+  border-left: 3.5px solid #3b82f6;
+  background-color: rgba(59, 130, 246, 0.05);
+  border-radius: 0 0.5rem 0.5rem 0;
+}
+.dark .markdown-body blockquote {
+  color: #94a3b8;
+  border-left-color: #60a5fa;
+  background-color: rgba(59, 130, 246, 0.1);
+}
+
+/* 行内代码 */
+.markdown-body :not(pre) > code {
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  padding: 0.2em 0.4em;
+  border-radius: 0.375rem;
+  background-color: rgba(226, 232, 240, 0.6);
+  color: #0284c7;
+  border: 1px solid rgba(203, 213, 225, 0.6);
+}
+.dark .markdown-body :not(pre) > code {
+  background-color: rgba(255, 255, 255, 0.08);
+  color: #38bdf8;
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+/* 表格 (Table) 现代化质感 */
+.markdown-body table {
+  width: 100%;
+  margin: 1em 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: 0.75rem;
+  overflow: hidden;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+}
+.dark .markdown-body table {
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.markdown-body th,
+.markdown-body td {
+  padding: 0.65em 1em;
+  text-align: left;
+  border-bottom: 1px solid rgba(226, 232, 240, 0.7);
+  font-size: 0.85rem;
+}
+.dark .markdown-body th,
+.dark .markdown-body td {
+  border-bottom-color: rgba(255, 255, 255, 0.07);
+}
+
+.markdown-body th {
+  background-color: rgba(248, 250, 252, 0.9);
+  font-weight: 600;
+  color: #1e293b;
+}
+.dark .markdown-body th {
+  background-color: rgba(255, 255, 255, 0.04);
+  color: #f1f5f9;
+}
+
+.markdown-body tr:last-child td {
+  border-bottom: none;
+}
+
+.markdown-body tr:nth-child(even) td {
+  background-color: rgba(241, 245, 249, 0.35);
+}
+.dark .markdown-body tr:nth-child(even) td {
+  background-color: rgba(255, 255, 255, 0.02);
+}
+
+/* 分割线 */
+.markdown-body hr {
+  margin: 1.5em 0;
+  border: none;
+  height: 1px;
+  background-color: rgba(226, 232, 240, 0.8);
+}
+.dark .markdown-body hr {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+
 

@@ -124,3 +124,43 @@ export function getAllLanguages(): string[] {
     .map((c) => c.displayName)
     .sort();
 }
+
+/**
+ * 判断指定语言或文件名是否为 HTML 内容
+ * @param language 语言显示名或标识
+ * @param filename 可选的文件名或路径
+ */
+export function isHtmlSnippet(language: string, filename?: string): boolean {
+  const normalized = language.trim().toLowerCase();
+  if (normalized === 'html' || normalized === 'htm') return true;
+  if (filename) {
+    const ext = filename.split('.').pop()?.toLowerCase();
+    return ext === 'html' || ext === 'htm';
+  }
+  return false;
+}
+
+/**
+ * 判断指定语言或文件名是否为 Markdown 内容
+ * @param language 语言显示名或标识
+ * @param filename 可选的文件名或路径
+ */
+export function isMarkdownSnippet(language: string, filename?: string): boolean {
+  const normalized = language.trim().toLowerCase();
+  if (normalized === 'markdown' || normalized === 'md') return true;
+  if (filename) {
+    const ext = filename.split('.').pop()?.toLowerCase();
+    return ext === 'md' || ext === 'markdown';
+  }
+  return false;
+}
+
+/**
+ * 判断指定语言是否支持在工作台中进行实时富媒体/渲染预览
+ * @param language 语言显示名或标识
+ * @param filename 可选的文件名或路径
+ */
+export function isPreviewableSnippet(language: string, filename?: string): boolean {
+  return isHtmlSnippet(language, filename) || isMarkdownSnippet(language, filename);
+}
+

@@ -6,7 +6,7 @@
  * ========================================
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import Editor from '@monaco-editor/react';
 import {
   Button,
@@ -14,9 +14,20 @@ import {
 } from '@/components/ui';
 import {
   Save, X, Trash2, ArrowLeft, Loader2, FolderOpen, ChevronDown, Check,
+  Code2, Columns2, Eye,
 } from 'lucide-react';
 import { useAppStore } from '@/stores/appStore';
-import { getMonacoLanguage, getAllLanguages, getExtensionFromLanguage, getLanguageColor } from '@/utils/language';
+import {
+  getMonacoLanguage,
+  getAllLanguages,
+  getExtensionFromLanguage,
+  getLanguageColor,
+  isHtmlSnippet,
+  isMarkdownSnippet,
+} from '@/utils/language';
+import { toggleTaskAtLine } from '@/utils/markdownTaskHelper';
+import HtmlPreview from './HtmlPreview';
+import MarkdownPreview from './MarkdownPreview';
 import type { Snippet } from '@/types/snippet';
 
 interface SnippetEditorProps {
@@ -93,10 +104,83 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
     });
   };
 
-  // 实时监听深浅模式变动，自动无缝同步 Monaco 编辑器主题
+  // 实时监听深浅模式变动，自动无缝同步 Monaco 编辑器主题与预览主题
   const [isDarkMode, setIsDarkMode] = useState(() =>
     typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
   );
+
+  // ── 富文本与网页实时渲染预览状态 (HTML / Markdown) ──
+  const isHtml = isHtmlSnippet(language, title);
+  const isMd = isMarkdownSnippet(language, title);
+  const isPreviewable = isHtml || isMd;
+
+  // 视图模式：'code'（仅代码编辑）、'split'（双栏对照）、'preview'（沉浸预览）
+  const [editorViewMode, setEditorViewMode] = useState<'code' | 'split' | 'preview'>(() => {
+    try {
+      const saved = localStorage.getItem('snippet-studio-editor-view-mode') as 'code' | 'split' | 'preview';
+      if (saved === 'code' || saved === 'split' || saved === 'preview') return saved;
+    } catch { /* 忽略 */ }
+    return 'split';
+  });
+
+  const handleViewModeChange = (mode: 'code' | 'split' | 'preview') => {
+    setEditorViewMode(mode);
+    try {
+      localStorage.setItem('snippet-studio-editor-view-mode', mode);
+    } catch { /* 忽略 */ }
+  };
+
+  // 双栏分屏比例 (默认 50%，支持在 20% ~ 80% 之间拖拽微调)
+  const [splitRatio, setSplitRatio] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('snippet-studio-editor-split-ratio'));
+      if (!isNaN(saved) && saved >= 20 && saved <= 80) return saved;
+    } catch { /* 忽略 */ }
+    return 50;
+  });
+  const [isDraggingSplit, setIsDraggingSplit] = useState(false);
+  const splitContainerRef = useRef<HTMLDivElement>(null);
+
+  /** 开始分栏手柄拖拽 */
+  const handleSplitPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDraggingSplit(true);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch { /* 忽略 */ }
+  };
+
+  /** 拖拽中计算百分比比例 */
+  const handleSplitPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDraggingSplit || !splitContainerRef.current) return;
+    const rect = splitContainerRef.current.getBoundingClientRect();
+    const rawPercent = ((e.clientX - rect.left) / rect.width) * 100;
+    const clamped = Math.max(20, Math.min(80, rawPercent));
+    setSplitRatio(clamped);
+  };
+
+  /** 释放拖拽手柄并持久化保存 */
+  const handleSplitPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDraggingSplit) return;
+    setIsDraggingSplit(false);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch { /* 忽略 */ }
+    try {
+      localStorage.setItem('snippet-studio-editor-split-ratio', String(Math.round(splitRatio)));
+    } catch { /* 忽略 */ }
+  };
+
+  /** Markdown 交互式待办清单双向勾选回调：就地反写更新源码并置未保存脏标记 */
+  const handleTaskToggle = useCallback((lineIndex: number, isChecked: boolean) => {
+    setContent((prev) => {
+      const updated = toggleTaskAtLine(prev, lineIndex, isChecked);
+      if (updated !== prev) {
+        setIsDirty(true);
+      }
+      return updated;
+    });
+  }, []);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -179,6 +263,55 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
   const allLanguages = getAllLanguages();
   const langColor = getLanguageColor(language);
 
+  /** 渲染 Monaco 代码编辑器核心视窗 */
+  const renderEditorInstance = () => (
+    <Editor
+      height="100%"
+      language={getMonacoLanguage(language)}
+      theme={editorTheme}
+      value={content}
+      onChange={(value) => {
+        setContent(value || '');
+        setIsDirty(true);
+      }}
+      options={{
+        minimap: { enabled: editorPrefs.minimap },
+        fontSize: editorFontSize,
+        lineHeight: Math.round(editorFontSize * 1.55),
+        fontFamily: 'var(--font-mono)',
+        lineNumbers: 'on',
+        roundedSelection: true,
+        scrollBeyondLastLine: false,
+        automaticLayout: true,
+        padding: { top: 14, bottom: 14 },
+        tabSize: editorPrefs.tabSize,
+        wordWrap: editorPrefs.wordWrap,
+        bracketPairColorization: { enabled: true },
+        renderLineHighlight: 'all',
+        smoothScrolling: true,
+        cursorBlinking: 'smooth',
+        cursorSmoothCaretAnimation: 'on',
+      }}
+    />
+  );
+
+  /** 渲染对应的预览组件 (HTML 沙箱或 Markdown 排版) */
+  const renderPreviewInstance = () => {
+    if (isHtml) {
+      return <HtmlPreview content={content} isDark={isDarkMode} />;
+    }
+    if (isMd) {
+      return (
+        <MarkdownPreview
+          content={content}
+          isDark={isDarkMode}
+          onTaskToggle={handleTaskToggle}
+        />
+      );
+    }
+    return null;
+  };
+
   return (
     <div className="flex h-full flex-col bg-white dark:bg-[#0d1117] transition-colors">
       {/* 顶部现代化精简工具栏 */}
@@ -234,6 +367,51 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
         </div>
 
         <div className="flex items-center gap-2">
+          {/* 可预览语言专属三态视图切换胶囊 (Linear 风格分段微控件) */}
+          {isPreviewable && (
+            <div className="flex items-center rounded-lg bg-slate-100 dark:bg-white/[0.06] p-0.5 border border-slate-200/80 dark:border-white/10 text-xs select-none">
+              <button
+                type="button"
+                onClick={() => handleViewModeChange('code')}
+                className={`flex items-center gap-1 px-2 py-0.5 rounded font-medium transition-colors cursor-pointer ${
+                  editorViewMode === 'code'
+                    ? 'bg-white dark:bg-blue-600 text-blue-600 dark:text-white shadow-xs font-semibold'
+                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                }`}
+                title="纯代码编辑模式"
+              >
+                <Code2 className="h-3.5 w-3.5" />
+                <span className="text-[0.7rem] hidden sm:inline">代码</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleViewModeChange('split')}
+                className={`flex items-center gap-1 px-2 py-0.5 rounded font-medium transition-colors cursor-pointer ${
+                  editorViewMode === 'split'
+                    ? 'bg-white dark:bg-blue-600 text-blue-600 dark:text-white shadow-xs font-semibold'
+                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                }`}
+                title="双栏分屏实时对照"
+              >
+                <Columns2 className="h-3.5 w-3.5" />
+                <span className="text-[0.7rem] hidden sm:inline">对照</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleViewModeChange('preview')}
+                className={`flex items-center gap-1 px-2 py-0.5 rounded font-medium transition-colors cursor-pointer ${
+                  editorViewMode === 'preview'
+                    ? 'bg-white dark:bg-blue-600 text-blue-600 dark:text-white shadow-xs font-semibold'
+                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                }`}
+                title="沉浸式全屏渲染预览"
+              >
+                <Eye className="h-3.5 w-3.5" />
+                <span className="text-[0.7rem] hidden sm:inline">预览</span>
+              </button>
+            </div>
+          )}
+
           {/* 代码字号微调微药丸 */}
           <div className="flex items-center rounded-lg bg-slate-100 dark:bg-white/[0.06] p-0.5 border border-slate-200/80 dark:border-white/10 text-xs select-none">
             <button
@@ -361,36 +539,82 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
         </div>
       </div>
 
-      {/* Monaco 编辑器全高沉浸区域 */}
-      <div className="flex-1 overflow-hidden">
-        <Editor
-          height="100%"
-          language={getMonacoLanguage(language)}
-          theme={editorTheme}
-          value={content}
-          onChange={(value) => {
-            setContent(value || '');
-            setIsDirty(true);
-          }}
-          options={{
-            minimap: { enabled: editorPrefs.minimap },
-            fontSize: editorFontSize,
-            lineHeight: Math.round(editorFontSize * 1.55),
-            fontFamily: 'var(--font-mono)',
-            lineNumbers: 'on',
-            roundedSelection: true,
-            scrollBeyondLastLine: false,
-            automaticLayout: true,
-            padding: { top: 14, bottom: 14 },
-            tabSize: editorPrefs.tabSize,
-            wordWrap: editorPrefs.wordWrap,
-            bracketPairColorization: { enabled: true },
-            renderLineHighlight: 'all',
-            smoothScrolling: true,
-            cursorBlinking: 'smooth',
-            cursorSmoothCaretAnimation: 'on',
-          }}
-        />
+      {/* 核心工作区：根据模式自适应调度代码编辑、双栏对照与全屏预览 */}
+      <div className="flex-1 overflow-hidden relative">
+        {isPreviewable && editorViewMode === 'preview' ? (
+          /* 模式 A：沉浸式全屏渲染预览 */
+          <div className="w-full h-full overflow-hidden">
+            {renderPreviewInstance()}
+          </div>
+        ) : isPreviewable && editorViewMode === 'split' ? (
+          /* 模式 B：双栏分屏实时对照 (左侧代码 + 右侧渲染，支持手柄拖拽) */
+          <div
+            ref={splitContainerRef}
+            onPointerMove={handleSplitPointerMove}
+            className={`flex w-full h-full overflow-hidden relative ${
+              isDraggingSplit ? 'select-none cursor-col-resize' : ''
+            }`}
+          >
+            {/* 左侧：Monaco Editor */}
+            <div
+              style={{ width: `${splitRatio}%` }}
+              className={`h-full overflow-hidden shrink-0 ${isDraggingSplit ? 'pointer-events-none' : ''}`}
+            >
+              {renderEditorInstance()}
+            </div>
+
+            {/* 跨界平滑拖拽手柄 (Split Resizer Bar) */}
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-valuenow={splitRatio}
+              aria-valuemin={20}
+              aria-valuemax={80}
+              title="双击恢复 50% 等宽分屏，按住左右拖动调整对照比例"
+              onPointerDown={handleSplitPointerDown}
+              onPointerUp={handleSplitPointerUp}
+              onDoubleClick={() => setSplitRatio(50)}
+              className={`group relative z-20 flex w-2 -ml-1 cursor-col-resize select-none items-center justify-center transition-colors touch-none ${
+                isDraggingSplit ? 'bg-blue-500/30' : 'hover:bg-blue-500/20'
+              }`}
+            >
+              {/* 纵向中心线 */}
+              <div
+                className={`h-full w-px transition-colors duration-150 ${
+                  isDraggingSplit
+                    ? 'bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.9)]'
+                    : 'bg-slate-200 dark:bg-white/10 group-hover:bg-blue-400/80'
+                }`}
+              />
+              {/* 微晶胶囊药丸指示器 */}
+              <div
+                className={`absolute flex h-7 w-3 items-center justify-center rounded-full border shadow-xs transition-all duration-150 ${
+                  isDraggingSplit
+                    ? 'scale-110 border-blue-400 bg-blue-600 text-white shadow-blue-500/50 opacity-100'
+                    : 'border-slate-300/80 bg-white/90 text-slate-400 opacity-0 group-hover:opacity-100 dark:border-white/20 dark:bg-slate-800/90 dark:text-slate-300'
+                }`}
+              >
+                <div className="flex flex-col gap-0.5">
+                  <span className="h-0.5 w-0.5 rounded-full bg-current" />
+                  <span className="h-0.5 w-0.5 rounded-full bg-current" />
+                </div>
+              </div>
+            </div>
+
+            {/* 右侧：实时渲染沙箱 */}
+            <div
+              style={{ width: `${100 - splitRatio}%` }}
+              className={`h-full overflow-hidden flex-1 border-l border-slate-200/80 dark:border-white/8 ${
+                isDraggingSplit ? 'pointer-events-none' : ''
+              }`}
+            >
+              {renderPreviewInstance()}
+            </div>
+          </div>
+        ) : (
+          /* 模式 C：100% 满屏代码编辑 */
+          renderEditorInstance()
+        )}
       </div>
 
       {/* 删除确认弹窗 */}
