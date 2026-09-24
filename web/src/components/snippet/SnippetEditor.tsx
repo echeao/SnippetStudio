@@ -218,26 +218,30 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
 
     const ext = getExtensionFromLanguage(language);
     // 构建文件安全名称（移除非法字符）
+    // eslint-disable-next-line no-control-regex
     const safeTitle = title.trim().replace(/[\\/:*?"<>|\x00-\x1F]/g, '_').replace(/_+/g, '_');
     const fileName = safeTitle.endsWith(`.${ext}`) ? safeTitle : `${safeTitle}.${ext}`;
-    const path = folderPath.trim()
-      ? `snippets/${folderPath.trim()}/${fileName}`
+    const cleanFolder = folderPath.trim().replace(/^[/\\]+|[/\\]+$/g, '');
+    const newPath = cleanFolder
+      ? `snippets/${cleanFolder}/${fileName}`
       : `snippets/${fileName}`;
+    const oldPath = selectedSnippet?.path;
 
     const snippet: Snippet = {
-      path: selectedSnippet?.path || path,
+      path: newPath,
       title: title.trim(),
       language,
       content,
       starred: selectedSnippet?.starred || false,
       tags: tags.trim(),
-      folderPath: folderPath.trim(),
+      folderPath: cleanFolder,
       createdAt: selectedSnippet?.createdAt || Date.now(),
       updatedAt: Date.now(),
       sha: selectedSnippet?.sha || '',
     };
 
-    await saveSnippet(snippet);
+    // 传入 oldPath 以便在修改文件夹或重命名标题时执行跨路径原子迁移
+    await saveSnippet(snippet, oldPath);
     setIsDirty(false);
   }, [title, language, content, tags, folderPath, selectedSnippet, repoConfig, saveSnippet]);
 

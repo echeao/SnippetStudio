@@ -38,6 +38,7 @@ function calcCrc32(bytes: Uint8Array): number {
 /** 规范化代码片段在物理磁盘中的保存路径 */
 export function getSnippetPhysicalRelativePath(snippet: Snippet): string {
   const ext = getExtensionFromLanguage(snippet.language);
+  // eslint-disable-next-line no-control-regex
   const safeTitle = snippet.title.trim().replace(/[\\/:*?"<>|\x00-\x1F]/g, '_').replace(/_+/g, '_');
   const fileName = safeTitle.endsWith(`.${ext}`) ? safeTitle : `${safeTitle}.${ext}`;
   const folder = snippet.folderPath?.trim() || '';
@@ -228,3 +229,29 @@ export async function exportAllToLocalVault(
   }
   return count;
 }
+
+/** 从已挂载的本地物理目录中移除指定代码片段文件 */
+export async function deleteSnippetFromLocalVault(
+  dirHandle: FileSystemDirectoryHandle,
+  snippet: Snippet
+): Promise<void> {
+  try {
+    const relativePath = getSnippetPhysicalRelativePath(snippet);
+    const parts = relativePath.split('/');
+    const fileName = parts.pop()!;
+
+    let currentDir = dirHandle;
+    for (const folderName of parts) {
+      if (folderName.trim()) {
+        currentDir = await currentDir.getDirectoryHandle(folderName.trim());
+      }
+    }
+
+    // 移除对应的旧物理文件
+    await currentDir.removeEntry(fileName);
+  } catch (err) {
+    // 若文件原本不存在或已移除，静默捕获
+    console.warn(`从本地挂载目录删除文件 [${snippet.title}] 提示:`, err);
+  }
+}
+

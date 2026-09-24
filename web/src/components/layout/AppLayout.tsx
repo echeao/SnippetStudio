@@ -21,6 +21,7 @@ import ThemeToggle from '@/components/common/ThemeToggle';
 import SnippetList from '@/components/snippet/SnippetList';
 import SnippetEditor from '@/components/snippet/SnippetEditor';
 import SettingsSyncModal from '@/components/settings/SettingsSyncModal';
+import MoveToFolderModal from '@/components/snippet/MoveToFolderModal';
 
 export default function AppLayout() {
   const isEditorOpen = useAppStore((s) => s.isEditorOpen);
@@ -652,6 +653,9 @@ export default function AppLayout() {
 
       {/* ── 设置与同步中心双轨模态框 ── */}
       <SettingsSyncModal />
+
+      {/* ── 文件夹归档与移动模态框 ── */}
+      <MoveToFolderModal />
     </div>
   );
 }

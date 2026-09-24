@@ -8,7 +8,7 @@
  */
 
 import React, { useState } from 'react';
-import { Star, Copy, Check, Clock, FolderOpen } from 'lucide-react';
+import { Star, Copy, Check, Clock, FolderOpen, FolderInput } from 'lucide-react';
 import { useAppStore } from '@/stores/appStore';
 import { getLanguageColor } from '@/utils/language';
 import type { Snippet } from '@/types/snippet';
@@ -27,6 +27,7 @@ export default function SnippetDenseRow({
 }: SnippetDenseRowProps) {
   const selectSnippet = useAppStore((s) => s.selectSnippet);
   const toggleStar = useAppStore((s) => s.toggleStar);
+  const openMoveModal = useAppStore((s) => s.openMoveModal);
   const [copied, setCopied] = useState(false);
 
   /** 格式化时间为友好相对时间 */
@@ -104,7 +105,21 @@ export default function SnippetDenseRow({
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0 font-tabular text-[0.7rem] text-slate-400 dark:text-slate-500">
+          <div className="flex items-center gap-1 shrink-0 font-tabular text-[0.7rem] text-slate-400 dark:text-slate-500">
+            {/* 移动至文件夹按钮 */}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                openMoveModal(snippet);
+              }}
+              className="p-1 rounded-md border opacity-0 group-hover:opacity-100 bg-slate-100 dark:bg-white/[0.08] border-slate-200 dark:border-white/10 text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50/70 dark:hover:bg-blue-950/40 transition-all cursor-pointer"
+              title="移动至文件夹 / 归档"
+            >
+              <FolderInput className="h-3 w-3" />
+            </button>
+
+            {/* 复制代码按钮 */}
             <button
               type="button"
               onClick={handleCopy}
@@ -143,10 +158,18 @@ export default function SnippetDenseRow({
           {snippet.folderPath && (
             <>
               <span className="shrink-0 text-slate-300 dark:text-slate-700">·</span>
-              <span className="inline-flex items-center gap-1 truncate text-slate-500 dark:text-slate-400">
-                <FolderOpen className="h-3 w-3 shrink-0 text-slate-400" />
-                <span className="truncate">{snippet.folderPath}</span>
-              </span>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openMoveModal(snippet);
+                }}
+                className="group/folder inline-flex items-center gap-1 truncate text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400 transition-colors cursor-pointer"
+                title="点击修改所属文件夹"
+              >
+                <FolderOpen className="h-3 w-3 shrink-0 text-slate-400 group-hover/folder:text-blue-500" />
+                <span className="truncate max-w-[120px]">{snippet.folderPath}</span>
+              </button>
             </>
           )}
 
@@ -208,10 +231,18 @@ export default function SnippetDenseRow({
 
         {/* 文件夹徽章 */}
         {snippet.folderPath && (
-          <span className="inline-flex items-center gap-1 text-[0.7rem] text-slate-500 dark:text-slate-400 bg-slate-100/80 dark:bg-white/[0.04] border border-slate-200/60 dark:border-white/6 px-2 py-0.5 rounded-md shrink-0 font-medium">
-            <FolderOpen className="h-3 w-3 text-slate-400" />
-            {snippet.folderPath}
-          </span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              openMoveModal(snippet);
+            }}
+            className="group/folder inline-flex items-center gap-1 text-[0.7rem] text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400 bg-slate-100/80 dark:bg-white/[0.04] border border-slate-200/60 dark:border-white/6 hover:border-blue-400/40 px-2 py-0.5 rounded-md shrink-0 font-medium transition-colors cursor-pointer"
+            title="点击修改所属文件夹"
+          >
+            <FolderOpen className="h-3 w-3 text-slate-400 group-hover/folder:text-blue-500 transition-colors" />
+            <span>{snippet.folderPath}</span>
+          </button>
         )}
 
         {/* 标签预览 */}
@@ -229,8 +260,8 @@ export default function SnippetDenseRow({
         )}
       </div>
 
-      {/* 右侧：行数 + 更新时间 + 复制快捷操作（具备紧凑对齐度） */}
-      <div className="flex items-center gap-4 shrink-0 font-tabular text-[0.72rem] text-slate-400 dark:text-slate-500 font-medium">
+      {/* 右侧：行数 + 更新时间 + 移动 + 复制快捷操作（具备紧凑对齐度） */}
+      <div className="flex items-center gap-3 shrink-0 font-tabular text-[0.72rem] text-slate-400 dark:text-slate-500 font-medium">
         <span className="w-14 text-right">
           {lineCount} 行
         </span>
@@ -240,6 +271,20 @@ export default function SnippetDenseRow({
           {formatTime(snippet.updatedAt)}
         </span>
 
+        {/* 移动至文件夹按钮 */}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            openMoveModal(snippet);
+          }}
+          className="p-1.5 rounded-lg border opacity-0 group-hover:opacity-100 bg-slate-100 dark:bg-white/[0.08] border-slate-200 dark:border-white/10 text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50/70 dark:hover:bg-blue-950/40 transition-all cursor-pointer"
+          title="移动至文件夹 / 归档"
+        >
+          <FolderInput className="h-3.5 w-3.5" />
+        </button>
+
+        {/* 复制代码按钮 */}
         <button
           type="button"
           onClick={handleCopy}

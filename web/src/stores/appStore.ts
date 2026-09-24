@@ -12,7 +12,8 @@ import {
   deleteSnippet as apiDeleteSnippet, saveMetaIndex,
   validateToken, verifyRepo,
 } from '@/api/github';
-import { writeSnippetToLocalVault } from '@/utils/localVault';
+import { writeSnippetToLocalVault, deleteSnippetFromLocalVault } from '@/utils/localVault';
+import { getExtensionFromLanguage } from '@/utils/language';
 
 /** localStorage 存储键 */
 const STORAGE_KEY_CONFIG = 'snippet-studio-repo-config';
@@ -68,6 +69,8 @@ interface AppStore {
   isEditorOpen: boolean;
   isCreating: boolean;
   isSettingsModalOpen: boolean;
+  /** 当前待移动文件夹的目标代码片段 */
+  snippetToMove: Snippet | null;
   error: string | null;
 
   // ── 动作 ──
@@ -79,12 +82,17 @@ interface AppStore {
   updateRepoConfig: (config: RepoConfig) => Promise<void>;
   /** 从 GitHub 拉取全部代码片段并更新最后同步时间 */
   loadSnippets: () => Promise<void>;
-  /** 保存（创建或更新）一个代码片段，支持同时物理落盘到已挂载目录 */
-  saveSnippet: (snippet: Snippet) => Promise<void>;
+  /** 保存（创建或更新）一个代码片段，支持同时传入旧路径 oldPath 进行重命名/跨目录清理迁移 */
+  saveSnippet: (snippet: Snippet, oldPath?: string) => Promise<void>;
   /** 删除一个代码片段 */
   deleteSnippet: (snippet: Snippet) => Promise<void>;
   /** 切换收藏状态 */
   toggleStar: (snippet: Snippet) => Promise<void>;
+  /** 打开/关闭文件夹归档移动模态框 */
+  openMoveModal: (snippet: Snippet) => void;
+  closeMoveModal: () => void;
+  /** 将代码片段归档移动到指定文件夹（目标文件夹为 "" 表示移动至根目录） */
+  moveSnippetToFolder: (snippet: Snippet, targetFolder: string) => Promise<void>;
   /** 选中一个片段打开编辑器（分屏模式下右侧即时加载，其他模式下全屏打开） */
   selectSnippet: (snippet: Snippet | null) => void;
   /** 进入创建新片段模式 */
@@ -152,6 +160,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   isEditorOpen: false,
   isCreating: false,
   isSettingsModalOpen: false,
+  snippetToMove: null,
   error: null,
 
   // ── 动作实现 ──
@@ -250,26 +259,44 @@ export const useAppStore = create<AppStore>((set, get) => ({
     }
   },
 
-  saveSnippet: async (snippet) => {
+  saveSnippet: async (snippet, oldPath) => {
     const { repoConfig, localVaultHandle, isAutoLocalVaultEnabled } = get();
     if (!repoConfig) return;
 
     set({ isSaving: true, error: null });
     try {
-      // 1. 同步保存至云端 GitHub 仓库
+      // 1. 同步保存至云端 GitHub 仓库新路径
       const newSha = await apiSaveSnippet(repoConfig, snippet);
       const updatedSnippet = { ...snippet, sha: newSha, updatedAt: Date.now() };
+
+      // 1.1 若存在旧路径且发生跨目录重命名/迁移，清理 GitHub 上的旧文件
+      const isPathChanged = Boolean(oldPath && oldPath !== snippet.path);
+      if (isPathChanged && oldPath) {
+        try {
+          const oldSnippetPlaceholder = { path: oldPath, sha: snippet.sha, title: snippet.title } as Snippet;
+          await apiDeleteSnippet(repoConfig, oldSnippetPlaceholder);
+        } catch (delErr) {
+          console.warn('保存新路径时清理 GitHub 旧文件异常 (非致命):', delErr);
+        }
+      }
 
       // 2. 本地物理落盘双轨联动（若已授权本地目录且开启自动落盘）
       if (localVaultHandle && isAutoLocalVaultEnabled) {
         writeSnippetToLocalVault(localVaultHandle, updatedSnippet).catch((err) => {
           console.warn('本地物理落盘失败:', err);
         });
+        if (isPathChanged && oldPath) {
+          deleteSnippetFromLocalVault(localVaultHandle, { ...snippet, path: oldPath }).catch((err) => {
+            console.warn('清理本地旧物理文件失败:', err);
+          });
+        }
       }
 
       // 3. 更新内存列表与元数据索引
       set((state) => {
-        const idx = state.snippets.findIndex((s) => s.path === snippet.path);
+        // 查找待更新的条目索引（若路径改变则匹配 oldPath，否则匹配 snippet.path）
+        const targetSearchPath = isPathChanged ? oldPath : snippet.path;
+        const idx = state.snippets.findIndex((s) => s.path === targetSearchPath);
         const newSnippets = [...state.snippets];
         if (idx >= 0) {
           newSnippets[idx] = updatedSnippet;
@@ -277,17 +304,20 @@ export const useAppStore = create<AppStore>((set, get) => ({
           newSnippets.unshift(updatedSnippet);
         }
 
+        const newMetaSnippets = { ...(state.metaIndex?.snippets || {}) };
+        if (isPathChanged && oldPath) {
+          delete newMetaSnippets[oldPath];
+        }
+        newMetaSnippets[snippet.path] = {
+          starred: updatedSnippet.starred,
+          tags: updatedSnippet.tags,
+          createdAt: updatedSnippet.createdAt,
+          updatedAt: updatedSnippet.updatedAt,
+        };
+
         const newMeta: SnippetMetaIndex = {
           version: 1,
-          snippets: {
-            ...(state.metaIndex?.snippets || {}),
-            [snippet.path]: {
-              starred: updatedSnippet.starred,
-              tags: updatedSnippet.tags,
-              createdAt: updatedSnippet.createdAt,
-              updatedAt: updatedSnippet.updatedAt,
-            },
-          },
+          snippets: newMetaSnippets,
         };
 
         saveMetaIndex(repoConfig, newMeta).catch(console.error);
@@ -303,6 +333,99 @@ export const useAppStore = create<AppStore>((set, get) => ({
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : '保存失败';
       set({ isSaving: false, error: message });
+      throw error;
+    }
+  },
+
+  openMoveModal: (snippet) => {
+    set({ snippetToMove: snippet });
+  },
+
+  closeMoveModal: () => {
+    set({ snippetToMove: null });
+  },
+
+  moveSnippetToFolder: async (snippet, targetFolder) => {
+    const { repoConfig, localVaultHandle, isAutoLocalVaultEnabled } = get();
+    if (!repoConfig) return;
+
+    // 规整化文件夹：移除首尾斜杠与空白字符
+    const cleanFolder = targetFolder.trim().replace(/^[/\\]+|[/\\]+$/g, '');
+    const currentFolder = (snippet.folderPath || '').trim().replace(/^[/\\]+|[/\\]+$/g, '');
+
+    // 若归属无变动，直接退出关闭弹窗
+    if (cleanFolder === currentFolder) {
+      set({ snippetToMove: null });
+      return;
+    }
+
+    set({ isSaving: true, error: null });
+    try {
+      const ext = getExtensionFromLanguage(snippet.language);
+      // eslint-disable-next-line no-control-regex
+      const safeTitle = snippet.title.trim().replace(/[\\/:*?"<>|\x00-\x1F]/g, '_').replace(/_+/g, '_');
+      const fileName = safeTitle.endsWith(`.${ext}`) ? safeTitle : `${safeTitle}.${ext}`;
+      const newPath = cleanFolder ? `snippets/${cleanFolder}/${fileName}` : `snippets/${fileName}`;
+      const oldPath = snippet.path;
+
+      // 1. 构造新路径实体
+      const movedSnippet: Snippet = {
+        ...snippet,
+        path: newPath,
+        folderPath: cleanFolder,
+        updatedAt: Date.now(),
+      };
+
+      // 2. 在 GitHub 目标新路径提交文件
+      const newSha = await apiSaveSnippet(repoConfig, movedSnippet);
+      const updatedSnippet = { ...movedSnippet, sha: newSha };
+
+      // 3. 从 GitHub 旧路径删除文件
+      if (oldPath && oldPath !== newPath && snippet.sha) {
+        try {
+          await apiDeleteSnippet(repoConfig, snippet);
+        } catch (delErr) {
+          console.warn('从旧目录移除旧文件提示:', delErr);
+        }
+      }
+
+      // 4. 本地物理工作区同步：写入新子目录并清理旧物理文件
+      if (localVaultHandle && isAutoLocalVaultEnabled) {
+        writeSnippetToLocalVault(localVaultHandle, updatedSnippet).catch((err) => {
+          console.warn('本地新文件落盘失败:', err);
+        });
+        deleteSnippetFromLocalVault(localVaultHandle, snippet).catch((err) => {
+          console.warn('本地旧文件清理失败:', err);
+        });
+      }
+
+      // 5. 迁移元数据索引
+      const newMetaSnippets = { ...(get().metaIndex?.snippets || {}) };
+      delete newMetaSnippets[oldPath];
+      newMetaSnippets[newPath] = {
+        starred: updatedSnippet.starred,
+        tags: updatedSnippet.tags,
+        createdAt: updatedSnippet.createdAt,
+        updatedAt: updatedSnippet.updatedAt,
+      };
+      const newMeta: SnippetMetaIndex = { version: 1, snippets: newMetaSnippets };
+      saveMetaIndex(repoConfig, newMeta).catch(console.error);
+
+      // 6. 更新内存状态
+      set((state) => {
+        const newSnippets = state.snippets.map((s) => (s.path === oldPath ? updatedSnippet : s));
+        return {
+          snippets: newSnippets,
+          metaIndex: newMeta,
+          selectedSnippet: state.selectedSnippet?.path === oldPath ? updatedSnippet : state.selectedSnippet,
+          snippetToMove: null,
+          isSaving: false,
+        };
+      });
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : '移动文件夹失败';
+      set({ isSaving: false, error: message });
+      throw error;
     }
   },
 

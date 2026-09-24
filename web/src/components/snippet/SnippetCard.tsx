@@ -7,7 +7,7 @@
  */
 
 import React, { useState } from 'react';
-import { Star, Clock, Copy, Check, FolderOpen } from 'lucide-react';
+import { Star, Clock, Copy, Check, FolderOpen, FolderInput } from 'lucide-react';
 import { useAppStore } from '@/stores/appStore';
 import { getLanguageColor } from '@/utils/language';
 import type { Snippet } from '@/types/snippet';
@@ -20,6 +20,7 @@ interface SnippetCardProps {
 export default function SnippetCard({ snippet, isSelected = false }: SnippetCardProps) {
   const selectSnippet = useAppStore((s) => s.selectSnippet);
   const toggleStar = useAppStore((s) => s.toggleStar);
+  const openMoveModal = useAppStore((s) => s.openMoveModal);
   const [copied, setCopied] = useState(false);
 
   /** 格式化时间为友好相对时间 */
@@ -80,15 +81,36 @@ export default function SnippetCard({ snippet, isSelected = false }: SnippetCard
             <h3 className="text-[0.92rem] font-bold text-slate-900 dark:text-slate-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors tracking-display truncate leading-snug">
               {snippet.title}
             </h3>
-            {snippet.folderPath && (
-              <div className="inline-flex items-center gap-1 text-[0.72rem] text-slate-500 dark:text-slate-400 mt-1 font-medium">
-                <FolderOpen className="h-3 w-3 shrink-0 text-slate-400" />
-                <span className="truncate">{snippet.folderPath}</span>
-              </div>
-            )}
+            {snippet.folderPath ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openMoveModal(snippet);
+                }}
+                className="group/folder inline-flex items-center gap-1 text-[0.72rem] text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400 mt-1 font-medium transition-colors cursor-pointer text-left"
+                title="点击修改所属文件夹"
+              >
+                <FolderOpen className="h-3 w-3 shrink-0 text-slate-400 group-hover/folder:text-blue-500 transition-colors" />
+                <span className="truncate max-w-[180px]">{snippet.folderPath}</span>
+              </button>
+            ) : null}
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
+            {/* 移动到文件夹按钮 */}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                openMoveModal(snippet);
+              }}
+              className="p-1.5 rounded-lg border opacity-0 group-hover:opacity-100 bg-slate-100 dark:bg-white/[0.08] border-slate-200 dark:border-white/10 text-slate-600 hover:text-blue-600 dark:text-slate-300 dark:hover:text-blue-400 hover:bg-blue-50/70 dark:hover:bg-blue-950/40 transition-all duration-150 cursor-pointer"
+              title="移动至文件夹 / 归档"
+            >
+              <FolderInput className="h-3.5 w-3.5" />
+            </button>
+
             {/* 一键快捷复制按钮 */}
             <button
               type="button"
