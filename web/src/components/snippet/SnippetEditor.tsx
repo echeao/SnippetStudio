@@ -1,21 +1,22 @@
 /**
  * ========================================
  * Monaco Editor 代码编辑器组件
- * 支持创建新片段和编辑已有片段
+ * 采用 Notion / Linear 风格沉浸式工作台设计
+ * 彻底消除中后台臃肿表单框，无边框大标题 + 轻量内联属性胶囊
  * ========================================
  */
 
 import { useState, useEffect, useCallback } from 'react';
 import Editor from '@monaco-editor/react';
 import {
-  Button, Input, Select, SelectItem, Chip, Spacer,
+  Button,
   Modal, ModalContent, ModalHeader, ModalBody, ModalFooter,
 } from '@/components/ui';
 import {
-  Save, X, Trash2, ArrowLeft, Loader2, FolderOpen,
+  Save, X, Trash2, ArrowLeft, Loader2, FolderOpen, ChevronDown, Check,
 } from 'lucide-react';
 import { useAppStore } from '@/stores/appStore';
-import { getMonacoLanguage, getAllLanguages, getExtensionFromLanguage } from '@/utils/language';
+import { getMonacoLanguage, getAllLanguages, getExtensionFromLanguage, getLanguageColor } from '@/utils/language';
 import type { Snippet } from '@/types/snippet';
 
 interface SnippetEditorProps {
@@ -114,8 +115,8 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
       setTitle(selectedSnippet.title);
       setLanguage(selectedSnippet.language);
       setContent(selectedSnippet.content);
-      setTags(selectedSnippet.tags);
-      setFolderPath(selectedSnippet.folderPath);
+      setTags(selectedSnippet.tags || '');
+      setFolderPath(selectedSnippet.folderPath || '');
       setIsDirty(false);
     } else if (isCreating) {
       setTitle('');
@@ -176,12 +177,13 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
   };
 
   const allLanguages = getAllLanguages();
+  const langColor = getLanguageColor(language);
 
   return (
-    <div className="flex h-full flex-col">
-      {/* 顶部工具栏 */}
-      <div className="flex items-center justify-between border-b border-default-200 px-4 py-3 dark:border-default-100">
-        <div className="flex items-center gap-2">
+    <div className="flex h-full flex-col bg-white dark:bg-[#0d1117] transition-colors">
+      {/* 顶部现代化精简工具栏 */}
+      <div className="flex items-center justify-between border-b border-slate-200/80 px-4 py-2.5 dark:border-white/8 shrink-0">
+        <div className="flex items-center gap-3">
           {!isInline ? (
             <Button
               isIconOnly
@@ -189,6 +191,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
               size="sm"
               onPress={closeEditor}
               aria-label="返回"
+              className="rounded-lg"
             >
               <ArrowLeft className="h-4 w-4" />
             </Button>
@@ -200,38 +203,55 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
               onPress={closeEditor}
               title="关闭工作台 (Esc)"
               aria-label="关闭工作台"
+              className="rounded-lg"
             >
-              <X className="h-4 w-4 text-default-400 hover:text-default-700 dark:hover:text-default-200" />
+              <X className="h-4 w-4 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200" />
             </Button>
           )}
-          <h2 className="text-sm font-semibold">
-            {isCreating ? '新建代码片段' : '编辑代码片段'}
-          </h2>
-          {isDirty && (
-            <Chip size="sm" color="warning" variant="flat">
-              未保存
-            </Chip>
-          )}
+
+          {/* 实时状态提示器 */}
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+              {isCreating ? '新建代码片段' : '代码工作台'}
+            </span>
+            {isDirty ? (
+              <span className="inline-flex items-center gap-1.5 text-[0.7rem] text-amber-600 dark:text-amber-400 font-medium bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20">
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
+                未保存变更
+              </span>
+            ) : isSaving ? (
+              <span className="inline-flex items-center gap-1.5 text-[0.7rem] text-blue-500 font-medium">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                正在同步云端...
+              </span>
+            ) : (
+              <span className="hidden sm:inline-flex items-center gap-1 text-[0.68rem] text-slate-400 dark:text-slate-500 font-mono">
+                <Check className="h-3 w-3 text-emerald-500/80" />
+                已同步
+              </span>
+            )}
+          </div>
         </div>
+
         <div className="flex items-center gap-2">
-          {/* 代码字号微调器 */}
-          <div className="flex items-center rounded-lg bg-default-100 p-0.5 dark:bg-default-50/10 text-xs select-none">
+          {/* 代码字号微调微药丸 */}
+          <div className="flex items-center rounded-lg bg-slate-100 dark:bg-white/[0.06] p-0.5 border border-slate-200/80 dark:border-white/10 text-xs select-none">
             <button
               type="button"
               onClick={() => handleFontSizeChange(-1)}
-              className="px-2 py-0.5 rounded hover:bg-background text-default-600 dark:text-default-400 font-medium transition-colors cursor-pointer"
-              title="缩小代码字号"
+              className="px-2 py-0.5 rounded hover:bg-white dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 font-medium transition-colors cursor-pointer"
+              title="缩小字号"
             >
               A-
             </button>
-            <span className="px-1.5 font-mono text-[0.72rem] text-default-500">
+            <span className="px-1.5 font-mono text-[0.7rem] text-slate-500 dark:text-slate-400">
               {editorFontSize}px
             </span>
             <button
               type="button"
               onClick={() => handleFontSizeChange(1)}
-              className="px-2 py-0.5 rounded hover:bg-background text-default-600 dark:text-default-400 font-medium transition-colors cursor-pointer"
-              title="放大代码字号"
+              className="px-2 py-0.5 rounded hover:bg-white dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 font-medium transition-colors cursor-pointer"
+              title="放大字号"
             >
               A+
             </button>
@@ -239,79 +259,110 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
 
           {selectedSnippet && !isCreating && (
             <Button
+              isIconOnly
               size="sm"
-              variant="flat"
+              variant="light"
               color="danger"
-              startContent={<Trash2 className="h-3.5 w-3.5" />}
               onPress={() => setShowDeleteConfirm(true)}
+              title="删除片段"
+              className="rounded-lg"
             >
-              删除
+              <Trash2 className="h-4 w-4" />
             </Button>
           )}
+
           <Button
             size="sm"
             color="primary"
+            className="font-medium rounded-lg px-3 shadow-xs bg-blue-600 hover:bg-blue-500 dark:bg-blue-500 text-white"
             startContent={isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
             onPress={handleSave}
             isLoading={isSaving}
             isDisabled={!title.trim() || isSaving}
+            title="保存更新 (Ctrl+S)"
           >
-            {isSaving ? '保存中...' : '保存'}
+            {isSaving ? '保存中' : '保存'}
           </Button>
         </div>
       </div>
 
-      {/* 元数据表单区域 */}
-      <div className="border-b border-default-200 px-4 py-3 dark:border-default-100">
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
-          <Input
-            id="editor-title"
-            size="sm"
-            label="标题"
-            placeholder="为你的代码片段命名"
-            value={title}
-            onValueChange={(v) => { setTitle(v); setIsDirty(true); }}
-            className="md:col-span-2"
-            isRequired
-          />
-          <Select
-            id="editor-language"
-            size="sm"
-            label="语言"
-            selectedKeys={new Set([language])}
-            onSelectionChange={(keys) => {
-              const val = Array.from(keys)[0] as string;
-              if (val) { setLanguage(val); setIsDirty(true); }
-            }}
-          >
-            {allLanguages.map((lang) => (
-              <SelectItem key={lang}>{lang}</SelectItem>
-            ))}
-          </Select>
-          <Input
-            id="editor-folder"
-            size="sm"
-            label="文件夹"
-            placeholder="可选，如 algorithms"
-            value={folderPath}
-            onValueChange={(v) => { setFolderPath(v); setIsDirty(true); }}
-            startContent={<FolderOpen className="h-3.5 w-3.5 text-default-400" />}
-          />
-        </div>
-        <Spacer y={2} />
-        <Input
-          id="editor-tags"
-          size="sm"
-          label="标签"
-          placeholder="逗号分隔，如 algorithm,sorting,interview"
-          value={tags}
-          onValueChange={(v) => { setTags(v); setIsDirty(true); }}
-          description="多个标签用逗号分隔"
+      {/* Notion 式大标题与单行极简内联属性栏 */}
+      <div className="px-6 pt-4 pb-3 flex flex-col gap-2.5 border-b border-slate-200/60 dark:border-white/6 bg-white/50 dark:bg-transparent">
+        {/* 1. 大标题输入 */}
+        <input
+          id="editor-title"
+          type="text"
+          value={title}
+          onChange={(e) => {
+            setTitle(e.target.value);
+            setIsDirty(true);
+          }}
+          placeholder="给代码片段起个清晰的标题..."
+          className="w-full bg-transparent text-lg md:text-xl font-bold text-slate-900 dark:text-slate-100 placeholder:text-slate-400/80 dark:placeholder:text-slate-600 outline-none border-none tracking-tight"
         />
+
+        {/* 2. 单行轻量属性胶囊条 (Inline Property Bar) */}
+        <div className="flex flex-wrap items-center gap-2">
+          {/* 语言选择微胶囊 */}
+          <div className="relative inline-flex items-center">
+            <select
+              id="editor-language"
+              value={language}
+              onChange={(e) => {
+                setLanguage(e.target.value);
+                setIsDirty(true);
+              }}
+              className="appearance-none h-7 pl-6 pr-6 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-white/[0.06] hover:bg-slate-200/70 dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-white/10 outline-none cursor-pointer transition-colors"
+            >
+              {allLanguages.map((lang) => (
+                <option key={lang} value={lang} className="bg-white dark:bg-slate-900">
+                  {lang}
+                </option>
+              ))}
+            </select>
+            <span
+              className="pointer-events-none absolute left-2 h-2 w-2 rounded-full"
+              style={{ backgroundColor: langColor }}
+            />
+            <ChevronDown className="pointer-events-none absolute right-1.5 h-3.5 w-3.5 text-slate-400" />
+          </div>
+
+          {/* 文件夹输入微胶囊 */}
+          <div className="inline-flex items-center h-7 px-2 rounded-lg text-xs bg-slate-100 dark:bg-white/[0.06] hover:bg-slate-200/70 dark:hover:bg-white/[0.1] border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-300 gap-1.5 transition-colors focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500/25">
+            <FolderOpen className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+            <input
+              id="editor-folder"
+              type="text"
+              value={folderPath}
+              onChange={(e) => {
+                setFolderPath(e.target.value);
+                setIsDirty(true);
+              }}
+              placeholder="文件夹 (可选)"
+              className="w-24 md:w-32 bg-transparent text-xs text-slate-800 dark:text-slate-200 placeholder:text-slate-400 outline-none"
+            />
+          </div>
+
+          {/* 标签输入微胶囊 */}
+          <div className="inline-flex items-center h-7 px-2 rounded-lg text-xs bg-slate-100 dark:bg-white/[0.06] hover:bg-slate-200/70 dark:hover:bg-white/[0.1] border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-300 gap-1 transition-colors focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500/25 flex-1 min-w-[160px] max-w-sm">
+            <span className="text-slate-400 font-mono text-[0.7rem]">#</span>
+            <input
+              id="editor-tags"
+              type="text"
+              value={tags}
+              onChange={(e) => {
+                setTags(e.target.value);
+                setIsDirty(true);
+              }}
+              placeholder="标签（逗号分隔）"
+              className="w-full bg-transparent text-xs text-slate-800 dark:text-slate-200 placeholder:text-slate-400 outline-none"
+            />
+          </div>
+        </div>
       </div>
 
-      {/* Monaco 编辑器区域 */}
-      <div className="flex-1">
+      {/* Monaco 编辑器全高沉浸区域 */}
+      <div className="flex-1 overflow-hidden">
         <Editor
           height="100%"
           language={getMonacoLanguage(language)}
@@ -330,7 +381,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
             roundedSelection: true,
             scrollBeyondLastLine: false,
             automaticLayout: true,
-            padding: { top: 12, bottom: 12 },
+            padding: { top: 14, bottom: 14 },
             tabSize: editorPrefs.tabSize,
             wordWrap: editorPrefs.wordWrap,
             bracketPairColorization: { enabled: true },
@@ -345,13 +396,13 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
       {/* 删除确认弹窗 */}
       <Modal isOpen={showDeleteConfirm} onOpenChange={setShowDeleteConfirm} size="sm">
         <ModalContent>
-          <ModalHeader>确认删除</ModalHeader>
+          <ModalHeader>确认删除片段</ModalHeader>
           <ModalBody>
             <p className="text-sm">
               确定要删除 <strong>{selectedSnippet?.title}</strong> 吗？
             </p>
-            <p className="text-xs text-default-500">
-              此操作将同时从 GitHub 仓库中删除对应文件，且不可撤销。
+            <p className="text-xs text-slate-500">
+              此操作将同时从 GitHub 仓库或本地目录中移除对应文件，且不可撤销。
             </p>
           </ModalBody>
           <ModalFooter>

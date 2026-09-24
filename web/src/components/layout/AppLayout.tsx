@@ -189,13 +189,13 @@ export default function AppLayout() {
           </div>
         </div>
 
-        {/* 新建按钮：晶体悬浮按压与氛围光 */}
+        {/* 新建按钮：现代靛蓝晶体质感渐变 */}
         <div className="p-3">
           <Button
             id="btn-new-snippet"
             color="primary"
             fullWidth
-            className="crystal-press font-semibold shadow-md shadow-blue-500/20 hover:shadow-blue-500/35 rounded-xl bg-blue-600 dark:bg-blue-500 text-white"
+            className="crystal-press font-semibold shadow-sm shadow-blue-500/15 hover:shadow-md hover:shadow-blue-500/25 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white transition-all duration-200"
             startContent={<Plus className="h-4 w-4" />}
             onPress={startCreating}
           >
@@ -209,8 +209,8 @@ export default function AppLayout() {
             type="button"
             className={`crystal-press flex items-center gap-2 rounded-xl px-3 py-2 text-left text-sm transition-all cursor-pointer ${
               !selectedLanguage && !selectedFolder && !showStarredOnly
-                ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 font-bold shadow-xs ring-1 ring-blue-500/30'
-                : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-white/[0.06] font-medium'
+                ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 font-bold border border-blue-200/80 dark:border-blue-800/40 shadow-xs'
+                : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] font-medium'
             }`}
             onClick={() => {
               setSelectedLanguage(null);
@@ -218,9 +218,9 @@ export default function AppLayout() {
               if (showStarredOnly) toggleStarredOnly();
             }}
           >
-            <Code2 className="h-4 w-4 shrink-0 text-blue-500" />
+            <Code2 className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
             全部片段
-            <Chip size="sm" variant="flat" className="ml-auto text-[0.7rem] font-tabular bg-slate-200/80 dark:bg-white/[0.08] text-slate-700 dark:text-slate-300 font-semibold">
+            <Chip size="sm" variant="flat" className="ml-auto text-[0.7rem] font-tabular bg-slate-200/70 dark:bg-white/[0.08] text-slate-700 dark:text-slate-300 font-semibold">
               {totalCount}
             </Chip>
           </button>
@@ -229,14 +229,14 @@ export default function AppLayout() {
             type="button"
             className={`crystal-press flex items-center gap-2 rounded-xl px-3 py-2 text-left text-sm transition-all cursor-pointer ${
               showStarredOnly
-                ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 font-bold shadow-xs ring-1 ring-amber-500/30'
-                : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-white/[0.06] font-medium'
+                ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 font-bold border border-amber-200/80 dark:border-amber-800/40 shadow-xs'
+                : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] font-medium'
             }`}
             onClick={toggleStarredOnly}
           >
             <Star className={`h-4 w-4 shrink-0 ${showStarredOnly ? 'fill-amber-400 text-amber-500' : 'text-amber-500/70'}`} />
             我的收藏
-            <Chip size="sm" variant="flat" className="ml-auto text-[0.7rem] font-tabular bg-slate-200/80 dark:bg-white/[0.08] text-slate-700 dark:text-slate-300 font-semibold">
+            <Chip size="sm" variant="flat" className="ml-auto text-[0.7rem] font-tabular bg-slate-200/70 dark:bg-white/[0.08] text-slate-700 dark:text-slate-300 font-semibold">
               {starredCount}
             </Chip>
           </button>
@@ -381,43 +381,48 @@ export default function AppLayout() {
               isClearable
               onClear={() => setSearchQuery('')}
             />
-            {/* 当前活跃过滤器标签 */}
-            {selectedLanguage && (
-              <Chip
-                size="sm"
-                variant="flat"
-                color="primary"
-                className="font-medium bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30"
-                onClose={() => setSelectedLanguage(null)}
-              >
-                {selectedLanguage}
-              </Chip>
-            )}
-            {selectedFolder && (
-              <Chip
-                size="sm"
-                variant="flat"
-                color="secondary"
-                className="font-medium bg-purple-500/15 text-purple-600 dark:text-purple-400 border border-purple-500/30"
-                onClose={() => setSelectedFolder(null)}
-              >
-                📁 {selectedFolder}
-              </Chip>
+
+            {/* 当前活跃过滤器独立区域（与搜索输入明确隔离，避免混淆） */}
+            {(selectedLanguage || selectedFolder) && (
+              <div className="flex items-center gap-1.5 pl-2 border-l border-slate-200/80 dark:border-white/10">
+                {selectedLanguage && (
+                  <Chip
+                    size="sm"
+                    variant="flat"
+                    color="primary"
+                    className="font-medium bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800/40"
+                    onClose={() => setSelectedLanguage(null)}
+                  >
+                    {selectedLanguage}
+                  </Chip>
+                )}
+                {selectedFolder && (
+                  <Chip
+                    size="sm"
+                    variant="flat"
+                    color="secondary"
+                    className="font-medium bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/40"
+                    onClose={() => setSelectedFolder(null)}
+                  >
+                    📁 {selectedFolder}
+                  </Chip>
+                )}
+              </div>
             )}
           </div>
 
           <div className="flex items-center gap-2.5">
-            {/* 桌面端三态视图切换控制器 (Crystal Segmented Control) */}
-            <div className="flex items-center rounded-2xl bg-slate-200/70 p-1 dark:bg-white/[0.04] border border-slate-300/60 dark:border-white/8 backdrop-blur-md">
+            {/* 桌面端三态视图切换控制器 (Linear/Raycast 精致分段控件) */}
+            <div className="flex items-center rounded-xl bg-slate-100/90 dark:bg-white/[0.05] p-0.5 border border-slate-200/80 dark:border-white/8 select-none">
               <button
                 type="button"
                 onClick={() => setViewMode('grid')}
-                className={`crystal-press flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs transition-all cursor-pointer ${
+                className={`crystal-press flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs transition-all cursor-pointer ${
                   viewMode === 'grid'
                     ? 'bg-white dark:bg-blue-600 text-blue-600 dark:text-white shadow-xs font-semibold'
                     : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200 font-medium'
                 }`}
-                title="网格卡片视图 (自适应黄金比例)"
+                title="网格卡片视图"
               >
                 <LayoutGrid className="h-3.5 w-3.5" />
                 <span className="hidden md:inline">网格</span>
@@ -425,12 +430,12 @@ export default function AppLayout() {
               <button
                 type="button"
                 onClick={() => setViewMode('list')}
-                className={`crystal-press flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs transition-all cursor-pointer ${
+                className={`crystal-press flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs transition-all cursor-pointer ${
                   viewMode === 'list'
                     ? 'bg-white dark:bg-blue-600 text-blue-600 dark:text-white shadow-xs font-semibold'
                     : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200 font-medium'
                 }`}
-                title="超紧凑列表视图 (单行高密浏览)"
+                title="超紧凑列表视图"
               >
                 <List className="h-3.5 w-3.5" />
                 <span className="hidden md:inline">列表</span>
@@ -438,12 +443,12 @@ export default function AppLayout() {
               <button
                 type="button"
                 onClick={() => setViewMode('split')}
-                className={`crystal-press flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs transition-all cursor-pointer ${
+                className={`crystal-press flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs transition-all cursor-pointer ${
                   viewMode === 'split'
                     ? 'bg-white dark:bg-blue-600 text-blue-600 dark:text-white shadow-xs font-semibold'
                     : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200 font-medium'
                 }`}
-                title="三栏分屏工作台 (左流 + 右侧即时编辑器)"
+                title="三栏分屏工作台"
               >
                 <Columns2 className="h-3.5 w-3.5" />
                 <span className="hidden md:inline">分屏</span>

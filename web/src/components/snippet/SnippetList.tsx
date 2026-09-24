@@ -100,14 +100,43 @@ export default function SnippetList() {
   }
 
   // 2. 紧凑单行行视图 (List) 或 分屏工作台列表流 (Split)
+  if (viewMode === 'list') {
+    return (
+      <div className="w-full max-w-5xl mx-auto flex flex-col gap-1.5 pb-8">
+        {/* 轻量表头提示，建立严密视觉列对齐 */}
+        <div className="flex items-center justify-between px-4 py-1.5 text-[0.7rem] font-medium text-slate-400 dark:text-slate-500 uppercase tracking-wider select-none border-b border-slate-200/50 dark:border-white/5 mb-1">
+          <div className="flex items-center gap-6">
+            <span className="w-4" />
+            <span>代码片段 / 归属</span>
+          </div>
+          <div className="flex items-center gap-4">
+            <span className="w-14 text-right">规模</span>
+            <span className="w-20 text-right">更新时间</span>
+            <span className="w-8" />
+          </div>
+        </div>
+
+        {filteredSnippets.map((snippet) => (
+          <SnippetDenseRow
+            key={snippet.path || snippet.title}
+            snippet={snippet}
+            isSelected={selectedSnippet?.path === snippet.path}
+            compact={false}
+          />
+        ))}
+      </div>
+    );
+  }
+
+  // 3. 分屏即时工作台列表流 (Split)
   return (
-    <div className={`flex flex-col gap-2 ${viewMode === 'list' ? 'max-w-[1400px]' : ''}`}>
+    <div className="flex flex-col gap-1.5">
       {filteredSnippets.map((snippet) => (
         <SnippetDenseRow
           key={snippet.path || snippet.title}
           snippet={snippet}
           isSelected={selectedSnippet?.path === snippet.path}
-          compact={viewMode === 'split'}
+          compact={true}
         />
       ))}
     </div>
