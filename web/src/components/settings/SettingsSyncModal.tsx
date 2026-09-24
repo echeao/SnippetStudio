@@ -175,14 +175,15 @@ export default function SettingsSyncModal() {
         </div>
 
         {/* 顶部 Tab 导航栏 */}
-        <div className="flex items-center gap-1 border-b border-default-200/60 dark:border-default-100/60 px-6 pt-2 bg-default-50/50 dark:bg-default-50/5 select-none">
+        {/* 顶部 Tab 导航栏：Apple 药丸胶囊 */}
+        <div className="flex items-center gap-1.5 border-b border-default-200/60 dark:border-default-100/40 px-6 py-2.5 bg-default-100/50 dark:bg-default-50/5 select-none">
           <button
             type="button"
             onClick={() => setActiveTab('git')}
-            className={`flex items-center gap-2 px-3.5 py-2.5 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
+            className={`apple-press-sm flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-xl transition-all cursor-pointer ${
               activeTab === 'git'
-                ? 'border-primary text-primary'
-                : 'border-transparent text-default-500 hover:text-default-900 dark:hover:text-default-200'
+                ? 'bg-background text-primary shadow-xs ring-1 ring-black/5 dark:ring-white/10 apple-specular-edge'
+                : 'text-default-500 hover:text-default-900 dark:hover:text-default-200'
             }`}
           >
             <Cloud className="h-4 w-4" />
@@ -192,10 +193,10 @@ export default function SettingsSyncModal() {
           <button
             type="button"
             onClick={() => setActiveTab('vault')}
-            className={`flex items-center gap-2 px-3.5 py-2.5 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
+            className={`apple-press-sm flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-xl transition-all cursor-pointer ${
               activeTab === 'vault'
-                ? 'border-primary text-primary'
-                : 'border-transparent text-default-500 hover:text-default-900 dark:hover:text-default-200'
+                ? 'bg-background text-primary shadow-xs ring-1 ring-black/5 dark:ring-white/10 apple-specular-edge'
+                : 'text-default-500 hover:text-default-900 dark:hover:text-default-200'
             }`}
           >
             <HardDrive className="h-4 w-4" />
@@ -205,10 +206,10 @@ export default function SettingsSyncModal() {
           <button
             type="button"
             onClick={() => setActiveTab('preferences')}
-            className={`flex items-center gap-2 px-3.5 py-2.5 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
+            className={`apple-press-sm flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-xl transition-all cursor-pointer ${
               activeTab === 'preferences'
-                ? 'border-primary text-primary'
-                : 'border-transparent text-default-500 hover:text-default-900 dark:hover:text-default-200'
+                ? 'bg-background text-primary shadow-xs ring-1 ring-black/5 dark:ring-white/10 apple-specular-edge'
+                : 'text-default-500 hover:text-default-900 dark:hover:text-default-200'
             }`}
           >
             <Sliders className="h-4 w-4" />
@@ -447,13 +448,13 @@ export default function SettingsSyncModal() {
                         <button
                           type="button"
                           onClick={toggleAutoLocalVault}
-                          className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden ${
-                            isAutoLocalVaultEnabled ? 'bg-primary' : 'bg-default-200 dark:bg-default-100'
+                          className={`apple-press-sm relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-hidden ${
+                            isAutoLocalVaultEnabled ? 'bg-primary shadow-xs shadow-primary/30' : 'bg-default-300 dark:bg-default-100/60'
                           }`}
                         >
                           <span
-                            className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
-                              isAutoLocalVaultEnabled ? 'translate-x-4' : 'translate-x-0'
+                            className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition-transform duration-200 ${
+                              isAutoLocalVaultEnabled ? 'translate-x-5' : 'translate-x-0'
                             }`}
                           />
                         </button>

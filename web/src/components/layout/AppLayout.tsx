@@ -106,25 +106,26 @@ export default function AppLayout() {
 
   return (
     <div className="flex h-screen bg-background overflow-hidden">
-      {/* ── 左侧边栏 ── */}
-      <aside className="flex w-64 3xl:w-72 shrink-0 flex-col border-r border-default-200 bg-content1 dark:border-default-100 select-none">
+      {/* ── 左侧边栏：Apple 高透毛玻璃与高光边缘 ── */}
+      <aside className="flex w-64 3xl:w-72 shrink-0 flex-col border-r border-default-200/50 dark:border-default-100/30 apple-glass apple-specular-edge select-none z-10">
         {/* 品牌区域 */}
-        <div className="flex items-center gap-3 border-b border-default-200 px-4 py-4 dark:border-default-100">
-          <div className="flex h-9 w-9 3xl:h-10 3xl:w-10 items-center justify-center rounded-xl bg-primary/10">
+        <div className="flex items-center gap-3 border-b border-default-200/60 px-4 py-4 dark:border-default-100/40">
+          <div className="flex h-9 w-9 3xl:h-10 3xl:w-10 items-center justify-center rounded-2xl bg-primary/10 ring-1 ring-primary/20 shadow-xs">
             <Code2 className="h-5 w-5 3xl:h-6 3xl:w-6 text-primary" />
           </div>
           <div>
-            <h1 className="text-sm 3xl:text-base font-bold tracking-tight">Snippet Studio</h1>
-            <p className="text-[0.72rem] text-default-400">Web 伴侣端</p>
+            <h1 className="text-sm 3xl:text-base font-bold tracking-display">Snippet Studio</h1>
+            <p className="text-[0.7rem] text-default-400 font-medium tracking-micro">Web 伴侣端 · 120Hz</p>
           </div>
         </div>
 
-        {/* 新建按钮 */}
+        {/* 新建按钮：苹果物理按压与氛围光 */}
         <div className="p-3">
           <Button
             id="btn-new-snippet"
             color="primary"
             fullWidth
+            className="apple-press font-semibold shadow-md shadow-primary/20 hover:shadow-primary/35 rounded-xl"
             startContent={<Plus className="h-4 w-4" />}
             onPress={startCreating}
           >
@@ -132,14 +133,14 @@ export default function AppLayout() {
           </Button>
         </div>
 
-        {/* 快捷筛选区 */}
+        {/* 快捷筛选区：带触感反馈 */}
         <nav className="flex flex-col gap-0.5 px-2">
           <button
             type="button"
-            className={`flex items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors cursor-pointer ${
+            className={`apple-press-sm flex items-center gap-2 rounded-xl px-3 py-2 text-left text-sm transition-all cursor-pointer ${
               !selectedLanguage && !selectedFolder && !showStarredOnly
-                ? 'bg-primary/10 text-primary font-medium'
-                : 'text-default-600 hover:bg-default-100 dark:hover:bg-default-50/10'
+                ? 'bg-primary/12 text-primary font-semibold shadow-xs ring-1 ring-primary/25'
+                : 'text-default-600 hover:bg-default-200/50 dark:hover:bg-default-100/20'
             }`}
             onClick={() => {
               setSelectedLanguage(null);
@@ -147,25 +148,25 @@ export default function AppLayout() {
               if (showStarredOnly) toggleStarredOnly();
             }}
           >
-            <Code2 className="h-4 w-4" />
+            <Code2 className="h-4 w-4 shrink-0" />
             全部片段
-            <Chip size="sm" variant="flat" className="ml-auto text-[0.72rem]">
+            <Chip size="sm" variant="flat" className="ml-auto text-[0.7rem] font-tabular">
               {totalCount}
             </Chip>
           </button>
 
           <button
             type="button"
-            className={`flex items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors cursor-pointer ${
+            className={`apple-press-sm flex items-center gap-2 rounded-xl px-3 py-2 text-left text-sm transition-all cursor-pointer ${
               showStarredOnly
-                ? 'bg-warning/10 text-warning font-medium'
-                : 'text-default-600 hover:bg-default-100 dark:hover:bg-default-50/10'
+                ? 'bg-warning/15 text-warning-600 dark:text-warning-400 font-semibold shadow-xs ring-1 ring-warning/30'
+                : 'text-default-600 hover:bg-default-200/50 dark:hover:bg-default-100/20'
             }`}
             onClick={toggleStarredOnly}
           >
-            <Star className={`h-4 w-4 ${showStarredOnly ? 'fill-warning' : ''}`} />
+            <Star className={`h-4 w-4 shrink-0 ${showStarredOnly ? 'fill-warning' : ''}`} />
             我的收藏
-            <Chip size="sm" variant="flat" className="ml-auto text-[0.72rem]">
+            <Chip size="sm" variant="flat" className="ml-auto text-[0.7rem] font-tabular">
               {starredCount}
             </Chip>
           </button>
@@ -289,8 +290,8 @@ export default function AppLayout() {
 
       {/* ── 右侧主工作区 ── */}
       <main className="flex flex-1 flex-col overflow-hidden">
-        {/* 顶部搜索与多态操作栏 */}
-        <header className="flex items-center justify-between border-b border-default-200 px-6 py-3 dark:border-default-100 shrink-0">
+        {/* 顶部搜索与多态操作栏：Apple 极透毛玻璃与 Specular 顶边 */}
+        <header className="apple-glass apple-specular-edge sticky top-0 z-20 flex items-center justify-between border-b border-default-200/60 px-6 py-2.5 dark:border-default-100/40 shrink-0">
           <div className="flex items-center gap-3">
             <Input
               id="search-input"
@@ -309,6 +310,7 @@ export default function AppLayout() {
                 size="sm"
                 variant="flat"
                 color="primary"
+                className="apple-specular-edge font-medium"
                 onClose={() => setSelectedLanguage(null)}
               >
                 {selectedLanguage}
@@ -319,6 +321,7 @@ export default function AppLayout() {
                 size="sm"
                 variant="flat"
                 color="secondary"
+                className="apple-specular-edge font-medium"
                 onClose={() => setSelectedFolder(null)}
               >
                 📁 {selectedFolder}
@@ -326,16 +329,16 @@ export default function AppLayout() {
             )}
           </div>
 
-          <div className="flex items-center gap-3">
-            {/* 桌面端三态视图切换控制器 (Segmented Control) */}
-            <div className="flex items-center rounded-xl bg-default-100 p-0.5 dark:bg-default-50/10">
+          <div className="flex items-center gap-2.5">
+            {/* 桌面端三态视图切换控制器 (Apple Segmented Control) */}
+            <div className="flex items-center rounded-2xl bg-default-200/60 p-1 dark:bg-default-100/30 backdrop-blur-md ring-1 ring-black/5 dark:ring-white/10">
               <button
                 type="button"
                 onClick={() => setViewMode('grid')}
-                className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-all cursor-pointer ${
+                className={`apple-press-sm flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs transition-all cursor-pointer ${
                   viewMode === 'grid'
-                    ? 'bg-background text-primary shadow-xs'
-                    : 'text-default-500 hover:text-default-900 dark:hover:text-default-200'
+                    ? 'bg-background text-primary shadow-xs font-semibold apple-specular-edge'
+                    : 'text-default-500 hover:text-default-900 dark:hover:text-default-200 font-medium'
                 }`}
                 title="网格卡片视图 (自适应黄金比例)"
               >
@@ -345,10 +348,10 @@ export default function AppLayout() {
               <button
                 type="button"
                 onClick={() => setViewMode('list')}
-                className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-all cursor-pointer ${
+                className={`apple-press-sm flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs transition-all cursor-pointer ${
                   viewMode === 'list'
-                    ? 'bg-background text-primary shadow-xs'
-                    : 'text-default-500 hover:text-default-900 dark:hover:text-default-200'
+                    ? 'bg-background text-primary shadow-xs font-semibold apple-specular-edge'
+                    : 'text-default-500 hover:text-default-900 dark:hover:text-default-200 font-medium'
                 }`}
                 title="超紧凑列表视图 (单行高密浏览)"
               >
@@ -358,10 +361,10 @@ export default function AppLayout() {
               <button
                 type="button"
                 onClick={() => setViewMode('split')}
-                className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-all cursor-pointer ${
+                className={`apple-press-sm flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs transition-all cursor-pointer ${
                   viewMode === 'split'
-                    ? 'bg-background text-primary shadow-xs'
-                    : 'text-default-500 hover:text-default-900 dark:hover:text-default-200'
+                    ? 'bg-background text-primary shadow-xs font-semibold apple-specular-edge'
+                    : 'text-default-500 hover:text-default-900 dark:hover:text-default-200 font-medium'
                 }`}
                 title="三栏分屏工作台 (左流 + 右侧即时编辑器)"
               >
@@ -370,12 +373,12 @@ export default function AppLayout() {
               </button>
             </div>
 
-            <div className="h-4 w-px bg-default-200 dark:bg-default-100" />
+            <div className="h-4 w-px bg-default-300/60 dark:bg-default-100/40 mx-0.5" />
 
             {/* 界面缩放与 4K 高分屏档位切换器 */}
             <Dropdown>
               <DropdownTrigger>
-                <Button isIconOnly variant="light" size="sm" title="界面缩放与 4K 适配">
+                <Button isIconOnly variant="light" size="sm" className="apple-press-sm rounded-xl" title="界面缩放与 4K 适配">
                   <ZoomIn className="h-4 w-4 text-default-400 hover:text-default-700 dark:hover:text-default-200" />
                 </Button>
               </DropdownTrigger>
@@ -406,6 +409,7 @@ export default function AppLayout() {
                 isIconOnly
                 variant="light"
                 size="sm"
+                className="apple-press-sm rounded-xl"
                 onPress={loadSnippets}
                 isLoading={isLoading}
               >
@@ -419,6 +423,7 @@ export default function AppLayout() {
                 isIconOnly
                 variant="light"
                 size="sm"
+                className="apple-press-sm rounded-xl"
                 onPress={openSettingsModal}
               >
                 <Settings className="h-4 w-4 text-default-400 hover:text-default-700 dark:hover:text-default-200" />
@@ -454,22 +459,25 @@ export default function AppLayout() {
               </div>
             </section>
 
-            {/* 右栏：即时 Monaco Editor 或空态引导 */}
+            {/* 右栏：即时 Monaco Editor 或极致工匠空态引导 */}
             <section className="flex-1 h-full overflow-hidden flex flex-col bg-background">
               {selectedSnippet || isCreating ? (
                 <SnippetEditor isInline={true} />
               ) : (
-                /* 优雅的空选中引导界面 */
-                <div className="flex h-full flex-col items-center justify-center p-8 text-center select-none">
-                  <div className="relative mb-6 flex h-20 w-20 items-center justify-center rounded-3xl bg-primary/10 ring-1 ring-primary/20 shadow-xl">
-                    <Terminal className="h-10 w-10 text-primary" />
-                    <span className="absolute -top-1 -right-1 flex h-4 w-4">
+                /* 极致工业质感的工匠空态界面 (Apple Design & Blueprint) */
+                <div className="relative flex h-full flex-col items-center justify-center p-8 text-center select-none apple-grid-blueprint overflow-hidden">
+                  {/* 弥散柔光氛围圆环 */}
+                  <div className="pointer-events-none absolute h-96 w-96 rounded-full bg-primary/8 blur-3xl" />
+
+                  <div className="relative mb-6 flex h-20 w-20 3xl:h-24 3xl:w-24 items-center justify-center rounded-3xl bg-primary/10 ring-1 ring-primary/25 shadow-xl apple-specular-edge">
+                    <Terminal className="h-10 w-10 3xl:h-12 3xl:w-12 text-primary" />
+                    <span className="absolute -top-1.5 -right-1.5 flex h-4 w-4">
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary/40 opacity-75" />
-                      <span className="relative inline-flex rounded-full h-4 w-4 bg-primary/80" />
+                      <span className="relative inline-flex rounded-full h-4 w-4 bg-primary/90 shadow-xs" />
                     </span>
                   </div>
 
-                  <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">
+                  <h3 className="text-base 3xl:text-lg font-bold text-slate-800 dark:text-slate-100 tracking-display">
                     即时分屏工作台
                   </h3>
                   <p className="mt-2 max-w-sm text-xs leading-relaxed text-default-400">
@@ -480,6 +488,7 @@ export default function AppLayout() {
                     <Button
                       color="primary"
                       size="sm"
+                      className="apple-press font-semibold shadow-md shadow-primary/20 hover:shadow-primary/35 rounded-xl"
                       startContent={<Plus className="h-4 w-4" />}
                       onPress={startCreating}
                     >
@@ -487,15 +496,18 @@ export default function AppLayout() {
                     </Button>
                   </div>
 
-                  <div className="mt-10 flex items-center gap-4 text-[0.72rem] text-default-400 font-mono">
+                  {/* macOS 拟真微立体键帽 */}
+                  <div className="mt-10 flex items-center gap-3 text-xs text-default-400 select-none">
                     <span className="flex items-center gap-1.5">
-                      <kbd className="rounded border border-default-200 bg-default-100 px-1.5 py-0.5 text-[0.68rem] dark:border-default-100 dark:bg-default-50/10">Ctrl + S</kbd>
-                      保存更新
+                      <span className="apple-keycap">Ctrl</span>
+                      <span>+</span>
+                      <span className="apple-keycap">S</span>
+                      <span className="ml-1 text-[0.72rem]">保存更新</span>
                     </span>
                     <span>·</span>
                     <span className="flex items-center gap-1.5">
-                      <kbd className="rounded border border-default-200 bg-default-100 px-1.5 py-0.5 text-[0.68rem] dark:border-default-100 dark:bg-default-50/10">Esc</kbd>
-                      关闭工作台
+                      <span className="apple-keycap">Esc</span>
+                      <span className="ml-1 text-[0.72rem]">退出工作台</span>
                     </span>
                   </div>
                 </div>
