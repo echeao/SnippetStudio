@@ -311,11 +311,11 @@ Card.displayName = 'Card';
 export interface ModalProps {
   isOpen: boolean;
   onOpenChange?: (open: boolean) => void;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl';
   children: React.ReactNode;
 }
 
-export const Modal: React.FC<ModalProps> = ({ isOpen, onOpenChange, children }) => {
+export const Modal: React.FC<ModalProps> = ({ isOpen, onOpenChange, size = 'md', children }) => {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isOpen && onOpenChange) {
@@ -328,6 +328,14 @@ export const Modal: React.FC<ModalProps> = ({ isOpen, onOpenChange, children }) 
 
   if (!isOpen) return null;
 
+  const sizeClasses = {
+    sm: 'max-w-sm',
+    md: 'max-w-md',
+    lg: 'max-w-lg',
+    xl: 'max-w-xl',
+    '2xl': 'max-w-2xl',
+  }[size];
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       {/* 遮罩背景 */}
@@ -336,7 +344,9 @@ export const Modal: React.FC<ModalProps> = ({ isOpen, onOpenChange, children }) 
         onClick={() => onOpenChange && onOpenChange(false)}
       />
       {/* 内容卡片 */}
-      <div className="relative z-10 w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-2xl animate-in zoom-in-95 duration-150">
+      <div
+        className={`relative z-10 w-full ${sizeClasses} rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-2xl animate-in zoom-in-95 duration-150`}
+      >
         {children}
       </div>
     </div>

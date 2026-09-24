@@ -1,16 +1,24 @@
 /**
  * ========================================
  * Zustand 全局状态管理
- * 管理认证状态、片段列表、UI 交互状态
+ * 管理认证状态、Git 仓库配置、本地物理落盘 (Local Vault)、UI 交互状态
  * ========================================
  */
 
 import { create } from 'zustand';
 import type { Snippet, RepoConfig, SnippetMetaIndex } from '@/types/snippet';
-import { fetchAllSnippets, saveSnippet, deleteSnippet as apiDeleteSnippet, saveMetaIndex, validateToken, verifyRepo } from '@/api/github';
+import {
+  fetchAllSnippets, saveSnippet as apiSaveSnippet,
+  deleteSnippet as apiDeleteSnippet, saveMetaIndex,
+  validateToken, verifyRepo,
+} from '@/api/github';
+import { writeSnippetToLocalVault } from '@/utils/localVault';
 
-/** localStorage 中仓库配置的存储键 */
+/** localStorage 存储键 */
 const STORAGE_KEY_CONFIG = 'snippet-studio-repo-config';
+const STORAGE_KEY_LAST_SYNC = 'snippet-studio-last-sync';
+const STORAGE_KEY_VAULT_NAME = 'snippet-studio-vault-name';
+const STORAGE_KEY_VAULT_AUTO = 'snippet-studio-vault-auto';
 
 /** 从 localStorage 恢复已保存的仓库配置 */
 function loadSavedConfig(): RepoConfig | null {
@@ -32,11 +40,17 @@ function persistConfig(config: RepoConfig | null) {
 
 /** 全局应用状态接口 */
 interface AppStore {
-  // ── 认证与配置 ──
+  // ── 认证与 Git 仓库配置 ──
   isAuthenticated: boolean;
   repoConfig: RepoConfig | null;
   username: string;
   avatarUrl: string;
+  lastSyncTime: number | null;
+
+  // ── 本地物理落盘 (Local Vault) 状态 ──
+  localVaultHandle: FileSystemDirectoryHandle | null;
+  localVaultFolderName: string | null;
+  isAutoLocalVaultEnabled: boolean;
 
   // ── 数据 ──
   snippets: Snippet[];
@@ -53,6 +67,7 @@ interface AppStore {
   viewMode: 'list' | 'grid' | 'split';
   isEditorOpen: boolean;
   isCreating: boolean;
+  isSettingsModalOpen: boolean;
   error: string | null;
 
   // ── 动作 ──
@@ -60,9 +75,11 @@ interface AppStore {
   login: (token: string, owner: string, repo: string, branch?: string) => Promise<void>;
   /** 退出登录，清除所有状态 */
   logout: () => void;
-  /** 从 GitHub 拉取全部代码片段 */
+  /** 更新仓库配置（更换分支、修改 Token 等）并校验持久化 */
+  updateRepoConfig: (config: RepoConfig) => Promise<void>;
+  /** 从 GitHub 拉取全部代码片段并更新最后同步时间 */
   loadSnippets: () => Promise<void>;
-  /** 保存（创建或更新）一个代码片段 */
+  /** 保存（创建或更新）一个代码片段，支持同时物理落盘到已挂载目录 */
   saveSnippet: (snippet: Snippet) => Promise<void>;
   /** 删除一个代码片段 */
   deleteSnippet: (snippet: Snippet) => Promise<void>;
@@ -74,6 +91,15 @@ interface AppStore {
   startCreating: () => void;
   /** 关闭编辑器 */
   closeEditor: () => void;
+  /** 打开/关闭设置与同步中心弹窗 */
+  openSettingsModal: () => void;
+  closeSettingsModal: () => void;
+  /** 挂载本地物理目录句柄 */
+  setLocalVault: (handle: FileSystemDirectoryHandle | null, name: string | null) => void;
+  /** 解绑本地物理目录 */
+  unlinkLocalVault: () => void;
+  /** 切换是否在保存代码时自动物理落盘到挂载目录 */
+  toggleAutoLocalVault: () => void;
   /** 设置搜索关键词 */
   setSearchQuery: (query: string) => void;
   /** 设置语言过滤器 */
@@ -88,7 +114,7 @@ interface AppStore {
   setViewMode: (mode: 'list' | 'grid' | 'split') => void;
   /** 清除错误信息 */
   clearError: () => void;
-  /** 初始化：尝试从本地存储恢复登录态 */
+  /** 初始化：尝试从本地存储恢复登录态与配置 */
   initialize: () => Promise<void>;
 }
 
@@ -98,6 +124,21 @@ export const useAppStore = create<AppStore>((set, get) => ({
   repoConfig: null,
   username: '',
   avatarUrl: '',
+  lastSyncTime: (() => {
+    try {
+      const v = localStorage.getItem(STORAGE_KEY_LAST_SYNC);
+      return v ? Number(v) : null;
+    } catch { return null; }
+  })(),
+
+  localVaultHandle: null,
+  localVaultFolderName: (() => {
+    try { return localStorage.getItem(STORAGE_KEY_VAULT_NAME); } catch { return null; }
+  })(),
+  isAutoLocalVaultEnabled: (() => {
+    try { return localStorage.getItem(STORAGE_KEY_VAULT_AUTO) !== 'false'; } catch { return true; }
+  })(),
+
   snippets: [],
   metaIndex: null,
   selectedSnippet: null,
@@ -110,23 +151,21 @@ export const useAppStore = create<AppStore>((set, get) => ({
   viewMode: 'grid',
   isEditorOpen: false,
   isCreating: false,
+  isSettingsModalOpen: false,
   error: null,
 
   // ── 动作实现 ──
   login: async (token, owner, repo, branch = 'main') => {
     set({ isLoading: true, error: null });
     try {
-      // 步骤 1：校验 PAT
       const { username, avatarUrl } = await validateToken(token);
       const config: RepoConfig = { token, owner, repo, branch };
 
-      // 步骤 2：校验仓库
       const repoExists = await verifyRepo(config);
       if (!repoExists) {
         throw new Error(`仓库 ${owner}/${repo} 不存在或无访问权限`);
       }
 
-      // 步骤 3：持久化配置并更新状态
       persistConfig(config);
       set({
         isAuthenticated: true,
@@ -136,10 +175,36 @@ export const useAppStore = create<AppStore>((set, get) => ({
         isLoading: false,
       });
 
-      // 步骤 4：自动拉取片段
       await get().loadSnippets();
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : '认证失败';
+      set({ isLoading: false, error: message });
+      throw error;
+    }
+  },
+
+  updateRepoConfig: async (config) => {
+    set({ isLoading: true, error: null });
+    try {
+      // 校验新配置连通性
+      const repoExists = await verifyRepo(config);
+      if (!repoExists) {
+        throw new Error(`仓库 ${config.owner}/${config.repo}（分支: ${config.branch}）无法访问`);
+      }
+
+      const { username, avatarUrl } = await validateToken(config.token);
+      persistConfig(config);
+      set({
+        repoConfig: config,
+        username,
+        avatarUrl,
+        isLoading: false,
+      });
+
+      // 重新拉取新分支片段
+      await get().loadSnippets();
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : '更新配置失败';
       set({ isLoading: false, error: message });
       throw error;
     }
@@ -157,6 +222,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
       selectedSnippet: null,
       isEditorOpen: false,
       isCreating: false,
+      isSettingsModalOpen: false,
       error: null,
     });
   },
@@ -168,9 +234,16 @@ export const useAppStore = create<AppStore>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const { snippets, metaIndex } = await fetchAllSnippets(repoConfig);
-      // 按更新时间降序排列
       snippets.sort((a, b) => b.updatedAt - a.updatedAt);
-      set({ snippets, metaIndex, isLoading: false });
+      const syncTime = Date.now();
+      try { localStorage.setItem(STORAGE_KEY_LAST_SYNC, String(syncTime)); } catch {}
+
+      set({
+        snippets,
+        metaIndex,
+        lastSyncTime: syncTime,
+        isLoading: false,
+      });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : '拉取片段失败';
       set({ isLoading: false, error: message });
@@ -178,15 +251,23 @@ export const useAppStore = create<AppStore>((set, get) => ({
   },
 
   saveSnippet: async (snippet) => {
-    const { repoConfig, metaIndex } = get();
+    const { repoConfig, localVaultHandle, isAutoLocalVaultEnabled } = get();
     if (!repoConfig) return;
 
     set({ isSaving: true, error: null });
     try {
-      const newSha = await saveSnippet(repoConfig, snippet);
+      // 1. 同步保存至云端 GitHub 仓库
+      const newSha = await apiSaveSnippet(repoConfig, snippet);
       const updatedSnippet = { ...snippet, sha: newSha, updatedAt: Date.now() };
 
-      // 更新本地片段列表
+      // 2. 本地物理落盘双轨联动（若已授权本地目录且开启自动落盘）
+      if (localVaultHandle && isAutoLocalVaultEnabled) {
+        writeSnippetToLocalVault(localVaultHandle, updatedSnippet).catch((err) => {
+          console.warn('本地物理落盘失败:', err);
+        });
+      }
+
+      // 3. 更新内存列表与元数据索引
       set((state) => {
         const idx = state.snippets.findIndex((s) => s.path === snippet.path);
         const newSnippets = [...state.snippets];
@@ -196,7 +277,6 @@ export const useAppStore = create<AppStore>((set, get) => ({
           newSnippets.unshift(updatedSnippet);
         }
 
-        // 同步更新元数据索引
         const newMeta: SnippetMetaIndex = {
           version: 1,
           snippets: {
@@ -210,7 +290,6 @@ export const useAppStore = create<AppStore>((set, get) => ({
           },
         };
 
-        // 异步保存元数据索引（不阻塞 UI）
         saveMetaIndex(repoConfig, newMeta).catch(console.error);
 
         return {
@@ -228,7 +307,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   },
 
   deleteSnippet: async (snippet) => {
-    const { repoConfig, metaIndex } = get();
+    const { repoConfig } = get();
     if (!repoConfig) return;
 
     set({ isLoading: true, error: null });
@@ -237,13 +316,10 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
       set((state) => {
         const newSnippets = state.snippets.filter((s) => s.path !== snippet.path);
-
-        // 从元数据索引中移除
         const newMetaSnippets = { ...(state.metaIndex?.snippets || {}) };
         delete newMetaSnippets[snippet.path];
         const newMeta: SnippetMetaIndex = { version: 1, snippets: newMetaSnippets };
 
-        // 异步同步元数据索引
         saveMetaIndex(repoConfig, newMeta).catch(console.error);
 
         return {
@@ -262,16 +338,17 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   toggleStar: async (snippet) => {
     const updatedSnippet = { ...snippet, starred: !snippet.starred };
-    // 乐观更新 UI
     set((state) => {
       const idx = state.snippets.findIndex((s) => s.path === snippet.path);
       if (idx < 0) return state;
       const newSnippets = [...state.snippets];
       newSnippets[idx] = updatedSnippet;
-      return { snippets: newSnippets, selectedSnippet: state.selectedSnippet?.path === snippet.path ? updatedSnippet : state.selectedSnippet };
+      return {
+        snippets: newSnippets,
+        selectedSnippet: state.selectedSnippet?.path === snippet.path ? updatedSnippet : state.selectedSnippet,
+      };
     });
 
-    // 异步更新元数据索引
     const { repoConfig, metaIndex } = get();
     if (repoConfig && metaIndex) {
       const newMeta: SnippetMetaIndex = {
@@ -291,7 +368,6 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   selectSnippet: (snippet) => {
     const { viewMode } = get();
-    // 分屏模式下右侧面板内嵌展示与编辑，无需全屏弹开；网格/列表模式下点击卡片全屏弹开
     set({
       selectedSnippet: snippet,
       isEditorOpen: viewMode === 'split' ? false : !!snippet,
@@ -316,20 +392,55 @@ export const useAppStore = create<AppStore>((set, get) => ({
     });
   },
 
+  openSettingsModal: () => set({ isSettingsModalOpen: true }),
+  closeSettingsModal: () => set({ isSettingsModalOpen: false }),
+
+  setLocalVault: (handle, name) => {
+    try {
+      if (name) localStorage.setItem(STORAGE_KEY_VAULT_NAME, name);
+      else localStorage.removeItem(STORAGE_KEY_VAULT_NAME);
+    } catch {}
+    set({ localVaultHandle: handle, localVaultFolderName: name });
+  },
+
+  unlinkLocalVault: () => {
+    try { localStorage.removeItem(STORAGE_KEY_VAULT_NAME); } catch {}
+    set({ localVaultHandle: null, localVaultFolderName: null });
+  },
+
+  toggleAutoLocalVault: () => {
+    set((state) => {
+      const next = !state.isAutoLocalVaultEnabled;
+      try { localStorage.setItem(STORAGE_KEY_VAULT_AUTO, String(next)); } catch {}
+      return { isAutoLocalVaultEnabled: next };
+    });
+  },
+
   setSearchQuery: (query) => set({ searchQuery: query }),
   setSelectedLanguage: (lang) => set({ selectedLanguage: lang }),
   setSelectedFolder: (folder) => set({ selectedFolder: folder }),
-  toggleStarredOnly: () => set((s) => ({ showStarredOnly: !s.showStarredOnly })),
-  toggleViewMode: () =>
-    set((s) => {
-      const nextMode: Record<'grid' | 'list' | 'split', 'grid' | 'list' | 'split'> = {
-        grid: 'list',
-        list: 'split',
-        split: 'grid',
+  toggleStarredOnly: () => set((state) => ({ showStarredOnly: !state.showStarredOnly })),
+
+  toggleViewMode: () => {
+    set((state) => {
+      let next: 'grid' | 'list' | 'split' = 'grid';
+      if (state.viewMode === 'grid') next = 'list';
+      else if (state.viewMode === 'list') next = 'split';
+      else next = 'grid';
+      return {
+        viewMode: next,
+        isEditorOpen: next === 'split' ? false : state.isEditorOpen,
       };
-      return { viewMode: nextMode[s.viewMode] };
-    }),
-  setViewMode: (mode) => set({ viewMode: mode }),
+    });
+  },
+
+  setViewMode: (mode) => {
+    set((state) => ({
+      viewMode: mode,
+      isEditorOpen: mode === 'split' ? false : state.isEditorOpen,
+    }));
+  },
+
   clearError: () => set({ error: null }),
 
   initialize: async () => {
@@ -344,12 +455,22 @@ export const useAppStore = create<AppStore>((set, get) => ({
         repoConfig: savedConfig,
         username,
         avatarUrl,
+        isLoading: false,
       });
       await get().loadSnippets();
     } catch {
-      // Token 失效，清除本地缓存
       persistConfig(null);
-      set({ isLoading: false, error: '保存的认证信息已失效，请重新登录' });
+      set({
+        isAuthenticated: false,
+        repoConfig: null,
+        isLoading: false,
+      });
     }
   },
 }));
+
+// 挂载到全局 window 对象便于开发环境实机调试走查
+if (typeof window !== 'undefined') {
+  (window as unknown as { __APP_STORE__: typeof useAppStore }).__APP_STORE__ = useAppStore;
+}
+

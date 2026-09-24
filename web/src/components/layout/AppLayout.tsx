@@ -20,6 +20,7 @@ import { getLanguageColor } from '@/utils/language';
 import ThemeToggle from '@/components/common/ThemeToggle';
 import SnippetList from '@/components/snippet/SnippetList';
 import SnippetEditor from '@/components/snippet/SnippetEditor';
+import SettingsSyncModal from '@/components/settings/SettingsSyncModal';
 
 export default function AppLayout() {
   const isEditorOpen = useAppStore((s) => s.isEditorOpen);
@@ -46,6 +47,8 @@ export default function AppLayout() {
   const loadSnippets = useAppStore((s) => s.loadSnippets);
   const logout = useAppStore((s) => s.logout);
   const clearError = useAppStore((s) => s.clearError);
+  const openSettingsModal = useAppStore((s) => s.openSettingsModal);
+  const localVaultFolderName = useAppStore((s) => s.localVaultFolderName);
 
   // ── 界面缩放与 4K 高分屏偏好管理 ──
   const [uiScale, setUiScale] = useState<string>(() => {
@@ -226,28 +229,53 @@ export default function AppLayout() {
           </div>
         )}
 
-        {/* 底部用户区域 */}
+        {/* 底部用户区域与双轨状态指示 */}
         <div className="mt-auto border-t border-default-200 p-3 dark:border-default-100">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 min-w-0">
-              <Avatar src={avatarUrl} size="sm" name={username} />
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-medium truncate">{username}</p>
-                <p className="text-[0.72rem] text-default-400 truncate">
-                  {repoConfig?.owner}/{repoConfig?.repo}
-                </p>
+            <button
+              type="button"
+              onClick={openSettingsModal}
+              className="flex items-center gap-2 min-w-0 flex-1 p-1 rounded-xl hover:bg-default-100 dark:hover:bg-default-50/10 text-left transition-colors cursor-pointer group"
+              title="打开设置与同步中心"
+            >
+              <div className="relative shrink-0">
+                <Avatar src={avatarUrl} size="sm" name={username} />
+                <span
+                  className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-success ring-2 ring-content1"
+                  title="云端 Git 仓库在线"
+                />
               </div>
-            </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <p className="text-xs font-semibold truncate group-hover:text-primary transition-colors">{username}</p>
+                </div>
+                <div className="flex items-center gap-1 text-[0.68rem] text-default-400 truncate">
+                  <span className="truncate">{repoConfig?.owner}/{repoConfig?.repo}</span>
+                  {localVaultFolderName && (
+                    <span className="shrink-0 px-1 py-0.2 rounded bg-primary/10 text-primary font-mono text-[0.6rem]" title={`已挂载本地目录: ${localVaultFolderName}`}>
+                      📁 {localVaultFolderName}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </button>
             <Dropdown>
               <DropdownTrigger>
-                <Button isIconOnly variant="light" size="sm">
+                <Button isIconOnly variant="light" size="sm" aria-label="设置菜单">
                   <Settings className="h-4 w-4 text-default-400" />
                 </Button>
               </DropdownTrigger>
               <DropdownMenu placement="top-end" aria-label="设置菜单">
                 <DropdownItem
+                  key="settings"
+                  startContent={<Settings className="h-4 w-4 text-primary" />}
+                  onPress={openSettingsModal}
+                >
+                  设置与同步中心
+                </DropdownItem>
+                <DropdownItem
                   key="logout"
-                  startContent={<LogOut className="h-4 w-4" />}
+                  startContent={<LogOut className="h-4 w-4 text-danger" />}
                   color="danger"
                   onPress={logout}
                 >
@@ -385,6 +413,18 @@ export default function AppLayout() {
               </Button>
             </Tooltip>
 
+            <Tooltip content="设置与同步中心 (Git & 本地总线)">
+              <Button
+                id="btn-top-settings"
+                isIconOnly
+                variant="light"
+                size="sm"
+                onPress={openSettingsModal}
+              >
+                <Settings className="h-4 w-4 text-default-400 hover:text-default-700 dark:hover:text-default-200" />
+              </Button>
+            </Tooltip>
+
             <ThemeToggle />
           </div>
         </header>
@@ -469,6 +509,9 @@ export default function AppLayout() {
           </div>
         )}
       </main>
+
+      {/* ── 设置与同步中心双轨模态框 ── */}
+      <SettingsSyncModal />
     </div>
   );
 }

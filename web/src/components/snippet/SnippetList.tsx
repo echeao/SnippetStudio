@@ -33,7 +33,8 @@ export default function SnippetList() {
         (s) =>
           s.title.toLowerCase().includes(q) ||
           s.content.toLowerCase().includes(q) ||
-          s.tags.toLowerCase().includes(q)
+          (typeof s.tags === 'string' && s.tags.toLowerCase().includes(q)) ||
+          (Array.isArray(s.tags) && (s.tags as string[]).some((t) => String(t).toLowerCase().includes(q)))
       );
     }
 
@@ -89,7 +90,7 @@ export default function SnippetList() {
       <div className="grid grid-cols-[repeat(auto-fill,minmax(21.5rem,1fr))] gap-5 max-w-[2600px]">
         {filteredSnippets.map((snippet) => (
           <SnippetCard
-            key={snippet.path}
+            key={snippet.path || snippet.title}
             snippet={snippet}
             isSelected={selectedSnippet?.path === snippet.path}
           />
@@ -103,7 +104,7 @@ export default function SnippetList() {
     <div className={`flex flex-col gap-2 ${viewMode === 'list' ? 'max-w-[1400px]' : ''}`}>
       {filteredSnippets.map((snippet) => (
         <SnippetDenseRow
-          key={snippet.path}
+          key={snippet.path || snippet.title}
           snippet={snippet}
           isSelected={selectedSnippet?.path === snippet.path}
           compact={viewMode === 'split'}

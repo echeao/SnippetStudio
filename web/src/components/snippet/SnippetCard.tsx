@@ -158,18 +158,25 @@ export default function SnippetCard({ snippet, isSelected = false }: SnippetCard
         </div>
 
         {/* 标签栏（若存在） */}
-        {snippet.tags && (
-          <div className="mb-3 flex flex-wrap gap-1.5">
-            {snippet.tags.split(',').filter(Boolean).slice(0, 3).map((tag) => (
-              <span
-                key={tag}
-                className="inline-flex items-center rounded-md bg-slate-100 dark:bg-slate-800/80 px-2 py-0.5 text-[0.72rem] font-medium text-slate-600 dark:text-slate-400 border border-slate-200/50 dark:border-slate-700/50"
-              >
-                #{tag.trim()}
-              </span>
-            ))}
-          </div>
-        )}
+        {(() => {
+          const tagList: string[] = Array.isArray(snippet.tags)
+            ? (snippet.tags as string[])
+            : typeof snippet.tags === 'string'
+            ? (snippet.tags as string).split(',').map((t) => t.trim()).filter(Boolean)
+            : [];
+          return tagList.length > 0 ? (
+            <div className="mb-3 flex flex-wrap gap-1.5">
+              {tagList.slice(0, 3).map((tag: string) => (
+                <span
+                  key={tag}
+                  className="inline-flex items-center rounded-md bg-slate-100 dark:bg-slate-800/80 px-2 py-0.5 text-[0.72rem] font-medium text-slate-600 dark:text-slate-400 border border-slate-200/50 dark:border-slate-700/50"
+                >
+                  #{tag}
+                </span>
+              ))}
+            </div>
+          ) : null;
+        })()}
       </div>
 
       {/* 底部元信息栏 */}

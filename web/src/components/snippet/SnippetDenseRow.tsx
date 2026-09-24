@@ -140,11 +140,18 @@ export default function SnippetDenseRow({
             </>
           )}
 
-          {snippet.tags && (
-            <span className="hidden xl:inline-block truncate text-slate-500 dark:text-slate-600">
-              #{snippet.tags.split(',')[0]?.trim()}
-            </span>
-          )}
+          {(() => {
+            const tagList = Array.isArray(snippet.tags)
+              ? snippet.tags
+              : typeof snippet.tags === 'string'
+              ? snippet.tags.split(',').map((t) => t.trim()).filter(Boolean)
+              : [];
+            return tagList.length > 0 ? (
+              <span className="hidden xl:inline-block truncate text-slate-500 dark:text-slate-600">
+                #{tagList[0]}
+              </span>
+            ) : null;
+          })()}
         </div>
       </div>
     );
@@ -199,22 +206,25 @@ export default function SnippetDenseRow({
           </span>
         )}
 
-        {snippet.tags && (
-          <div className="flex items-center gap-1.5 overflow-hidden shrink min-w-0">
-            {snippet.tags
-              .split(',')
-              .filter(Boolean)
-              .slice(0, 3)
-              .map((tag) => (
+        {(() => {
+          const tagList: string[] = Array.isArray(snippet.tags)
+            ? (snippet.tags as string[])
+            : typeof snippet.tags === 'string'
+            ? (snippet.tags as string).split(',').map((t) => t.trim()).filter(Boolean)
+            : [];
+          return tagList.length > 0 ? (
+            <div className="flex items-center gap-1.5 overflow-hidden shrink min-w-0">
+              {tagList.slice(0, 3).map((tag: string) => (
                 <span
                   key={tag}
                   className="text-[0.72rem] text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800/80 px-2 py-0.5 rounded truncate"
                 >
-                  #{tag.trim()}
+                  #{tag}
                 </span>
               ))}
-          </div>
-        )}
+            </div>
+          ) : null;
+        })()}
       </div>
 
       {/* 右侧：行数 + 更新时间 + 复制快捷操作 */}
