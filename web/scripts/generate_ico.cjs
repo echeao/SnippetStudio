@@ -8,11 +8,11 @@
 const fs = require('fs');
 const path = require('path');
 
-const pngPath = path.resolve(__dirname, '../public/pwa-192x192.png');
+const pngPath = path.resolve(__dirname, '../public/pwa-256x256.png');
 const icoPath = path.resolve(__dirname, '../public/app.ico');
 
 if (!fs.existsSync(pngPath)) {
-  console.error('未找到 pwa-192x192.png，请先运行 generate_pwa_icons.cjs');
+  console.error('未找到 pwa-256x256.png，请先运行 generate_pwa_icons.cjs');
   process.exit(1);
 }
 
