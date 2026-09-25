@@ -43,6 +43,8 @@ export default function SettingsSyncModal() {
   const localVaultHandle = useAppStore((s) => s.localVaultHandle);
   const isAutoLocalVaultEnabled = useAppStore((s) => s.isAutoLocalVaultEnabled);
 
+  const isAuthenticated = useAppStore((s) => s.isAuthenticated);
+  const login = useAppStore((s) => s.login);
   const loadSnippets = useAppStore((s) => s.loadSnippets);
   const updateRepoConfig = useAppStore((s) => s.updateRepoConfig);
   const setLocalVault = useAppStore((s) => s.setLocalVault);
@@ -57,7 +59,16 @@ export default function SettingsSyncModal() {
   const [isExportingVault, setIsExportingVault] = useState(false);
   const [vaultNotice, setVaultNotice] = useState<string | null>(null);
 
-  // ── Git 配置表单与高级抽屉展开状态 ──
+  // ── 初次绑定 GitHub 仓库表单状态（未连接模式） ──
+  const [connectToken, setConnectToken] = useState('');
+  const [connectOwner, setConnectOwner] = useState('');
+  const [connectRepo, setConnectRepo] = useState('snippet-studio-vault');
+  const [connectBranch, setConnectBranch] = useState('main');
+  const [isConnecting, setIsConnecting] = useState(false);
+  const [connectError, setConnectError] = useState<string | null>(null);
+  const [showTokenHelp, setShowTokenHelp] = useState(false);
+
+  // ── Git 配置表单与高级抽屉展开状态（已连接模式） ──
   const [isCredentialsOpen, setIsCredentialsOpen] = useState(false);
   const [branchInput, setBranchInput] = useState(repoConfig?.branch || 'main');
   const [tokenInput, setTokenInput] = useState(repoConfig?.token || '');
@@ -145,6 +156,41 @@ export default function SettingsSyncModal() {
       // 错误由 store 统一捕获
     } finally {
       setIsSyncing(false);
+    }
+  };
+
+  /** 处理初次或重新绑定连接 GitHub 仓库 */
+  const handleConnectRepo = async () => {
+    if (!connectToken.trim()) {
+      setConnectError('请输入 GitHub Personal Access Token (PAT)');
+      return;
+    }
+    if (!connectOwner.trim()) {
+      setConnectError('请输入 GitHub 仓库所有者（用户名或组织名）');
+      return;
+    }
+    if (!connectRepo.trim()) {
+      setConnectError('请输入目标存储仓库名称');
+      return;
+    }
+
+    setIsConnecting(true);
+    setConnectError(null);
+    try {
+      await login(
+        connectToken.trim(),
+        connectOwner.trim(),
+        connectRepo.trim(),
+        connectBranch.trim() || 'main'
+      );
+      setBranchInput(connectBranch.trim() || 'main');
+      setTokenInput(connectToken.trim());
+      setSyncSuccessMsg('GitHub 仓库连接成功，已开启双向云端漫游！');
+      setTimeout(() => setSyncSuccessMsg(null), 3000);
+    } catch (e: unknown) {
+      setConnectError(e instanceof Error ? e.message : '连接 GitHub 失败，请核对 Token 权限与仓库信息');
+    } finally {
+      setIsConnecting(false);
     }
   };
 
@@ -290,195 +336,330 @@ export default function SettingsSyncModal() {
           {/* ════════ Tab 1: Git 云端中枢 ════════ */}
           {activeTab === 'git' && (
             <div className="space-y-4">
-              {/* Git 拓扑节点管道卡片 (Git Pipeline Card) */}
-              <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-gradient-to-b from-slate-50/80 to-white dark:from-white/[0.04] dark:to-transparent dark:border-white/8 p-5 shadow-xs">
-                {/* 装饰性极光光斑 */}
-                <div className="pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full bg-blue-500/10 blur-2xl" />
-
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    {/* GitHub 头像或官方徽标 */}
-                    <div className="relative">
-                      {avatarUrl ? (
-                        <img
-                          src={avatarUrl}
-                          alt={username}
-                          className="h-11 w-11 rounded-2xl object-cover ring-2 ring-blue-500/30"
-                        />
-                      ) : (
-                        <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
-                          <Cloud className="h-6 w-6" />
+              {!isAuthenticated || !repoConfig ? (
+                /* ── 未连接状态：引导录入与绑定 GitHub 仓库 ── */
+                <div className="space-y-4">
+                  {/* Hero 卡片 */}
+                  <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-gradient-to-b from-slate-50/80 to-white dark:from-white/[0.04] dark:to-transparent dark:border-white/8 p-5 shadow-xs">
+                    <div className="pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full bg-blue-500/10 blur-2xl" />
+                    <div className="flex items-start gap-3.5">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-blue-500/10 text-blue-600 dark:text-blue-400 ring-1 ring-blue-500/20">
+                        <Cloud className="h-6 w-6" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                            连接 GitHub 仓库 · 开启云端漫游
+                          </h3>
+                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[0.65rem] font-bold text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                            离线工作模式
+                          </span>
                         </div>
-                      )}
-                      <span className="absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                        <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-emerald-500 border-2 border-white dark:border-slate-900" />
-                      </span>
+                        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                          当前为纯本地免登录模式，所有新建和编辑的代码片段均安全存留在本地。绑定 GitHub 仓库后，即可与手机端保持双向自动漫游与版本安全备份。
+                        </p>
+                      </div>
                     </div>
+                  </div>
 
-                    <div>
+                  {/* 凭据与仓库配置卡片 */}
+                  <div className="rounded-2xl border border-slate-200/80 dark:border-white/8 bg-white/60 dark:bg-white/[0.02] p-5 space-y-4">
+                    <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <span className="font-mono text-sm font-bold text-slate-900 dark:text-slate-100 tracking-tight">
-                          {repoConfig?.owner} / {repoConfig?.repo}
-                        </span>
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[0.65rem] font-bold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                          已互联
-                        </span>
+                        <Lock className="h-4 w-4 text-blue-500" />
+                        <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                          GitHub 鉴权与目标仓库配对
+                        </h4>
                       </div>
-                      <div className="mt-1 flex items-center gap-2 text-xs text-slate-400">
-                        <span className="flex items-center gap-1 font-mono text-[0.72rem] bg-slate-100 dark:bg-white/5 px-2 py-0.5 rounded-md text-slate-600 dark:text-slate-300">
-                          <GitBranch className="h-3 w-3 text-blue-500" />
-                          {repoConfig?.branch}
-                        </span>
-                        <span>·</span>
-                        <span className="text-[0.72rem]">上次同步：{formatLastSync(lastSyncTime)}</span>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowTokenHelp(!showTokenHelp)}
+                        className="text-[0.72rem] text-blue-500 hover:text-blue-600 dark:hover:text-blue-400 font-medium cursor-pointer"
+                      >
+                        {showTokenHelp ? '收起 Token 指南' : '如何获取 Token？'}
+                      </button>
                     </div>
-                  </div>
 
-                  {/* 同步动作按钮 */}
-                  <Button
-                    size="sm"
-                    color="primary"
-                    className="crystal-press font-semibold shadow-md shadow-blue-500/15 rounded-xl"
-                    startContent={<RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />}
-                    onPress={handleSyncCloud}
-                    isLoading={isSyncing}
-                  >
-                    立即全量同步
-                  </Button>
-                </div>
+                    {showTokenHelp && (
+                      <div className="rounded-xl bg-slate-100/80 dark:bg-white/[0.04] p-3.5 text-xs text-slate-600 dark:text-slate-300 space-y-1.5 border border-slate-200/60 dark:border-white/6">
+                        <p className="font-semibold text-slate-900 dark:text-white">获取个人访问令牌 (PAT) 步骤：</p>
+                        <ol className="list-decimal pl-4 space-y-1 text-[0.72rem] text-slate-500 dark:text-slate-400">
+                          <li>进入 GitHub 网页 → 点击右上角头像 → Settings</li>
+                          <li>拉到底部进入 Developer Settings → Personal access tokens → Tokens (classic)</li>
+                          <li>点击 Generate new token，勾选核心的 <code className="bg-slate-200 dark:bg-white/10 px-1 rounded text-blue-500 font-mono">repo</code> 权限</li>
+                          <li>生成后复制以 <code className="font-mono text-emerald-500">ghp_</code> 开头的 Token 粘贴至下方</li>
+                        </ol>
+                      </div>
+                    )}
 
-                {syncSuccessMsg && (
-                  <div className="mt-3.5 flex items-center gap-2 text-xs text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 p-2.5 rounded-xl border border-emerald-500/20 animate-fade-in">
-                    <CheckCircle2 className="h-4 w-4 shrink-0" />
-                    <span>{syncSuccessMsg}</span>
-                  </div>
-                )}
-              </div>
-
-              {/* 凭据与分支高级设置（可折叠抽屉） */}
-              <div className="rounded-2xl border border-slate-200/70 dark:border-white/6 bg-slate-50/40 dark:bg-white/[0.02] overflow-hidden transition-all">
-                <button
-                  type="button"
-                  onClick={() => setIsCredentialsOpen(!isCredentialsOpen)}
-                  className="w-full flex items-center justify-between px-4.5 py-3 text-left hover:bg-slate-100/60 dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center gap-2">
-                    <Lock className="h-4 w-4 text-slate-400" />
-                    <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                      高级设置：目标分支与访问令牌 (PAT)
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5 text-xs text-slate-400">
-                    <span className="text-[0.72rem]">{isCredentialsOpen ? '收起配置' : '修改配置'}</span>
-                    {isCredentialsOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                  </div>
-                </button>
-
-                {isCredentialsOpen && (
-                  <div className="border-t border-slate-200/60 dark:border-white/6 p-4.5 space-y-3.5 bg-white/60 dark:bg-black/20">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      <Input
-                        size="sm"
-                        label="目标分支 (Branch)"
-                        placeholder="如 main 或 dev"
-                        value={branchInput}
-                        onValueChange={setBranchInput}
-                        description="切换后将自动拉取该分支最新代码"
-                      />
-
+                    <div className="space-y-3">
                       <div className="relative">
                         <Input
                           size="sm"
                           label="Personal Access Token (PAT)"
+                          placeholder="ghp_xxxxxxxxxxxxxxxx"
                           type={isTokenVisible ? 'text' : 'password'}
-                          value={tokenInput}
-                          onValueChange={setTokenInput}
-                          description="仅密文保存在本地浏览器沙箱"
+                          value={connectToken}
+                          onValueChange={(v) => { setConnectToken(v); setConnectError(null); }}
+                          description="凭证密文存储在浏览器本地沙箱，绝不上报任何三方服务器"
+                          isRequired
                         />
                         <button
                           type="button"
                           onClick={() => setIsTokenVisible(!isTokenVisible)}
-                          className="absolute right-3 top-8 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                          className="absolute right-3 top-8 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
                         >
                           {isTokenVisible ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                         </button>
                       </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <Input
+                          size="sm"
+                          label="仓库所有者 (Owner)"
+                          placeholder="你的 GitHub 用户名"
+                          value={connectOwner}
+                          onValueChange={(v) => { setConnectOwner(v); setConnectError(null); }}
+                          startContent={<span className="text-[0.72rem] text-slate-400">github.com/</span>}
+                          isRequired
+                        />
+
+                        <Input
+                          size="sm"
+                          label="仓库名称 (Repo)"
+                          placeholder="如 snippet-studio-vault"
+                          value={connectRepo}
+                          onValueChange={(v) => { setConnectRepo(v); setConnectError(null); }}
+                          isRequired
+                        />
+                      </div>
+
+                      <Input
+                        size="sm"
+                        label="同步分支 (Branch)"
+                        placeholder="main"
+                        value={connectBranch}
+                        onValueChange={setConnectBranch}
+                        startContent={<GitBranch className="h-3.5 w-3.5 text-slate-400" />}
+                      />
                     </div>
 
-                    {configError && (
-                      <div className="flex items-center gap-1.5 text-xs text-rose-500 bg-rose-500/10 p-2.5 rounded-xl border border-rose-500/20">
+                    {connectError && (
+                      <div className="flex items-center gap-2 text-xs text-rose-500 bg-rose-500/10 p-3 rounded-xl border border-rose-500/20">
                         <AlertCircle className="h-4 w-4 shrink-0" />
-                        <span>{configError}</span>
-                      </div>
-                    )}
-
-                    {configSuccess && (
-                      <div className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 p-2.5 rounded-xl border border-emerald-500/20">
-                        <Check className="h-4 w-4 shrink-0" />
-                        <span>仓库分支与凭证已更新并校验通过！</span>
+                        <span>{connectError}</span>
                       </div>
                     )}
 
                     <div className="flex justify-end pt-1">
                       <Button
-                        size="sm"
+                        size="md"
                         color="primary"
-                        onPress={handleSaveGitConfig}
-                        isLoading={isUpdatingConfig}
-                        isDisabled={isUpdatingConfig}
-                        className="rounded-xl font-semibold"
+                        onPress={handleConnectRepo}
+                        isLoading={isConnecting}
+                        isDisabled={isConnecting || !connectToken.trim() || !connectOwner.trim() || !connectRepo.trim()}
+                        className="rounded-xl font-bold shadow-md shadow-blue-500/20 px-6 cursor-pointer"
+                        startContent={!isConnecting && <Cloud className="h-4 w-4" />}
                       >
-                        保存并应用配置
+                        {isConnecting ? '正在校验并连接 GitHub...' : '立即验证并连接仓库'}
                       </Button>
                     </div>
                   </div>
-                )}
-              </div>
-
-              {/* 危险区：克制优雅的登出防护条 */}
-              <div className="flex items-center justify-between rounded-xl px-4 py-3 bg-slate-100/50 dark:bg-white/[0.02] border border-slate-200/50 dark:border-white/5">
-                <div>
-                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    当前账号：<span className="font-mono text-blue-500">{username}</span>
-                  </p>
-                  <p className="text-[0.68rem] text-slate-400">
-                    如需切换 GitHub 账号或重新配对仓库，可断开当前连接
-                  </p>
                 </div>
-                {isConfirmingLogout ? (
-                  <div className="flex items-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="light"
-                      className="rounded-lg text-xs"
-                      onPress={() => setIsConfirmingLogout(false)}
-                    >
-                      取消
-                    </Button>
-                    <Button
-                      size="sm"
-                      color="danger"
-                      className="rounded-lg text-xs font-semibold"
-                      onPress={logout}
-                    >
-                      确认断开并退出
-                    </Button>
+              ) : (
+                /* ── 已连接状态：拓扑管道卡片 + 高级修改抽屉 + 登出 ── */
+                <>
+                  {/* Git 拓扑节点管道卡片 (Git Pipeline Card) */}
+                  <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-gradient-to-b from-slate-50/80 to-white dark:from-white/[0.04] dark:to-transparent dark:border-white/8 p-5 shadow-xs">
+                    {/* 装饰性极光光斑 */}
+                    <div className="pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full bg-blue-500/10 blur-2xl" />
+
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="flex items-center gap-3">
+                        {/* GitHub 头像或官方徽标 */}
+                        <div className="relative">
+                          {avatarUrl ? (
+                            <img
+                              src={avatarUrl}
+                              alt={username}
+                              className="h-11 w-11 rounded-2xl object-cover ring-2 ring-blue-500/30"
+                            />
+                          ) : (
+                            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                              <Cloud className="h-6 w-6" />
+                            </div>
+                          )}
+                          <span className="absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5">
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                            <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-emerald-500 border-2 border-white dark:border-slate-900" />
+                          </span>
+                        </div>
+
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-sm font-bold text-slate-900 dark:text-slate-100 tracking-tight">
+                              {repoConfig?.owner} / {repoConfig?.repo}
+                            </span>
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[0.65rem] font-bold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                              已互联
+                            </span>
+                          </div>
+                          <div className="mt-1 flex items-center gap-2 text-xs text-slate-400">
+                            <span className="flex items-center gap-1 font-mono text-[0.72rem] bg-slate-100 dark:bg-white/5 px-2 py-0.5 rounded-md text-slate-600 dark:text-slate-300">
+                              <GitBranch className="h-3 w-3 text-blue-500" />
+                              {repoConfig?.branch}
+                            </span>
+                            <span>·</span>
+                            <span className="text-[0.72rem]">上次同步：{formatLastSync(lastSyncTime)}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* 同步动作按钮 */}
+                      <Button
+                        size="sm"
+                        color="primary"
+                        className="crystal-press font-semibold shadow-md shadow-blue-500/15 rounded-xl cursor-pointer"
+                        startContent={<RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />}
+                        onPress={handleSyncCloud}
+                        isLoading={isSyncing}
+                      >
+                        立即全量同步
+                      </Button>
+                    </div>
+
+                    {syncSuccessMsg && (
+                      <div className="mt-3.5 flex items-center gap-2 text-xs text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 p-2.5 rounded-xl border border-emerald-500/20 animate-fade-in">
+                        <CheckCircle2 className="h-4 w-4 shrink-0" />
+                        <span>{syncSuccessMsg}</span>
+                      </div>
+                    )}
                   </div>
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="flat"
-                    color="danger"
-                    className="crystal-press rounded-xl text-xs font-semibold"
-                    startContent={<LogOut className="h-3.5 w-3.5" />}
-                    onPress={() => setIsConfirmingLogout(true)}
-                  >
-                    断开 GitHub 连接
-                  </Button>
-                )}
-              </div>
+
+                  {/* 凭据与分支高级设置（可折叠抽屉） */}
+                  <div className="rounded-2xl border border-slate-200/70 dark:border-white/6 bg-slate-50/40 dark:bg-white/[0.02] overflow-hidden transition-all">
+                    <button
+                      type="button"
+                      onClick={() => setIsCredentialsOpen(!isCredentialsOpen)}
+                      className="w-full flex items-center justify-between px-4.5 py-3 text-left hover:bg-slate-100/60 dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2">
+                        <Lock className="h-4 w-4 text-slate-400" />
+                        <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                          高级设置：目标分支与访问令牌 (PAT)
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-xs text-slate-400">
+                        <span className="text-[0.72rem]">{isCredentialsOpen ? '收起配置' : '修改配置'}</span>
+                        {isCredentialsOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                      </div>
+                    </button>
+
+                    {isCredentialsOpen && (
+                      <div className="border-t border-slate-200/60 dark:border-white/6 p-4.5 space-y-3.5 bg-white/60 dark:bg-black/20">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          <Input
+                            size="sm"
+                            label="目标分支 (Branch)"
+                            placeholder="如 main 或 dev"
+                            value={branchInput}
+                            onValueChange={setBranchInput}
+                            description="切换后将自动拉取该分支最新代码"
+                          />
+
+                          <div className="relative">
+                            <Input
+                              size="sm"
+                              label="Personal Access Token (PAT)"
+                              type={isTokenVisible ? 'text' : 'password'}
+                              value={tokenInput}
+                              onValueChange={setTokenInput}
+                              description="仅密文保存在本地浏览器沙箱"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setIsTokenVisible(!isTokenVisible)}
+                              className="absolute right-3 top-8 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                            >
+                              {isTokenVisible ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                            </button>
+                          </div>
+                        </div>
+
+                        {configError && (
+                          <div className="flex items-center gap-1.5 text-xs text-rose-500 bg-rose-500/10 p-2.5 rounded-xl border border-rose-500/20">
+                            <AlertCircle className="h-4 w-4 shrink-0" />
+                            <span>{configError}</span>
+                          </div>
+                        )}
+
+                        {configSuccess && (
+                          <div className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 p-2.5 rounded-xl border border-emerald-500/20">
+                            <Check className="h-4 w-4 shrink-0" />
+                            <span>仓库分支与凭证已更新并校验通过！</span>
+                          </div>
+                        )}
+
+                        <div className="flex justify-end pt-1">
+                          <Button
+                            size="sm"
+                            color="primary"
+                            onPress={handleSaveGitConfig}
+                            isLoading={isUpdatingConfig}
+                            isDisabled={isUpdatingConfig}
+                            className="rounded-xl font-semibold cursor-pointer"
+                          >
+                            保存并应用配置
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 危险区：克制优雅的登出防护条 */}
+                  <div className="flex items-center justify-between rounded-xl px-4 py-3 bg-slate-100/50 dark:bg-white/[0.02] border border-slate-200/50 dark:border-white/5">
+                    <div>
+                      <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        当前账号：<span className="font-mono text-blue-500">{username}</span>
+                      </p>
+                      <p className="text-[0.68rem] text-slate-400">
+                        如需切换 GitHub 账号或重新配对仓库，可断开当前连接
+                      </p>
+                    </div>
+                    {isConfirmingLogout ? (
+                      <div className="flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="light"
+                          className="rounded-lg text-xs cursor-pointer"
+                          onPress={() => setIsConfirmingLogout(false)}
+                        >
+                          取消
+                        </Button>
+                        <Button
+                          size="sm"
+                          color="danger"
+                          className="rounded-lg text-xs font-semibold cursor-pointer"
+                          onPress={logout}
+                        >
+                          确认断开并退出
+                        </Button>
+                      </div>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="flat"
+                        color="danger"
+                        className="crystal-press rounded-xl text-xs font-semibold cursor-pointer"
+                        startContent={<LogOut className="h-3.5 w-3.5" />}
+                        onPress={() => setIsConfirmingLogout(true)}
+                      >
+                        断开 GitHub 连接
+                      </Button>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           )}
 

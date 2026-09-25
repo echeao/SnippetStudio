@@ -1,29 +1,22 @@
 /**
  * ========================================
  * 应用根组件
- * 根据认证状态切换 Token 配置向导 / 主应用界面
+ * 启动时初始化状态并直接挂载主应用界面，支持纯本地离线使用与后续按需云端同步
  * ========================================
  */
 
 import { useEffect } from 'react';
 import { useAppStore } from '@/stores/appStore';
-import TokenSetup from '@/components/setup/TokenSetup';
 import AppLayout from '@/components/layout/AppLayout';
 
 export default function App() {
-  const isAuthenticated = useAppStore((s) => s.isAuthenticated);
   const initialize = useAppStore((s) => s.initialize);
 
-  /** 应用启动时尝试从 localStorage 恢复已保存的认证状态 */
+  /** 应用启动时尝试恢复已保存的配置与本地代码片段 */
   useEffect(() => {
     initialize();
   }, [initialize]);
 
-  // 未登录时显示 Token 配置向导
-  if (!isAuthenticated) {
-    return <TokenSetup />;
-  }
-
-  // 已登录时显示主应用界面
+  // 对标手机端：即使未配置 GitHub 令牌，也直接渲染主界面，允许本地离线使用，后续可在设置中自由配置
   return <AppLayout />;
 }

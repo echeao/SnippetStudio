@@ -13,7 +13,7 @@ import {
 } from '@/components/ui';
 import {
   Plus, Search, Star, LayoutGrid, List, RefreshCw,
-  LogOut, Settings, FolderOpen, Code2, Columns2, Terminal, ZoomIn,
+  LogOut, Settings, FolderOpen, Code2, Columns2, Terminal, ZoomIn, Cloud,
 } from 'lucide-react';
 import { useAppStore } from '@/stores/appStore';
 import { getLanguageColor } from '@/utils/language';
@@ -24,6 +24,7 @@ import SettingsSyncModal from '@/components/settings/SettingsSyncModal';
 import MoveToFolderModal from '@/components/snippet/MoveToFolderModal';
 
 export default function AppLayout() {
+  const isAuthenticated = useAppStore((s) => s.isAuthenticated);
   const isEditorOpen = useAppStore((s) => s.isEditorOpen);
   const selectedSnippet = useAppStore((s) => s.selectedSnippet);
   const isCreating = useAppStore((s) => s.isCreating);
@@ -318,18 +319,32 @@ export default function AppLayout() {
               title="打开设置与同步中心"
             >
               <div className="relative shrink-0">
-                <Avatar src={avatarUrl} size="sm" name={username} className="ring-1 ring-white/20" />
+                {isAuthenticated && avatarUrl ? (
+                  <Avatar src={avatarUrl} size="sm" name={username} className="ring-1 ring-white/20" />
+                ) : (
+                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-200/70 dark:bg-white/10 text-slate-500 dark:text-slate-300 ring-1 ring-white/10">
+                    <Cloud className="h-4 w-4 text-blue-500" />
+                  </div>
+                )}
                 <span
-                  className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-black shadow-[0_0_8px_rgba(16,185,129,0.8)]"
-                  title="云端 Git 仓库在线"
+                  className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-white dark:ring-slate-900 ${
+                    isAuthenticated
+                      ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]'
+                      : 'bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.8)]'
+                  }`}
+                  title={isAuthenticated ? '云端 Git 仓库在线' : '本地离线模式 (点击配置 GitHub 令牌)'}
                 />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
-                  <p className="text-xs font-semibold truncate group-hover:text-blue-500 dark:group-hover:text-blue-400 transition-colors">{username}</p>
+                  <p className="text-xs font-semibold truncate group-hover:text-blue-500 dark:group-hover:text-blue-400 transition-colors">
+                    {isAuthenticated ? username : '本地离线工作区'}
+                  </p>
                 </div>
                 <div className="flex items-center gap-1 text-[0.68rem] text-slate-400 dark:text-slate-500 truncate">
-                  <span className="truncate">{repoConfig?.owner}/{repoConfig?.repo}</span>
+                  <span className="truncate">
+                    {isAuthenticated && repoConfig ? `${repoConfig.owner}/${repoConfig.repo}` : '未连接 · 点击配置令牌'}
+                  </span>
                   {localVaultFolderName && (
                     <span className="shrink-0 px-1 py-0.2 rounded bg-blue-500/15 text-blue-400 font-mono text-[0.6rem] border border-blue-500/30" title={`已挂载本地目录: ${localVaultFolderName}`}>
                       📁 {localVaultFolderName}
@@ -352,14 +367,24 @@ export default function AppLayout() {
                 >
                   设置与同步中心
                 </DropdownItem>
-                <DropdownItem
-                  key="logout"
-                  startContent={<LogOut className="h-4 w-4 text-rose-500" />}
-                  color="danger"
-                  onPress={logout}
-                >
-                  退出登录
-                </DropdownItem>
+                {isAuthenticated ? (
+                  <DropdownItem
+                    key="logout"
+                    startContent={<LogOut className="h-4 w-4 text-rose-500" />}
+                    color="danger"
+                    onPress={logout}
+                  >
+                    断开 GitHub
+                  </DropdownItem>
+                ) : (
+                  <DropdownItem
+                    key="login"
+                    startContent={<Cloud className="h-4 w-4 text-blue-500" />}
+                    onPress={openSettingsModal}
+                  >
+                    连接 GitHub 仓库
+                  </DropdownItem>
+                )}
               </DropdownMenu>
             </Dropdown>
           </div>
@@ -487,13 +512,19 @@ export default function AppLayout() {
               </DropdownMenu>
             </Dropdown>
 
-            <Tooltip content="从 GitHub 同步刷新">
+            <Tooltip content={isAuthenticated ? '从 GitHub 云端同步刷新' : '本地离线模式 (点击配置 GitHub 令牌)'}>
               <Button
                 isIconOnly
                 variant="light"
                 size="sm"
                 className="crystal-press rounded-xl"
-                onPress={loadSnippets}
+                onPress={() => {
+                  if (isAuthenticated) {
+                    loadSnippets();
+                  } else {
+                    openSettingsModal();
+                  }
+                }}
                 isLoading={isLoading}
               >
                 <RefreshCw className={`h-4 w-4 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 ${isLoading ? 'animate-spin' : ''}`} />
