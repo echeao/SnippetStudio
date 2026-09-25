@@ -82,6 +82,75 @@ export default function AppLayout() {
     }
   }, [uiScale]);
 
+  // ── 左侧边栏宽度与跨界平滑拖拽管理 ──
+  const DEFAULT_SIDEBAR_WIDTH = 256; // 默认标准黄金宽度 256px (对应 w-64)
+  const MIN_SIDEBAR_WIDTH = 180; // 最小宽度 180px，防止导航与操作严重拥挤
+  const MAX_SIDEBAR_WIDTH = 520; // 最大宽度上限 520px
+
+  const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
+    try {
+      const saved = localStorage.getItem('snippet-studio-sidebar-width');
+      if (saved) {
+        const num = Number(saved);
+        if (!isNaN(num) && num >= MIN_SIDEBAR_WIDTH && num <= MAX_SIDEBAR_WIDTH) {
+          return num;
+        }
+      }
+    } catch { /* 忽略本地存储访问异常 */ }
+    return DEFAULT_SIDEBAR_WIDTH;
+  });
+
+  const [isDraggingSidebar, setIsDraggingSidebar] = useState(false);
+  const isDraggingSidebarRef = useRef(false);
+  const currentSidebarWidthRef = useRef(sidebarWidth);
+  currentSidebarWidthRef.current = sidebarWidth;
+
+  /** 双击手柄快速平滑复位为黄金默认边栏宽度 */
+  const handleResetSidebarWidth = useCallback(() => {
+    setSidebarWidth(DEFAULT_SIDEBAR_WIDTH);
+    currentSidebarWidthRef.current = DEFAULT_SIDEBAR_WIDTH;
+    try {
+      localStorage.setItem('snippet-studio-sidebar-width', String(DEFAULT_SIDEBAR_WIDTH));
+    } catch { /* 忽略本地存储异常 */ }
+  }, []);
+
+  /** 开始拖拽边栏手柄：捕获全局指针，防穿透与文本选区 */
+  const handleSidebarPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDraggingSidebar(true);
+    isDraggingSidebarRef.current = true;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch { /* 忽略指针捕获异常 */ }
+  }, []);
+
+  /** 移动拖拽边栏手柄：实时动态夹逼计算并更新边栏宽度 (120Hz 零丢帧) */
+  const handleSidebarPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDraggingSidebarRef.current) return;
+    const rawWidth = e.clientX;
+    // 约束最大宽度：保证右侧主工作区保留至少 480px 宽度，且侧边栏不超过窗口宽度的 40% 或 MAX_SIDEBAR_WIDTH
+    const dynamicMaxWidth = Math.max(
+      MIN_SIDEBAR_WIDTH,
+      Math.min(window.innerWidth - 480, window.innerWidth * 0.4, MAX_SIDEBAR_WIDTH)
+    );
+    const clampedWidth = Math.max(MIN_SIDEBAR_WIDTH, Math.min(rawWidth, dynamicMaxWidth));
+    setSidebarWidth(clampedWidth);
+    currentSidebarWidthRef.current = clampedWidth;
+  }, []);
+
+  /** 松开拖拽边栏手柄：释放全局指针并持久化至 LocalStorage */
+  const handleSidebarPointerUp = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDraggingSidebarRef.current) return;
+    setIsDraggingSidebar(false);
+    isDraggingSidebarRef.current = false;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch { /* 忽略指针释放异常 */ }
+    try {
+      localStorage.setItem('snippet-studio-sidebar-width', String(Math.round(currentSidebarWidthRef.current)));
+    } catch { /* 忽略本地存储异常 */ }
+  }, []);
+
   // ── 分屏模式代码片段流宽度与跨界拖拽管理 ──
   const splitContainerRef = useRef<HTMLDivElement>(null);
   const DEFAULT_STREAM_WIDTH = 384; // 默认黄金宽度 384px (约 w-96)
@@ -178,9 +247,14 @@ export default function AppLayout() {
   }
 
   return (
-    <div className="flex h-screen oled-canvas crystal-aurora-bg overflow-hidden text-slate-900 dark:text-slate-100">
-      {/* ── 左侧边栏：纯粹极简晶体亚克力面板 ── */}
-      <aside className="flex w-64 3xl:w-72 shrink-0 flex-col crystal-panel border-r border-slate-200/80 dark:border-white/8 select-none z-10">
+    <div className={`flex h-screen oled-canvas crystal-aurora-bg overflow-hidden text-slate-900 dark:text-slate-100 ${
+      isDraggingSidebar ? 'select-none cursor-col-resize' : ''
+    }`}>
+      {/* ── 左侧边栏：纯粹极简晶体亚克力面板（支持拖拽动态调整宽度） ── */}
+      <aside
+        style={{ width: `${sidebarWidth}px` }}
+        className="flex shrink-0 flex-col crystal-panel border-r border-slate-200/80 dark:border-white/8 select-none z-10"
+      >
         {/* 品牌区域 */}
         <div className="flex items-center gap-3 border-b border-slate-200/60 dark:border-white/6 px-4 py-4">
           <div className="flex h-9 w-9 3xl:h-10 3xl:w-10 items-center justify-center rounded-2xl bg-blue-500/10 ring-1 ring-blue-500/25 shadow-xs">
@@ -383,8 +457,49 @@ export default function AppLayout() {
         </div>
       </aside>
 
+      {/* 边栏跨界平滑拖拽手柄 (Sidebar Resizer Bar) */}
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-valuenow={sidebarWidth}
+        aria-valuemin={MIN_SIDEBAR_WIDTH}
+        aria-valuemax={MAX_SIDEBAR_WIDTH}
+        title="双击恢复默认宽度，按住左右拖动调整边栏尺寸"
+        onPointerDown={handleSidebarPointerDown}
+        onPointerMove={handleSidebarPointerMove}
+        onPointerUp={handleSidebarPointerUp}
+        onDoubleClick={handleResetSidebarWidth}
+        className={`group relative z-20 flex w-2 -ml-1 cursor-col-resize select-none items-center justify-center transition-colors touch-none ${
+          isDraggingSidebar ? 'bg-blue-500/30' : 'hover:bg-blue-500/20'
+        }`}
+      >
+        {/* 纵向中心贯穿高亮线 */}
+        <div
+          className={`h-full w-px transition-colors duration-150 ${
+            isDraggingSidebar
+              ? 'bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.9)]'
+              : 'bg-transparent group-hover:bg-blue-400/80'
+          }`}
+        />
+
+        {/* 居中晶体触感手柄（胶囊药丸微纹理） */}
+        <div
+          className={`absolute flex h-8 w-3.5 items-center justify-center rounded-full border shadow-sm transition-all duration-150 ${
+            isDraggingSidebar
+              ? 'scale-110 border-blue-400 bg-blue-600 text-white shadow-blue-500/50 opacity-100'
+              : 'border-slate-300/80 bg-white/90 text-slate-400 opacity-0 group-hover:opacity-100 dark:border-white/20 dark:bg-slate-800/90 dark:text-slate-300'
+          }`}
+        >
+          <div className="flex flex-col gap-0.5">
+            <span className="h-0.5 w-0.5 rounded-full bg-current" />
+            <span className="h-0.5 w-0.5 rounded-full bg-current" />
+            <span className="h-0.5 w-0.5 rounded-full bg-current" />
+          </div>
+        </div>
+      </div>
+
       {/* ── 右侧主工作区 ── */}
-      <main className="flex flex-1 flex-col overflow-hidden">
+      <main className={`flex flex-1 flex-col overflow-hidden ${isDraggingSidebar ? 'pointer-events-none' : ''}`}>
         {/* 顶部搜索与多态操作栏：极简晶体面板与顶光折射 */}
         <header className="crystal-panel sticky top-0 z-20 flex items-center justify-between border-b border-slate-200/80 px-6 py-2.5 dark:border-white/8 shrink-0">
           <div className="flex items-center gap-3">
