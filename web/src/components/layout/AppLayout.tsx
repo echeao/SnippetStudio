@@ -22,6 +22,7 @@ import SnippetList from '@/components/snippet/SnippetList';
 import SnippetEditor from '@/components/snippet/SnippetEditor';
 import SettingsSyncModal from '@/components/settings/SettingsSyncModal';
 import MoveToFolderModal from '@/components/snippet/MoveToFolderModal';
+import FileTreeView from './FileTreeView';
 
 export default function AppLayout() {
   const isAuthenticated = useAppStore((s) => s.isAuthenticated);
@@ -244,70 +245,61 @@ export default function AppLayout() {
           </button>
         </nav>
 
-        {/* 文件夹列表 */}
-        {folders.length > 0 && (
-          <div className="mt-4 px-2.5">
-            <p className="mb-2 px-3 text-[0.72rem] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              文件夹
-            </p>
-            <div className="flex flex-col gap-0.5">
-              {folders.map((folder) => (
-                <button
-                  key={folder}
-                  type="button"
-                  className={`crystal-press flex items-center gap-2 rounded-xl px-3 py-1.5 text-left text-xs transition-colors cursor-pointer ${
-                    selectedFolder === folder
-                      ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 font-bold ring-1 ring-blue-500/30'
-                      : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-white/[0.06] font-medium'
-                  }`}
-                  onClick={() => setSelectedFolder(selectedFolder === folder ? null : folder)}
-                >
-                  <FolderOpen className="h-3.5 w-3.5 text-slate-500" />
-                  <span className="truncate">{folder}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+        {/* ── 极客文件树与语言分类（独立丝滑滚动容器） ── */}
+        <div className="flex-1 overflow-y-auto mt-3 px-1 space-y-4">
+          {/* 多级嵌套树形资源管理器 */}
+          <FileTreeView />
 
-        {/* 语言过滤 */}
-        {languages.length > 0 && (
-          <div className="mt-4 px-2.5 overflow-y-auto max-h-56">
-            <p className="mb-2 px-3 text-[0.72rem] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              语言
-            </p>
-            <div className="flex flex-col gap-0.5">
-              {languages.map((lang) => {
-                const langColor = getLanguageColor(lang);
-                const isSelected = selectedLanguage === lang;
-                return (
+          {/* 语言过滤标签列表 */}
+          {languages.length > 0 && (
+            <div className="px-2 pt-2 border-t border-slate-200/60 dark:border-white/6">
+              <div className="flex items-center justify-between mb-2 px-1">
+                <span className="text-[0.72rem] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  编程语言
+                </span>
+                {selectedLanguage && (
                   <button
-                    key={lang}
                     type="button"
-                    className={`crystal-press flex items-center gap-2 rounded-xl px-3 py-1.5 text-left text-xs transition-colors cursor-pointer ${
-                      isSelected
-                        ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 font-bold ring-1 ring-blue-500/30'
-                        : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-white/[0.06] font-medium'
-                    }`}
-                    onClick={() => setSelectedLanguage(isSelected ? null : lang)}
+                    onClick={() => setSelectedLanguage(null)}
+                    className="text-[0.68rem] text-blue-500 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
                   >
-                    <span
-                      className="gemstone-glow inline-block h-2 w-2 rounded-full shrink-0"
-                      style={{
-                        backgroundColor: langColor,
-                        color: langColor,
-                      }}
-                    />
-                    <span className="truncate">{lang}</span>
-                    <span className="ml-auto text-[0.72rem] text-slate-500 dark:text-slate-400 font-tabular font-medium">
-                      {snippets.filter((s) => s.language === lang).length}
-                    </span>
+                    清除筛选
                   </button>
-                );
-              })}
+                )}
+              </div>
+              <div className="flex flex-col gap-0.5">
+                {languages.map((lang) => {
+                  const langColor = getLanguageColor(lang);
+                  const isSelected = selectedLanguage === lang;
+                  return (
+                    <button
+                      key={lang}
+                      type="button"
+                      className={`crystal-press flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 font-bold ring-1 ring-blue-500/30'
+                          : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-white/[0.06] font-medium'
+                      }`}
+                      onClick={() => setSelectedLanguage(isSelected ? null : lang)}
+                    >
+                      <span
+                        className="gemstone-glow inline-block h-2 w-2 rounded-full shrink-0"
+                        style={{
+                          backgroundColor: langColor,
+                          color: langColor,
+                        }}
+                      />
+                      <span className="truncate">{lang}</span>
+                      <span className="ml-auto text-[0.7rem] text-slate-400 dark:text-slate-500 font-tabular font-medium">
+                        {snippets.filter((s) => s.language === lang).length}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
 
         {/* 底部用户区域与双轨状态指示（晶体卡片与脉冲指示灯） */}
         <div className="mt-auto border-t border-slate-200/60 dark:border-white/6 p-3">
