@@ -13,7 +13,8 @@ import {
 } from '@/components/ui';
 import {
   Plus, Search, Star, LayoutGrid, List, RefreshCw,
-  LogOut, Settings, FolderOpen, Code2, Columns2, Terminal, ZoomIn, Cloud,
+  LogOut, Settings, Code2, Columns2, Terminal, ZoomIn, Cloud,
+  Zap, AlertTriangle,
 } from 'lucide-react';
 import { useAppStore } from '@/stores/appStore';
 import { getLanguageColor } from '@/utils/language';
@@ -41,13 +42,19 @@ export default function AppLayout() {
   const viewMode = useAppStore((s) => s.viewMode);
   const error = useAppStore((s) => s.error);
 
+  const syncStatus = useAppStore((s) => s.syncStatus);
+  const pendingMutationCount = useAppStore((s) => s.pendingMutationCount);
+  const activeConflict = useAppStore((s) => s.activeConflict);
+  const dismissConflict = useAppStore((s) => s.dismissConflict);
+  const triggerManualSync = useAppStore((s) => s.triggerManualSync);
+  const createDraftSnippet = useAppStore((s) => s.createDraftSnippet);
+
   const setSearchQuery = useAppStore((s) => s.setSearchQuery);
   const setSelectedLanguage = useAppStore((s) => s.setSelectedLanguage);
   const setSelectedFolder = useAppStore((s) => s.setSelectedFolder);
   const toggleStarredOnly = useAppStore((s) => s.toggleStarredOnly);
   const setViewMode = useAppStore((s) => s.setViewMode);
   const startCreating = useAppStore((s) => s.startCreating);
-  const loadSnippets = useAppStore((s) => s.loadSnippets);
   const logout = useAppStore((s) => s.logout);
   const clearError = useAppStore((s) => s.clearError);
   const openSettingsModal = useAppStore((s) => s.openSettingsModal);
@@ -81,6 +88,19 @@ export default function AppLayout() {
       delete document.documentElement.dataset.uiScale;
     }
   }, [uiScale]);
+
+  // ── 全局快捷键监听：Alt + N 瞬时唤起极速草稿 ──
+  useEffect(() => {
+    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if ((e.altKey && (e.key === 'n' || e.key === 'N')) ||
+          ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'n' || e.key === 'N'))) {
+        e.preventDefault();
+        createDraftSnippet();
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, [createDraftSnippet]);
 
   // ── 左侧边栏宽度与跨界平滑拖拽管理 ──
   const DEFAULT_SIDEBAR_WIDTH = 256; // 默认标准黄金宽度 256px (对应 w-64)
@@ -266,8 +286,8 @@ export default function AppLayout() {
           </div>
         </div>
 
-        {/* 新建按钮：现代靛蓝晶体质感渐变 */}
-        <div className="p-3">
+        {/* 新建与极速草稿按钮组 */}
+        <div className="p-3 flex flex-col gap-1.5">
           <Button
             id="btn-new-snippet"
             color="primary"
@@ -277,6 +297,19 @@ export default function AppLayout() {
             onPress={startCreating}
           >
             新建片段
+          </Button>
+
+          <Button
+            id="btn-quick-draft"
+            variant="flat"
+            fullWidth
+            size="sm"
+            className="crystal-press font-medium rounded-xl text-xs bg-amber-500/10 hover:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/20 transition-all duration-200"
+            startContent={<Zap className="h-3.5 w-3.5 text-amber-500 animate-pulse" />}
+            onPress={createDraftSnippet}
+            title="免起名、光标直达，自动首行生成标题 (快捷键: Alt+N)"
+          >
+            ⚡ 极速草稿 (Alt+N)
           </Button>
         </div>
 
@@ -619,7 +652,49 @@ export default function AppLayout() {
               </DropdownMenu>
             </Dropdown>
 
-            <Tooltip content={isAuthenticated ? '从 GitHub 云端同步刷新' : '本地离线模式 (点击配置 GitHub 令牌)'}>
+            {/* 静默同步状态指示微胶囊 */}
+            <Tooltip content={
+              syncStatus === 'syncing' ? `正在后台静默同步 (${pendingMutationCount} 个待推送任务)` :
+              syncStatus === 'offline' ? '当前处于离线模式，变更已安全暂存本地 IndexedDB' :
+              syncStatus === 'error' ? `网络同步重试中 (${pendingMutationCount} 项)，点击立即重试` :
+              isAuthenticated ? '本地优先架构 · 已与 GitHub 云端实时同步' : '本地优先模式 · 数据已安全持久化于本地 IndexedDB'
+            }>
+              <button
+                type="button"
+                onClick={() => {
+                  if (isAuthenticated) triggerManualSync();
+                  else openSettingsModal();
+                }}
+                className="crystal-press flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 dark:bg-white/[0.06] hover:bg-slate-200/70 dark:hover:bg-white/[0.1] border border-slate-200/80 dark:border-white/10 transition-colors cursor-pointer"
+              >
+                {syncStatus === 'syncing' ? (
+                  <>
+                    <span className="relative flex h-2 w-2">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
+                    </span>
+                    <span className="text-[0.7rem] text-amber-600 dark:text-amber-400 font-semibold">同步中{pendingMutationCount > 0 ? ` (${pendingMutationCount})` : ''}</span>
+                  </>
+                ) : syncStatus === 'offline' ? (
+                  <>
+                    <span className="h-2 w-2 rounded-full bg-slate-400 dark:bg-slate-500" />
+                    <span className="text-[0.7rem] text-slate-500 dark:text-slate-400">离线可用</span>
+                  </>
+                ) : syncStatus === 'error' ? (
+                  <>
+                    <span className="h-2 w-2 rounded-full bg-rose-500 animate-pulse" />
+                    <span className="text-[0.7rem] text-rose-600 dark:text-rose-400 font-medium">重试同步 ({pendingMutationCount})</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                    <span className="text-[0.7rem] text-emerald-600 dark:text-emerald-400 font-medium hidden sm:inline">{isAuthenticated ? '已同步' : '已就绪'}</span>
+                  </>
+                )}
+              </button>
+            </Tooltip>
+
+            <Tooltip content={isAuthenticated ? '从 GitHub 云端手动同步刷新' : '本地离线模式 (点击配置 GitHub 令牌)'}>
               <Button
                 isIconOnly
                 variant="light"
@@ -627,7 +702,7 @@ export default function AppLayout() {
                 className="crystal-press rounded-xl"
                 onPress={() => {
                   if (isAuthenticated) {
-                    loadSnippets();
+                    triggerManualSync();
                   } else {
                     openSettingsModal();
                   }
@@ -654,6 +729,25 @@ export default function AppLayout() {
             <ThemeToggle />
           </div>
         </header>
+
+        {/* ── 多端并发冲突隔离横幅 (Fork on Conflict) ── */}
+        {activeConflict && (
+          <div className="bg-amber-500/10 border-b border-amber-500/25 px-6 py-2.5 flex items-center justify-between text-xs text-amber-700 dark:text-amber-300">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0" />
+              <span>
+                <strong>多端版本冲突保护已激活：</strong>已自动为本地修改安全派生独立副本
+                <code className="mx-1 px-1.5 py-0.5 rounded bg-amber-500/15 font-mono font-bold">
+                  {activeConflict.title}
+                </code>
+                ，100% 杜绝多端并发修改覆盖丢失。
+              </span>
+            </div>
+            <Button size="sm" variant="light" className="h-6 text-xs text-amber-700 dark:text-amber-300 hover:bg-amber-500/20" onPress={dismissConflict}>
+              知道了
+            </Button>
+          </div>
+        )}
 
         {/* 错误提示横幅 */}
         {error && (

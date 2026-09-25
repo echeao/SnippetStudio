@@ -26,6 +26,7 @@ import {
   isMarkdownSnippet,
 } from '@/utils/language';
 import { toggleTaskAtLine } from '@/utils/markdownTaskHelper';
+import { detectLanguageFromCode, extractSnippetTitle } from '@/utils/detectLanguage';
 import HtmlPreview from './HtmlPreview';
 import MarkdownPreview from './MarkdownPreview';
 import type { Snippet } from '@/types/snippet';
@@ -39,7 +40,6 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
   const selectedSnippet = useAppStore((s) => s.selectedSnippet);
   const isCreating = useAppStore((s) => s.isCreating);
   const isSaving = useAppStore((s) => s.isSaving);
-  const repoConfig = useAppStore((s) => s.repoConfig);
   const saveSnippet = useAppStore((s) => s.saveSnippet);
   const deleteSnippet = useAppStore((s) => s.deleteSnippet);
   const closeEditor = useAppStore((s) => s.closeEditor);
@@ -67,6 +67,9 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
   const [isDirty, setIsDirty] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [editorFontSize, setEditorFontSize] = useState<number>(getInitialFontSize);
+  // 智能推断语言提示微胶囊
+  const [autoDetectBadge, setAutoDetectBadge] = useState<string | null>(null);
+  const isTitleManuallyEditedRef = useRef(false);
 
   // ── 实时读取与同步设置中心偏好配置 (Minimap, TabSize, WordWrap) ──
   const [editorPrefs, setEditorPrefs] = useState(() => {
@@ -212,14 +215,19 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
     }
   }, [selectedSnippet, isCreating]);
 
-  /** 处理保存 */
+  /** 处理保存（支持离线直接持久化与草稿自动首行起名） */
   const handleSave = useCallback(async () => {
-    if (!title.trim() || !repoConfig) return;
+    let finalTitle = title.trim();
+    if (!finalTitle) {
+      finalTitle = extractSnippetTitle(content);
+      setTitle(finalTitle);
+    }
+    if (!finalTitle) return;
 
     const ext = getExtensionFromLanguage(language);
     // 构建文件安全名称（移除非法字符）
     // eslint-disable-next-line no-control-regex
-    const safeTitle = title.trim().replace(/[\\/:*?"<>|\x00-\x1F]/g, '_').replace(/_+/g, '_');
+    const safeTitle = finalTitle.replace(/[\\/:*?"<>|\x00-\x1F]/g, '_').replace(/_+/g, '_');
     const fileName = safeTitle.endsWith(`.${ext}`) ? safeTitle : `${safeTitle}.${ext}`;
     const cleanFolder = folderPath.trim().replace(/^[/\\]+|[/\\]+$/g, '');
     const newPath = cleanFolder
@@ -229,7 +237,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
 
     const snippet: Snippet = {
       path: newPath,
-      title: title.trim(),
+      title: finalTitle,
       language,
       content,
       starred: selectedSnippet?.starred || false,
@@ -243,7 +251,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
     // 传入 oldPath 以便在修改文件夹或重命名标题时执行跨路径原子迁移
     await saveSnippet(snippet, oldPath);
     setIsDirty(false);
-  }, [title, language, content, tags, folderPath, selectedSnippet, repoConfig, saveSnippet]);
+  }, [title, language, content, tags, folderPath, selectedSnippet, saveSnippet]);
 
   /** Ctrl+S 快捷键保存 */
   useEffect(() => {
@@ -275,8 +283,27 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
       theme={editorTheme}
       value={content}
       onChange={(value) => {
-        setContent(value || '');
+        const val = value || '';
+        setContent(val);
         setIsDirty(true);
+
+        // 1. 若当前标题为草稿且用户未手动编辑过标题，实时提炼第一行作为动态标题
+        if (!isTitleManuallyEditedRef.current && (!title || title.startsWith('草稿') || title.startsWith('未命名草稿'))) {
+          const autoTitle = extractSnippetTitle(val);
+          if (autoTitle) {
+            setTitle(autoTitle);
+          }
+        }
+
+        // 2. 若语言处于未指定或草稿初始纯文本态，键入/粘贴时启发式自动推断语言
+        if (language === '纯文本' || isCreating || (selectedSnippet?.folderPath === '草稿' && language === '纯文本')) {
+          const res = detectLanguageFromCode(val);
+          if (res.confidence >= 0.7 && res.displayName !== '纯文本' && res.displayName !== language) {
+            setLanguage(res.displayName);
+            setAutoDetectBadge(`⚡ 智能识别为 ${res.displayName}`);
+            setTimeout(() => setAutoDetectBadge(null), 3500);
+          }
+        }
       }}
       options={{
         minimap: { enabled: editorPrefs.minimap },
@@ -460,8 +487,8 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
             startContent={isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
             onPress={handleSave}
             isLoading={isSaving}
-            isDisabled={!title.trim() || isSaving}
-            title="保存更新 (Ctrl+S)"
+            isDisabled={isSaving}
+            title="保存更新至本地与云端 (Ctrl+S)"
           >
             {isSaving ? '保存中' : '保存'}
           </Button>
@@ -476,10 +503,11 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
           type="text"
           value={title}
           onChange={(e) => {
+            isTitleManuallyEditedRef.current = true;
             setTitle(e.target.value);
             setIsDirty(true);
           }}
-          placeholder="给代码片段起个清晰的标题..."
+          placeholder="代码片段标题 (草稿可留空，将自动提取首行有效注释/内容)..."
           className="w-full bg-transparent text-lg md:text-xl font-bold text-slate-900 dark:text-slate-100 placeholder:text-slate-400/80 dark:placeholder:text-slate-600 outline-none border-none tracking-tight"
         />
 
@@ -508,6 +536,13 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
             />
             <ChevronDown className="pointer-events-none absolute right-1.5 h-3.5 w-3.5 text-slate-400" />
           </div>
+
+          {/* 智能语言推断灵动微徽标 */}
+          {autoDetectBadge && (
+            <span className="inline-flex items-center text-[0.7rem] px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 font-medium animate-pulse shadow-xs">
+              {autoDetectBadge}
+            </span>
+          )}
 
           {/* 文件夹输入微胶囊 */}
           <div className="inline-flex items-center h-7 px-2 rounded-lg text-xs bg-slate-100 dark:bg-white/[0.06] hover:bg-slate-200/70 dark:hover:bg-white/[0.1] border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-300 gap-1.5 transition-colors focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500/25">

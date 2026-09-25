@@ -1,38 +1,53 @@
 /**
- * ========================================
- * Zustand 全局状态管理
- * 管理认证状态、Git 仓库配置、本地物理落盘 (Local Vault)、UI 交互状态
- * ========================================
+ * ============================================================================
+ * Zustand 全局状态管理引擎
+ * 架构重构亮点：
+ * 1. 存储底层全量跃迁至 IndexedDB，完全消除 5MB 限制与主线程卡顿
+ * 2. 集成离线变更队列 (syncQueueEngine)，实现真正意义的 Local-First 毫秒级写入
+ * 3. 增强极速草稿模式 (createDraftSnippet)，直达编辑器，无需前置输入标题
+ * 4. 内置冲突保护监听 (Fork on Conflict) 与多端版本防覆写隔离
+ * ============================================================================
  */
 
 import { create } from 'zustand';
 import type { Snippet, RepoConfig, SnippetMetaIndex } from '@/types/snippet';
 import {
-  fetchAllSnippets, saveSnippet as apiSaveSnippet,
-  deleteSnippet as apiDeleteSnippet, saveMetaIndex,
+  fetchAllSnippets,
   validateToken, verifyRepo,
 } from '@/api/github';
 import { writeSnippetToLocalVault, deleteSnippetFromLocalVault } from '@/utils/localVault';
 import { getExtensionFromLanguage } from '@/utils/language';
+import {
+  getAllSnippetsFromDB,
+  saveSnippetsToDB,
+  putSnippetToDB,
+  deleteSnippetFromDB,
+  getMetaFromDB,
+  setMetaToDB,
+  migrateFromLocalStorage,
+} from '@/utils/idb';
+import {
+  syncQueueEngine,
+  type SyncEngineStatus,
+  type ConflictEvent,
+} from '@/utils/syncQueue';
 
-/** localStorage 存储键 */
+/** localStorage 辅助配置键名 */
 const STORAGE_KEY_CONFIG = 'snippet-studio-repo-config';
 const STORAGE_KEY_LAST_SYNC = 'snippet-studio-last-sync';
 const STORAGE_KEY_VAULT_NAME = 'snippet-studio-vault-name';
 const STORAGE_KEY_VAULT_AUTO = 'snippet-studio-vault-auto';
-const STORAGE_KEY_LOCAL_SNIPPETS = 'snippet-studio-local-snippets';
-const STORAGE_KEY_LOCAL_META = 'snippet-studio-local-meta';
 
-/** 从 localStorage 恢复已保存的仓库配置 */
+/** 从本地存储恢复已保存的仓库配置 */
 function loadSavedConfig(): RepoConfig | null {
   try {
     const saved = localStorage.getItem(STORAGE_KEY_CONFIG);
     if (saved) return JSON.parse(saved);
-  } catch { /* 静默忽略解析失败 */ }
+  } catch { /* 静默忽略 */ }
   return null;
 }
 
-/** 将仓库配置持久化到 localStorage */
+/** 持久化仓库配置 */
 function persistConfig(config: RepoConfig | null) {
   if (config) {
     localStorage.setItem(STORAGE_KEY_CONFIG, JSON.stringify(config));
@@ -41,43 +56,7 @@ function persistConfig(config: RepoConfig | null) {
   }
 }
 
-/** 从 localStorage 恢复已保存的本地代码片段 */
-function loadLocalSnippets(): Snippet[] | null {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY_LOCAL_SNIPPETS);
-    if (saved) return JSON.parse(saved);
-  } catch { /* 静默忽略解析失败 */ }
-  return null;
-}
-
-/** 将本地代码片段持久化到 localStorage */
-function persistLocalSnippets(snippets: Snippet[]) {
-  try {
-    localStorage.setItem(STORAGE_KEY_LOCAL_SNIPPETS, JSON.stringify(snippets));
-  } catch { /* 静默忽略 */ }
-}
-
-/** 从 localStorage 恢复已保存的本地元数据索引 */
-function loadLocalMeta(): SnippetMetaIndex | null {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY_LOCAL_META);
-    if (saved) return JSON.parse(saved);
-  } catch { /* 静默忽略解析失败 */ }
-  return null;
-}
-
-/** 将本地元数据持久化到 localStorage */
-function persistLocalMeta(meta: SnippetMetaIndex | null) {
-  try {
-    if (meta) {
-      localStorage.setItem(STORAGE_KEY_LOCAL_META, JSON.stringify(meta));
-    } else {
-      localStorage.removeItem(STORAGE_KEY_LOCAL_META);
-    }
-  } catch { /* 静默忽略 */ }
-}
-
-/** 预置内置演示片段（首次冷启动且无云端配置时呈现） */
+/** 内置默认演示片段（首次冷启动且无云端配置时呈现） */
 const DEFAULT_DEMO_SNIPPETS: Snippet[] = [
   {
     path: 'snippets/快速开始/欢迎使用_SnippetStudio.md',
@@ -87,10 +66,10 @@ const DEFAULT_DEMO_SNIPPETS: Snippet[] = [
 Snippet Studio 是一款专为极客开发者量身定制的高性能代码片段资产管理工具。
 
 ## 🌟 核心特性
-- **免登录即开即用**：即使没有配置 GitHub 令牌，您也可以在纯本地模式下完整创建、修改、归档和管理全部代码片段。
-- **随时云端互联**：点击左下角或右上角设置图标，随时录入 GitHub PAT 与目标仓库，即可一键双向漫游同步。
-- **本地物理落盘 (Local Vault)**：支持通过现代浏览器 File System Access API 直接将代码片段同步至本地物理文件夹，零格式锁定。
-- **三栏分屏工作台**：支持流体网格、紧凑列表与三栏实时编辑对照。
+- **免登录即开即用**：采用 IndexedDB 本地优先架构，无网络也能毫秒级保存与毫秒级启动。
+- **随时云端互联**：点击左下角或右上角设置图标，录入 GitHub PAT 与目标仓库，即可一键双向漫游同步。
+- **离线变更队列**：支持断网离线编辑，网络恢复后后台静默队列增量提交。
+- **极速草稿**：按下 \`Alt + N\` 免起名秒级记录，支持智能启发式代码语言自动推断。
 
 \`\`\`typescript
 // 试试在右侧或下方直接编辑此代码！
@@ -118,97 +97,71 @@ console.log('Snippet Studio is ready for creation!');
 <head>
   <meta charset="UTF-8" />
   <style>
-    body {
-      margin: 0;
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: #0f172a;
-      font-family: system-ui, -apple-system, sans-serif;
-    }
-    .crystal-btn {
+    .shimmer-btn {
       position: relative;
-      padding: 14px 28px;
-      font-size: 15px;
+      padding: 12px 28px;
+      font-size: 14px;
       font-weight: 600;
       color: #fff;
-      background: rgba(255, 255, 255, 0.05);
-      backdrop-filter: blur(16px);
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      border-radius: 14px;
-      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+      background: linear-gradient(135deg, #7c3aed, #4f46e5);
+      border: none;
+      border-radius: 9999px;
       cursor: pointer;
-      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
       overflow: hidden;
+      box-shadow: 0 4px 15px rgba(124, 58, 237, 0.4);
     }
-    .crystal-btn:hover {
-      background: rgba(255, 255, 255, 0.1);
-      border-color: rgba(59, 130, 246, 0.5);
-      box-shadow: 0 12px 40px rgba(59, 130, 246, 0.25);
-      transform: translateY(-2px);
+    .shimmer-btn::after {
+      content: '';
+      position: absolute;
+      top: -50%;
+      left: -50%;
+      width: 200%;
+      height: 200%;
+      background: linear-gradient(60deg, transparent, rgba(255,255,255,0.3), transparent);
+      transform: rotate(30deg);
+      animation: shimmer 3s infinite;
+    }
+    @keyframes shimmer {
+      0% { transform: translateX(-100%) rotate(30deg); }
+      100% { transform: translateX(100%) rotate(30deg); }
     }
   </style>
 </head>
-<body>
-  <button class="crystal-btn">✨ 极光微晶交互</button>
+<body style="background: #09090b; display: flex; justify-content: center; align-items: center; min-height: 100vh;">
+  <button class="shimmer-btn">探 索 晶 体 微 光</button>
 </body>
 </html>`,
     language: 'html',
     folderPath: '前端与动效',
     updatedAt: Date.now() - 1800000,
     createdAt: Date.now() - 7200000,
-    starred: false,
-    tags: 'CSS,动效,HTML',
-    sha: 'local-demo-2',
-  },
-  {
-    path: 'snippets/实用算法/高刷调度防抖器.ts',
-    title: '高刷调度防抖器 (TypeScript)',
-    content: `/**
- * 针对 120Hz/60Hz 动态屏幕调度的现代防抖封装
- * 优先采用 requestAnimationFrame 避免掉帧与布局抖动
- */
-export function rafDebounce<T extends (...args: any[]) => void>(fn: T): (...args: Parameters<T>) => void {
-  let frameId: number | null = null;
-  return function (...args: Parameters<T>) {
-    if (frameId !== null) {
-      cancelAnimationFrame(frameId);
-    }
-    frameId = requestAnimationFrame(() => {
-      fn(...args);
-      frameId = null;
-    });
-  };
-}
-`,
-    language: 'typescript',
-    folderPath: '实用算法',
-    updatedAt: Date.now() - 900000,
-    createdAt: Date.now() - 10800000,
     starred: true,
-    tags: 'TS,防抖,性能',
-    sha: 'local-demo-3',
+    tags: 'CSS动效,组件',
+    sha: 'local-demo-2',
   },
 ];
 
-/** 全局应用状态接口 */
-interface AppStore {
-  // ── 认证与 Git 仓库配置 ──
+export interface AppStore {
+  // ── 认证与远程配置 ──
   isAuthenticated: boolean;
   repoConfig: RepoConfig | null;
   username: string;
   avatarUrl: string;
   lastSyncTime: number | null;
 
-  // ── 本地物理落盘 (Local Vault) 状态 ──
+  // ── 本地物理工作区 (Local Vault) 状态 ──
   localVaultHandle: FileSystemDirectoryHandle | null;
   localVaultFolderName: string | null;
   isAutoLocalVaultEnabled: boolean;
 
-  // ── 数据 ──
+  // ── 核心数据 ──
   snippets: Snippet[];
   metaIndex: SnippetMetaIndex | null;
+
+  // ── 同步队列与冲突防御状态 ──
+  syncStatus: SyncEngineStatus;
+  pendingMutationCount: number;
+  activeConflict: ConflictEvent | null;
 
   // ── UI 状态 ──
   selectedSnippet: Snippet | null;
@@ -222,60 +175,40 @@ interface AppStore {
   isEditorOpen: boolean;
   isCreating: boolean;
   isSettingsModalOpen: boolean;
-  /** 当前待移动文件夹的目标代码片段 */
   snippetToMove: Snippet | null;
   error: string | null;
 
-  // ── 动作 ──
-  /** 使用 PAT 登录并校验 */
+  // ── 动作体系 ──
   login: (token: string, owner: string, repo: string, branch?: string) => Promise<void>;
-  /** 退出登录，清除所有状态 */
   logout: () => void;
-  /** 更新仓库配置（更换分支、修改 Token 等）并校验持久化 */
   updateRepoConfig: (config: RepoConfig) => Promise<void>;
-  /** 从 GitHub 拉取全部代码片段并更新最后同步时间 */
   loadSnippets: () => Promise<void>;
-  /** 保存（创建或更新）一个代码片段，支持同时传入旧路径 oldPath 进行重命名/跨目录清理迁移 */
   saveSnippet: (snippet: Snippet, oldPath?: string) => Promise<void>;
-  /** 删除一个代码片段 */
   deleteSnippet: (snippet: Snippet) => Promise<void>;
-  /** 切换收藏状态 */
   toggleStar: (snippet: Snippet) => Promise<void>;
-  /** 打开/关闭文件夹归档移动模态框 */
   openMoveModal: (snippet: Snippet) => void;
   closeMoveModal: () => void;
-  /** 将代码片段归档移动到指定文件夹（目标文件夹为 "" 表示移动至根目录） */
   moveSnippetToFolder: (snippet: Snippet, targetFolder: string) => Promise<void>;
-  /** 选中一个片段打开编辑器（分屏模式下右侧即时加载，其他模式下全屏打开） */
   selectSnippet: (snippet: Snippet | null) => void;
-  /** 进入创建新片段模式 */
   startCreating: () => void;
-  /** 关闭编辑器 */
+  /** ⚡ 极速草稿动作：免起名、焦点直达，自动分配临时草稿实体 */
+  createDraftSnippet: () => void;
   closeEditor: () => void;
-  /** 打开/关闭设置与同步中心弹窗 */
   openSettingsModal: () => void;
   closeSettingsModal: () => void;
-  /** 挂载本地物理目录句柄 */
   setLocalVault: (handle: FileSystemDirectoryHandle | null, name: string | null) => void;
-  /** 解绑本地物理目录 */
   unlinkLocalVault: () => void;
-  /** 切换是否在保存代码时自动物理落盘到挂载目录 */
   toggleAutoLocalVault: () => void;
-  /** 设置搜索关键词 */
   setSearchQuery: (query: string) => void;
-  /** 设置语言过滤器 */
   setSelectedLanguage: (lang: string | null) => void;
-  /** 设置文件夹过滤器 */
   setSelectedFolder: (folder: string | null) => void;
-  /** 切换仅收藏筛选 */
   toggleStarredOnly: () => void;
-  /** 切换视图模式（网格 / 列表 / 三栏工作台循环切换） */
   toggleViewMode: () => void;
-  /** 指定设置视图模式 */
   setViewMode: (mode: 'list' | 'grid' | 'split') => void;
-  /** 清除错误信息 */
   clearError: () => void;
-  /** 初始化：尝试从本地存储恢复登录态与配置 */
+  dismissConflict: () => void;
+  /** 手动立即触发双向网络同步 */
+  triggerManualSync: () => Promise<void>;
   initialize: () => Promise<void>;
 }
 
@@ -300,8 +233,13 @@ export const useAppStore = create<AppStore>((set, get) => ({
     try { return localStorage.getItem(STORAGE_KEY_VAULT_AUTO) !== 'false'; } catch { return true; }
   })(),
 
-  snippets: loadLocalSnippets() || [],
-  metaIndex: loadLocalMeta(),
+  snippets: [],
+  metaIndex: null,
+
+  syncStatus: 'idle',
+  pendingMutationCount: 0,
+  activeConflict: null,
+
   selectedSnippet: null,
   isLoading: false,
   isSaving: false,
@@ -317,6 +255,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   error: null,
 
   // ── 动作实现 ──
+
   login: async (token, owner, repo, branch = 'main') => {
     set({ isLoading: true, error: null });
     try {
@@ -348,7 +287,6 @@ export const useAppStore = create<AppStore>((set, get) => ({
   updateRepoConfig: async (config) => {
     set({ isLoading: true, error: null });
     try {
-      // 校验新配置连通性
       const repoExists = await verifyRepo(config);
       if (!repoExists) {
         throw new Error(`仓库 ${config.owner}/${config.repo}（分支: ${config.branch}）无法访问`);
@@ -363,7 +301,6 @@ export const useAppStore = create<AppStore>((set, get) => ({
         isLoading: false,
       });
 
-      // 重新拉取新分支片段
       await get().loadSnippets();
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : '更新配置失败';
@@ -379,7 +316,6 @@ export const useAppStore = create<AppStore>((set, get) => ({
       repoConfig: null,
       username: '',
       avatarUrl: '',
-      // 保留当前本地片段，避免退出云端后页面空白
       selectedSnippet: null,
       isEditorOpen: false,
       isCreating: false,
@@ -399,9 +335,9 @@ export const useAppStore = create<AppStore>((set, get) => ({
       const syncTime = Date.now();
       try { localStorage.setItem(STORAGE_KEY_LAST_SYNC, String(syncTime)); } catch {}
 
-      // 同步到本地缓存备份，便于离线无网时平滑浏览
-      persistLocalSnippets(snippets);
-      persistLocalMeta(metaIndex);
+      // 核心：全量写入本地 IndexedDB 存储底座
+      await saveSnippetsToDB(snippets);
+      await setMetaToDB('metaIndex', metaIndex);
 
       set({
         snippets,
@@ -410,41 +346,30 @@ export const useAppStore = create<AppStore>((set, get) => ({
         isLoading: false,
       });
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : '拉取片段失败';
+      const message = error instanceof Error ? error.message : '拉取远程片段失败';
       set({ isLoading: false, error: message });
     }
   },
 
   saveSnippet: async (snippet, oldPath) => {
-    const { repoConfig, localVaultHandle, isAutoLocalVaultEnabled } = get();
+    const { localVaultHandle, isAutoLocalVaultEnabled, repoConfig } = get();
 
     set({ isSaving: true, error: null });
     try {
-      let finalSha = snippet.sha || `local-${Date.now()}`;
       const isPathChanged = Boolean(oldPath && oldPath !== snippet.path);
-
-      // 1. 若已配置 GitHub 目标仓库，同步提交至云端新路径
-      if (repoConfig) {
-        finalSha = await apiSaveSnippet(repoConfig, snippet);
-
-        // 1.1 若发生跨目录重命名/迁移，清理 GitHub 上的旧文件
-        if (isPathChanged && oldPath) {
-          try {
-            const oldSnippetPlaceholder = { path: oldPath, sha: snippet.sha, title: snippet.title } as Snippet;
-            await apiDeleteSnippet(repoConfig, oldSnippetPlaceholder);
-          } catch (delErr) {
-            console.warn('保存新路径时清理 GitHub 旧文件异常 (非致命):', delErr);
-          }
-        }
-      }
-
       const updatedSnippet: Snippet = {
         ...snippet,
-        sha: finalSha,
+        sha: snippet.sha || `local-${Date.now()}`,
         updatedAt: Date.now(),
       };
 
-      // 2. 本地物理落盘双轨联动（若已授权本地目录且开启自动落盘）
+      // 1. 本地优先 (Local-First)：毫秒级持久化写入 IndexedDB
+      await putSnippetToDB(updatedSnippet);
+      if (isPathChanged && oldPath) {
+        await deleteSnippetFromDB(oldPath);
+      }
+
+      // 2. 本地物理工作区联动
       if (localVaultHandle && isAutoLocalVaultEnabled) {
         writeSnippetToLocalVault(localVaultHandle, updatedSnippet).catch((err) => {
           console.warn('本地物理落盘失败:', err);
@@ -456,7 +381,15 @@ export const useAppStore = create<AppStore>((set, get) => ({
         }
       }
 
-      // 3. 更新内存列表与元数据索引，并持久化到本地 localStorage 保证离线不丢
+      // 3. 压入后台静默同步队列 (即使断网或弱网也不会阻断用户心流)
+      if (repoConfig) {
+        if (isPathChanged && oldPath) {
+          await syncQueueEngine.enqueue('delete', oldPath, { ...snippet, path: oldPath });
+        }
+        await syncQueueEngine.enqueue('update', updatedSnippet.path, updatedSnippet);
+      }
+
+      // 4. 更新内存列表与元数据索引
       set((state) => {
         const targetSearchPath = isPathChanged ? oldPath : snippet.path;
         const idx = state.snippets.findIndex((s) => s.path === targetSearchPath);
@@ -483,13 +416,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
           snippets: newMetaSnippets,
         };
 
-        if (repoConfig) {
-          saveMetaIndex(repoConfig, newMeta).catch(console.error);
-        }
-
-        // 本地离线持久化落地
-        persistLocalSnippets(newSnippets);
-        persistLocalMeta(newMeta);
+        // 异步更新 IndexedDB 索引
+        setMetaToDB('metaIndex', newMeta).catch(console.error);
 
         return {
           snippets: newSnippets,
@@ -506,133 +434,34 @@ export const useAppStore = create<AppStore>((set, get) => ({
     }
   },
 
-  openMoveModal: (snippet) => {
-    set({ snippetToMove: snippet });
-  },
-
-  closeMoveModal: () => {
-    set({ snippetToMove: null });
-  },
-
-  moveSnippetToFolder: async (snippet, targetFolder) => {
-    const { repoConfig, localVaultHandle, isAutoLocalVaultEnabled } = get();
-
-    // 规整化文件夹：移除首尾斜杠与空白字符
-    const cleanFolder = targetFolder.trim().replace(/^[/\\]+|[/\\]+$/g, '');
-    const currentFolder = (snippet.folderPath || '').trim().replace(/^[/\\]+|[/\\]+$/g, '');
-
-    // 若归属无变动，直接退出关闭弹窗
-    if (cleanFolder === currentFolder) {
-      set({ snippetToMove: null });
-      return;
-    }
-
-    set({ isSaving: true, error: null });
-    try {
-      const ext = getExtensionFromLanguage(snippet.language);
-      // eslint-disable-next-line no-control-regex
-      const safeTitle = snippet.title.trim().replace(/[\\/:*?"<>|\x00-\x1F]/g, '_').replace(/_+/g, '_');
-      const fileName = safeTitle.endsWith(`.${ext}`) ? safeTitle : `${safeTitle}.${ext}`;
-      const newPath = cleanFolder ? `snippets/${cleanFolder}/${fileName}` : `snippets/${fileName}`;
-      const oldPath = snippet.path;
-
-      let finalSha = snippet.sha || `local-${Date.now()}`;
-
-      // 1. 若已连接云端，则提交新路径并删除旧路径
-      if (repoConfig) {
-        const movedSnippet: Snippet = {
-          ...snippet,
-          path: newPath,
-          folderPath: cleanFolder,
-          updatedAt: Date.now(),
-        };
-        finalSha = await apiSaveSnippet(repoConfig, movedSnippet);
-        if (oldPath && oldPath !== newPath && snippet.sha) {
-          try {
-            await apiDeleteSnippet(repoConfig, snippet);
-          } catch (delErr) {
-            console.warn('从旧目录移除旧文件提示:', delErr);
-          }
-        }
-      }
-
-      const updatedSnippet: Snippet = {
-        ...snippet,
-        path: newPath,
-        folderPath: cleanFolder,
-        sha: finalSha,
-        updatedAt: Date.now(),
-      };
-
-      // 2. 本地物理工作区同步
-      if (localVaultHandle && isAutoLocalVaultEnabled) {
-        writeSnippetToLocalVault(localVaultHandle, updatedSnippet).catch((err) => {
-          console.warn('本地新文件落盘失败:', err);
-        });
-        deleteSnippetFromLocalVault(localVaultHandle, snippet).catch((err) => {
-          console.warn('本地旧文件清理失败:', err);
-        });
-      }
-
-      // 3. 迁移元数据索引并更新内存与本地持久化
-      set((state) => {
-        const newSnippets = state.snippets.map((s) => (s.path === oldPath ? updatedSnippet : s));
-        const newMetaSnippets = { ...(state.metaIndex?.snippets || {}) };
-        delete newMetaSnippets[oldPath];
-        newMetaSnippets[newPath] = {
-          starred: updatedSnippet.starred,
-          tags: updatedSnippet.tags,
-          createdAt: updatedSnippet.createdAt,
-          updatedAt: updatedSnippet.updatedAt,
-        };
-        const newMeta: SnippetMetaIndex = { version: 1, snippets: newMetaSnippets };
-        if (repoConfig) {
-          saveMetaIndex(repoConfig, newMeta).catch(console.error);
-        }
-        persistLocalSnippets(newSnippets);
-        persistLocalMeta(newMeta);
-
-        return {
-          snippets: newSnippets,
-          metaIndex: newMeta,
-          selectedSnippet: state.selectedSnippet?.path === oldPath ? updatedSnippet : state.selectedSnippet,
-          snippetToMove: null,
-          isSaving: false,
-        };
-      });
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : '移动文件夹失败';
-      set({ isSaving: false, error: message });
-      throw error;
-    }
-  },
-
   deleteSnippet: async (snippet) => {
-    const { repoConfig, localVaultHandle, isAutoLocalVaultEnabled } = get();
+    const { localVaultHandle, isAutoLocalVaultEnabled, repoConfig } = get();
 
     set({ isLoading: true, error: null });
     try {
-      if (repoConfig) {
-        await apiDeleteSnippet(repoConfig, snippet);
-      }
+      // 1. 本地优先从 IndexedDB 中删除
+      await deleteSnippetFromDB(snippet.path);
 
+      // 2. 本地物理文件移除
       if (localVaultHandle && isAutoLocalVaultEnabled) {
         deleteSnippetFromLocalVault(localVaultHandle, snippet).catch((err) => {
           console.warn('本地文件删除失败:', err);
         });
       }
 
+      // 3. 压入离线变更队列静默推送远端
+      if (repoConfig) {
+        await syncQueueEngine.enqueue('delete', snippet.path, snippet);
+      }
+
+      // 4. 更新内存状态
       set((state) => {
         const newSnippets = state.snippets.filter((s) => s.path !== snippet.path);
         const newMetaSnippets = { ...(state.metaIndex?.snippets || {}) };
         delete newMetaSnippets[snippet.path];
         const newMeta: SnippetMetaIndex = { version: 1, snippets: newMetaSnippets };
 
-        if (repoConfig) {
-          saveMetaIndex(repoConfig, newMeta).catch(console.error);
-        }
-        persistLocalSnippets(newSnippets);
-        persistLocalMeta(newMeta);
+        setMetaToDB('metaIndex', newMeta).catch(console.error);
 
         return {
           snippets: newSnippets,
@@ -650,6 +479,9 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   toggleStar: async (snippet) => {
     const updatedSnippet = { ...snippet, starred: !snippet.starred };
+    // 写入 IndexedDB
+    await putSnippetToDB(updatedSnippet);
+
     set((state) => {
       const idx = state.snippets.findIndex((s) => s.path === snippet.path);
       if (idx < 0) return state;
@@ -667,12 +499,12 @@ export const useAppStore = create<AppStore>((set, get) => ({
         },
       };
 
-      persistLocalSnippets(newSnippets);
-      persistLocalMeta(newMeta);
+      setMetaToDB('metaIndex', newMeta).catch(console.error);
 
+      // 压入后台同步
       const { repoConfig } = get();
       if (repoConfig) {
-        saveMetaIndex(repoConfig, newMeta).catch(console.error);
+        syncQueueEngine.enqueue('update', updatedSnippet.path, updatedSnippet);
       }
 
       return {
@@ -681,6 +513,43 @@ export const useAppStore = create<AppStore>((set, get) => ({
         selectedSnippet: state.selectedSnippet?.path === snippet.path ? updatedSnippet : state.selectedSnippet,
       };
     });
+  },
+
+  openMoveModal: (snippet) => set({ snippetToMove: snippet }),
+  closeMoveModal: () => set({ snippetToMove: null }),
+
+  moveSnippetToFolder: async (snippet, targetFolder) => {
+    const cleanFolder = targetFolder.trim().replace(/^[/\\]+|[/\\]+$/g, '');
+    const currentFolder = (snippet.folderPath || '').trim().replace(/^[/\\]+|[/\\]+$/g, '');
+
+    if (cleanFolder === currentFolder) {
+      set({ snippetToMove: null });
+      return;
+    }
+
+    set({ isSaving: true, error: null });
+    try {
+      const ext = getExtensionFromLanguage(snippet.language);
+      // eslint-disable-next-line no-control-regex
+      const safeTitle = snippet.title.trim().replace(/[\\/:*?"<>|\x00-\x1F]/g, '_').replace(/_+/g, '_');
+      const fileName = safeTitle.endsWith(`.${ext}`) ? safeTitle : `${safeTitle}.${ext}`;
+      const newPath = cleanFolder ? `snippets/${cleanFolder}/${fileName}` : `snippets/${fileName}`;
+      const oldPath = snippet.path;
+
+      const movedSnippet: Snippet = {
+        ...snippet,
+        path: newPath,
+        folderPath: cleanFolder,
+        updatedAt: Date.now(),
+      };
+
+      await get().saveSnippet(movedSnippet, oldPath);
+      set({ snippetToMove: null, isSaving: false });
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : '移动文件夹失败';
+      set({ isSaving: false, error: message });
+      throw error;
+    }
   },
 
   selectSnippet: (snippet) => {
@@ -699,6 +568,41 @@ export const useAppStore = create<AppStore>((set, get) => ({
       isEditorOpen: viewMode === 'split' ? false : true,
       isCreating: true,
     });
+  },
+
+  /**
+   * ⚡ 极速草稿动作：
+   * 零摩擦即开即写，自动分配未命名草稿，光标直达编辑器，无需前置输入标题与分类
+   */
+  createDraftSnippet: () => {
+    const now = Date.now();
+    const timeStr = new Date(now).toTimeString().slice(0, 5).replace(':', '');
+    const draftTitle = `草稿 ${timeStr}`;
+    const draftPath = `snippets/草稿/${draftTitle}.txt`;
+
+    const draftSnippet: Snippet = {
+      path: draftPath,
+      title: draftTitle,
+      language: '纯文本',
+      content: '',
+      starred: false,
+      tags: '草稿',
+      folderPath: '草稿',
+      createdAt: now,
+      updatedAt: now,
+      sha: '',
+    };
+
+    const { viewMode } = get();
+    set((state) => ({
+      snippets: [draftSnippet, ...state.snippets],
+      selectedSnippet: draftSnippet,
+      isEditorOpen: viewMode === 'split' ? false : true,
+      isCreating: false,
+    }));
+
+    // 本地快速入库
+    putSnippetToDB(draftSnippet).catch(console.error);
   },
 
   closeEditor: () => {
@@ -759,31 +663,82 @@ export const useAppStore = create<AppStore>((set, get) => ({
   },
 
   clearError: () => set({ error: null }),
+  dismissConflict: () => set({ activeConflict: null }),
+
+  triggerManualSync: async () => {
+    const { repoConfig } = get();
+    if (!repoConfig) return;
+    await syncQueueEngine.triggerImmediateSync();
+    await get().loadSnippets();
+  },
 
   initialize: async () => {
-    // 1. 优先从本地离线缓存加载代码片段与元数据索引
-    let localSnippets = loadLocalSnippets();
-    const localMeta = loadLocalMeta();
+    // 1. 平滑迁移旧版 localStorage 数据到 IndexedDB
+    await migrateFromLocalStorage();
 
+    // 2. 从本地 IndexedDB 瞬时读取全量代码片段与元数据
+    let localSnippets = await getAllSnippetsFromDB();
+    const localMeta = await getMetaFromDB<SnippetMetaIndex>('metaIndex');
     const savedConfig = loadSavedConfig();
 
-    // 首次冷启动且无云端配置时，自动植入高质感初始内置示例片段
-    if ((!localSnippets || localSnippets.length === 0) && !savedConfig) {
+    // 首次冷启动且无任何片段时，植入精选演示片段
+    if (localSnippets.length === 0 && !savedConfig) {
       localSnippets = DEFAULT_DEMO_SNIPPETS;
-      persistLocalSnippets(localSnippets);
+      await saveSnippetsToDB(localSnippets);
     }
 
-    if (localSnippets && localSnippets.length > 0) {
-      set({ snippets: localSnippets, metaIndex: localMeta });
+    set({
+      snippets: localSnippets,
+      metaIndex: localMeta,
+    });
+
+    // 3. 初始化并挂载离线同步队列引擎上下文
+    syncQueueEngine.bindContext(
+      () => get().repoConfig,
+      () => get().metaIndex,
+      (updatedSnippet) => {
+        set((state) => {
+          const idx = state.snippets.findIndex((s) => s.path === updatedSnippet.path);
+          const newSnippets = [...state.snippets];
+          if (idx >= 0) newSnippets[idx] = updatedSnippet;
+          else newSnippets.unshift(updatedSnippet);
+          return {
+            snippets: newSnippets,
+            selectedSnippet: state.selectedSnippet?.path === updatedSnippet.path ? updatedSnippet : state.selectedSnippet,
+          };
+        });
+      }
+    );
+
+    // 订阅同步引擎状态与冲突事件
+    syncQueueEngine.subscribeStatus((syncStatus, pendingMutationCount) => {
+      set({ syncStatus, pendingMutationCount });
+    });
+
+    syncQueueEngine.onConflict((conflict) => {
+      set({ activeConflict: conflict });
+    });
+
+    // 4. 处理 PWA Shortcuts 快捷方式呼出参数 (?action=quick_draft 等)
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const action = params.get('action');
+      if (action === 'quick_draft') {
+        get().createDraftSnippet();
+        window.history.replaceState({}, '', window.location.pathname);
+      } else if (action === 'sync') {
+        get().triggerManualSync().catch(console.error);
+        window.history.replaceState({}, '', window.location.pathname);
+      }
     }
 
-    // 2. 若未配置云端仓库，保持免登录本地模式，流程顺畅结束
+    // 5. 若未配置云端仓库，保持离线模式
     if (!savedConfig) {
       set({ isAuthenticated: false, repoConfig: null });
       return;
     }
 
-    // 3. 若存在云端配置，尝试静默校验并拉取远程仓库最新代码
+    // 6. 若存在云端配置，静默校验并拉取最新
     set({ isLoading: true });
     try {
       const { username, avatarUrl } = await validateToken(savedConfig.token);
@@ -794,20 +749,18 @@ export const useAppStore = create<AppStore>((set, get) => ({
         avatarUrl,
         isLoading: false,
       });
+
+      // 静默拉取云端最新，并消费待同步队列
       await get().loadSnippets();
+      syncQueueEngine.scheduleSync(500);
     } catch (err) {
-      console.warn('云端鉴权探针提示: 暂无法连接至远程仓库，降级使用本地离线资产', err);
-      // 保留本地片段不抹除，仅将鉴权状态置为未认证，避免白板
-      set({
-        isAuthenticated: false,
-        isLoading: false,
-      });
+      console.warn('云端连通性校验提示: 暂未连接至远程仓库，平滑运行于本地离线模式', err);
+      set({ isAuthenticated: false, isLoading: false });
     }
   },
 }));
 
-// 挂载到全局 window 对象便于开发环境实机调试走查
+// 开发环境下挂载全局调试对象
 if (typeof window !== 'undefined') {
   (window as unknown as { __APP_STORE__: typeof useAppStore }).__APP_STORE__ = useAppStore;
 }
-

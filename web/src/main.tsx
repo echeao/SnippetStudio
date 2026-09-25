@@ -16,6 +16,15 @@ if (import.meta.env.DEV) {
   (window as unknown as { __store: typeof useAppStore }).__store = useAppStore;
 }
 
+// 注册 PWA 离线 Service Worker 守护
+if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((err) => {
+      console.warn('[PWA] Service Worker 注册失败:', err);
+    });
+  });
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
