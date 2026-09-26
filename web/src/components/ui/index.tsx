@@ -619,8 +619,9 @@ export const DropdownItem: React.FC<{
   children: React.ReactNode;
   startContent?: React.ReactNode;
   color?: 'default' | 'danger';
+  className?: string;
   onPress?: () => void;
-}> = ({ children, startContent, color = 'default', onPress }) => {
+}> = ({ children, startContent, color = 'default', className = '', onPress }) => {
   const { setIsOpen } = React.useContext(DropdownContext);
 
   const colorStyles = color === 'danger'
@@ -634,7 +635,7 @@ export const DropdownItem: React.FC<{
         setIsOpen(false);
         if (onPress) onPress();
       }}
-      className={`flex items-center gap-2 w-full px-3 py-1.5 rounded-lg text-xs font-medium transition-colors text-left cursor-pointer ${colorStyles}`}
+      className={`flex items-center gap-2 w-full px-3 py-1.5 rounded-lg text-xs font-medium transition-colors text-left cursor-pointer ${colorStyles} ${className}`}
     >
       {startContent}
       <span>{children}</span>

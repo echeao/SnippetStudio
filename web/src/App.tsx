@@ -7,13 +7,15 @@
 
 import { useEffect } from 'react';
 import { useAppStore } from '@/stores/appStore';
+import { initDesktopWindowSize } from '@/utils/windowSize';
 import AppLayout from '@/components/layout/AppLayout';
 
 export default function App() {
   const initialize = useAppStore((s) => s.initialize);
 
-  /** 应用启动时尝试恢复已保存的配置与本地代码片段 */
+  /** 应用启动时尝试恢复已保存的配置与本地代码片段，并校准桌面 2560*1440 黄金视窗 */
   useEffect(() => {
+    initDesktopWindowSize();
     initialize();
   }, [initialize]);
 

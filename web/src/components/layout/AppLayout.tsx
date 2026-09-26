@@ -24,6 +24,7 @@ import SnippetList from '@/components/snippet/SnippetList';
 import SnippetEditor from '@/components/snippet/SnippetEditor';
 import SettingsSyncModal from '@/components/settings/SettingsSyncModal';
 import MoveToFolderModal from '@/components/snippet/MoveToFolderModal';
+import { resizeWindowTo2K } from '@/utils/windowSize';
 import FileTreeView from './FileTreeView';
 
 export default function AppLayout() {
@@ -688,6 +689,9 @@ export default function AppLayout() {
                 </DropdownItem>
                 <DropdownItem key="xlarge" onPress={() => handleScaleChange('xlarge')}>
                   超大 / 远距 (145%) {uiScale === 'xlarge' ? '✓' : ''}
+                </DropdownItem>
+                <DropdownItem key="reset-2k" onPress={() => resizeWindowTo2K(true)} className="border-t border-slate-200/80 dark:border-[#30363d] mt-1 pt-1 font-semibold text-blue-600 dark:text-[#58a6ff]">
+                  📐 重设视窗为 2560*1440 (居中)
                 </DropdownItem>
               </DropdownMenu>
             </Dropdown>
