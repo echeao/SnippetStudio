@@ -42,6 +42,25 @@ const STORAGE_KEY_CONFIG = 'snippet-studio-repo-config';
 const STORAGE_KEY_LAST_SYNC = 'snippet-studio-last-sync';
 const STORAGE_KEY_VAULT_NAME = 'snippet-studio-vault-name';
 const STORAGE_KEY_VAULT_AUTO = 'snippet-studio-vault-auto';
+const STORAGE_KEY_VIEW_MODE = 'snippet-studio-view-mode';
+
+/** 从本地存储恢复已保存的视图模式（网格 / 列表 / 三栏分屏） */
+function loadSavedViewMode(): 'list' | 'grid' | 'split' {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY_VIEW_MODE);
+    if (saved === 'list' || saved === 'grid' || saved === 'split') {
+      return saved;
+    }
+  } catch { /* 静默忽略 */ }
+  return 'grid';
+}
+
+/** 持久化视图模式偏好设置 */
+function persistViewMode(mode: 'list' | 'grid' | 'split') {
+  try {
+    localStorage.setItem(STORAGE_KEY_VIEW_MODE, mode);
+  } catch { /* 静默忽略 */ }
+}
 
 /** 从本地存储恢复已保存的仓库配置 */
 function loadSavedConfig(): RepoConfig | null {
@@ -256,7 +275,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   selectedLanguage: null,
   selectedFolder: null,
   showStarredOnly: false,
-  viewMode: 'grid',
+  viewMode: loadSavedViewMode(),
   isEditorOpen: false,
   isCreating: false,
   isSettingsModalOpen: false,
@@ -790,6 +809,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
       if (state.viewMode === 'grid') next = 'list';
       else if (state.viewMode === 'list') next = 'split';
       else next = 'grid';
+      // 持久化当前视图模式偏好
+      persistViewMode(next);
       return {
         viewMode: next,
         isEditorOpen: next === 'split' ? false : state.isEditorOpen,
@@ -798,6 +819,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
   },
 
   setViewMode: (mode) => {
+    // 持久化当前视图模式偏好
+    persistViewMode(mode);
     set((state) => ({
       viewMode: mode,
       isEditorOpen: mode === 'split' ? false : state.isEditorOpen,

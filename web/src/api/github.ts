@@ -1,13 +1,14 @@
 /**
  * ========================================
- * GitHub API 封装层
- * 仅实现 Repo 模式的 Contents API 调用
- * 使用 Octokit 官方 SDK
+ * GitHub API 协议与通信封装层
+ * 基于 Octokit 官方 SDK 构建
+ * 实现仓库模式 Contents API、Git Trees API 与 Git Blobs API 协同交互
+ * 内置 OCC 乐观并发控制、大文件容灾、TOCTOU 竞态拦截与路径安全边界
  * ========================================
  */
 
 import { Octokit } from 'octokit';
-import type { GitHubFile, RepoConfig, Snippet, SnippetMeta, SnippetMetaIndex } from '@/types/snippet';
+import type { RepoConfig, Snippet, SnippetMeta, SnippetMetaIndex } from '@/types/snippet';
 import { getLanguageFromFilename } from '@/utils/language';
 
 /** 元数据索引文件在仓库中的固定路径 */
@@ -16,7 +17,7 @@ const META_INDEX_PATH = '.snippet-studio.json';
 const SNIPPETS_DIR = 'snippets';
 
 /**
- * 校验是否为合法的 GitHub 40 位十六进制 Git Blob SHA-1
+ * 校验是否为合法的 GitHub 40 位十六进制 Git Blob SHA-1 指纹
  * @param sha 待校验的字符串
  */
 export function isRealGitSha(sha?: string | null): sha is string {
@@ -24,21 +25,50 @@ export function isRealGitSha(sha?: string | null): sha is string {
 }
 
 /**
- * 安全的 UTF-8 转 Base64 编码（原生支持中文、特殊符号与多字节 Emoji）
+ * 校验并净化仓库内代码片段路径
+ * 防御路径穿越漏洞（如 ../ 逃逸）并强制限定在 snippets/ 根命名空间下
+ * @param path 目标路径
+ */
+export function sanitizeSnippetPath(path: string): string {
+  // 规范化路径分隔符为正斜杠，并消除连续多斜杠
+  const normalized = path.replace(/\\/g, '/').replace(/\/+/g, '/').trim();
+
+  // 严禁相对路径逃逸或前置根路径
+  if (
+    normalized.includes('..') ||
+    normalized.startsWith('/') ||
+    normalized.startsWith('./')
+  ) {
+    throw new Error(`非法路径参数: '${path}'，严禁包含相对路径或根路径跳跃`);
+  }
+
+  // 强制限定在 snippets/ 根命名空间下
+  if (!normalized.startsWith(`${SNIPPETS_DIR}/`)) {
+    return `${SNIPPETS_DIR}/${normalized.replace(/^snippets\/?/, '')}`;
+  }
+  return normalized;
+}
+
+/**
+ * 高性能 UTF-8 转 Base64 编码
+ * 采用 32KB 分块转换，彻底消除大文件逐字符拼接产生的大量垃圾对象与 V8 GC 尖峰停顿
+ * 原生支持中文、复杂符号与多字节 Emoji
  * @param str 原始字符串
  */
 export function utf8ToBase64(str: string): string {
   const bytes = new TextEncoder().encode(str);
+  const CHUNK_SIZE = 0x8000; // 32KB 分块步长
   let binary = '';
-  const len = bytes.byteLength;
-  for (let i = 0; i < len; i++) {
-    binary += String.fromCharCode(bytes[i]);
+  for (let i = 0; i < bytes.length; i += CHUNK_SIZE) {
+    const chunk = bytes.subarray(i, i + CHUNK_SIZE);
+    binary += String.fromCharCode.apply(null, chunk as unknown as number[]);
   }
   return btoa(binary);
 }
 
 /**
- * 安全的 Base64 转 UTF-8 解码（原生容错解码，不因异常字节序列抛出 URIError）
+ * 安全的 Base64 转 UTF-8 解码
+ * 针对异常格式进行严谨捕获，杜绝因解码失败静默返回空字符串导致云端代码被清空的风险
  * @param base64 Base64 字符串
  */
 export function base64ToUtf8(base64: string): string {
@@ -50,9 +80,26 @@ export function base64ToUtf8(base64: string): string {
       bytes[i] = binary.charCodeAt(i);
     }
     return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
-  } catch {
-    return '';
+  } catch (error) {
+    console.error('[GitHub API] Base64 解码异常:', error);
+    throw new Error('代码片段 Base64 解码失败，为防止数据被静默冲洗已阻断本次解析');
   }
+}
+
+/**
+ * 健壮判断异常是否为 404 Not Found
+ * 兼容数字 status、statusCode、嵌套 response.status 以及 message 包含 Not Found 文本
+ */
+export function isNotFoundError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const anyErr = error as Record<string, unknown>;
+  if (anyErr.status === 404 || anyErr.statusCode === 404) return true;
+  if (anyErr.response && typeof anyErr.response === 'object') {
+    const resp = anyErr.response as Record<string, unknown>;
+    if (resp.status === 404) return true;
+  }
+  const msg = typeof anyErr.message === 'string' ? anyErr.message : '';
+  return msg.includes('Not Found') || msg.includes('404');
 }
 
 /**
@@ -78,7 +125,7 @@ export async function validateToken(token: string): Promise<{ username: string; 
 }
 
 /**
- * 校验目标仓库是否存在且可写
+ * 校验目标仓库是否存在且可访问
  * @param config 仓库配置
  * @returns 仓库存在返回 true
  */
@@ -96,16 +143,105 @@ export async function verifyRepo(config: RepoConfig): Promise<boolean> {
 }
 
 /**
- * 递归获取仓库 snippets/ 目录下的所有文件
+ * 健壮获取单个文件的完整文本内容
+ * 深度兼容 GitHub 官方 1MB 阈值特性：
+ * - 小于等于 1MB 时：直接从 Contents API 的 content 字段解码
+ * - 大于 1MB 时：自动降级调用 Git Blobs API 获取完整 Base64 内容，彻底避免大文件被静默变空！
+ * @param octokit Octokit 实例
  * @param config 仓库配置
- * @param dirPath 目录路径，默认为 snippets/
- * @returns 扁平化的文件列表
+ * @param path 文件在仓库中的相对路径
+ * @param knownSha 可选的已知 Git Blob SHA
  */
-async function fetchFilesRecursive(
+async function fetchFileContent(
   octokit: Octokit,
   config: RepoConfig,
-  dirPath: string = SNIPPETS_DIR
-): Promise<GitHubFile[]> {
+  path: string,
+  knownSha?: string
+): Promise<string> {
+  const { data } = await octokit.rest.repos.getContent({
+    owner: config.owner,
+    repo: config.repo,
+    path,
+    ref: config.branch,
+  });
+
+  if (!Array.isArray(data) && data.type === 'file') {
+    // 场景 1：文件尺寸在 1MB 内，直接包含 Base64 content
+    if (data.content) {
+      return base64ToUtf8(data.content);
+    }
+
+    // 场景 2：文件尺寸 > 1MB，GitHub Contents API 不返回 content，需通过 Git Blobs API 补全
+    const blobSha = data.sha || knownSha;
+    if (blobSha) {
+      const blob = await octokit.rest.git.getBlob({
+        owner: config.owner,
+        repo: config.repo,
+        file_sha: blobSha,
+      });
+      if (blob.data.content) {
+        return base64ToUtf8(blob.data.content);
+      }
+    }
+  }
+
+  return '';
+}
+
+/**
+ * 高性能获取仓库 snippets/ 目录下的所有文件列表
+ * 策略优化：
+ * 1. 优先使用 Git Trees API 递归单次抓取完整目录树（仅消耗 1 次 API 配额，根治 N 轮递归请求）
+ * 2. 若 Git Trees 遭遇空树或特殊异常，平滑降级至递归 Contents API
+ * @param octokit Octokit 实例
+ * @param config 仓库配置
+ */
+async function fetchSnippetFiles(
+  octokit: Octokit,
+  config: RepoConfig
+): Promise<Array<{ path: string; sha: string; name: string }>> {
+  try {
+    // 方案 A：单次调用 Git Trees API 获取全量文件树
+    const { data: treeData } = await octokit.rest.git.getTree({
+      owner: config.owner,
+      repo: config.repo,
+      tree_sha: config.branch,
+      recursive: '1',
+    });
+
+    if (treeData && Array.isArray(treeData.tree)) {
+      const result: Array<{ path: string; sha: string; name: string }> = [];
+      const prefix = `${SNIPPETS_DIR}/`;
+
+      for (const item of treeData.tree) {
+        if (item.type === 'blob' && item.path && item.path.startsWith(prefix) && item.sha) {
+          const parts = item.path.split('/');
+          const name = parts[parts.length - 1] || item.path;
+          result.push({
+            path: item.path,
+            sha: item.sha,
+            name,
+          });
+        }
+      }
+      return result;
+    }
+  } catch (treeErr) {
+    console.warn('[GitHub API] Git Trees 快速枚举不可用，降级为递归 Contents API:', treeErr);
+  }
+
+  // 方案 B：降级递归 Contents API 兜底
+  return fetchFilesRecursiveFallback(octokit, config, SNIPPETS_DIR);
+}
+
+/**
+ * 递归 Contents API 降级实现（仅在 Git Trees API 失败时作为兜底使用）
+ */
+async function fetchFilesRecursiveFallback(
+  octokit: Octokit,
+  config: RepoConfig,
+  dirPath: string
+): Promise<Array<{ path: string; sha: string; name: string }>> {
   try {
     const { data } = await octokit.rest.repos.getContent({
       owner: config.owner,
@@ -116,20 +252,22 @@ async function fetchFilesRecursive(
 
     if (!Array.isArray(data)) return [];
 
-    const files: GitHubFile[] = [];
+    const files: Array<{ path: string; sha: string; name: string }> = [];
     for (const item of data) {
       if (item.type === 'file') {
-        files.push(item as unknown as GitHubFile);
+        files.push({
+          path: item.path,
+          sha: item.sha,
+          name: item.name,
+        });
       } else if (item.type === 'dir') {
-        // 递归获取子目录
-        const subFiles = await fetchFilesRecursive(octokit, config, item.path);
+        const subFiles = await fetchFilesRecursiveFallback(octokit, config, item.path);
         files.push(...subFiles);
       }
     }
     return files;
   } catch (error: unknown) {
-    // 目录不存在时返回空列表
-    if (error && typeof error === 'object' && 'status' in error && (error as { status: number }).status === 404) {
+    if (isNotFoundError(error)) {
       return [];
     }
     throw error;
@@ -138,6 +276,7 @@ async function fetchFilesRecursive(
 
 /**
  * 获取元数据索引文件内容
+ * @param octokit Octokit 实例
  * @param config 仓库配置
  * @returns 解析后的元数据索引，不存在则返回默认空索引
  */
@@ -159,7 +298,7 @@ async function fetchMetaIndex(
       return { meta, sha: data.sha };
     }
   } catch {
-    // 文件不存在，返回默认
+    // 文件不存在或解析失败，安全返回初始空索引
   }
   return {
     meta: { version: 1, snippets: {} },
@@ -169,7 +308,10 @@ async function fetchMetaIndex(
 
 /**
  * 从 GitHub 仓库拉取全部代码片段
- * 针对 GitHub API 速率限制进行了并发池调优 (Concurrency Pool: 5)，并结合 allSettled 做到单项容错
+ * 针对 GitHub API 速率限制进行了架构重构：
+ * 1. 采用 Git Trees 优先单次获取目录指纹；
+ * 2. 结合并发池调优 (Concurrency Pool: 5) 并结合 allSettled 做到单项容错；
+ * 3. 集成 >1MB 大文件 Blob 自动适配，杜绝内容截断丢失。
  * @param config 仓库配置
  * @returns 完整的代码片段列表与元数据索引
  */
@@ -178,13 +320,13 @@ export async function fetchAllSnippets(
 ): Promise<{ snippets: Snippet[]; metaIndex: SnippetMetaIndex }> {
   const octokit = createOctokit(config.token);
 
-  // 并行拉取文件列表和元数据索引
+  // 并行拉取全量文件树与元数据索引文件
   const [files, { meta }] = await Promise.all([
-    fetchFilesRecursive(octokit, config),
+    fetchSnippetFiles(octokit, config),
     fetchMetaIndex(octokit, config),
   ]);
 
-  // 并发池控制（限制最大并发数为 5，防止突发流量触发 GitHub 403 Secondary Rate Limit）
+  // 并发池控制（限制最大并发数为 5，平滑请求节奏，杜绝 Secondary Rate Limit 403 触发）
   const CONCURRENCY_LIMIT = 5;
   const snippets: Snippet[] = [];
 
@@ -192,19 +334,10 @@ export async function fetchAllSnippets(
     const chunk = files.slice(i, i + CONCURRENCY_LIMIT);
     const chunkResults = await Promise.allSettled(
       chunk.map(async (file) => {
-        const { data } = await octokit.rest.repos.getContent({
-          owner: config.owner,
-          repo: config.repo,
-          path: file.path,
-          ref: config.branch,
-        });
+        // 借助健壮的内容获取器拉取正文（兼容普通文件与 >1MB 大文件）
+        const content = await fetchFileContent(octokit, config, file.path, file.sha);
 
-        let content = '';
-        if (!Array.isArray(data) && data.type === 'file' && data.content) {
-          content = base64ToUtf8(data.content);
-        }
-
-        // 从路径解析文件夹和标题
+        // 从相对路径解析出父文件夹与标题
         const relativePath = file.path.startsWith(`${SNIPPETS_DIR}/`)
           ? file.path.slice(SNIPPETS_DIR.length + 1)
           : file.path;
@@ -213,7 +346,7 @@ export async function fetchAllSnippets(
         const folderPath = parts.join('/');
         const title = filename.replace(/\.[^/.]+$/, ''); // 去除扩展名
 
-        // 从元数据索引中获取补充信息
+        // 融合元数据索引中的补充信息（星标、标签、时间戳）
         const fileMeta: SnippetMeta = meta.snippets[file.path] || {
           starred: false,
           tags: '',
@@ -250,9 +383,10 @@ export async function fetchAllSnippets(
 
 /**
  * 创建或更新一个代码片段文件到 GitHub 仓库
- * 自动预探测远端文件是否存在：
- * 1. 远端不存在：严禁携带 sha 参数，防止 GitHub 报 422 错误
- * 2. 远端已存在：强制携带远端真实 SHA；若发现本地与远端产生并发修改，抛出 409 激活分支隔离
+ * 关键特性：
+ * 1. 路径白名单与跨级逃逸严格拦截；
+ * 2. 远端探针探测真实 SHA 与内容，严格落实 OCC 乐观并发冲突检测；
+ * 3. 拦截 TOCTOU 网络时序竞态引起的二次 409，即时抓取远端冲突内容向上透传。
  * @param config 仓库配置
  * @param snippet 代码片段数据
  * @returns 更新后的文件 SHA
@@ -262,6 +396,8 @@ export async function saveSnippet(
   snippet: Snippet
 ): Promise<string> {
   const octokit = createOctokit(config.token);
+  // 安全加固：强制进行路径白名单消毒
+  const cleanPath = sanitizeSnippetPath(snippet.path);
 
   // 步骤 1：远端探针 —— 获取远端当前文件的真实存在性与 SHA-1 指纹
   let remoteSha: string | undefined;
@@ -270,7 +406,7 @@ export async function saveSnippet(
     const { data } = await octokit.rest.repos.getContent({
       owner: config.owner,
       repo: config.repo,
-      path: snippet.path,
+      path: cleanPath,
       ref: config.branch,
     });
     if (!Array.isArray(data) && data.type === 'file') {
@@ -306,13 +442,13 @@ export async function saveSnippet(
   }
 
   // 步骤 3：提交更新或新建
-  // 必须只传递远端探查到的 remoteSha，严禁传递本地的假 SHA（如 local-xxx）
+  // 高性能 Base64 转换
   const base64Content = utf8ToBase64(snippet.content);
   try {
     const { data } = await octokit.rest.repos.createOrUpdateFileContents({
       owner: config.owner,
       repo: config.repo,
-      path: snippet.path,
+      path: cleanPath,
       message: remoteSha
         ? `更新: ${snippet.title}`
         : `新建: ${snippet.title}`,
@@ -324,6 +460,30 @@ export async function saveSnippet(
     return data.content?.sha || '';
   } catch (putErr: unknown) {
     const status = putErr && typeof putErr === 'object' && 'status' in putErr ? (putErr as { status: number }).status : 0;
+
+    // 针对 TOCTOU 竞态漏洞特别拦截：若遭遇 409 Conflict，实时拉取远端冲突快照向上透传
+    if (status === 409) {
+      let latestRemoteContent: string | undefined;
+      try {
+        const latest = await octokit.rest.repos.getContent({
+          owner: config.owner,
+          repo: config.repo,
+          path: cleanPath,
+          ref: config.branch,
+        });
+        if (!Array.isArray(latest.data) && latest.data.type === 'file' && latest.data.content) {
+          latestRemoteContent = base64ToUtf8(latest.data.content);
+        }
+      } catch {
+        // 抓取失败降级处理
+      }
+
+      const concurrentErr = new Error(`并发写入冲突：文件在提交瞬间被第三方修改（409 Conflict）`);
+      (concurrentErr as unknown as { status: number; remoteContent?: string }).status = 409;
+      (concurrentErr as unknown as { remoteContent?: string }).remoteContent = latestRemoteContent;
+      throw concurrentErr;
+    }
+
     if (status === 404) {
       throw new Error(`分支 '${config.branch}' 不存在或仓库为空，请在设置高级配置中确认目标分支（如 main 或 master）`);
     }
@@ -332,22 +492,6 @@ export async function saveSnippet(
     }
     throw putErr;
   }
-}
-
-/**
- * 健壮判断异常是否为 404 Not Found
- * 兼容数字 status、statusCode、嵌套 response.status 以及 message 包含 Not Found 文本
- */
-export function isNotFoundError(error: unknown): boolean {
-  if (!error || typeof error !== 'object') return false;
-  const anyErr = error as Record<string, unknown>;
-  if (anyErr.status === 404 || anyErr.statusCode === 404) return true;
-  if (anyErr.response && typeof anyErr.response === 'object') {
-    const resp = anyErr.response as Record<string, unknown>;
-    if (resp.status === 404) return true;
-  }
-  const msg = typeof anyErr.message === 'string' ? anyErr.message : '';
-  return msg.includes('Not Found') || msg.includes('404');
 }
 
 /**
@@ -361,6 +505,8 @@ export async function deleteSnippet(
   snippet: Snippet
 ): Promise<void> {
   const octokit = createOctokit(config.token);
+  // 安全加固：强制进行路径白名单消毒
+  const cleanPath = sanitizeSnippetPath(snippet.path);
 
   // 步骤 1：远端真实存在性探查
   let remoteSha: string | undefined;
@@ -368,14 +514,14 @@ export async function deleteSnippet(
     const { data } = await octokit.rest.repos.getContent({
       owner: config.owner,
       repo: config.repo,
-      path: snippet.path,
+      path: cleanPath,
       ref: config.branch,
     });
     if (!Array.isArray(data) && data.type === 'file') {
       remoteSha = data.sha;
     }
   } catch (error: unknown) {
-    // 关键：若远端已不存在该文件（404 / Not Found），删除目的已天然达成，幂等放行视为成功！
+    // 关键：若远端已不存在该文件（404 / Not Found），删除目的已天然达成，幂等放行视为成功
     if (isNotFoundError(error)) {
       return;
     }
@@ -392,7 +538,7 @@ export async function deleteSnippet(
     await octokit.rest.repos.deleteFile({
       owner: config.owner,
       repo: config.repo,
-      path: snippet.path,
+      path: cleanPath,
       message: `删除: ${snippet.title}`,
       sha: remoteSha,
       branch: config.branch,
