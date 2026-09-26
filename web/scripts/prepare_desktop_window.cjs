@@ -27,10 +27,10 @@ function sanitizeWindowPlacement(obj) {
     if (val && typeof val === 'object') {
       if ('maximized' in val) {
         val.maximized = false;
-        val.top = 0;
-        val.left = 0;
-        val.right = 2560;
-        val.bottom = 1440;
+        val.top = 200;
+        val.left = 420;
+        val.right = 2140;
+        val.bottom = 1180;
         modified = true;
       }
       if (sanitizeWindowPlacement(val)) {
@@ -63,18 +63,18 @@ try {
   // 递归清理所有 app_window_placement
   const modified = sanitizeWindowPlacement(prefData.browser.app_window_placement);
 
-  // 如果尚未初始化过视窗记录，注入初始的标准 2560*1440 浮动视窗
+  // 如果尚未初始化过视窗记录，注入初始的等效物理 2K 浮动视窗 (1720*980 居中)
   if (!prefData.browser.app_window_placement || !modified) {
     if (!prefData.browser.app_window_placement) {
       prefData.browser.app_window_placement = {};
     }
     // 写入通用的缺省视窗尺寸
     prefData.browser.window_placement = {
-      bottom: 1440,
-      left: 0,
+      bottom: 1180,
+      left: 420,
       maximized: false,
-      right: 2560,
-      top: 0
+      right: 2140,
+      top: 200
     };
   }
 

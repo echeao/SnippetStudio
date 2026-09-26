@@ -57,8 +57,8 @@ WshShell.Run """" & nodeExe & """ """ & scriptDir & "\scripts\prepare_desktop_wi
 If browserExe <> "" Then
   Dim profileDir
   profileDir = scriptDir & "\.desktop_profile"
-  ' 以独立的本地桌面软件形态呈现 (无地址栏、无多余标签页、带独立阴影，精准初始化为 2560*1440 居中)
-  WshShell.Run """" & browserExe & """ --app=""" & appUrl & "?desktop=true"" --user-data-dir=""" & profileDir & """ --window-size=2560,1440 --window-position=0,0", 1, False
+  ' 以独立的本地桌面软件形态呈现 (无地址栏、无多余标签页、带独立立体阴影，精准初始化为等效物理 2K 浮窗 1720*980 居中)
+  WshShell.Run """" & browserExe & """ --app=""" & appUrl & "?desktop=true"" --user-data-dir=""" & profileDir & """ --window-size=1720,980 --window-position=420,200", 1, False
 Else
   ' 兜底调用系统默认浏览器
   WshShell.Run appUrl, 1, False
