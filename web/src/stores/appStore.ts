@@ -835,7 +835,13 @@ export const useAppStore = create<AppStore>((set, get) => ({
   triggerManualSync: async () => {
     const { repoConfig } = get();
     if (!repoConfig) return;
-    await syncQueueEngine.triggerImmediateSync();
+    // 优先激活积压的挂起或重试失败任务，确保本地修改尽最大努力上报 GitHub 远端
+    try {
+      await syncQueueEngine.retryFailedMutations();
+    } catch (err) {
+      console.warn('[Sync] 重试失败任务异常，继续执行即时同步:', err);
+      await syncQueueEngine.triggerImmediateSync();
+    }
     await get().loadSnippets();
   },
 

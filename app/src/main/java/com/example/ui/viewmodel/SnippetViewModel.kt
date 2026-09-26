@@ -268,11 +268,15 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         val hasSearch = trimmedQuery.isNotEmpty()
 
         val filtered = allSnippets.filter { snippet ->
-            // 1. 文件夹筛选
+            // 1. 文件夹筛选（支持包含子目录，与 Web 端递归统计行为保持同频）
             val matchesFolder = when {
                 selectedFolder == null -> true // 查看全部
                 selectedFolder == "" -> snippet.normalizedFolderPath.isEmpty() // 仅根目录
-                else -> snippet.normalizedFolderPath.equals(selectedFolder, ignoreCase = true)
+                else -> {
+                    val normSelected = selectedFolder.trim().replace('\\', '/').trim('/')
+                    snippet.normalizedFolderPath.equals(normSelected, ignoreCase = true) ||
+                    snippet.normalizedFolderPath.startsWith("$normSelected/", ignoreCase = true)
+                }
             }
             if (!matchesFolder) return@filter false
 

@@ -620,6 +620,7 @@ class GitSyncService {
             // 建立远端物理路径索引集合（用于反向比对本地实体的原路径是否在远端已消失）
             val remotePathSet = filePairs.mapNotNull { pair ->
                 val fName = pair.first.name ?: return@mapNotNull null
+                if (fName.startsWith(".") || fName.equals("Thumbs.db", ignoreCase = true)) return@mapNotNull null
                 pair.first.path ?: if (pair.second.isBlank()) "snippets/$fName" else "snippets/${pair.second}/$fName"
             }.toSet()
 
@@ -629,6 +630,10 @@ class GitSyncService {
             // 步骤 2：逐项遍历远程文件进行本地比对与合并
             for ((fileItem, folder) in filePairs) {
                 val fileName = fileItem.name ?: continue
+                // 忽略以点号开头的隐藏/占位文件（如 .gitkeep, .DS_Store, .snippet-studio.json）或系统临时文件
+                if (fileName.startsWith(".") || fileName.equals("Thumbs.db", ignoreCase = true)) {
+                    continue
+                }
                 val fullPath = fileItem.path ?: if (folder.isBlank()) "snippets/$fileName" else "snippets/$folder/$fileName"
 
                 val ext = fileName.substringAfterLast('.', "")

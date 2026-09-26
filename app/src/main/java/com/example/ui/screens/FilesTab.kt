@@ -292,10 +292,16 @@ fun FilesTab(
         }
     }
 
-    // 步骤 8：画廊下钻模式数据预计算（双列卡片切块、片段计数映射、根目录片段过滤、子目录片段过滤）
+    // 步骤 8：画廊下钻模式数据预计算（双列卡片切块、递归片段计数映射、根目录片段过滤、子目录片段过滤）
     val folderChunks = remember(uiState.allFolders) { uiState.allFolders.chunked(2) }
-    val folderCounts = remember(uiState.filteredSnippets) {
-        uiState.filteredSnippets.groupingBy { it.normalizedFolderPath }.eachCount()
+    val folderCounts = remember(uiState.filteredSnippets, uiState.allFolders) {
+        val allNormFolders = uiState.allFolders.map { it.trim().replace('\\', '/').trim('/') }.filter { it.isNotBlank() }.toSet()
+        allNormFolders.associateWith { norm ->
+            uiState.filteredSnippets.count {
+                it.normalizedFolderPath.equals(norm, ignoreCase = true) ||
+                it.normalizedFolderPath.startsWith("$norm/", ignoreCase = true)
+            }
+        }
     }
     val rootSnippets = remember(uiState.filteredSnippets) {
         uiState.filteredSnippets.filter { it.normalizedFolderPath.isBlank() }
@@ -303,7 +309,10 @@ fun FilesTab(
     val subSnippets = remember(uiState.filteredSnippets, uiState.galleryCurrentPath) {
         val active = uiState.galleryCurrentPath?.trim()?.replace('\\', '/')?.trim('/')
         if (active.isNullOrBlank()) emptyList()
-        else uiState.filteredSnippets.filter { it.normalizedFolderPath == active }
+        else uiState.filteredSnippets.filter {
+            it.normalizedFolderPath.equals(active, ignoreCase = true) ||
+            it.normalizedFolderPath.startsWith("$active/", ignoreCase = true)
+        }
     }
 
     val subtleLineStart = remember(isDarkTheme) {

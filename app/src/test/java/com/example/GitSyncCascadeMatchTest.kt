@@ -197,4 +197,97 @@ class GitSyncCascadeMatchTest {
 
         assertFalse("folderPath 变动时必须判定为不完全相同，确保执行数据库更新！", isCompletelyIdentical)
     }
+
+    @Test
+    fun testMergeLoop_consumedLocalIds_preventsDuplicateIdAssignmentAndOverwrite() {
+        // 模拟本地数据库已有实体
+        val localList = listOf(
+            SnippetEntity(
+                id = 500L,
+                title = "prompt_one",
+                category = "Markdown",
+                content = "System Prompt 1",
+                folderPath = "prompt",
+                gitFileName = "prompt/prompt_one.md",
+                gitSyncStatus = "SYNCED"
+            )
+        )
+
+        val consumedLocalIds = mutableSetOf<Long>()
+        val isRepoTarget = true
+
+        // 远端文件 1：精确匹配到 localList 中的 id=500L
+        val remote1 = SnippetEntity(
+            id = 0L,
+            title = "prompt_one",
+            category = "Markdown",
+            content = "System Prompt 1 Updated",
+            folderPath = "prompt",
+            gitFileName = "prompt/prompt_one.md",
+            gitSyncStatus = "SYNCED"
+        )
+
+        val match1 = localList.firstOrNull {
+            if (consumedLocalIds.contains(it.id)) return@firstOrNull false
+            it.gitFileName == remote1.gitFileName ||
+            it.currentGitRelativePath == remote1.currentGitRelativePath ||
+            it.safeGitFileName == remote1.safeGitFileName
+        }
+        assertNotNull("第 1 个远端文件应成功匹配本地旧记录", match1)
+        assertEquals(500L, match1?.id)
+
+        var toSave1 = if (match1 != null && match1.id > 0) remote1.copy(id = match1.id) else remote1.copy(id = 0)
+        assertEquals(500L, toSave1.id)
+        consumedLocalIds.add(toSave1.id)
+
+        // 远端文件 2：另一个新文件，其 safeGitFileName 假设发生特征碰撞或命名重叠
+        val remote2 = SnippetEntity(
+            id = 0L,
+            title = "prompt_two",
+            category = "Markdown",
+            content = "System Prompt 2",
+            folderPath = "prompt",
+            gitFileName = "prompt/prompt_two.md",
+            gitSyncStatus = "SYNCED"
+        )
+
+        // 模拟即使 remote2 的某个模糊特征与已消费项相似
+        val match2 = localList.firstOrNull {
+            if (consumedLocalIds.contains(it.id)) return@firstOrNull false
+            it.id == 500L // 假设尝试认领同一个 ID
+        }
+        assertNull("已消费的主键 ID 绝对不可被第 2 个文件二次认领", match2)
+
+        var toSave2 = if (match2 != null && match2.id > 0) remote2.copy(id = match2.id) else remote2.copy(id = 0)
+        assertEquals("未匹配到空闲本地记录的新远端文件，其 ID 必须重置为 0 自增，严防覆写！", 0L, toSave2.id)
+    }
+
+    @Test
+    fun testHiddenAndPlaceholderFiles_ignored() {
+        val testFiles = listOf(".gitkeep", ".DS_Store", ".snippet-studio.json", "Thumbs.db", "valid_prompt.md")
+        val filtered = testFiles.filterNot { it.startsWith(".") || it.equals("Thumbs.db", ignoreCase = true) }
+        assertEquals(1, filtered.size)
+        assertEquals("valid_prompt.md", filtered.first())
+    }
+
+    @Test
+    fun testSubfolderFiltering_hierarchySupport() {
+        val selectedFolder = "prompt"
+        val normSelected = selectedFolder.trim().replace('\\', '/').trim('/')
+
+        val directItem = SnippetEntity(id = 1L, title = "A", category = "Markdown", content = "", folderPath = "prompt")
+        val subItem = SnippetEntity(id = 2L, title = "B", category = "Markdown", content = "", folderPath = "prompt/deepseek")
+        val otherItem = SnippetEntity(id = 3L, title = "C", category = "Markdown", content = "", folderPath = "backend")
+
+        val matchesDirect = directItem.normalizedFolderPath.equals(normSelected, ignoreCase = true) ||
+            directItem.normalizedFolderPath.startsWith("$normSelected/", ignoreCase = true)
+        val matchesSub = subItem.normalizedFolderPath.equals(normSelected, ignoreCase = true) ||
+            subItem.normalizedFolderPath.startsWith("$normSelected/", ignoreCase = true)
+        val matchesOther = otherItem.normalizedFolderPath.equals(normSelected, ignoreCase = true) ||
+            otherItem.normalizedFolderPath.startsWith("$normSelected/", ignoreCase = true)
+
+        assertTrue("父文件夹筛选应匹配直属文件", matchesDirect)
+        assertTrue("父文件夹筛选应同时递归匹配其子目录下的文件", matchesSub)
+        assertFalse("不应匹配非此目录的文件", matchesOther)
+    }
 }

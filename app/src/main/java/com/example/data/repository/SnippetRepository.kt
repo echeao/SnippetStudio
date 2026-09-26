@@ -1212,9 +1212,11 @@ class SnippetRepository(
                     // 2. 正常拉取与合流远程更新
                     for (remote in remoteList) {
                         // 优先按远端已映射的本地 ID 查找，其次按路径/文件名或 GistId 查重
-                        val localExisting = if (remote.id > 0) {
-                            initialLocalList.firstOrNull { it.id == remote.id }
+                        // 🚨 核心防覆写门禁：严格检查 !consumedLocalIds.contains(it.id)，确保本地主键单向 1-to-1 消费，杜绝多项覆写
+                        val localExisting = if (remote.id > 0 && !consumedLocalIds.contains(remote.id)) {
+                            initialLocalList.firstOrNull { it.id == remote.id && !consumedLocalIds.contains(it.id) }
                         } else null ?: initialLocalList.firstOrNull {
+                            if (consumedLocalIds.contains(it.id)) return@firstOrNull false
                             if (!isRepoTarget) {
                                 it.gitGistId == remote.gitGistId
                             } else {
@@ -1224,11 +1226,11 @@ class SnippetRepository(
                             }
                         }
 
-                        // 强制继承本地实体自增主键 ID，确保为更新而非插入新孤儿
+                        // 强制继承本地实体自增主键 ID；若无对应本地实体则强制置为 0，确保 Room 执行自增插入而非误撞覆盖
                         var toSave = if (localExisting != null && localExisting.id > 0) {
                             remote.copy(id = localExisting.id)
                         } else {
-                            remote
+                            remote.copy(id = 0)
                         }
 
                         // 🌟 核心冲突保护拦截：若拉取探测已判定为 CONFLICT，绝对不覆盖本地原内容！
@@ -1236,9 +1238,12 @@ class SnippetRepository(
                             if (localExisting != null) {
                                 recordLocalSnapshot(localExisting.id, localExisting.title, localExisting.content, "冲突保护本地快照")
                             }
-                            snippetDao.insertSnippet(toSave)
+                            val conflictInsertedId = snippetDao.insertSnippet(toSave)
+                            val finalConflictId = if (toSave.id > 0) toSave.id else conflictInsertedId
                             conflictItemNames.add(toSave.title)
-                            consumedLocalIds.add(toSave.id)
+                            if (finalConflictId > 0) {
+                                consumedLocalIds.add(finalConflictId)
+                            }
                             continue
                         }
 
@@ -1264,7 +1269,7 @@ class SnippetRepository(
                             localExisting.tags == toSave.tags
 
                         if (isCompletelyIdentical) {
-                            consumedLocalIds.add(toSave.id)
+                            consumedLocalIds.add(localExisting.id)
                             continue
                         }
 
@@ -1299,8 +1304,11 @@ class SnippetRepository(
                             }
                         }
 
-                        snippetDao.insertSnippet(toSave)
-                        consumedLocalIds.add(toSave.id)
+                        val insertedId = snippetDao.insertSnippet(toSave)
+                        val finalSavedId = if (toSave.id > 0) toSave.id else insertedId
+                        if (finalSavedId > 0) {
+                            consumedLocalIds.add(finalSavedId)
+                        }
 
                         // 反向穿透刷写物理磁盘内容
                         if (toSave.storageSource == "LOCAL_DISK" && !toSave.localFileUri.isNullOrBlank() && localDiskStorageService != null) {
