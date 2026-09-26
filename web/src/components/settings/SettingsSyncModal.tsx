@@ -20,7 +20,7 @@ import {
   FolderOpen, Download, LogOut, Eye, EyeOff,
   AlertCircle, ShieldCheck, X, Check, GitBranch,
   ChevronDown, ChevronUp, Lock, Terminal,
-  ExternalLink, Keyboard,
+  ExternalLink, Keyboard, Key, Trash2,
 } from 'lucide-react';
 
 /** 规范 GitHub 官方品牌矢量图标 */
@@ -41,6 +41,8 @@ import {
   exportAllToLocalVault, downloadSnippetsAsZip,
   downloadSnippetsBackupJson,
 } from '@/utils/localVault';
+import { syncQueueEngine } from '@/utils/syncQueue';
+import type { MutationTask } from '@/utils/idb';
 import type { RepoConfig } from '@/types/snippet';
 
 type TabKey = 'git' | 'vault' | 'preferences';
@@ -56,6 +58,8 @@ export default function SettingsSyncModal() {
   const localVaultFolderName = useAppStore((s) => s.localVaultFolderName);
   const localVaultHandle = useAppStore((s) => s.localVaultHandle);
   const isAutoLocalVaultEnabled = useAppStore((s) => s.isAutoLocalVaultEnabled);
+  const vaultStatus = useAppStore((s) => s.vaultStatus);
+  const requestVaultPermission = useAppStore((s) => s.requestVaultPermission);
 
   const isAuthenticated = useAppStore((s) => s.isAuthenticated);
   const login = useAppStore((s) => s.login);
@@ -74,6 +78,35 @@ export default function SettingsSyncModal() {
   const [syncSuccessMsg, setSyncSuccessMsg] = useState<string | null>(null);
   const [isExportingVault, setIsExportingVault] = useState(false);
   const [vaultNotice, setVaultNotice] = useState<string | null>(null);
+
+  // ── 失败任务精细化诊断列表 ──
+  const [failedTasks, setFailedTasks] = useState<MutationTask[]>([]);
+  const [isFailedTasksExpanded, setIsFailedTasksExpanded] = useState(false);
+
+  React.useEffect(() => {
+    if (isSettingsModalOpen) {
+      syncQueueEngine.getFailedTaskDetails().then(setFailedTasks).catch(() => setFailedTasks([]));
+    }
+  }, [isSettingsModalOpen, syncStatus, pendingMutationCount]);
+
+  const handleRetryFailedTasks = async () => {
+    try {
+      await syncQueueEngine.retryFailedMutations();
+      const list = await syncQueueEngine.getFailedTaskDetails();
+      setFailedTasks(list);
+    } catch (e) {
+      console.error('重试异常:', e);
+    }
+  };
+
+  const handleClearFailedTasks = async () => {
+    try {
+      await syncQueueEngine.clearFailedMutations();
+      setFailedTasks([]);
+    } catch (e) {
+      console.error('清理异常任务失败:', e);
+    }
+  };
 
   // ── 初次绑定 GitHub 仓库表单状态（未连接模式） ──
   const [connectToken, setConnectToken] = useState('');
@@ -551,19 +584,59 @@ export default function SettingsSyncModal() {
                         </div>
                       )}
 
-                      {syncStatus === 'error' && (
-                        <div className="mt-3.5 flex items-center justify-between text-xs text-rose-600 dark:text-rose-400 bg-rose-500/10 p-2.5 rounded-xl border border-rose-500/20">
-                          <div className="flex items-center gap-2">
-                            <AlertCircle className="h-4 w-4 shrink-0" />
-                            <span>本地有 {pendingMutationCount} 个变更同步遇到异常</span>
+                      {(syncStatus === 'error' || pendingMutationCount > 0) && (
+                        <div className="mt-3.5 flex flex-col gap-2 rounded-xl bg-rose-500/10 p-3 border border-rose-500/20 text-xs">
+                          <div className="flex items-center justify-between text-rose-600 dark:text-rose-400">
+                            <div className="flex items-center gap-2">
+                              <AlertCircle className="h-4 w-4 shrink-0" />
+                              <span className="font-semibold">本地有 {pendingMutationCount} 个变更同步遇到异常</span>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              {failedTasks.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setIsFailedTasksExpanded(!isFailedTasksExpanded)}
+                                  className="px-2 py-0.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 font-medium text-[0.68rem] transition-colors cursor-pointer"
+                                >
+                                  {isFailedTasksExpanded ? '收起详情' : '查看详情'}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={handleRetryFailedTasks}
+                                className="px-2.5 py-0.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 font-medium text-[0.68rem] transition-colors cursor-pointer"
+                              >
+                                重试全部
+                              </button>
+                              <button
+                                type="button"
+                                onClick={handleClearFailedTasks}
+                                className="p-1 rounded-lg hover:bg-rose-500/20 text-rose-400 hover:text-rose-300 transition-colors cursor-pointer"
+                                title="清空全部异常任务"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => handleSyncCloud()}
-                            className="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 font-medium text-[0.7rem] transition-colors cursor-pointer"
-                          >
-                            重试同步
-                          </button>
+
+                          {/* 展开的错误详情列表 */}
+                          {isFailedTasksExpanded && failedTasks.length > 0 && (
+                            <div className="mt-1 space-y-2 border-t border-rose-500/20 pt-2">
+                              {failedTasks.map((t) => (
+                                <div key={t.id} className="rounded-lg bg-white/60 dark:bg-black/30 p-2 text-[0.68rem] font-mono border border-rose-500/10">
+                                  <div className="flex items-center justify-between text-slate-800 dark:text-slate-200 font-semibold mb-1">
+                                    <span className="truncate max-w-[280px]">{t.path}</span>
+                                    <span className="text-[0.62rem] text-slate-400">已重试 {t.retryCount || 0} 次</span>
+                                  </div>
+                                  {t.lastError && (
+                                    <p className="text-rose-600 dark:text-rose-300 break-words leading-tight bg-rose-500/10 rounded p-1">
+                                      {t.lastError}
+                                    </p>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
@@ -717,8 +790,12 @@ export default function SettingsSyncModal() {
                       </div>
                     </div>
                     {localVaultFolderName ? (
-                      <span className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-full bg-blue-500/10 px-2.5 py-0.5 text-[0.68rem] font-bold text-blue-600 dark:text-blue-400 border border-blue-500/20">
-                        已关联
+                      <span className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[0.68rem] font-bold border ${
+                        vaultStatus === 'need_permission'
+                          ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
+                          : 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20'
+                      }`}>
+                        {vaultStatus === 'need_permission' ? '需激活读写授权' : '已关联就绪'}
                       </span>
                     ) : (
                       <span className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-full bg-slate-200/60 dark:bg-white/10 px-2.5 py-0.5 text-[0.68rem] font-medium text-slate-500 dark:text-slate-400">
@@ -738,6 +815,24 @@ export default function SettingsSyncModal() {
                             </span>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
+                            {vaultStatus === 'need_permission' && (
+                              <Button
+                                size="sm"
+                                variant="flat"
+                                color="warning"
+                                className="rounded-xl text-xs font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 cursor-pointer"
+                                startContent={<Key className="h-3.5 w-3.5" />}
+                                onPress={async () => {
+                                  const ok = await requestVaultPermission();
+                                  if (ok) {
+                                    setVaultNotice(`已成功激活本地目录「${localVaultFolderName}」读写权限`);
+                                    setTimeout(() => setVaultNotice(null), 3000);
+                                  }
+                                }}
+                              >
+                                激活权限
+                              </Button>
+                            )}
                             <Button
                               size="sm"
                               variant="primary"

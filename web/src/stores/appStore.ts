@@ -23,9 +23,12 @@ import {
   saveSnippetsToDB,
   putSnippetToDB,
   deleteSnippetFromDB,
+  atomicSyncSnippetsToDB,
   getAllMutationsFromDB,
   getMetaFromDB,
   setMetaToDB,
+  setVaultHandleToDB,
+  getVaultHandleFromDB,
   migrateFromLocalStorage,
 } from '@/utils/idb';
 import {
@@ -155,6 +158,7 @@ export interface AppStore {
   localVaultHandle: FileSystemDirectoryHandle | null;
   localVaultFolderName: string | null;
   isAutoLocalVaultEnabled: boolean;
+  vaultStatus: 'idle' | 'connected' | 'need_permission' | 'unsupported';
 
   // ── 核心数据 ──
   snippets: Snippet[];
@@ -201,6 +205,8 @@ export interface AppStore {
   setLocalVault: (handle: FileSystemDirectoryHandle | null, name: string | null) => void;
   unlinkLocalVault: () => void;
   toggleAutoLocalVault: () => void;
+  /** 用户主动点击激活/重新授权物理目录读写权限（符合浏览器安全沙箱手势要求） */
+  requestVaultPermission: () => Promise<boolean>;
   setSearchQuery: (query: string) => void;
   setSelectedLanguage: (lang: string | null) => void;
   setSelectedFolder: (folder: string | null) => void;
@@ -234,6 +240,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   isAutoLocalVaultEnabled: (() => {
     try { return localStorage.getItem(STORAGE_KEY_VAULT_AUTO) !== 'false'; } catch { return true; }
   })(),
+  vaultStatus: 'idle',
 
   snippets: [],
   metaIndex: null,
@@ -334,45 +341,111 @@ export const useAppStore = create<AppStore>((set, get) => ({
     try {
       const { snippets: remoteSnippets, metaIndex } = await fetchAllSnippets(repoConfig);
 
-      // 🛡️ 本地优先防覆写：从待同步队列中提取正在排队的本地任务，坚守 Local-First 原则
+      // 1. 读取本地当前全部存量代码片段与待处理任务队列
+      const localSnippets = await getAllSnippetsFromDB();
+      const localMap = new Map(localSnippets.map((s) => [s.path, s]));
       const pendingMutations = await getAllMutationsFromDB();
+      const pendingMap = new Map(pendingMutations.map((m) => [m.path, m]));
+
+      // 2. 取出历史同步基准与历史远端元数据索引
+      const lastSync = get().lastSyncTime || 0;
+      const prevMetaIndex = get().metaIndex || (await getMetaFromDB<SnippetMetaIndex>('metaIndex'));
+      const remoteMap = new Map(remoteSnippets.map((rs) => [rs.path, rs]));
       const finalMap = new Map<string, Snippet>();
+      const pathsToDeleteLocally: string[] = [];
 
-      // 1. 先载入远端拉取到的有效片段集合
+      // ── 步骤 A：以远端拉取的片段为基础进行增量融合 ──
       for (const rs of remoteSnippets) {
-        finalMap.set(rs.path, rs);
-      }
+        const local = localMap.get(rs.path);
+        const pending = pendingMap.get(rs.path);
 
-      // 2. 严格保护本地尚未推送的修改与删除任务
-      if (pendingMutations.length > 0) {
-        const localSnippets = await getAllSnippetsFromDB();
-        const localMap = new Map(localSnippets.map((s) => [s.path, s]));
-
-        for (const task of pendingMutations) {
-          if (task.action === 'delete') {
-            // 本地待删除任务：确保不被远端旧文件死灰复燃
-            finalMap.delete(task.path);
-          } else if (task.action === 'create' || task.action === 'update') {
-            // 本地待创建/修改任务：本地版本优先于远端旧版本
-            const localSnippet = localMap.get(task.path) || task.snippet;
-            if (localSnippet) {
-              finalMap.set(task.path, localSnippet);
-            }
+        if (!local) {
+          // 本地无此文件，采纳远端新文件
+          finalMap.set(rs.path, rs);
+        } else if (pending) {
+          // 本地有未提交的待处理任务，坚决以本地版本为准
+          finalMap.set(rs.path, pending.snippet || local);
+        } else {
+          // 本地无排队任务，两端均存在：比对更新时间与 SHA
+          if (rs.sha && rs.sha === local.sha) {
+            finalMap.set(rs.path, { ...local, ...rs });
+          } else if (rs.updatedAt >= local.updatedAt) {
+            finalMap.set(rs.path, rs);
+          } else {
+            // 本地修改时间晚于远端，保留本地
+            finalMap.set(rs.path, local);
           }
         }
       }
 
+      // ── 步骤 B：处理本地有但远端本次缺失的文件（三态严格判定） ──
+      for (const [path, local] of localMap.entries()) {
+        if (!remoteMap.has(path)) {
+          const pending = pendingMap.get(path);
+          const hasRealSha = isRealGitSha(local.sha);
+          const wasTrackedInRemote = Boolean(prevMetaIndex?.snippets && prevMetaIndex.snippets[path]);
+
+          if (!hasRealSha) {
+            // ① 纯本地新建草稿（未曾同步上云）：100% 坚决保留！
+            finalMap.set(path, local);
+          } else if (pending && pending.action !== 'delete') {
+            // ② 虽有旧 SHA，但本地队列中有待提交修改：保护用户创作，保留！
+            finalMap.set(path, local);
+          } else if (local.updatedAt > lastSync) {
+            // ③ 本地在上次同步后被重新编辑过：降级为本地草稿保留，防误删
+            finalMap.set(path, { ...local, sha: '' });
+          } else if (wasTrackedInRemote || hasRealSha) {
+            // ④ 确认为远端已删除：曾属于远端且本地无新修改，顺应远端意图安全清除
+            pathsToDeleteLocally.push(path);
+          } else {
+            // 其他未知场景，保险起见一律保留为本地草稿
+            finalMap.set(path, local);
+          }
+        }
+      }
+
+      // ── 步骤 C：两阶段 CAS 防倒退仲裁（针对异步等待期间用户正在打字的输入） ──
+      const liveSnippets = get().snippets;
+      const liveMap = new Map(liveSnippets.map((s) => [s.path, s]));
+      const activeSelected = get().selectedSnippet;
+
+      // 若在网络拉取期间用户正在实时编辑某片段，以内存最新态覆盖，严禁时间戳倒退
+      if (activeSelected && liveMap.has(activeSelected.path)) {
+        const liveActive = liveMap.get(activeSelected.path)!;
+        const mapped = finalMap.get(activeSelected.path);
+        if (!mapped || liveActive.updatedAt >= mapped.updatedAt) {
+          finalMap.set(activeSelected.path, liveActive);
+        }
+      }
+
+      // ── 步骤 D：单事务原子写入 IndexedDB ──
       const finalSnippets = Array.from(finalMap.values());
       finalSnippets.sort((a, b) => b.updatedAt - a.updatedAt);
       const syncTime = Date.now();
       try { localStorage.setItem(STORAGE_KEY_LAST_SYNC, String(syncTime)); } catch {}
 
-      // 核心：写入本地 IndexedDB 存储底座
-      await saveSnippetsToDB(finalSnippets);
+      await atomicSyncSnippetsToDB(finalSnippets, pathsToDeleteLocally);
       await setMetaToDB('metaIndex', metaIndex);
+
+      // ── 步骤 E：物理目录联动清理远端已删除的文件 ──
+      if (pathsToDeleteLocally.length > 0) {
+        const { localVaultHandle, isAutoLocalVaultEnabled } = get();
+        if (localVaultHandle && isAutoLocalVaultEnabled) {
+          for (const delPath of pathsToDeleteLocally) {
+            const delSnippet = localMap.get(delPath);
+            if (delSnippet) {
+              deleteSnippetFromLocalVault(localVaultHandle, delSnippet).catch(console.warn);
+            }
+          }
+        }
+      }
+
+      const isSelectedDeleted = activeSelected && pathsToDeleteLocally.includes(activeSelected.path);
 
       set({
         snippets: finalSnippets,
+        selectedSnippet: isSelectedDeleted ? null : get().selectedSnippet,
+        isEditorOpen: isSelectedDeleted && get().viewMode !== 'split' ? false : get().isEditorOpen,
         metaIndex,
         lastSyncTime: syncTime,
         isLoading: false,
@@ -626,7 +699,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
       sha: '',
     };
 
-    const { viewMode } = get();
+    const { viewMode, localVaultHandle, isAutoLocalVaultEnabled } = get();
     set((state) => ({
       snippets: [draftSnippet, ...state.snippets],
       selectedSnippet: draftSnippet,
@@ -634,8 +707,15 @@ export const useAppStore = create<AppStore>((set, get) => ({
       isCreating: false,
     }));
 
-    // 本地快速入库
+    // 1. 本地快速入库
     putSnippetToDB(draftSnippet).catch(console.error);
+
+    // 2. 物理工作区自动联动落盘
+    if (localVaultHandle && isAutoLocalVaultEnabled) {
+      writeSnippetToLocalVault(localVaultHandle, draftSnippet).catch((err) => {
+        console.warn('极速草稿本地物理落盘失败:', err);
+      });
+    }
   },
 
   closeEditor: () => {
@@ -654,12 +734,40 @@ export const useAppStore = create<AppStore>((set, get) => ({
       if (name) localStorage.setItem(STORAGE_KEY_VAULT_NAME, name);
       else localStorage.removeItem(STORAGE_KEY_VAULT_NAME);
     } catch {}
-    set({ localVaultHandle: handle, localVaultFolderName: name });
+    // 持久化存储 Handle 至 IndexedDB，实现跨刷新与重启自动挂载
+    setVaultHandleToDB(handle).catch(console.warn);
+    set({
+      localVaultHandle: handle,
+      localVaultFolderName: name,
+      vaultStatus: handle ? 'connected' : 'idle',
+    });
   },
 
   unlinkLocalVault: () => {
     try { localStorage.removeItem(STORAGE_KEY_VAULT_NAME); } catch {}
-    set({ localVaultHandle: null, localVaultFolderName: null });
+    setVaultHandleToDB(null).catch(console.warn);
+    set({
+      localVaultHandle: null,
+      localVaultFolderName: null,
+      vaultStatus: 'idle',
+    });
+  },
+
+  requestVaultPermission: async () => {
+    const { localVaultHandle } = get();
+    if (!localVaultHandle) return false;
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const status = await (localVaultHandle as any).requestPermission({ mode: 'readwrite' });
+      if (status === 'granted') {
+        set({ vaultStatus: 'connected' });
+        return true;
+      }
+      return false;
+    } catch (err) {
+      console.error('激活物理目录读写权限失败:', err);
+      return false;
+    }
   },
 
   toggleAutoLocalVault: () => {
@@ -724,6 +832,44 @@ export const useAppStore = create<AppStore>((set, get) => ({
       snippets: localSnippets,
       metaIndex: localMeta,
     });
+
+    // 2.1 恢复 W3C 物理目录持久化 Handle（利用 IndexedDB 结构化克隆）
+    try {
+      const savedVaultHandle = await getVaultHandleFromDB();
+      const savedVaultName = (() => {
+        try { return localStorage.getItem(STORAGE_KEY_VAULT_NAME); } catch { return null; }
+      })();
+
+      if (savedVaultHandle && savedVaultName) {
+        try {
+          // queryPermission 是只读查询，在启动时调用完全符合规范，无需用户手势
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const perm = await (savedVaultHandle as any).queryPermission({ mode: 'readwrite' });
+          if (perm === 'granted') {
+            set({
+              localVaultHandle: savedVaultHandle,
+              localVaultFolderName: savedVaultName,
+              vaultStatus: 'connected',
+            });
+          } else {
+            // 浏览器安全策略要求用户手势激活
+            set({
+              localVaultHandle: savedVaultHandle,
+              localVaultFolderName: savedVaultName,
+              vaultStatus: 'need_permission',
+            });
+          }
+        } catch {
+          set({
+            localVaultHandle: savedVaultHandle,
+            localVaultFolderName: savedVaultName,
+            vaultStatus: 'need_permission',
+          });
+        }
+      }
+    } catch (vaultErr) {
+      console.warn('从 IndexedDB 恢复物理目录 Handle 提示:', vaultErr);
+    }
 
     // 3. 初始化并挂载离线同步队列引擎上下文
     syncQueueEngine.bindContext(

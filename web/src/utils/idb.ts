@@ -120,17 +120,27 @@ export async function getAllSnippetsFromDB(): Promise<Snippet[]> {
 }
 
 /**
- * 批量覆盖保存代码片段（用于全量同步拉取后持久化）
+ * 🔒 原子双向同步批处理：在单个读写事务中，原子执行远端新增/更新与精准删除
+ * 杜绝 store.clear() 的全盘覆写破坏性，同时杜绝分步操作的中间态撕裂
  */
-export async function saveSnippetsToDB(snippets: Snippet[]): Promise<void> {
+export async function atomicSyncSnippetsToDB(
+  toUpsert: Snippet[],
+  toDeletePaths: string[] = []
+): Promise<void> {
   const db = await getDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_SNIPPETS, 'readwrite');
     const store = tx.objectStore(STORE_SNIPPETS);
 
-    // 清空旧数据后写入新列表
-    store.clear();
-    for (const snippet of snippets) {
+    // 1. 精准删除已被远端移除且本地确认无修改的文件
+    for (const path of toDeletePaths) {
+      if (path) {
+        store.delete(path);
+      }
+    }
+
+    // 2. 增量写入或更新片段（保留本地主键 path）
+    for (const snippet of toUpsert) {
       store.put(snippet);
     }
 
@@ -138,6 +148,20 @@ export async function saveSnippetsToDB(snippets: Snippet[]): Promise<void> {
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error);
   });
+}
+
+/**
+ * 批量保存代码片段（坚守 Local-First：采用增量合并，严禁整表 clear）
+ */
+export async function saveSnippetsToDB(snippets: Snippet[]): Promise<void> {
+  return atomicSyncSnippetsToDB(snippets, []);
+}
+
+/**
+ * 精准批量删除代码片段
+ */
+export async function deleteSnippetsFromDB(paths: string[]): Promise<void> {
+  return atomicSyncSnippetsToDB([], paths);
 }
 
 /**
@@ -234,6 +258,36 @@ export async function removeMetaFromDB(key: string): Promise<void> {
     request.onsuccess = () => resolve();
     request.onerror = () => reject(request.error);
   });
+}
+
+const KEY_VAULT_HANDLE = 'vaultDirectoryHandle';
+
+/**
+ * 将 W3C 原生物理目录 Handle 持久化保存至 IndexedDB
+ * 利用现代浏览器对 FileSystemHandle 的 Structured Clone 特性跨会话持久化
+ */
+export async function setVaultHandleToDB(handle: FileSystemDirectoryHandle | null): Promise<void> {
+  if (!handle) {
+    await removeMetaFromDB(KEY_VAULT_HANDLE);
+    return;
+  }
+  try {
+    await setMetaToDB(KEY_VAULT_HANDLE, handle);
+  } catch (err) {
+    console.warn('[IDB] 当前环境不支持结构化克隆存储 FileSystemHandle:', err);
+  }
+}
+
+/**
+ * 从 IndexedDB 恢复 W3C 原生物理目录 Handle
+ */
+export async function getVaultHandleFromDB(): Promise<FileSystemDirectoryHandle | null> {
+  try {
+    return await getMetaFromDB<FileSystemDirectoryHandle>(KEY_VAULT_HANDLE);
+  } catch (err) {
+    console.warn('[IDB] 读取本地物理目录 Handle 失败:', err);
+    return null;
+  }
 }
 
 // ────────────────────────────────────────────────────────────
@@ -367,3 +421,42 @@ export async function migrateFromLocalStorage(): Promise<boolean> {
     return false;
   }
 }
+
+/**
+ * 获取所有因异常而阻滞或标记为失败的任务（用于设置面板直观诊断）
+ */
+export async function getFailedMutationsFromDB(): Promise<MutationTask[]> {
+  try {
+    const list = await getAllMutationsFromDB();
+    return list.filter((t) => t.status === 'failed' || Boolean(t.lastError) || (t.retryCount || 0) > 0);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 根据文件路径清除对应的待提交/失败任务（用于文件保存成功后自愈清理）
+ */
+export async function deleteMutationsByPath(path: string): Promise<void> {
+  const db = await getDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_MUTATIONS, 'readwrite');
+    const store = tx.objectStore(STORE_MUTATIONS);
+    const request = store.openCursor();
+
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (cursor) {
+        const task = cursor.value as MutationTask;
+        if (task.path === path) {
+          cursor.delete();
+        }
+        cursor.continue();
+      } else {
+        resolve();
+      }
+    };
+    request.onerror = () => reject(request.error);
+  });
+}
+

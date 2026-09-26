@@ -309,19 +309,30 @@ export async function saveSnippet(
   // 步骤 3：提交更新或新建
   // 必须只传递远端探查到的 remoteSha，严禁传递本地的假 SHA（如 local-xxx）
   const base64Content = utf8ToBase64(snippet.content);
-  const { data } = await octokit.rest.repos.createOrUpdateFileContents({
-    owner: config.owner,
-    repo: config.repo,
-    path: snippet.path,
-    message: remoteSha
-      ? `更新: ${snippet.title}`
-      : `新建: ${snippet.title}`,
-    content: base64Content,
-    branch: config.branch,
-    ...(remoteSha ? { sha: remoteSha } : {}),
-  });
+  try {
+    const { data } = await octokit.rest.repos.createOrUpdateFileContents({
+      owner: config.owner,
+      repo: config.repo,
+      path: snippet.path,
+      message: remoteSha
+        ? `更新: ${snippet.title}`
+        : `新建: ${snippet.title}`,
+      content: base64Content,
+      branch: config.branch,
+      ...(remoteSha ? { sha: remoteSha } : {}),
+    });
 
-  return data.content?.sha || '';
+    return data.content?.sha || '';
+  } catch (putErr: unknown) {
+    const status = putErr && typeof putErr === 'object' && 'status' in putErr ? (putErr as { status: number }).status : 0;
+    if (status === 404) {
+      throw new Error(`分支 '${config.branch}' 不存在或仓库为空，请在设置高级配置中确认目标分支（如 main 或 master）`);
+    }
+    if (status === 403 || status === 401) {
+      throw new Error(`访问凭据权限不足 (${status})，请确保 GitHub PAT 勾选了 'repo' 或 'contents:write' 权限`);
+    }
+    throw putErr;
+  }
 }
 
 /**

@@ -15,6 +15,7 @@ import {
   putMutationToDB,
   deleteMutationFromDB,
   putSnippetToDB,
+  deleteMutationsByPath,
 } from './idb';
 import { saveSnippet, deleteSnippet, saveMetaIndex, isRealGitSha } from '@/api/github';
 import type { MutationTask } from './idb';
@@ -187,12 +188,12 @@ class SyncQueueEngine {
   }
 
   /**
-   * 重试所有失败的任务（供用户在设置界面点击一键重试）
+   * 重试所有存在异常或失败的任务（供用户在设置界面点击一键重试）
    */
   public async retryFailedMutations(): Promise<void> {
     const tasks = await getAllMutationsFromDB();
     for (const t of tasks) {
-      if (t.status === 'failed') {
+      if (t.status === 'failed' || Boolean(t.lastError) || (t.retryCount || 0) > 0) {
         t.status = 'pending';
         t.retryCount = 0;
         t.lastError = undefined;
@@ -206,17 +207,25 @@ class SyncQueueEngine {
   }
 
   /**
-   * 清除所有彻底失败的任务，彻底释放队列阻塞
+   * 清除所有彻底失败或存在异常的任务，彻底释放队列阻塞
    */
   public async clearFailedMutations(): Promise<void> {
     const tasks = await getAllMutationsFromDB();
     for (const t of tasks) {
-      if (t.status === 'failed') {
+      if (t.status === 'failed' || Boolean(t.lastError)) {
         await deleteMutationFromDB(t.id);
       }
     }
     const count = await this.getPendingCount();
     this.notifyStatus(count === 0 ? 'idle' : 'error', count);
+  }
+
+  /**
+   * 获取所有异常任务的详情列表（供 UI 弹窗精细化展示错误原因与堆栈）
+   */
+  public async getFailedTaskDetails(): Promise<MutationTask[]> {
+    const tasks = await getAllMutationsFromDB();
+    return tasks.filter((t) => t.status === 'failed' || Boolean(t.lastError) || (t.retryCount || 0) > 0);
   }
 
   /**
@@ -283,8 +292,9 @@ class SyncQueueEngine {
             }
           }
 
-          // 本条任务执行成功，从 IndexedDB 安全移除
+          // 本条任务执行成功，从 IndexedDB 安全移除，并自愈清理同路径历史残留任务
           await deleteMutationFromDB(task.id);
+          await deleteMutationsByPath(task.path);
         } catch (taskError: unknown) {
           console.warn(`[SyncEngine] 任务 ${task.id} 远程同步发生异常:`, taskError);
 
