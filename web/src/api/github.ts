@@ -16,6 +16,46 @@ const META_INDEX_PATH = '.snippet-studio.json';
 const SNIPPETS_DIR = 'snippets';
 
 /**
+ * 校验是否为合法的 GitHub 40 位十六进制 Git Blob SHA-1
+ * @param sha 待校验的字符串
+ */
+export function isRealGitSha(sha?: string | null): sha is string {
+  return typeof sha === 'string' && /^[0-9a-f]{40}$/i.test(sha.trim());
+}
+
+/**
+ * 安全的 UTF-8 转 Base64 编码（原生支持中文、特殊符号与多字节 Emoji）
+ * @param str 原始字符串
+ */
+export function utf8ToBase64(str: string): string {
+  const bytes = new TextEncoder().encode(str);
+  let binary = '';
+  const len = bytes.byteLength;
+  for (let i = 0; i < len; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+/**
+ * 安全的 Base64 转 UTF-8 解码（原生容错解码，不因异常字节序列抛出 URIError）
+ * @param base64 Base64 字符串
+ */
+export function base64ToUtf8(base64: string): string {
+  try {
+    const clean = base64.replace(/\s/g, '');
+    const binary = atob(clean);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+  } catch {
+    return '';
+  }
+}
+
+/**
  * 创建已鉴权的 Octokit 实例
  * @param token GitHub Personal Access Token
  */
@@ -114,7 +154,7 @@ async function fetchMetaIndex(
     });
 
     if (!Array.isArray(data) && data.type === 'file' && data.content) {
-      const content = atob(data.content.replace(/\n/g, ''));
+      const content = base64ToUtf8(data.content);
       const meta = JSON.parse(content) as SnippetMetaIndex;
       return { meta, sha: data.sha };
     }
@@ -129,6 +169,7 @@ async function fetchMetaIndex(
 
 /**
  * 从 GitHub 仓库拉取全部代码片段
+ * 针对 GitHub API 速率限制进行了并发池调优 (Concurrency Pool: 5)，并结合 allSettled 做到单项容错
  * @param config 仓库配置
  * @returns 完整的代码片段列表与元数据索引
  */
@@ -143,59 +184,75 @@ export async function fetchAllSnippets(
     fetchMetaIndex(octokit, config),
   ]);
 
-  // 逐个获取文件内容并映射为 Snippet 对象
-  const snippets: Snippet[] = await Promise.all(
-    files.map(async (file) => {
-      // 获取文件内容
-      const { data } = await octokit.rest.repos.getContent({
-        owner: config.owner,
-        repo: config.repo,
-        path: file.path,
-        ref: config.branch,
-      });
+  // 并发池控制（限制最大并发数为 5，防止突发流量触发 GitHub 403 Secondary Rate Limit）
+  const CONCURRENCY_LIMIT = 5;
+  const snippets: Snippet[] = [];
 
-      let content = '';
-      if (!Array.isArray(data) && data.type === 'file' && data.content) {
-        content = decodeURIComponent(escape(atob(data.content.replace(/\n/g, ''))));
+  for (let i = 0; i < files.length; i += CONCURRENCY_LIMIT) {
+    const chunk = files.slice(i, i + CONCURRENCY_LIMIT);
+    const chunkResults = await Promise.allSettled(
+      chunk.map(async (file) => {
+        const { data } = await octokit.rest.repos.getContent({
+          owner: config.owner,
+          repo: config.repo,
+          path: file.path,
+          ref: config.branch,
+        });
+
+        let content = '';
+        if (!Array.isArray(data) && data.type === 'file' && data.content) {
+          content = base64ToUtf8(data.content);
+        }
+
+        // 从路径解析文件夹和标题
+        const relativePath = file.path.startsWith(`${SNIPPETS_DIR}/`)
+          ? file.path.slice(SNIPPETS_DIR.length + 1)
+          : file.path;
+        const parts = relativePath.split('/');
+        const filename = parts.pop() || file.name;
+        const folderPath = parts.join('/');
+        const title = filename.replace(/\.[^/.]+$/, ''); // 去除扩展名
+
+        // 从元数据索引中获取补充信息
+        const fileMeta: SnippetMeta = meta.snippets[file.path] || {
+          starred: false,
+          tags: '',
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        };
+
+        return {
+          path: file.path,
+          title,
+          language: getLanguageFromFilename(filename),
+          content,
+          starred: fileMeta.starred,
+          tags: fileMeta.tags,
+          folderPath,
+          createdAt: fileMeta.createdAt,
+          updatedAt: fileMeta.updatedAt,
+          sha: file.sha,
+        } satisfies Snippet;
+      })
+    );
+
+    for (const res of chunkResults) {
+      if (res.status === 'fulfilled') {
+        snippets.push(res.value);
+      } else {
+        console.warn('[GitHub API] 单个片段内容拉取跳过:', res.reason);
       }
-
-      // 从路径解析文件夹和标题
-      const relativePath = file.path.startsWith(`${SNIPPETS_DIR}/`)
-        ? file.path.slice(SNIPPETS_DIR.length + 1)
-        : file.path;
-      const parts = relativePath.split('/');
-      const filename = parts.pop() || file.name;
-      const folderPath = parts.join('/');
-      const title = filename.replace(/\.[^/.]+$/, ''); // 去除扩展名
-
-      // 从元数据索引中获取补充信息
-      const fileMeta: SnippetMeta = meta.snippets[file.path] || {
-        starred: false,
-        tags: '',
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      };
-
-      return {
-        path: file.path,
-        title,
-        language: getLanguageFromFilename(filename),
-        content,
-        starred: fileMeta.starred,
-        tags: fileMeta.tags,
-        folderPath,
-        createdAt: fileMeta.createdAt,
-        updatedAt: fileMeta.updatedAt,
-        sha: file.sha,
-      } satisfies Snippet;
-    })
-  );
+    }
+  }
 
   return { snippets, metaIndex: meta };
 }
 
 /**
  * 创建或更新一个代码片段文件到 GitHub 仓库
+ * 自动预探测远端文件是否存在：
+ * 1. 远端不存在：严禁携带 sha 参数，防止 GitHub 报 422 错误
+ * 2. 远端已存在：强制携带远端真实 SHA；若发现本地与远端产生并发修改，抛出 409 激活分支隔离
  * @param config 仓库配置
  * @param snippet 代码片段数据
  * @returns 更新后的文件 SHA
@@ -206,16 +263,62 @@ export async function saveSnippet(
 ): Promise<string> {
   const octokit = createOctokit(config.token);
 
+  // 步骤 1：远端探针 —— 获取远端当前文件的真实存在性与 SHA-1 指纹
+  let remoteSha: string | undefined;
+  let remoteContent: string | undefined;
+  try {
+    const { data } = await octokit.rest.repos.getContent({
+      owner: config.owner,
+      repo: config.repo,
+      path: snippet.path,
+      ref: config.branch,
+    });
+    if (!Array.isArray(data) && data.type === 'file') {
+      remoteSha = data.sha;
+      if (data.content) {
+        remoteContent = base64ToUtf8(data.content);
+      }
+    }
+  } catch (error: unknown) {
+    const status = error && typeof error === 'object' && 'status' in error ? (error as { status: number }).status : 0;
+    // 404 说明远端当前无此文件，可以安全作为全新文件创建
+    if (status !== 404) {
+      throw error;
+    }
+  }
+
+  // 步骤 2：OCC 乐观并发控制检查
+  // 判定冲突条件：
+  // 条件 A：本地先前已同步真实基准 Git SHA，但远端当前 SHA 与本地基准不一致（远端已被其他设备修改）
+  // 条件 B：本地无基准 SHA（本地新建草稿），但远端已存在该文件且内容不同（防止静默冲掉远端存量代码）
+  const isShaMismatched = isRealGitSha(snippet.sha) && snippet.sha !== remoteSha;
+  const isUnsyncedOverwrite =
+    !isRealGitSha(snippet.sha) &&
+    Boolean(remoteContent && remoteContent.trim() !== snippet.content.trim());
+
+  if (remoteSha && (isShaMismatched || isUnsyncedOverwrite)) {
+    const conflictReason = isShaMismatched
+      ? `远端代码已被修改（远端 SHA: ${remoteSha.slice(0, 7)}, 本地基准 SHA: ${snippet.sha.slice(0, 7)}）`
+      : `远端已存在同名且内容不同的文件（远端 SHA: ${remoteSha.slice(0, 7)}），为防覆盖已激活冲突隔离`;
+    const conflictErr = new Error(conflictReason);
+    (conflictErr as unknown as { status: number; remoteContent?: string }).status = 409;
+    (conflictErr as unknown as { remoteContent?: string }).remoteContent = remoteContent;
+    throw conflictErr;
+  }
+
+  // 步骤 3：提交更新或新建
+  // 必须只传递远端探查到的 remoteSha，严禁传递本地的假 SHA（如 local-xxx）
+  const base64Content = utf8ToBase64(snippet.content);
   const { data } = await octokit.rest.repos.createOrUpdateFileContents({
     owner: config.owner,
     repo: config.repo,
     path: snippet.path,
-    message: snippet.sha
+    message: remoteSha
       ? `更新: ${snippet.title}`
       : `新建: ${snippet.title}`,
-    content: btoa(unescape(encodeURIComponent(snippet.content))),
+    content: base64Content,
     branch: config.branch,
-    ...(snippet.sha ? { sha: snippet.sha } : {}),
+    ...(remoteSha ? { sha: remoteSha } : {}),
   });
 
   return data.content?.sha || '';
@@ -223,6 +326,7 @@ export async function saveSnippet(
 
 /**
  * 从 GitHub 仓库删除一个代码片段
+ * 先探查远端是否存在及真实 SHA，若远端已不存在（404）则幂等放行，绝不阻断队列
  * @param config 仓库配置
  * @param snippet 要删除的代码片段
  */
@@ -232,14 +336,51 @@ export async function deleteSnippet(
 ): Promise<void> {
   const octokit = createOctokit(config.token);
 
-  await octokit.rest.repos.deleteFile({
-    owner: config.owner,
-    repo: config.repo,
-    path: snippet.path,
-    message: `删除: ${snippet.title}`,
-    sha: snippet.sha,
-    branch: config.branch,
-  });
+  // 步骤 1：获取远端真实 SHA
+  let remoteSha = isRealGitSha(snippet.sha) ? snippet.sha : undefined;
+  if (!remoteSha) {
+    try {
+      const { data } = await octokit.rest.repos.getContent({
+        owner: config.owner,
+        repo: config.repo,
+        path: snippet.path,
+        ref: config.branch,
+      });
+      if (!Array.isArray(data) && data.type === 'file') {
+        remoteSha = data.sha;
+      }
+    } catch (error: unknown) {
+      const status = error && typeof error === 'object' && 'status' in error ? (error as { status: number }).status : 0;
+      // 若远端已是 404，说明已经不存在该文件，幂等视为删除成功
+      if (status === 404) {
+        return;
+      }
+      throw error;
+    }
+  }
+
+  if (!remoteSha) {
+    // 远端无对应文件，无需向 GitHub 发起删除请求
+    return;
+  }
+
+  try {
+    await octokit.rest.repos.deleteFile({
+      owner: config.owner,
+      repo: config.repo,
+      path: snippet.path,
+      message: `删除: ${snippet.title}`,
+      sha: remoteSha,
+      branch: config.branch,
+    });
+  } catch (error: unknown) {
+    const status = error && typeof error === 'object' && 'status' in error ? (error as { status: number }).status : 0;
+    if (status === 404) {
+      // 远端文件在此期间已被删除，幂等放行
+      return;
+    }
+    throw error;
+  }
 }
 
 /**
@@ -275,7 +416,7 @@ export async function saveMetaIndex(
     repo: config.repo,
     path: META_INDEX_PATH,
     message: '同步: 更新元数据索引',
-    content: btoa(unescape(encodeURIComponent(content))),
+    content: utf8ToBase64(content),
     branch: config.branch,
     ...(existingSha ? { sha: existingSha } : {}),
   });

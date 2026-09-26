@@ -14,6 +14,7 @@ import type { Snippet, RepoConfig, SnippetMetaIndex } from '@/types/snippet';
 import {
   fetchAllSnippets,
   validateToken, verifyRepo,
+  isRealGitSha,
 } from '@/api/github';
 import { writeSnippetToLocalVault, deleteSnippetFromLocalVault } from '@/utils/localVault';
 import { getExtensionFromLanguage } from '@/utils/language';
@@ -22,6 +23,7 @@ import {
   saveSnippetsToDB,
   putSnippetToDB,
   deleteSnippetFromDB,
+  getAllMutationsFromDB,
   getMetaFromDB,
   setMetaToDB,
   migrateFromLocalStorage,
@@ -87,7 +89,7 @@ console.log('Snippet Studio is ready for creation!');
     createdAt: Date.now() - 3600000,
     starred: true,
     tags: '欢迎,指南,离线模式',
-    sha: 'local-demo-1',
+    sha: '',
   },
   {
     path: 'snippets/前端与动效/晶体微光按钮组件.html',
@@ -137,7 +139,7 @@ console.log('Snippet Studio is ready for creation!');
     createdAt: Date.now() - 7200000,
     starred: true,
     tags: 'CSS动效,组件',
-    sha: 'local-demo-2',
+    sha: '',
   },
 ];
 
@@ -330,17 +332,47 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
     set({ isLoading: true, error: null });
     try {
-      const { snippets, metaIndex } = await fetchAllSnippets(repoConfig);
-      snippets.sort((a, b) => b.updatedAt - a.updatedAt);
+      const { snippets: remoteSnippets, metaIndex } = await fetchAllSnippets(repoConfig);
+
+      // 🛡️ 本地优先防覆写：从待同步队列中提取正在排队的本地任务，坚守 Local-First 原则
+      const pendingMutations = await getAllMutationsFromDB();
+      const finalMap = new Map<string, Snippet>();
+
+      // 1. 先载入远端拉取到的有效片段集合
+      for (const rs of remoteSnippets) {
+        finalMap.set(rs.path, rs);
+      }
+
+      // 2. 严格保护本地尚未推送的修改与删除任务
+      if (pendingMutations.length > 0) {
+        const localSnippets = await getAllSnippetsFromDB();
+        const localMap = new Map(localSnippets.map((s) => [s.path, s]));
+
+        for (const task of pendingMutations) {
+          if (task.action === 'delete') {
+            // 本地待删除任务：确保不被远端旧文件死灰复燃
+            finalMap.delete(task.path);
+          } else if (task.action === 'create' || task.action === 'update') {
+            // 本地待创建/修改任务：本地版本优先于远端旧版本
+            const localSnippet = localMap.get(task.path) || task.snippet;
+            if (localSnippet) {
+              finalMap.set(task.path, localSnippet);
+            }
+          }
+        }
+      }
+
+      const finalSnippets = Array.from(finalMap.values());
+      finalSnippets.sort((a, b) => b.updatedAt - a.updatedAt);
       const syncTime = Date.now();
       try { localStorage.setItem(STORAGE_KEY_LAST_SYNC, String(syncTime)); } catch {}
 
-      // 核心：全量写入本地 IndexedDB 存储底座
-      await saveSnippetsToDB(snippets);
+      // 核心：写入本地 IndexedDB 存储底座
+      await saveSnippetsToDB(finalSnippets);
       await setMetaToDB('metaIndex', metaIndex);
 
       set({
-        snippets,
+        snippets: finalSnippets,
         metaIndex,
         lastSyncTime: syncTime,
         isLoading: false,
@@ -359,7 +391,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
       const isPathChanged = Boolean(oldPath && oldPath !== snippet.path);
       const updatedSnippet: Snippet = {
         ...snippet,
-        sha: snippet.sha || `local-${Date.now()}`,
+        // 严禁生成 local- 伪 SHA，仅保留合法 40 位 Git SHA，避免 GitHub 422 报错
+        sha: isRealGitSha(snippet.sha) ? snippet.sha : '',
         updatedAt: Date.now(),
       };
 
@@ -738,7 +771,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
       return;
     }
 
-    // 6. 若存在云端配置，静默校验并拉取最新
+    // 6. 若存在云端配置，先校验 Token 凭据合法性
     set({ isLoading: true });
     try {
       const { username, avatarUrl } = await validateToken(savedConfig.token);
@@ -749,13 +782,18 @@ export const useAppStore = create<AppStore>((set, get) => ({
         avatarUrl,
         isLoading: false,
       });
+    } catch (tokenErr) {
+      console.warn('云端连通性校验提示: Token 鉴权失败或已失效，平滑降级为本地离线模式', tokenErr);
+      set({ isAuthenticated: false, isLoading: false });
+      return;
+    }
 
-      // 静默拉取云端最新，并消费待同步队列
+    // Token 鉴权成功后，独立尝试同步远端片段并调度待处理队列（即使偶发网络抖动也不剥夺登录态）
+    try {
       await get().loadSnippets();
       syncQueueEngine.scheduleSync(500);
-    } catch (err) {
-      console.warn('云端连通性校验提示: 暂未连接至远程仓库，平滑运行于本地离线模式', err);
-      set({ isAuthenticated: false, isLoading: false });
+    } catch (loadErr) {
+      console.warn('初次拉取远端片段暂缓，继续使用本地 IndexedDB 缓存数据:', loadErr);
     }
   },
 }));

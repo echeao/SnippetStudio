@@ -106,7 +106,13 @@ export default function TokenSetup() {
                 <ArrowRight className="ml-1 h-4 w-4" />
               </Button>
 
-              <p className="mt-4 text-center text-xs text-default-400">
+              <div className="mt-4 rounded-lg bg-default-100 p-3 text-xs text-default-600 dark:bg-default-50/10 space-y-1">
+                <p className="font-medium text-default-800 dark:text-default-200">💡 提示：</p>
+                <p>1. PAT 需勾选 <code className="text-primary font-mono font-semibold">repo</code> 权限（或细粒度 Token 的 Contents 读写权限）。</p>
+                <p>2. 如配合手机端使用，请确保手机端「Git 同步」已切换至「GitHub 仓库」模式。</p>
+              </div>
+
+              <p className="mt-3 text-center text-xs text-default-400">
                 如何获取 PAT？→ GitHub Settings → Developer settings → Personal access tokens
               </p>
             </div>
@@ -115,7 +121,7 @@ export default function TokenSetup() {
             <div>
               <h2 className="mb-1 text-lg font-semibold">配置目标仓库</h2>
               <p className="mb-4 text-xs text-default-500">
-                指定存储代码片段的 GitHub 仓库（需与手机端配置一致）
+                指定存储代码片段的 GitHub 仓库（需与手机端「GitHub 仓库」模式下的配置一致）
               </p>
 
               <div className="flex flex-col gap-3">

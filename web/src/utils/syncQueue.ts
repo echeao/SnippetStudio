@@ -15,9 +15,8 @@ import {
   putMutationToDB,
   deleteMutationFromDB,
   putSnippetToDB,
-  getAllSnippetsFromDB,
 } from './idb';
-import { saveSnippet, deleteSnippet, saveMetaIndex } from '@/api/github';
+import { saveSnippet, deleteSnippet, saveMetaIndex, isRealGitSha } from '@/api/github';
 import type { MutationTask } from './idb';
 import type { RepoConfig, Snippet, SnippetMetaIndex } from '@/types/snippet';
 
@@ -126,11 +125,19 @@ class SyncQueueEngine {
     path: string,
     snippet?: Snippet
   ): Promise<void> {
+    // 过滤掉本地 fake sha，杜绝将非 Git SHA 压入任务表
+    const safeSnippet = snippet
+      ? {
+          ...snippet,
+          sha: isRealGitSha(snippet.sha) ? snippet.sha : '',
+        }
+      : undefined;
+
     const task: MutationTask = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       action,
       path,
-      snippet,
+      snippet: safeSnippet,
       timestamp: Date.now(),
       retryCount: 0,
       status: 'pending',
@@ -180,6 +187,39 @@ class SyncQueueEngine {
   }
 
   /**
+   * 重试所有失败的任务（供用户在设置界面点击一键重试）
+   */
+  public async retryFailedMutations(): Promise<void> {
+    const tasks = await getAllMutationsFromDB();
+    for (const t of tasks) {
+      if (t.status === 'failed') {
+        t.status = 'pending';
+        t.retryCount = 0;
+        t.lastError = undefined;
+        if (t.snippet && !isRealGitSha(t.snippet.sha)) {
+          t.snippet.sha = '';
+        }
+        await putMutationToDB(t);
+      }
+    }
+    return this.triggerImmediateSync();
+  }
+
+  /**
+   * 清除所有彻底失败的任务，彻底释放队列阻塞
+   */
+  public async clearFailedMutations(): Promise<void> {
+    const tasks = await getAllMutationsFromDB();
+    for (const t of tasks) {
+      if (t.status === 'failed') {
+        await deleteMutationFromDB(t.id);
+      }
+    }
+    const count = await this.getPendingCount();
+    this.notifyStatus(count === 0 ? 'idle' : 'error', count);
+  }
+
+  /**
    * 逐个处理待同步的变更任务
    */
   private async processQueue(): Promise<void> {
@@ -205,19 +245,32 @@ class SyncQueueEngine {
     this.isProcessing = true;
     this.updateStatus('syncing');
 
+    let hasFatalOfflineError = false;
+
     try {
       for (const task of tasks) {
-        // 如果中途断网，立即挂起当前队列
+        // 如果中途断网，挂起当前队列
         if (typeof window !== 'undefined' && !navigator.onLine) {
           this.updateStatus('offline');
+          hasFatalOfflineError = true;
           break;
+        }
+
+        // 🛡️ 历史毒丸任务自愈清洗：若历史残存的任务携带了 local- 假 sha，清理之
+        if (task.snippet && task.snippet.sha && !isRealGitSha(task.snippet.sha)) {
+          task.snippet.sha = '';
+        }
+
+        // 若任务已彻底失败且超出重试限制，跳过以避免阻塞其他独立文件的同步
+        if (task.status === 'failed') {
+          continue;
         }
 
         try {
           if (task.action === 'create' || task.action === 'update') {
             if (task.snippet) {
               const newSha = await saveSnippet(repoConfig, task.snippet);
-              // 同步成功后，用远端最新 SHA 回写本地 IndexedDB 与内存，防止版本错位
+              // 同步成功后，用远端最新真实 SHA 回写本地 IndexedDB 与内存
               const updatedSnippet = { ...task.snippet, sha: newSha, updatedAt: Date.now() };
               await putSnippetToDB(updatedSnippet);
               if (this.onSnippetUpdatedLocally) {
@@ -230,7 +283,7 @@ class SyncQueueEngine {
             }
           }
 
-          // 本条任务执行成功，从 IndexedDB 移除
+          // 本条任务执行成功，从 IndexedDB 安全移除
           await deleteMutationFromDB(task.id);
         } catch (taskError: unknown) {
           console.warn(`[SyncEngine] 任务 ${task.id} 远程同步发生异常:`, taskError);
@@ -240,7 +293,8 @@ class SyncQueueEngine {
             taskError &&
             typeof taskError === 'object' &&
             ('status' in taskError && (taskError as { status: number }).status === 409 ||
-             'message' in taskError && String((taskError as { message: string }).message).includes('does not match'));
+             'message' in taskError && String((taskError as { message: string }).message).includes('does not match') ||
+             'message' in taskError && String((taskError as { message: string }).message).includes('并发修改'));
 
           if (isConflict && task.snippet) {
             console.warn('[SyncEngine] 侦测到多端并发冲突！正在自动激活安全分支隔离');
@@ -250,24 +304,36 @@ class SyncQueueEngine {
             continue;
           }
 
-          // 常规网络异常或服务器错误：累加重试次数，采用退避策略
+          // 判定是否为全局网络断开（如 Failed to fetch / 网络断开）
+          const isOfflineLike =
+            !navigator.onLine ||
+            (taskError instanceof TypeError && taskError.message.includes('Failed to fetch'));
+
+          // 记录重试次数与错误原因
           task.retryCount = (task.retryCount || 0) + 1;
           task.lastError = taskError instanceof Error ? taskError.message : String(taskError);
           task.status = task.retryCount >= 4 ? 'failed' : 'pending';
           await putMutationToDB(task);
 
-          // 遇到错误暂缓后续任务，等待下一次调度
+          if (isOfflineLike) {
+            hasFatalOfflineError = true;
+            this.updateStatus('offline');
+            break;
+          }
+          // 对于非全局断网的单个文件错误，暂停本批次后续任务，避免无谓重试
           break;
         }
       }
 
-      // 同步完代码后，尝试自动刷新元数据索引
-      const metaIndex = this.getMetaIndex ? this.getMetaIndex() : null;
-      if (metaIndex) {
-        try {
-          await saveMetaIndex(repoConfig, metaIndex);
-        } catch (metaErr) {
-          console.warn('[SyncEngine] 元数据索引同步稍后重试:', metaErr);
+      // 仅在未严重断网时尝试自动刷新元数据索引
+      if (!hasFatalOfflineError) {
+        const metaIndex = this.getMetaIndex ? this.getMetaIndex() : null;
+        if (metaIndex) {
+          try {
+            await saveMetaIndex(repoConfig, metaIndex);
+          } catch (metaErr) {
+            console.warn('[SyncEngine] 元数据索引同步稍后重试:', metaErr);
+          }
         }
       }
     } finally {

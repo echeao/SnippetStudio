@@ -59,7 +59,9 @@ export default function SettingsSyncModal() {
 
   const isAuthenticated = useAppStore((s) => s.isAuthenticated);
   const login = useAppStore((s) => s.login);
-  const loadSnippets = useAppStore((s) => s.loadSnippets);
+  const triggerManualSync = useAppStore((s) => s.triggerManualSync);
+  const syncStatus = useAppStore((s) => s.syncStatus);
+  const pendingMutationCount = useAppStore((s) => s.pendingMutationCount);
   const updateRepoConfig = useAppStore((s) => s.updateRepoConfig);
   const setLocalVault = useAppStore((s) => s.setLocalVault);
   const unlinkLocalVault = useAppStore((s) => s.unlinkLocalVault);
@@ -175,12 +177,12 @@ export default function SettingsSyncModal() {
     });
   };
 
-  /** 处理立即与云端双向同步 */
+  /** 处理立即与云端双向同步（先推送本地积压队列，再拉取远端最新） */
   const handleSyncCloud = async () => {
     setIsSyncing(true);
     setSyncSuccessMsg(null);
     try {
-      await loadSnippets();
+      await triggerManualSync();
       setSyncSuccessMsg('双向同步完成，已更新至最新状态');
       setTimeout(() => setSyncSuccessMsg(null), 3000);
     } catch {
@@ -401,8 +403,9 @@ export default function SettingsSyncModal() {
                           <ol className="list-decimal pl-4 space-y-1 text-[0.72rem] text-slate-500 dark:text-slate-400">
                             <li>登录 GitHub 网页 → 点击右上角头像 → Settings</li>
                             <li>左下侧进入 Developer Settings → Personal access tokens → Tokens (classic)</li>
-                            <li>点击 Generate new token，务必勾选核心的 <code className="bg-slate-200/80 dark:bg-white/10 px-1 rounded text-blue-500 font-mono">repo</code> 权限范围</li>
+                            <li>点击 Generate new token，务必勾选核心的 <code className="bg-slate-200/80 dark:bg-white/10 px-1 rounded text-blue-500 font-mono">repo</code> 权限范围（或 Fine-grained PAT 中的 Contents 读写权限）</li>
                             <li>生成后复制以 <code className="font-mono text-emerald-500">ghp_</code> 开头的 Token 粘贴至下方输入框</li>
+                            <li><strong>双端互通须知</strong>：若同时使用 Android 手机端，请在手机端「Git 同步」界面将目标类型切换为「GitHub 仓库」，并使用相同的仓库名与分支。</li>
                           </ol>
                         </div>
                       )}
@@ -545,6 +548,22 @@ export default function SettingsSyncModal() {
                         <div className="mt-3.5 flex items-center gap-2 text-xs text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 p-2.5 rounded-xl border border-emerald-500/20 animate-fade-in">
                           <CheckCircle2 className="h-4 w-4 shrink-0" />
                           <span>{syncSuccessMsg}</span>
+                        </div>
+                      )}
+
+                      {syncStatus === 'error' && (
+                        <div className="mt-3.5 flex items-center justify-between text-xs text-rose-600 dark:text-rose-400 bg-rose-500/10 p-2.5 rounded-xl border border-rose-500/20">
+                          <div className="flex items-center gap-2">
+                            <AlertCircle className="h-4 w-4 shrink-0" />
+                            <span>本地有 {pendingMutationCount} 个变更同步遇到异常</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleSyncCloud()}
+                            className="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 font-medium text-[0.7rem] transition-colors cursor-pointer"
+                          >
+                            重试同步
+                          </button>
                         </div>
                       )}
                     </div>
