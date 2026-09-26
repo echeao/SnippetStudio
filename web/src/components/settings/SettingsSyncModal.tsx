@@ -351,16 +351,16 @@ export default function SettingsSyncModal() {
   return (
     <Modal isOpen={isSettingsModalOpen} onOpenChange={closeSettingsModal} size="xl">
       <ModalContent>
-        <div className="-m-6 flex flex-col overflow-hidden rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/10 shadow-2xl">
+        <div className="-m-6 flex flex-col overflow-hidden rounded-2xl bg-white dark:bg-[#161b22] border border-slate-200/80 dark:border-[#30363d] shadow-2xl">
           {/* ── 顶部标题栏 ── */}
-          <div className="flex items-center justify-between border-b border-slate-200/70 dark:border-white/8 px-6 py-4 select-none bg-gradient-to-r from-slate-50/80 via-white to-slate-50/80 dark:from-white/[0.02] dark:via-transparent dark:to-white/[0.02]">
+          <div className="flex items-center justify-between border-b border-slate-200/70 dark:border-[#30363d] px-6 py-4 select-none bg-gradient-to-r from-slate-50/80 via-white to-slate-50/80 dark:from-[#21262d]/50 dark:via-transparent dark:to-[#21262d]/50">
             <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 ring-1 ring-blue-500/20">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 dark:text-[#58a6ff] ring-1 ring-blue-500/20">
                 <Sliders className="h-4.5 w-4.5" />
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h2 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-[#e6edf3] tracking-tight">
                     设置与数据同步
                   </h2>
                   <span className="inline-flex items-center rounded-md bg-slate-100 dark:bg-white/10 px-2 py-0.5 text-[0.65rem] font-mono font-medium text-slate-500 dark:text-slate-400">
@@ -443,8 +443,8 @@ export default function SettingsSyncModal() {
                     </div>
 
                     {/* 凭据与仓库配置卡片 */}
-                    <div className="rounded-2xl border border-slate-200/80 dark:border-white/8 bg-white dark:bg-slate-900/60 p-5 space-y-4">
-                      <div className="flex items-center justify-between border-b border-slate-100 dark:border-white/6 pb-3">
+                    <div className="rounded-2xl border border-slate-200/80 dark:border-[#30363d] bg-white dark:bg-[#0d1117]/60 p-5 space-y-4">
+                      <div className="flex items-center justify-between border-b border-slate-100 dark:border-[#21262d] pb-3">
                         <div className="flex items-center gap-2">
                           <Lock className="h-4 w-4 text-blue-500" />
                           <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200">
@@ -653,7 +653,7 @@ export default function SettingsSyncModal() {
                           {isFailedTasksExpanded && failedTasks.length > 0 && (
                             <div className="mt-1 space-y-2 border-t border-rose-500/20 pt-2">
                               {failedTasks.map((t) => (
-                                <div key={t.id} className="rounded-lg bg-white/60 dark:bg-black/30 p-2 text-[0.68rem] font-mono border border-rose-500/10">
+                                <div key={t.id} className="rounded-lg bg-white/60 dark:bg-[#0d1117] p-2 text-[0.68rem] font-mono border border-rose-500/10">
                                   <div className="flex items-center justify-between text-slate-800 dark:text-slate-200 font-semibold mb-1">
                                     <span className="truncate max-w-[280px]">{t.path}</span>
                                     <span className="text-[0.62rem] text-slate-400">已重试 {t.retryCount || 0} 次</span>
@@ -691,7 +691,7 @@ export default function SettingsSyncModal() {
                       </button>
 
                       {isCredentialsOpen && (
-                        <div className="border-t border-slate-200/60 dark:border-white/6 p-4.5 space-y-3.5 bg-white/60 dark:bg-black/20">
+                        <div className="border-t border-slate-200/60 dark:border-[#30363d] p-4.5 space-y-3.5 bg-white/60 dark:bg-[#0d1117]/50">
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                             <Input
                               size="sm"

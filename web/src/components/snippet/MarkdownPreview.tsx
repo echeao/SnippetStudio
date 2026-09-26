@@ -75,15 +75,15 @@ export default function MarkdownPreview({
       // 转义正文中的双引号，安全嵌入 data 属性
       const safeText = encodeURIComponent(text);
       return `
-        <div class="code-block-wrapper my-3.5 rounded-xl overflow-hidden border border-slate-200/80 dark:border-white/10 bg-slate-900 text-slate-100 shadow-xs">
-          <div class="flex items-center justify-between px-3.5 py-1.5 bg-slate-950/80 border-b border-white/5 select-none">
-            <span class="font-mono text-[0.7rem] text-slate-400 font-medium lowercase tracking-wide flex items-center gap-1.5">
-              <span class="h-2 w-2 rounded-full bg-blue-500/80"></span>
+        <div class="code-block-wrapper my-3.5 rounded-xl overflow-hidden border border-slate-200/80 dark:border-[#30363d] bg-slate-900 dark:bg-[#161b22] text-slate-100 shadow-xs">
+          <div class="flex items-center justify-between px-3.5 py-1.5 bg-slate-950/80 dark:bg-[#0d1117] border-b border-white/5 dark:border-[#30363d] select-none">
+            <span class="font-mono text-[0.7rem] text-slate-400 dark:text-[#8b949e] font-medium lowercase tracking-wide flex items-center gap-1.5">
+              <span class="h-2 w-2 rounded-full bg-[#58a6ff]/80"></span>
               ${language}
             </span>
             <button
               type="button"
-              class="copy-code-btn flex items-center gap-1 text-[0.68rem] text-slate-400 hover:text-slate-100 px-2 py-0.5 rounded hover:bg-white/10 transition-colors cursor-pointer"
+              class="copy-code-btn flex items-center gap-1 text-[0.68rem] text-slate-400 dark:text-[#8b949e] hover:text-slate-100 dark:hover:text-[#e6edf3] px-2 py-0.5 rounded hover:bg-white/10 dark:hover:bg-[#21262d] transition-colors cursor-pointer"
               data-code="${safeText}"
             >
               <span>复制代码</span>
@@ -184,19 +184,19 @@ export default function MarkdownPreview({
   };
 
   return (
-    <div className={`flex flex-col h-full overflow-hidden bg-white/50 dark:bg-black/50 ${className}`}>
+    <div className={`flex flex-col h-full overflow-hidden bg-white/50 dark:bg-[#0d1117] ${className}`}>
       {/* 顶部现代化预览工具条 */}
-      <div className="flex items-center justify-between px-3.5 py-2 border-b border-slate-200/80 dark:border-white/8 bg-white/70 dark:bg-[#0d1117]/80 backdrop-blur-md shrink-0 select-none z-10">
+      <div className="flex items-center justify-between px-3.5 py-2 border-b border-slate-200/80 dark:border-[#30363d] bg-white/70 dark:bg-[#161b22]/90 backdrop-blur-md shrink-0 select-none z-10">
         <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200">
-            <FileText className="h-4 w-4 text-blue-500" />
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-[#e6edf3]">
+            <FileText className="h-4 w-4 text-[#58a6ff]" />
             <span>Markdown 实时排版</span>
           </div>
 
           {/* 待办任务统计徽章 */}
           {taskStats.total > 0 && (
-            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[0.68rem] font-medium bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-300 border border-blue-200/60 dark:border-blue-800/40">
-              <ListTodo className="h-3 w-3 text-blue-500" />
+            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[0.68rem] font-medium bg-blue-50 dark:bg-[#1f293d]/50 text-blue-600 dark:text-[#58a6ff] border border-blue-200/60 dark:border-[#58a6ff]/30">
+              <ListTodo className="h-3 w-3 text-[#58a6ff]" />
               <span>
                 待办 {taskStats.completed}/{taskStats.total}
               </span>
@@ -212,7 +212,7 @@ export default function MarkdownPreview({
           <button
             type="button"
             onClick={handleCopyAll}
-            className="flex items-center gap-1 px-2 py-1 rounded-md text-[0.7rem] text-slate-600 dark:text-slate-300 hover:bg-slate-200/50 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            className="flex items-center gap-1 px-2 py-1 rounded-md text-[0.7rem] text-slate-600 dark:text-[#8b949e] hover:bg-slate-200/50 dark:hover:bg-[#21262d] dark:hover:text-[#e6edf3] transition-colors cursor-pointer"
             title="复制完整 Markdown 原文"
           >
             {copiedAll ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
@@ -229,7 +229,7 @@ export default function MarkdownPreview({
         className="flex-1 overflow-y-auto px-6 py-6 max-w-4xl w-full mx-auto"
       >
         <article
-          className="markdown-body prose dark:prose-invert max-w-none text-slate-800 dark:text-slate-200 text-[0.9rem] leading-relaxed"
+          className="markdown-body prose dark:prose-invert max-w-none text-slate-800 dark:text-[#e6edf3] text-[0.9rem] leading-relaxed"
           dangerouslySetInnerHTML={{ __html: renderedHtml }}
         />
       </div>

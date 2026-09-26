@@ -104,19 +104,19 @@ export default function MoveToFolderModal() {
       size="md"
     >
       <ModalContent>
-        <div className="-m-6 flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white/95 dark:bg-[#0f141c]/95 backdrop-blur-xl shadow-2xl">
+        <div className="-m-6 flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 dark:border-[#30363d] bg-white/95 dark:bg-[#161b22]/95 backdrop-blur-xl shadow-2xl">
           {/* 顶部现代化标题栏 */}
-          <div className="flex items-center justify-between border-b border-slate-200/70 dark:border-white/8 px-6 py-4 select-none bg-gradient-to-r from-slate-50/70 via-white to-slate-50/70 dark:from-white/[0.03] dark:via-transparent dark:to-white/[0.03]">
+          <div className="flex items-center justify-between border-b border-slate-200/70 dark:border-[#30363d] px-6 py-4 select-none bg-gradient-to-r from-slate-50/70 via-white to-slate-50/70 dark:from-[#21262d]/50 dark:via-transparent dark:to-[#21262d]/50">
             <div className="flex items-center gap-3 min-w-0 flex-1">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 border border-blue-500/25 shadow-xs">
-                <FolderOpen className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                <FolderOpen className="h-5 w-5 text-blue-600 dark:text-[#58a6ff]" />
               </div>
               <div className="flex flex-col min-w-0 flex-1">
-                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 tracking-tight">
+                <h3 className="text-base font-bold text-slate-900 dark:text-[#e6edf3] tracking-tight">
                   移动代码片段至文件夹
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                  目标：<span className="font-semibold text-slate-700 dark:text-slate-200">{snippetToMove.title}</span>
+                <p className="text-xs text-slate-500 dark:text-[#8b949e] truncate mt-0.5">
+                  目标：<span className="font-semibold text-slate-700 dark:text-[#c9d1d9]">{snippetToMove.title}</span>
                 </p>
               </div>
             </div>
@@ -125,7 +125,7 @@ export default function MoveToFolderModal() {
               type="button"
               disabled={isSubmitting}
               onClick={closeMoveModal}
-              className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+              className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-[#e6edf3] hover:bg-slate-100 dark:hover:bg-[#21262d] transition-colors cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
@@ -133,12 +133,12 @@ export default function MoveToFolderModal() {
 
           <div className="px-6 py-4 flex flex-col gap-3.5 max-h-[60vh] overflow-y-auto">
             {/* 原地新建文件夹快捷胶囊 */}
-            <div className="rounded-xl border border-dashed border-slate-300/90 dark:border-white/15 bg-slate-50/50 dark:bg-white/[0.02] p-2.5 transition-colors">
+            <div className="rounded-xl border border-dashed border-slate-300/90 dark:border-[#30363d] bg-slate-50/50 dark:bg-[#0d1117]/60 p-2.5 transition-colors">
               {!isCreatingNew ? (
                 <button
                   type="button"
                   onClick={() => setIsCreatingNew(true)}
-                  className="w-full flex items-center justify-center gap-1.5 py-1.5 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors cursor-pointer"
+                  className="w-full flex items-center justify-center gap-1.5 py-1.5 text-xs font-semibold text-blue-600 dark:text-[#58a6ff] hover:text-blue-700 dark:hover:text-[#79c0ff] transition-colors cursor-pointer"
                 >
                   <FolderPlus className="h-4 w-4" />
                   <span>新建文件夹并移入</span>
@@ -154,7 +154,7 @@ export default function MoveToFolderModal() {
                         value={newFolderName}
                         onChange={(e) => setNewFolderName(e.target.value)}
                         placeholder="输入新文件夹名称 (如 utils/network)..."
-                        className="w-full h-8 pl-8 pr-3 rounded-lg text-xs bg-white dark:bg-black/40 border border-slate-200 dark:border-white/10 text-slate-800 dark:text-slate-200 placeholder:text-slate-400 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/25 transition-all"
+                        className="w-full h-8 pl-8 pr-3 rounded-lg text-xs bg-white dark:bg-[#0d1117] border border-slate-200 dark:border-[#30363d] text-slate-800 dark:text-[#e6edf3] placeholder:text-slate-400 dark:placeholder:text-[#8b949e] outline-none focus:border-blue-500 dark:focus:border-[#58a6ff] focus:ring-1 focus:ring-blue-500/25 transition-all"
                       />
                     </div>
                     <Button
@@ -163,7 +163,7 @@ export default function MoveToFolderModal() {
                       type="submit"
                       isLoading={isSubmitting && targetLoadingFolder === newFolderName.trim()}
                       isDisabled={!newFolderName.trim() || isSubmitting}
-                      className="h-8 px-3 text-xs font-semibold rounded-lg bg-blue-600 dark:bg-blue-500 text-white shadow-xs"
+                      className="h-8 px-3 text-xs font-semibold rounded-lg bg-blue-600 dark:bg-[#1f6feb] hover:dark:bg-[#388bfd] text-white shadow-xs"
                     >
                       创建并移入
                     </Button>
@@ -175,7 +175,7 @@ export default function MoveToFolderModal() {
                         setIsCreatingNew(false);
                         setNewFolderName('');
                       }}
-                      className="h-8 px-2 text-xs rounded-lg text-slate-500"
+                      className="h-8 px-2 text-xs rounded-lg text-slate-500 dark:text-[#8b949e]"
                     >
                       取消
                     </Button>
@@ -185,7 +185,7 @@ export default function MoveToFolderModal() {
             </div>
 
             {/* 目录列表区域引导 */}
-            <div className="flex items-center justify-between text-[0.7rem] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider px-1">
+            <div className="flex items-center justify-between text-[0.7rem] font-semibold text-slate-400 dark:text-[#8b949e] uppercase tracking-wider px-1">
               <span>选择目标归属目录</span>
               <span>{existingFolders.length + 1} 个位置</span>
             </div>
@@ -205,29 +205,29 @@ export default function MoveToFolderModal() {
                       w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-left transition-all select-none
                       ${
                         isCurrent
-                          ? 'bg-blue-50/70 dark:bg-blue-950/30 border-blue-500/40 text-blue-700 dark:text-blue-300 font-semibold cursor-default'
-                          : 'bg-white dark:bg-white/[0.03] border-slate-200/80 dark:border-white/8 hover:border-slate-300 dark:hover:border-white/20 hover:bg-slate-50 dark:hover:bg-white/[0.06] text-slate-700 dark:text-slate-200 cursor-pointer'
+                          ? 'bg-blue-50/70 dark:bg-[#1f6feb]/15 border-blue-500/40 dark:border-[#58a6ff]/40 text-blue-700 dark:text-[#58a6ff] font-semibold cursor-default'
+                          : 'bg-white dark:bg-[#0d1117]/50 border-slate-200/80 dark:border-[#30363d] hover:border-slate-300 dark:hover:border-[#58a6ff]/40 hover:bg-slate-50 dark:hover:bg-[#21262d] text-slate-700 dark:text-[#e6edf3] cursor-pointer'
                       }
                     `}
                   >
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                      <FileCode className={`h-4 w-4 shrink-0 ${isCurrent ? 'text-blue-500' : 'text-slate-400'}`} />
+                      <FileCode className={`h-4 w-4 shrink-0 ${isCurrent ? 'text-blue-500 dark:text-[#58a6ff]' : 'text-slate-400'}`} />
                       <div className="flex flex-col min-w-0">
                         <span className="text-xs font-semibold truncate">
-                          根目录 <span className="text-slate-400 font-normal font-mono">(未分类)</span>
+                          根目录 <span className="text-slate-400 dark:text-[#8b949e] font-normal font-mono">(未分类)</span>
                         </span>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-[0.68rem] text-slate-400 font-tabular">
+                      <span className="text-[0.68rem] text-slate-400 dark:text-[#8b949e] font-tabular">
                         {folderCounts[''] || 0} 个片段
                       </span>
 
                       {isLoadingThis ? (
                         <Loader2 className="h-4 w-4 animate-spin text-blue-500" />
                       ) : isCurrent ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.65rem] font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-300 border border-blue-500/20">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.65rem] font-semibold bg-blue-500/10 text-blue-600 dark:text-[#58a6ff] border border-blue-500/20">
                           <Check className="h-3 w-3" />
                           当前归属
                         </span>
@@ -255,13 +255,13 @@ export default function MoveToFolderModal() {
                       w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-left transition-all select-none
                       ${
                         isCurrent
-                          ? 'bg-blue-50/70 dark:bg-blue-950/30 border-blue-500/40 text-blue-700 dark:text-blue-300 font-semibold cursor-default'
-                          : 'bg-white dark:bg-white/[0.03] border-slate-200/80 dark:border-white/8 hover:border-slate-300 dark:hover:border-white/20 hover:bg-slate-50 dark:hover:bg-white/[0.06] text-slate-700 dark:text-slate-200 cursor-pointer'
+                          ? 'bg-blue-50/70 dark:bg-[#1f6feb]/15 border-blue-500/40 dark:border-[#58a6ff]/40 text-blue-700 dark:text-[#58a6ff] font-semibold cursor-default'
+                          : 'bg-white dark:bg-[#0d1117]/50 border-slate-200/80 dark:border-[#30363d] hover:border-slate-300 dark:hover:border-[#58a6ff]/40 hover:bg-slate-50 dark:hover:bg-[#21262d] text-slate-700 dark:text-[#e6edf3] cursor-pointer'
                       }
                     `}
                   >
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                      <Folder className={`h-4 w-4 shrink-0 ${isCurrent ? 'text-blue-500' : 'text-slate-400'}`} />
+                      <Folder className={`h-4 w-4 shrink-0 ${isCurrent ? 'text-blue-500 dark:text-[#58a6ff]' : 'text-slate-400'}`} />
                       <div className="flex flex-col min-w-0">
                         <span className="text-xs font-semibold truncate tracking-display">
                           {folder}
@@ -270,14 +270,14 @@ export default function MoveToFolderModal() {
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-[0.68rem] text-slate-400 font-tabular">
+                      <span className="text-[0.68rem] text-slate-400 dark:text-[#8b949e] font-tabular">
                         {count} 个片段
                       </span>
 
                       {isLoadingThis ? (
                         <Loader2 className="h-4 w-4 animate-spin text-blue-500" />
                       ) : isCurrent ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.65rem] font-semibold bg-blue-500/10 text-blue-600 dark:text-blue-300 border border-blue-500/20">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.65rem] font-semibold bg-blue-500/10 text-blue-600 dark:text-[#58a6ff] border border-blue-500/20">
                           <Check className="h-3 w-3" />
                           当前归属
                         </span>
@@ -291,7 +291,7 @@ export default function MoveToFolderModal() {
             </div>
           </div>
 
-          <div className="flex items-center justify-end border-t border-slate-200/70 dark:border-white/8 px-6 py-3 bg-slate-50/50 dark:bg-white/[0.02]">
+          <div className="flex items-center justify-end border-t border-slate-200/70 dark:border-[#30363d] px-6 py-3 bg-slate-50/50 dark:bg-[#0d1117]/80">
             <Button
               size="sm"
               variant="flat"
