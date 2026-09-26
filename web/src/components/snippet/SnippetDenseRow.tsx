@@ -101,13 +101,13 @@ export default function SnippetDenseRow({
               />
             </button>
 
-            <span className="text-[0.84rem] font-bold text-slate-900 dark:text-[#e6edf3] truncate group-hover:text-blue-600 dark:group-hover:text-[#58a6ff] transition-colors tracking-display">
+            <span className="text-[0.84rem] font-bold text-slate-900 dark:text-[#e6edf3] truncate whitespace-nowrap min-w-0 flex-1 group-hover:text-blue-600 dark:group-hover:text-[#58a6ff] transition-colors tracking-display">
               {snippet.title}
             </span>
             <SyncStatusBadge snippet={snippet} className="shrink-0" />
           </div>
 
-          <div className="flex items-center gap-1 shrink-0 font-tabular text-[0.7rem] text-slate-400 dark:text-[#8b949e]">
+          <div className="flex items-center gap-1 shrink-0 font-tabular text-[0.7rem] text-slate-400 dark:text-[#8b949e] whitespace-nowrap select-none">
             {/* 移动至文件夹按钮 */}
             <button
               type="button"
@@ -137,12 +137,12 @@ export default function SnippetDenseRow({
             >
               {copied ? <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" /> : <Copy className="h-3 w-3" />}
             </button>
-            <span className="font-medium">{formatTime(snippet.updatedAt)}</span>
+            <span className="font-medium shrink-0">{formatTime(snippet.updatedAt)}</span>
           </div>
         </div>
 
-        {/* 第二行：语言色标 + 语言 + 行数 + 文件夹/标签 */}
-        <div className="flex items-center gap-2 text-[0.7rem] text-slate-500 dark:text-slate-400 pl-7 min-w-0 font-tabular font-medium">
+        {/* 第二行：语言色标 + 语言 + 行数 + 文件夹/标签（严格单行不换行） */}
+        <div className="flex items-center gap-2 text-[0.7rem] text-slate-500 dark:text-slate-400 pl-7 min-w-0 font-tabular font-medium whitespace-nowrap overflow-hidden">
           <span className="inline-flex items-center gap-1 shrink-0 font-semibold text-slate-700 dark:text-slate-300">
             <span
               className="inline-block h-1.5 w-1.5 rounded-full"
@@ -226,8 +226,8 @@ export default function SnippetDenseRow({
           {snippet.language}
         </span>
 
-        {/* 标题 */}
-        <span className="text-[0.88rem] font-bold text-slate-900 dark:text-[#e6edf3] truncate group-hover:text-blue-600 dark:group-hover:text-[#58a6ff] transition-colors tracking-display shrink-0 max-w-[420px] 2xl:max-w-[560px]">
+        {/* 标题（弹性收缩，在 2560 与 4K 宽屏下充分享受横向视野，杜绝折行） */}
+        <span className="text-[0.88rem] font-bold text-slate-900 dark:text-[#e6edf3] truncate whitespace-nowrap group-hover:text-blue-600 dark:group-hover:text-[#58a6ff] transition-colors tracking-display min-w-0 shrink max-w-[460px] 2xl:max-w-[680px]">
           {snippet.title}
         </span>
 
@@ -241,11 +241,11 @@ export default function SnippetDenseRow({
               e.stopPropagation();
               openMoveModal(snippet);
             }}
-            className="group/folder inline-flex items-center gap-1 text-[0.7rem] text-slate-500 hover:text-blue-600 dark:text-[#8b949e] dark:hover:text-[#58a6ff] bg-slate-100/80 dark:bg-[#21262d] border border-slate-200/60 dark:border-[#30363d] hover:border-blue-400/40 px-2 py-0.5 rounded-md shrink-0 font-medium transition-colors cursor-pointer"
+            className="group/folder inline-flex items-center gap-1 text-[0.7rem] text-slate-500 hover:text-blue-600 dark:text-[#8b949e] dark:hover:text-[#58a6ff] bg-slate-100/80 dark:bg-[#21262d] border border-slate-200/60 dark:border-[#30363d] hover:border-blue-400/40 px-2 py-0.5 rounded-md shrink-0 font-medium transition-colors cursor-pointer max-w-[200px] truncate whitespace-nowrap"
             title="点击修改所属文件夹"
           >
-            <FolderOpen className="h-3 w-3 text-slate-400 group-hover/folder:text-[#58a6ff] transition-colors" />
-            <span>{snippet.folderPath}</span>
+            <FolderOpen className="h-3 w-3 text-slate-400 group-hover/folder:text-[#58a6ff] transition-colors shrink-0" />
+            <span className="truncate">{snippet.folderPath}</span>
           </button>
         )}
 
@@ -255,7 +255,7 @@ export default function SnippetDenseRow({
             {tagList.slice(0, 2).map((tag: string) => (
               <span
                 key={tag}
-                className="text-[0.68rem] text-slate-500 dark:text-slate-400 bg-slate-100/60 dark:bg-white/[0.03] border border-slate-200/40 dark:border-white/6 px-1.5 py-0.5 rounded font-medium truncate"
+                className="text-[0.68rem] text-slate-500 dark:text-slate-400 bg-slate-100/60 dark:bg-white/[0.03] border border-slate-200/40 dark:border-white/6 px-1.5 py-0.5 rounded font-medium truncate whitespace-nowrap"
               >
                 #{tag}
               </span>
@@ -264,15 +264,15 @@ export default function SnippetDenseRow({
         )}
       </div>
 
-      {/* 右侧：行数 + 更新时间 + 移动 + 复制快捷操作（具备紧凑对齐度） */}
-      <div className="flex items-center gap-3 shrink-0 font-tabular text-[0.72rem] text-slate-400 dark:text-slate-500 font-medium">
-        <span className="w-14 text-right">
+      {/* 右侧：行数 + 更新时间 + 移动 + 复制快捷操作（具备紧凑对齐度与单行保护） */}
+      <div className="flex items-center gap-3 shrink-0 font-tabular text-[0.72rem] text-slate-400 dark:text-slate-500 font-medium whitespace-nowrap select-none">
+        <span className="w-14 text-right shrink-0">
           {lineCount} 行
         </span>
 
-        <span className="inline-flex items-center gap-1 w-20 justify-end">
+        <span className="inline-flex items-center gap-1 w-20 justify-end shrink-0">
           <Clock className="h-3 w-3" />
-          {formatTime(snippet.updatedAt)}
+          <span>{formatTime(snippet.updatedAt)}</span>
         </span>
 
         {/* 移动至文件夹按钮 */}

@@ -22,26 +22,28 @@ html {
   font-size: 16px;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
-/* 2K / 大屏视口（>= 1920px）：字号平滑过渡至 17.5px */
+/* 宽屏全高清视口（1920px ~ 2559px）：字号平滑微调至 16.5px */
 @media (min-width: 1920px) {
+  html:not([data-ui-scale]) {
+    font-size: 16.5px;
+  }
+}
+
+/* 2K QHD 核心优化视口（2560px ~ 3839px）：黄金人机工效学字号 17.5px */
+/* 杜绝 19px 造成的过度膨胀与挤压折行，同时确保字迹清晰饱满 */
+@media (min-width: 2560px) {
   html:not([data-ui-scale]) {
     font-size: 17.5px;
   }
 }
 
-/* 2.5K / 3K 宽屏视口（>= 2560px）：字号提升至 19px */
-@media (min-width: 2560px) {
+/* 4K 超高清视口（>= 3840px）：字号提升至 19.5px，带来开阔舒适的远距物理阅读体验 */
+@media (min-width: 3840px) {
   html:not([data-ui-scale]) {
-    font-size: 19px;
-  }
-}
-
-/* 4K 超高清视口（>= 3440px / 3840px）：字号提升至 21px，带来开阔舒适的物理阅读体验 */
-@media (min-width: 3440px) {
-  html:not([data-ui-scale]) {
-    font-size: 21px;
+    font-size: 19.5px;
   }
 }
 
@@ -313,6 +315,14 @@ body {
 
 .tracking-micro {
   letter-spacing: 0.025em;
+}
+
+/* 严密单行防折行与文本平滑截断工具类 (Single-line Text Guard) */
+.text-single-line {
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  word-break: keep-all !important;
 }
 
 /* ========================================

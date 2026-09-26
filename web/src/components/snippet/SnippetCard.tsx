@@ -80,7 +80,7 @@ export default function SnippetCard({ snippet, isSelected = false }: SnippetCard
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 min-w-0">
-              <h3 className="text-[0.92rem] font-bold text-slate-900 dark:text-[#e6edf3] group-hover:text-blue-600 dark:group-hover:text-[#58a6ff] transition-colors tracking-display truncate leading-snug">
+              <h3 className="text-[0.92rem] font-bold text-slate-900 dark:text-[#e6edf3] group-hover:text-blue-600 dark:group-hover:text-[#58a6ff] transition-colors tracking-display truncate whitespace-nowrap min-w-0 flex-1 leading-snug">
                 {snippet.title}
               </h3>
               <SyncStatusBadge snippet={snippet} className="shrink-0" />
@@ -92,7 +92,7 @@ export default function SnippetCard({ snippet, isSelected = false }: SnippetCard
                   e.stopPropagation();
                   openMoveModal(snippet);
                 }}
-                className="group/folder inline-flex items-center gap-1 text-[0.72rem] text-slate-500 hover:text-blue-600 dark:text-[#8b949e] dark:hover:text-[#58a6ff] mt-1 font-medium transition-colors cursor-pointer text-left"
+                className="group/folder inline-flex items-center gap-1 text-[0.72rem] text-slate-500 hover:text-blue-600 dark:text-[#8b949e] dark:hover:text-[#58a6ff] mt-1 font-medium transition-colors cursor-pointer text-left whitespace-nowrap min-w-0"
                 title="点击修改所属文件夹"
               >
                 <FolderOpen className="h-3 w-3 shrink-0 text-slate-400 group-hover/folder:text-[#58a6ff] transition-colors" />
@@ -193,21 +193,21 @@ export default function SnippetCard({ snippet, isSelected = false }: SnippetCard
       </div>
 
       {/* 底部统一 Meta Bar：单行集中展示语言、行数与更新时间，消灭重复词汇 */}
-      <div className="flex items-center justify-between border-t border-slate-200/70 dark:border-white/6 px-4 py-2.5 text-[0.72rem] text-slate-500 dark:text-slate-400 font-medium">
-        <div className="flex items-center gap-1.5">
+      <div className="flex items-center justify-between border-t border-slate-200/70 dark:border-white/6 px-4 py-2.5 text-[0.72rem] text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap select-none gap-2">
+        <div className="flex items-center gap-1.5 min-w-0 shrink">
           <span
             className="inline-block h-2 w-2 rounded-full shrink-0"
             style={{ backgroundColor: langColor }}
           />
-          <span className="font-semibold text-slate-700 dark:text-slate-300 tracking-tight">
+          <span className="font-semibold text-slate-700 dark:text-slate-300 tracking-tight truncate max-w-[120px]">
             {snippet.language}
           </span>
-          <span className="text-slate-300 dark:text-slate-700">·</span>
-          <span className="font-tabular">{totalLineCount} 行</span>
+          <span className="text-slate-300 dark:text-slate-700 shrink-0">·</span>
+          <span className="font-tabular shrink-0">{totalLineCount} 行</span>
         </div>
 
-        <div className="flex items-center gap-1 font-tabular text-[0.7rem] text-slate-400 dark:text-slate-500">
-          <Clock className="h-3 w-3" />
+        <div className="flex items-center gap-1 font-tabular text-[0.7rem] text-slate-400 dark:text-slate-500 shrink-0">
+          <Clock className="h-3 w-3 shrink-0" />
           <span>{formatTime(snippet.updatedAt)}</span>
         </div>
       </div>

@@ -50,10 +50,10 @@ Else
   browserExe = ""
 End If
 
-' 4. 启动独立应用视窗
+' 4. 启动独立应用视窗 (强制指定 2560*1440 黄金初始分辨率并呈现原生无边框 App 形态)
 If browserExe <> "" Then
-  ' 以独立的本地桌面软件形态呈现 (无地址栏、无多余标签页、带独立阴影)
-  WshShell.Run """" & browserExe & """ --app=""" & appUrl & """", 1, False
+  ' 以独立的本地桌面软件形态呈现 (无地址栏、无多余标签页、带独立阴影，精准初始化为 2560*1440)
+  WshShell.Run """" & browserExe & """ --app=""" & appUrl & """ --window-size=2560,1440", 1, False
 Else
   ' 兜底调用系统默认浏览器
   WshShell.Run appUrl, 1, False

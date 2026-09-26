@@ -111,9 +111,17 @@ export default function AppLayout() {
   }, [createDraftSnippet]);
 
   // ── 左侧边栏宽度与跨界平滑拖拽管理 ──
-  const DEFAULT_SIDEBAR_WIDTH = 256; // 默认标准黄金宽度 256px (对应 w-64)
+  /** 针对 2560*1440 核心优化视口与 4K 高分屏自适应推断黄金边栏宽度 */
+  const getDefaultSidebarWidth = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      if (window.innerWidth >= 3840) return 300;
+      if (window.innerWidth >= 2560) return 280;
+    }
+    return 256;
+  }, []);
+
   const MIN_SIDEBAR_WIDTH = 180; // 最小宽度 180px，防止导航与操作严重拥挤
-  const MAX_SIDEBAR_WIDTH = 520; // 最大宽度上限 520px
+  const MAX_SIDEBAR_WIDTH = 560; // 最大宽度上限 560px
 
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
     try {
@@ -125,7 +133,7 @@ export default function AppLayout() {
         }
       }
     } catch { /* 忽略本地存储访问异常 */ }
-    return DEFAULT_SIDEBAR_WIDTH;
+    return getDefaultSidebarWidth();
   });
 
   const [isDraggingSidebar, setIsDraggingSidebar] = useState(false);
@@ -135,12 +143,13 @@ export default function AppLayout() {
 
   /** 双击手柄快速平滑复位为黄金默认边栏宽度 */
   const handleResetSidebarWidth = useCallback(() => {
-    setSidebarWidth(DEFAULT_SIDEBAR_WIDTH);
-    currentSidebarWidthRef.current = DEFAULT_SIDEBAR_WIDTH;
+    const defaultW = getDefaultSidebarWidth();
+    setSidebarWidth(defaultW);
+    currentSidebarWidthRef.current = defaultW;
     try {
-      localStorage.setItem('snippet-studio-sidebar-width', String(DEFAULT_SIDEBAR_WIDTH));
+      localStorage.setItem('snippet-studio-sidebar-width', String(defaultW));
     } catch { /* 忽略本地存储异常 */ }
-  }, []);
+  }, [getDefaultSidebarWidth]);
 
   /** 开始拖拽边栏手柄：捕获全局指针，防穿透与文本选区 */
   const handleSidebarPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
@@ -181,7 +190,15 @@ export default function AppLayout() {
 
   // ── 分屏模式代码片段流宽度与跨界拖拽管理 ──
   const splitContainerRef = useRef<HTMLDivElement>(null);
-  const DEFAULT_STREAM_WIDTH = 384; // 默认黄金宽度 384px (约 w-96)
+  /** 针对 2560*1440 核心优化视口与 4K 宽屏自适应推断片段流黄金默认宽度 */
+  const getDefaultStreamWidth = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      if (window.innerWidth >= 3840) return 460;
+      if (window.innerWidth >= 2560) return 430;
+    }
+    return 384;
+  }, []);
+
   const MIN_STREAM_WIDTH = 260; // 最小宽度 260px，防止内容严重拥挤
 
   const [streamWidth, setStreamWidth] = useState<number>(() => {
@@ -189,12 +206,12 @@ export default function AppLayout() {
       const saved = localStorage.getItem('snippet-studio-split-stream-width');
       if (saved) {
         const num = Number(saved);
-        if (!isNaN(num) && num >= MIN_STREAM_WIDTH && num <= 1200) {
+        if (!isNaN(num) && num >= MIN_STREAM_WIDTH && num <= 1400) {
           return num;
         }
       }
     } catch { /* 忽略本地存储访问异常 */ }
-    return DEFAULT_STREAM_WIDTH;
+    return getDefaultStreamWidth();
   });
 
   const [isDraggingSplit, setIsDraggingSplit] = useState(false);
@@ -204,12 +221,13 @@ export default function AppLayout() {
 
   /** 双击手柄快速平滑复位为黄金默认宽度 */
   const handleResetStreamWidth = useCallback(() => {
-    setStreamWidth(DEFAULT_STREAM_WIDTH);
-    currentStreamWidthRef.current = DEFAULT_STREAM_WIDTH;
+    const defaultW = getDefaultStreamWidth();
+    setStreamWidth(defaultW);
+    currentStreamWidthRef.current = defaultW;
     try {
-      localStorage.setItem('snippet-studio-split-stream-width', String(DEFAULT_STREAM_WIDTH));
+      localStorage.setItem('snippet-studio-split-stream-width', String(defaultW));
     } catch { /* 忽略 */ }
-  }, []);
+  }, [getDefaultStreamWidth]);
 
   /** 开始拖拽手柄：捕获全局指针，防穿透与文本选区 */
   const handleSplitPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
@@ -252,12 +270,6 @@ export default function AppLayout() {
   /** 从片段列表中提取所有唯一语言 */
   const languages = useMemo(() => {
     const set = new Set(snippets.map((s) => s.language));
-    return Array.from(set).sort();
-  }, [snippets]);
-
-  /** 从片段列表中提取所有唯一文件夹 */
-  const folders = useMemo(() => {
-    const set = new Set(snippets.map((s) => s.folderPath).filter(Boolean));
     return Array.from(set).sort();
   }, [snippets]);
 
@@ -541,9 +553,9 @@ export default function AppLayout() {
 
       {/* ── 右侧主工作区 ── */}
       <main className={`flex flex-1 flex-col overflow-hidden ${isDraggingSidebar ? 'pointer-events-none' : ''}`}>
-        {/* 顶部搜索与多态操作栏：采用深冷防眩光面板体系 */}
-        <header className="crystal-panel sticky top-0 z-20 flex items-center justify-between border-b border-slate-200/80 px-6 py-2.5 dark:border-[#30363d] shrink-0">
-          <div className="flex items-center gap-3">
+        {/* 顶部搜索与多态操作栏：采用深冷防眩光面板体系，严格保证单行不折行 */}
+        <header className="crystal-panel sticky top-0 z-20 flex items-center justify-between border-b border-slate-200/80 px-6 py-2.5 dark:border-[#30363d] shrink-0 gap-4 overflow-hidden">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
             <Input
               id="search-input"
               size="sm"
@@ -551,23 +563,23 @@ export default function AppLayout() {
               value={searchQuery}
               onValueChange={setSearchQuery}
               startContent={<Search className="h-4 w-4 text-slate-400 dark:text-[#8b949e]" />}
-              className="w-72 xl:w-84 2xl:w-96"
+              className="w-72 xl:w-80 2xl:w-96 3xl:w-[26rem] shrink-0"
               isClearable
               onClear={() => setSearchQuery('')}
             />
 
-            {/* 当前活跃过滤器独立区域（与搜索输入明确隔离，避免混淆） */}
+            {/* 当前活跃过滤器独立区域（与搜索输入明确隔离，文字溢出平滑截断，杜绝折行） */}
             {(selectedLanguage || selectedFolder) && (
-              <div className="flex items-center gap-1.5 pl-2 border-l border-slate-200/80 dark:border-[#30363d]">
+              <div className="flex items-center gap-1.5 pl-2 border-l border-slate-200/80 dark:border-[#30363d] shrink min-w-0 overflow-hidden">
                 {selectedLanguage && (
                   <Chip
                     size="sm"
                     variant="flat"
                     color="primary"
-                    className="font-medium bg-blue-50 text-blue-700 dark:bg-[#161b22] dark:text-[#58a6ff] border border-blue-200 dark:border-[#30363d]"
+                    className="font-medium bg-blue-50 text-blue-700 dark:bg-[#161b22] dark:text-[#58a6ff] border border-blue-200 dark:border-[#30363d] shrink-0 max-w-[140px] truncate"
                     onClose={() => setSelectedLanguage(null)}
                   >
-                    {selectedLanguage}
+                    <span className="truncate">{selectedLanguage}</span>
                   </Chip>
                 )}
                 {selectedFolder && (
@@ -575,22 +587,22 @@ export default function AppLayout() {
                     size="sm"
                     variant="flat"
                     color="secondary"
-                    className="font-medium bg-indigo-50 text-indigo-700 dark:bg-[#161b22] dark:text-[#bc8cff] border border-indigo-200 dark:border-[#30363d]"
+                    className="font-medium bg-indigo-50 text-indigo-700 dark:bg-[#161b22] dark:text-[#bc8cff] border border-indigo-200 dark:border-[#30363d] shrink-0 max-w-[160px] truncate"
                     onClose={() => setSelectedFolder(null)}
                   >
-                    📁 {selectedFolder}
+                    <span className="truncate">📁 {selectedFolder}</span>
                   </Chip>
                 )}
               </div>
             )}
 
-            {/* 未同步草稿显式状态标签（高优先级透出，消灭信息黑盒） */}
+            {/* 未同步草稿显式状态标签（高优先级透出，单行防折行） */}
             {unsyncedCount > 0 && (
               <button
                 type="button"
                 onClick={() => setFilterSyncStatus(filterSyncStatus === 'unsynced' ? 'all' : 'unsynced')}
                 className={`
-                  inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all cursor-pointer select-none shrink-0
+                  inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all cursor-pointer select-none shrink-0 whitespace-nowrap
                   ${
                     filterSyncStatus === 'unsynced'
                       ? 'bg-amber-500 text-white border-amber-600 shadow-xs'
@@ -605,7 +617,7 @@ export default function AppLayout() {
             )}
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 shrink-0">
             {/* 桌面端三态视图切换控制器 (Linear/Raycast 精致分段控件：彻底纠正暗色刺眼纯蓝块) */}
             <div className="flex items-center rounded-xl bg-slate-100/90 dark:bg-[#161b22] p-0.5 border border-slate-200/80 dark:border-[#30363d] select-none">
               <button

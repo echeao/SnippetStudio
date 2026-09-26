@@ -59,7 +59,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
     } catch { /* 静默忽略 */ }
     if (typeof window !== 'undefined') {
       if (window.innerWidth >= 3440) return 18;
-      if (window.innerWidth >= 2560) return 16;
+      if (window.innerWidth >= 2560) return 15.5;
       if (window.innerWidth >= 1920) return 14.5;
     }
     return 13.5;
@@ -540,7 +540,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0 whitespace-nowrap">
           {/* 未同步草稿专属极速自愈操作栏 */}
           {isUnsyncedDraft && (
             <div className="flex items-center gap-1.5 mr-1">
@@ -711,7 +711,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
             setIsDirty(true);
           }}
           placeholder="代码片段标题 (草稿可留空，将自动提取首行有效注释/内容)..."
-          className="w-full bg-transparent text-lg md:text-xl font-bold text-slate-900 dark:text-[#e6edf3] placeholder:text-slate-400/80 dark:placeholder:text-[#656d76] outline-none border-none tracking-tight"
+          className="w-full bg-transparent text-lg md:text-xl 2xl:text-2xl font-bold text-slate-900 dark:text-[#e6edf3] placeholder:text-slate-400/80 dark:placeholder:text-[#656d76] outline-none border-none tracking-tight"
         />
 
         {/* 2. 单行轻量属性胶囊条 (Inline Property Bar) */}
@@ -953,7 +953,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
           )}
 
           {/* 标签输入微胶囊 */}
-          <div className="inline-flex items-center h-7 px-2 rounded-lg text-xs bg-slate-100 dark:bg-[#161b22] hover:bg-slate-200/70 dark:hover:bg-[#1c2128] border border-slate-200/80 dark:border-[#30363d] text-slate-700 dark:text-[#8b949e] gap-1 transition-colors focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500/25 flex-1 min-w-[160px] max-w-sm">
+          <div className="inline-flex items-center h-7 px-2 rounded-lg text-xs bg-slate-100 dark:bg-[#161b22] hover:bg-slate-200/70 dark:hover:bg-[#1c2128] border border-slate-200/80 dark:border-[#30363d] text-slate-700 dark:text-[#8b949e] gap-1 transition-colors focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500/25 flex-1 min-w-[160px] max-w-md 2xl:max-w-lg">
             <span className="text-slate-400 font-mono text-[0.7rem]">#</span>
             <input
               id="editor-tags"

@@ -7,7 +7,7 @@
 
 import { useMemo } from 'react';
 import { Spinner } from '@/components/ui';
-import { Inbox, CloudOff, X } from 'lucide-react';
+import { Inbox, CloudOff } from 'lucide-react';
 import { isRealGitSha } from '@/api/github';
 import { useAppStore } from '@/stores/appStore';
 import SnippetCard from './SnippetCard';
@@ -133,18 +133,18 @@ export default function SnippetList() {
   // 2. 紧凑单行行视图 (List) 或 分屏工作台列表流 (Split)
   if (viewMode === 'list') {
     return (
-      <div className="w-full max-w-5xl mx-auto flex flex-col gap-1.5 pb-8">
+      <div className="w-full max-w-5xl 2xl:max-w-6xl 3xl:max-w-7xl mx-auto flex flex-col gap-1.5 pb-8">
         {unsyncedBanner}
         {/* 轻量表头提示，建立严密视觉列对齐 */}
-        <div className="flex items-center justify-between px-4 py-1.5 text-[0.7rem] font-medium text-slate-400 dark:text-slate-500 uppercase tracking-wider select-none border-b border-slate-200/50 dark:border-white/5 mb-1">
+        <div className="flex items-center justify-between px-4 py-1.5 text-[0.7rem] font-medium text-slate-400 dark:text-slate-500 uppercase tracking-wider select-none border-b border-slate-200/50 dark:border-white/5 mb-1 whitespace-nowrap">
           <div className="flex items-center gap-6">
             <span className="w-4" />
             <span>代码片段 / 归属</span>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
             <span className="w-14 text-right">规模</span>
             <span className="w-20 text-right">更新时间</span>
-            <span className="w-8" />
+            <span className="w-16" />
           </div>
         </div>
 

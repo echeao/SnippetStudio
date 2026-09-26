@@ -9,13 +9,13 @@
  * ========================================
  */
 
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ChevronRight, ChevronDown, Folder, FolderOpen,
-  FileCode, ChevronsDownUp, ChevronsUpDown,
+  ChevronsDownUp, ChevronsUpDown,
   Star, Code2,
 } from 'lucide-react';
-import { Chip, Tooltip } from '@/components/ui';
+import { Tooltip } from '@/components/ui';
 import type { Snippet } from '@/types/snippet';
 import { useAppStore } from '@/stores/appStore';
 import { getLanguageColor } from '@/utils/language';
@@ -265,10 +265,10 @@ export default function FileTreeView() {
             )}
 
             {/* 文件夹名称 */}
-            <span className="truncate flex-1 font-sans">{node.name}</span>
+            <span className="truncate flex-1 font-sans min-w-0 whitespace-nowrap">{node.name}</span>
 
             {/* 数量角标 */}
-            <span className="text-[0.68rem] text-slate-400 dark:text-slate-500 font-tabular font-semibold px-1 rounded">
+            <span className="text-[0.68rem] text-slate-400 dark:text-slate-500 font-tabular font-semibold px-1 rounded shrink-0 whitespace-nowrap">
               {node.totalSnippetCount}
             </span>
           </div>
@@ -295,7 +295,7 @@ export default function FileTreeView() {
         key={node.id}
         onClick={() => selectSnippet(node.snippet)}
         style={{ paddingLeft: `${node.depth === 0 ? 8 : 6}px` }}
-        className={`group flex items-center gap-2 py-1.5 pr-2 rounded-xl text-xs transition-all cursor-pointer ${
+        className={`group flex items-center gap-2 py-1.5 pr-2 rounded-xl text-xs transition-all cursor-pointer whitespace-nowrap overflow-hidden ${
           isSelected
             ? 'bg-blue-600 text-white font-semibold shadow-xs shadow-blue-500/30'
             : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/50 dark:hover:bg-white/[0.04] hover:text-slate-900 dark:hover:text-slate-200 font-medium'
@@ -309,7 +309,7 @@ export default function FileTreeView() {
         />
 
         {/* 文件标题 */}
-        <span className="truncate flex-1 font-sans">{node.name}</span>
+        <span className="truncate flex-1 font-sans min-w-0 whitespace-nowrap">{node.name}</span>
 
         {/* 收藏星标 */}
         {node.snippet.starred && (
