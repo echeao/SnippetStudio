@@ -6,15 +6,15 @@
  * ========================================
  */
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import Editor from '@monaco-editor/react';
 import {
   Button,
   Modal, ModalContent, ModalHeader, ModalBody, ModalFooter,
 } from '@/components/ui';
 import {
-  Save, X, Trash2, ArrowLeft, Loader2, FolderOpen, ChevronDown, Check,
-  Code2, Columns2, Eye,
+  Save, X, Trash2, ArrowLeft, Loader2, ChevronDown, Check,
+  Code2, Columns2, Eye, Folder, FolderPlus, FolderTree,
 } from 'lucide-react';
 import { useAppStore } from '@/stores/appStore';
 import {
@@ -43,6 +43,8 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
   const saveSnippet = useAppStore((s) => s.saveSnippet);
   const deleteSnippet = useAppStore((s) => s.deleteSnippet);
   const closeEditor = useAppStore((s) => s.closeEditor);
+  const snippets = useAppStore((s) => s.snippets);
+  const selectedFolder = useAppStore((s) => s.selectedFolder);
 
   // 初始代码字号：支持根据 2K/4K 视口智能推断并从本地恢复
   const getInitialFontSize = () => {
@@ -58,18 +60,62 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
     return 13.5;
   };
 
-  // 编辑器表单状态
+  // 编辑器表单状态（默认对齐手机端 CodeLanguage.MARKDOWN 初始规范）
   const [title, setTitle] = useState('');
-  const [language, setLanguage] = useState('Kotlin');
+  const [language, setLanguage] = useState('Markdown');
   const [content, setContent] = useState('');
   const [tags, setTags] = useState('');
   const [folderPath, setFolderPath] = useState('');
   const [isDirty, setIsDirty] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [editorFontSize, setEditorFontSize] = useState<number>(getInitialFontSize);
+  // 原地新建文件夹输入模式控制
+  const [isCustomFolderInput, setIsCustomFolderInput] = useState(false);
+  const [customFolderName, setCustomFolderName] = useState('');
+  // Hero UI 风格微晶下拉浮层展开状态与 DOM 容器引用
+  const [isLangMenuOpen, setIsLangMenuOpen] = useState(false);
+  const [isFolderMenuOpen, setIsFolderMenuOpen] = useState(false);
+  const langMenuRef = useRef<HTMLDivElement>(null);
+  const folderMenuRef = useRef<HTMLDivElement>(null);
+
   // 智能推断语言提示微胶囊
   const [autoDetectBadge, setAutoDetectBadge] = useState<string | null>(null);
   const isTitleManuallyEditedRef = useRef(false);
+
+  /** 提取当前仓库内所有已存在的唯一文件夹列表（去重并按拼音/字典序排序） */
+  const existingFolders = useMemo(() => {
+    const set = new Set<string>();
+    snippets.forEach((s) => {
+      const f = s.folderPath?.trim();
+      if (f) set.add(f);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'zh-CN'));
+  }, [snippets]);
+
+  // ── 统一监听外部点击与 Esc 关闭自定义 Hero UI 下拉浮层 ──
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (langMenuRef.current && !langMenuRef.current.contains(target)) {
+        setIsLangMenuOpen(false);
+      }
+      if (folderMenuRef.current && !folderMenuRef.current.contains(target)) {
+        setIsFolderMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsLangMenuOpen(false);
+        setIsFolderMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
 
   // ── 实时读取与同步设置中心偏好配置 (Minimap, TabSize, WordWrap) ──
   const [editorPrefs, setEditorPrefs] = useState(() => {
@@ -207,13 +253,16 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
       setIsDirty(false);
     } else if (isCreating) {
       setTitle('');
-      setLanguage('Kotlin');
+      setLanguage('Markdown'); // 🌟 对齐手机端新建片段默认语言 Markdown
       setContent('');
       setTags('');
-      setFolderPath('');
+      // 若侧边栏当前正聚焦在某个具体文件夹下，新建时默认预选该文件夹；否则默认为根目录
+      setFolderPath(selectedFolder || '');
       setIsDirty(false);
+      setIsCustomFolderInput(false);
+      setCustomFolderName('');
     }
-  }, [selectedSnippet, isCreating]);
+  }, [selectedSnippet, isCreating, selectedFolder]);
 
   /** 处理保存（支持离线直接持久化与草稿自动首行起名） */
   const handleSave = useCallback(async () => {
@@ -295,10 +344,16 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
           }
         }
 
-        // 2. 若语言处于未指定或草稿初始纯文本态，键入/粘贴时启发式自动推断语言
-        if (language === '纯文本' || isCreating || (selectedSnippet?.folderPath === '草稿' && language === '纯文本')) {
+        // 2. 若当前处于新建模式或草稿初始态（Markdown/Prompt/纯文本），内容呈现强代码特征时自动推断语言
+        const isEligibleForAutoDetect = isCreating ||
+          language === 'Markdown' ||
+          language === 'Prompt' ||
+          language === '纯文本' ||
+          (selectedSnippet?.folderPath === '草稿');
+
+        if (isEligibleForAutoDetect) {
           const res = detectLanguageFromCode(val);
-          if (res.confidence >= 0.7 && res.displayName !== '纯文本' && res.displayName !== language) {
+          if (res.confidence >= 0.75 && res.displayName !== language) {
             setLanguage(res.displayName);
             setAutoDetectBadge(`⚡ 智能识别为 ${res.displayName}`);
             setTimeout(() => setAutoDetectBadge(null), 3500);
@@ -513,28 +568,70 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
 
         {/* 2. 单行轻量属性胶囊条 (Inline Property Bar) */}
         <div className="flex flex-wrap items-center gap-2">
-          {/* 语言选择微胶囊 */}
-          <div className="relative inline-flex items-center">
-            <select
-              id="editor-language"
-              value={language}
-              onChange={(e) => {
-                setLanguage(e.target.value);
-                setIsDirty(true);
+          {/* 语言选择微胶囊 (Hero UI 风格浮层) */}
+          <div className="relative inline-flex items-center" ref={langMenuRef}>
+            <button
+              id="editor-language-trigger"
+              type="button"
+              onClick={() => {
+                setIsLangMenuOpen(!isLangMenuOpen);
+                setIsFolderMenuOpen(false);
               }}
-              className="appearance-none h-7 pl-6 pr-6 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-white/[0.06] hover:bg-slate-200/70 dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-white/10 outline-none cursor-pointer transition-colors"
+              className="h-7 pl-2.5 pr-2 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-white/[0.06] hover:bg-slate-200/70 dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-white/10 outline-none cursor-pointer transition-all duration-150 inline-flex items-center gap-1.5 select-none active:scale-[0.98]"
             >
-              {allLanguages.map((lang) => (
-                <option key={lang} value={lang} className="bg-white dark:bg-slate-900">
-                  {lang}
-                </option>
-              ))}
-            </select>
-            <span
-              className="pointer-events-none absolute left-2 h-2 w-2 rounded-full"
-              style={{ backgroundColor: langColor }}
-            />
-            <ChevronDown className="pointer-events-none absolute right-1.5 h-3.5 w-3.5 text-slate-400" />
+              <span
+                className="h-2 w-2 rounded-full shrink-0 shadow-xs"
+                style={{ backgroundColor: langColor }}
+              />
+              <span>{language}</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 text-slate-400 transition-transform duration-200 ${
+                  isLangMenuOpen ? 'rotate-180 text-blue-500' : ''
+                }`}
+              />
+            </button>
+
+            {/* Hero UI 风格浮层 Popover */}
+            {isLangMenuOpen && (
+              <div className="absolute top-full left-0 mt-1.5 z-50 w-52 max-h-72 overflow-y-auto rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white/95 dark:bg-[#161b22]/95 backdrop-blur-xl shadow-2xl p-1.5 animate-in fade-in zoom-in-95 duration-100 flex flex-col gap-0.5">
+                <div className="px-2 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider select-none">
+                  编程语言 ({allLanguages.length})
+                </div>
+                {allLanguages.map((lang) => {
+                  const isSelected = lang === language;
+                  const color = getLanguageColor(lang);
+                  const ext = getExtensionFromLanguage(lang);
+                  return (
+                    <button
+                      key={lang}
+                      type="button"
+                      onClick={() => {
+                        setLanguage(lang);
+                        setIsDirty(true);
+                        setIsLangMenuOpen(false);
+                      }}
+                      className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-xs font-medium transition-colors text-left cursor-pointer ${
+                        isSelected
+                          ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 font-bold'
+                          : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="h-2 w-2 rounded-full shrink-0"
+                          style={{ backgroundColor: color }}
+                        />
+                        <span className="truncate">{lang}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-[10px] font-mono text-slate-400 uppercase">.{ext}</span>
+                        {isSelected && <Check className="h-3.5 w-3.5 text-blue-500 shrink-0" />}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* 智能语言推断灵动微徽标 */}
@@ -544,21 +641,168 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
             </span>
           )}
 
-          {/* 文件夹输入微胶囊 */}
-          <div className="inline-flex items-center h-7 px-2 rounded-lg text-xs bg-slate-100 dark:bg-white/[0.06] hover:bg-slate-200/70 dark:hover:bg-white/[0.1] border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-300 gap-1.5 transition-colors focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500/25">
-            <FolderOpen className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-            <input
-              id="editor-folder"
-              type="text"
-              value={folderPath}
-              onChange={(e) => {
-                setFolderPath(e.target.value);
-                setIsDirty(true);
-              }}
-              placeholder="文件夹 (可选)"
-              className="w-24 md:w-32 bg-transparent text-xs text-slate-800 dark:text-slate-200 placeholder:text-slate-400 outline-none"
-            />
-          </div>
+          {/* 文件夹下拉选择 / 原地新建微胶囊 (Hero UI 风格浮层) */}
+          {!isCustomFolderInput ? (
+            <div className="relative inline-flex items-center" ref={folderMenuRef}>
+              <button
+                id="editor-folder-trigger"
+                type="button"
+                onClick={() => {
+                  setIsFolderMenuOpen(!isFolderMenuOpen);
+                  setIsLangMenuOpen(false);
+                }}
+                className="h-7 pl-2.5 pr-2 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-white/[0.06] hover:bg-slate-200/70 dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-white/10 outline-none cursor-pointer transition-all duration-150 inline-flex items-center gap-1.5 max-w-[180px] select-none active:scale-[0.98]"
+              >
+                <Folder className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                <span className="truncate">
+                  {folderPath ? folderPath : '根目录 (无文件夹)'}
+                </span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${
+                    isFolderMenuOpen ? 'rotate-180 text-blue-500' : ''
+                  }`}
+                />
+              </button>
+
+              {/* Hero UI 风格浮层 Popover */}
+              {isFolderMenuOpen && (
+                <div className="absolute top-full left-0 mt-1.5 z-50 w-60 max-h-72 overflow-y-auto rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white/95 dark:bg-[#161b22]/95 backdrop-blur-xl shadow-2xl p-1.5 animate-in fade-in zoom-in-95 duration-100 flex flex-col gap-0.5">
+                  <div className="px-2 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider select-none">
+                    归属文件夹
+                  </div>
+
+                  {/* 根目录选项 */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFolderPath('');
+                      setIsDirty(true);
+                      setIsFolderMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-xs font-medium transition-colors text-left cursor-pointer ${
+                      !folderPath
+                        ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 font-bold'
+                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <FolderTree className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                      <span className="truncate">根目录 (无文件夹)</span>
+                    </div>
+                    {!folderPath && <Check className="h-3.5 w-3.5 text-blue-500 shrink-0" />}
+                  </button>
+
+                  {/* 已有文件夹列表 */}
+                  {existingFolders.map((f) => {
+                    const isSelected = folderPath === f;
+                    return (
+                      <button
+                        key={f}
+                        type="button"
+                        onClick={() => {
+                          setFolderPath(f);
+                          setIsDirty(true);
+                          setIsFolderMenuOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-xs font-medium transition-colors text-left cursor-pointer ${
+                          isSelected
+                            ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 font-bold'
+                            : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Folder className="h-3.5 w-3.5 text-amber-500/80 dark:text-amber-400/80 shrink-0" />
+                          <span className="truncate">{f}</span>
+                        </div>
+                        {isSelected && <Check className="h-3.5 w-3.5 text-blue-500 shrink-0" />}
+                      </button>
+                    );
+                  })}
+
+                  {/* 若当前编辑的文件夹不在列表中且非空，作为额外项补全 */}
+                  {folderPath && !existingFolders.includes(folderPath) && (
+                    <button
+                      type="button"
+                      onClick={() => setIsFolderMenuOpen(false)}
+                      className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-xs font-bold bg-blue-500/10 text-blue-600 dark:text-blue-400 text-left cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Folder className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+                        <span className="truncate">{folderPath}</span>
+                      </div>
+                      <Check className="h-3.5 w-3.5 text-blue-500 shrink-0" />
+                    </button>
+                  )}
+
+                  <div className="border-t border-slate-200/80 dark:border-white/10 my-1" />
+
+                  {/* 新建文件夹操作项 */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsFolderMenuOpen(false);
+                      setIsCustomFolderInput(true);
+                      setCustomFolderName('');
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-500/10 transition-colors text-left cursor-pointer"
+                  >
+                    <FolderPlus className="h-3.5 w-3.5 shrink-0" />
+                    <span>+ 新建文件夹...</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            /* 原地新建文件夹输入微胶囊 */
+            <div className="inline-flex items-center h-7 px-2 rounded-lg text-xs bg-slate-100 dark:bg-white/[0.06] border border-blue-500/80 ring-1 ring-blue-500/25 text-slate-700 dark:text-slate-300 gap-1.5 transition-all">
+              <FolderPlus className="h-3.5 w-3.5 text-blue-500 shrink-0" />
+              <input
+                id="editor-custom-folder"
+                type="text"
+                autoFocus
+                value={customFolderName}
+                onChange={(e) => setCustomFolderName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const clean = customFolderName.trim().replace(/^[/\\]+|[/\\]+$/g, '');
+                    if (clean) {
+                      setFolderPath(clean);
+                      setIsDirty(true);
+                    }
+                    setIsCustomFolderInput(false);
+                  } else if (e.key === 'Escape') {
+                    setIsCustomFolderInput(false);
+                  }
+                }}
+                placeholder="输入新目录名..."
+                className="w-24 md:w-32 bg-transparent text-xs text-slate-800 dark:text-slate-200 placeholder:text-slate-400 outline-none"
+              />
+              <button
+                type="button"
+                title="确认"
+                onClick={() => {
+                  const clean = customFolderName.trim().replace(/^[/\\]+|[/\\]+$/g, '');
+                  if (clean) {
+                    setFolderPath(clean);
+                    setIsDirty(true);
+                  }
+                  setIsCustomFolderInput(false);
+                }}
+                className="p-0.5 hover:bg-blue-500/20 rounded text-blue-600 dark:text-blue-400 transition-colors cursor-pointer"
+              >
+                <Check className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                title="取消"
+                onClick={() => setIsCustomFolderInput(false)}
+                className="p-0.5 hover:bg-slate-200 dark:hover:bg-white/10 rounded text-slate-400 transition-colors cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
 
           {/* 标签输入微胶囊 */}
           <div className="inline-flex items-center h-7 px-2 rounded-lg text-xs bg-slate-100 dark:bg-white/[0.06] hover:bg-slate-200/70 dark:hover:bg-white/[0.1] border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-300 gap-1 transition-colors focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500/25 flex-1 min-w-[160px] max-w-sm">

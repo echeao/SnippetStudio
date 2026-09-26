@@ -28,10 +28,11 @@ export interface DetectedLanguageResult {
  * @returns 判定结果，置信度不足时回退为纯文本
  */
 export function detectLanguageFromCode(code: string): DetectedLanguageResult {
+  // 对齐手机端 CodeSnippetSniffer.kt 的防御性保底：置信度不足或空白文本回退至 Markdown
   const fallback: DetectedLanguageResult = {
-    displayName: LANGUAGE_MAP.plaintext.displayName,
-    extension: LANGUAGE_MAP.plaintext.extension,
-    monacoId: LANGUAGE_MAP.plaintext.monacoId,
+    displayName: LANGUAGE_MAP.markdown.displayName,
+    extension: LANGUAGE_MAP.markdown.extension,
+    monacoId: LANGUAGE_MAP.markdown.monacoId,
     confidence: 0,
   };
 
@@ -66,11 +67,11 @@ export function detectLanguageFromCode(code: string): DetectedLanguageResult {
     }
   }
 
-  // 2. HTML / XML 强特征
+  // 2. HTML 强特征
   if (
     /^<!DOCTYPE\s+html/i.test(trimmed) ||
     /^<html[\s>]/i.test(trimmed) ||
-    /<\/?[a-z0-9-]+(\s+[^>]+)?>/i.test(trimmed) && trimmed.includes('</')
+    (/<\/?[a-z0-9-]+(\s+[^>]+)?>/i.test(trimmed) && trimmed.includes('</'))
   ) {
     return {
       displayName: LANGUAGE_MAP.html.displayName,
@@ -104,17 +105,28 @@ export function detectLanguageFromCode(code: string): DetectedLanguageResult {
     };
   }
 
-  // 5. 常见语言特征评分表
+  // 5. Prompt 提示词特征探测（与手机端 CodeSnippetSniffer.kt:236 保持严格对齐）
+  const promptPattern = /\b(Role:|Objective:|System Prompt:|You are a(n)?|你是一个|请作为|任务目标[：:])|^\s*<system_prompt>/i;
+  if (promptPattern.test(trimmed)) {
+    return {
+      displayName: LANGUAGE_MAP.prompt.displayName,
+      extension: LANGUAGE_MAP.prompt.extension,
+      monacoId: LANGUAGE_MAP.prompt.monacoId,
+      confidence: 0.92,
+    };
+  }
+
+  // 6. 14 种标准受支持语言的特征打分表
   const scores: Record<string, number> = {
     typescript: 0,
     javascript: 0,
     python: 0,
     kotlin: 0,
+    java: 0,
     rust: 0,
     go: 0,
     css: 0,
     markdown: 0,
-    yaml: 0,
   };
 
   // Python 规则
@@ -127,12 +139,15 @@ export function detectLanguageFromCode(code: string): DetectedLanguageResult {
   if (/\b(interface\s+[A-Z]\w*|type\s+[A-Z]\w*\s*=|:\s*(string|number|boolean|any)\[\])/.test(trimmed)) scores.typescript += 6;
   if (/\b(import\s+.*\s+from\s+['"]|export\s+(default\s+)?(function|const|class)|const\s+\w+\s*:\s*[A-Z]\w*)/.test(trimmed)) scores.typescript += 4;
   if (/\b(const|let|var)\s+[a-zA-Z_$]\w*\s*=\s*/.test(trimmed)) scores.javascript += 3;
-  if (/=>\s*[{(\[]/.test(trimmed) || /console\.(log|error|warn)\(/.test(trimmed)) scores.javascript += 3;
+  if (/=>\s*[{([}]/.test(trimmed) || /console\.(log|error|warn)\(/.test(trimmed)) scores.javascript += 3;
 
   // Kotlin 规则
   if (/\bfun\s+[a-zA-Z_]\w*\s*\(/.test(trimmed)) scores.kotlin += 5;
   if (/\b(val|var)\s+[a-zA-Z_]\w*\s*:\s*[A-Z]\w*/.test(trimmed)) scores.kotlin += 4;
   if (/\b(package\s+com\.|override\s+fun|data\s+class|suspend\s+fun)\b/.test(trimmed)) scores.kotlin += 6;
+
+  // Java 规则
+  if (/\b(public\s+class|public\s+static\s+void\s+main|System\.out\.print|@Override)\b/.test(trimmed)) scores.java += 5;
 
   // Rust 规则
   if (/\bfn\s+[a-zA-Z_]\w*\s*\(/.test(trimmed)) scores.rust += 4;
@@ -150,13 +165,8 @@ export function detectLanguageFromCode(code: string): DetectedLanguageResult {
     scores.markdown += 4;
   }
 
-  // YAML 规则
-  if (/^[a-zA-Z0-9_-]+:\s*([^\n]+)?\n\s+([a-zA-Z0-9_-]+:)/m.test(trimmed) && !trimmed.includes('{')) {
-    scores.yaml += 4;
-  }
-
   // 寻找最高得分
-  let bestLang = 'plaintext';
+  let bestLang = 'markdown';
   let maxScore = 0;
 
   for (const [lang, score] of Object.entries(scores)) {

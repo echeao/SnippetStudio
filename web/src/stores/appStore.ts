@@ -678,18 +678,19 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   /**
    * ⚡ 极速草稿动作：
-   * 零摩擦即开即写，自动分配未命名草稿，光标直达编辑器，无需前置输入标题与分类
+   * 零摩擦即开即写，自动分配未命名草稿，光标直达编辑器，无需前置输入标题与分类。
+   * 默认对齐手机端 SnippetViewModel 规范：采用 Markdown 富文本格式与 .md 后缀。
    */
   createDraftSnippet: () => {
     const now = Date.now();
     const timeStr = new Date(now).toTimeString().slice(0, 5).replace(':', '');
     const draftTitle = `草稿 ${timeStr}`;
-    const draftPath = `snippets/草稿/${draftTitle}.txt`;
+    const draftPath = `snippets/草稿/${draftTitle}.md`;
 
     const draftSnippet: Snippet = {
       path: draftPath,
       title: draftTitle,
-      language: '纯文本',
+      language: 'Markdown',
       content: '',
       starred: false,
       tags: '草稿',
