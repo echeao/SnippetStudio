@@ -15,6 +15,8 @@ import {
   fetchAllSnippets,
   validateToken, verifyRepo,
   isRealGitSha,
+  saveSnippet,
+  saveMetaIndex,
 } from '@/api/github';
 import { writeSnippetToLocalVault, deleteSnippetFromLocalVault } from '@/utils/localVault';
 import { getExtensionFromLanguage } from '@/utils/language';
@@ -30,6 +32,7 @@ import {
   setVaultHandleToDB,
   getVaultHandleFromDB,
   migrateFromLocalStorage,
+  deleteMutationsByPath,
 } from '@/utils/idb';
 import {
   syncQueueEngine,
@@ -232,6 +235,12 @@ export interface AppStore {
   toggleStarredOnly: () => void;
   toggleViewMode: () => void;
   setViewMode: (mode: 'list' | 'grid' | 'split') => void;
+  filterSyncStatus: 'all' | 'synced' | 'unsynced';
+  setFilterSyncStatus: (filter: 'all' | 'synced' | 'unsynced') => void;
+  /** 强制将本地草稿推送到 GitHub 远端获取真实 SHA */
+  forcePushSnippet: (snippet: Snippet) => Promise<void>;
+  /** 彻底清理/丢弃本地幽灵草稿（从 IndexedDB 移除） */
+  discardLocalSnippet: (snippet: Snippet) => Promise<void>;
   clearError: () => void;
   dismissConflict: () => void;
   /** 手动立即触发双向网络同步 */
@@ -275,6 +284,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   selectedLanguage: null,
   selectedFolder: null,
   showStarredOnly: false,
+  filterSyncStatus: 'all',
   viewMode: loadSavedViewMode(),
   isEditorOpen: false,
   isCreating: false,
@@ -831,6 +841,83 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   clearError: () => set({ error: null }),
   dismissConflict: () => set({ activeConflict: null }),
+
+  setFilterSyncStatus: (filter) => set({ filterSyncStatus: filter }),
+
+  forcePushSnippet: async (snippet) => {
+    const { repoConfig } = get();
+    if (!repoConfig) {
+      throw new Error('未配置 GitHub 仓库，无法推送');
+    }
+    set({ isSaving: true, error: null });
+    try {
+      const newSha = await saveSnippet(repoConfig, snippet);
+      const updated: Snippet = {
+        ...snippet,
+        sha: newSha,
+        updatedAt: Date.now(),
+      };
+      await putSnippetToDB(updated);
+
+      const currentMeta = get().metaIndex || { version: 1, snippets: {} };
+      const newMeta: SnippetMetaIndex = {
+        ...currentMeta,
+        snippets: {
+          ...currentMeta.snippets,
+          [updated.path]: {
+            starred: updated.starred,
+            tags: updated.tags,
+            createdAt: updated.createdAt,
+            updatedAt: updated.updatedAt,
+          },
+        },
+      };
+      await setMetaToDB('metaIndex', newMeta);
+      saveMetaIndex(repoConfig, newMeta).catch(console.warn);
+
+      set((state) => ({
+        snippets: state.snippets.map((s) => (s.path === snippet.path ? updated : s)),
+        selectedSnippet: state.selectedSnippet?.path === snippet.path ? updated : state.selectedSnippet,
+        metaIndex: newMeta,
+        isSaving: false,
+      }));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '推送至 GitHub 失败';
+      set({ isSaving: false, error: msg });
+      throw err;
+    }
+  },
+
+  discardLocalSnippet: async (snippet) => {
+    set({ isLoading: true, error: null });
+    try {
+      await deleteSnippetFromDB(snippet.path);
+      await deleteMutationsByPath(snippet.path);
+
+      set((state) => {
+        const newSnippets = state.snippets.filter((s) => s.path !== snippet.path);
+        const newMetaSnippets = { ...(state.metaIndex?.snippets || {}) };
+        delete newMetaSnippets[snippet.path];
+        const newMeta: SnippetMetaIndex = {
+          version: 1,
+          snippets: newMetaSnippets,
+        };
+        setMetaToDB('metaIndex', newMeta).catch(console.warn);
+
+        return {
+          snippets: newSnippets,
+          metaIndex: newMeta,
+          selectedSnippet: state.selectedSnippet?.path === snippet.path ? null : state.selectedSnippet,
+          isEditorOpen: state.selectedSnippet?.path === snippet.path ? false : state.isEditorOpen,
+          isLoading: false,
+        };
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '清理本地草稿失败';
+      set({ isLoading: false, error: msg });
+      throw err;
+    }
+  },
 
   triggerManualSync: async () => {
     const { repoConfig } = get();

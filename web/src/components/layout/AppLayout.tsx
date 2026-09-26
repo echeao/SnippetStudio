@@ -14,8 +14,9 @@ import {
 import {
   Plus, Search, Star, LayoutGrid, List, RefreshCw,
   LogOut, Settings, Code2, Columns2, Terminal, ZoomIn, Cloud,
-  Zap, AlertTriangle,
+  Zap, AlertTriangle, CloudOff,
 } from 'lucide-react';
+import { isRealGitSha } from '@/api/github';
 import { useAppStore } from '@/stores/appStore';
 import { getLanguageColor } from '@/utils/language';
 import ThemeToggle from '@/components/common/ThemeToggle';
@@ -32,6 +33,8 @@ export default function AppLayout() {
   const isCreating = useAppStore((s) => s.isCreating);
   const snippets = useAppStore((s) => s.snippets);
   const isLoading = useAppStore((s) => s.isLoading);
+  const filterSyncStatus = useAppStore((s) => s.filterSyncStatus);
+  const setFilterSyncStatus = useAppStore((s) => s.setFilterSyncStatus);
   const username = useAppStore((s) => s.username);
   const avatarUrl = useAppStore((s) => s.avatarUrl);
   const repoConfig = useAppStore((s) => s.repoConfig);
@@ -59,6 +62,11 @@ export default function AppLayout() {
   const clearError = useAppStore((s) => s.clearError);
   const openSettingsModal = useAppStore((s) => s.openSettingsModal);
   const localVaultFolderName = useAppStore((s) => s.localVaultFolderName);
+
+  // 统计当前未同步上远端的本地草稿数量
+  const unsyncedCount = useMemo(() => {
+    return snippets.filter((s) => !isRealGitSha(s.sha)).length;
+  }, [snippets]);
 
   // ── 界面缩放与 4K 高分屏偏好管理 ──
   const [uiScale, setUiScale] = useState<string>(() => {
@@ -267,22 +275,22 @@ export default function AppLayout() {
   }
 
   return (
-    <div className={`flex h-screen oled-canvas crystal-aurora-bg overflow-hidden text-slate-900 dark:text-slate-100 ${
+    <div className={`flex h-screen oled-canvas crystal-aurora-bg overflow-hidden text-slate-900 dark:text-[#e6edf3] ${
       isDraggingSidebar ? 'select-none cursor-col-resize' : ''
     }`}>
       {/* ── 左侧边栏：纯粹极简晶体亚克力面板（支持拖拽动态调整宽度） ── */}
       <aside
         style={{ width: `${sidebarWidth}px` }}
-        className="flex shrink-0 flex-col crystal-panel border-r border-slate-200/80 dark:border-white/8 select-none z-10"
+        className="flex shrink-0 flex-col crystal-panel border-r border-slate-200/80 dark:border-[#30363d] select-none z-10"
       >
         {/* 品牌区域 */}
-        <div className="flex items-center gap-3 border-b border-slate-200/60 dark:border-white/6 px-4 py-4">
+        <div className="flex items-center gap-3 border-b border-slate-200/60 dark:border-[#30363d]/60 px-4 py-4">
           <div className="flex h-9 w-9 3xl:h-10 3xl:w-10 items-center justify-center rounded-2xl bg-blue-500/10 ring-1 ring-blue-500/25 shadow-xs">
-            <Code2 className="h-5 w-5 3xl:h-6 3xl:w-6 text-blue-500 dark:text-blue-400" />
+            <Code2 className="h-5 w-5 3xl:h-6 3xl:w-6 text-blue-500 dark:text-[#58a6ff]" />
           </div>
           <div>
             <h1 className="text-sm 3xl:text-base font-bold tracking-display">Snippet Studio</h1>
-            <p className="text-[0.7rem] text-slate-400 dark:text-slate-500 font-medium tracking-micro">Web 伴侣端 · 120Hz</p>
+            <p className="text-[0.7rem] text-slate-400 dark:text-[#8b949e] font-medium tracking-micro">Web 伴侣端 · 120Hz</p>
           </div>
         </div>
 
@@ -359,16 +367,16 @@ export default function AppLayout() {
 
           {/* 语言过滤标签列表 */}
           {languages.length > 0 && (
-            <div className="px-2 pt-2 border-t border-slate-200/60 dark:border-white/6">
+            <div className="px-2 pt-2 border-t border-slate-200/60 dark:border-[#30363d]/60">
               <div className="flex items-center justify-between mb-2 px-1">
-                <span className="text-[0.72rem] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <span className="text-[0.72rem] font-bold uppercase tracking-wider text-slate-500 dark:text-[#8b949e]">
                   编程语言
                 </span>
                 {selectedLanguage && (
                   <button
                     type="button"
                     onClick={() => setSelectedLanguage(null)}
-                    className="text-[0.68rem] text-blue-500 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
+                    className="text-[0.68rem] text-blue-500 hover:text-blue-600 dark:hover:text-[#58a6ff] cursor-pointer"
                   >
                     清除筛选
                   </button>
@@ -384,8 +392,8 @@ export default function AppLayout() {
                       type="button"
                       className={`crystal-press flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer ${
                         isSelected
-                          ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 font-bold ring-1 ring-blue-500/30'
-                          : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-white/[0.06] font-medium'
+                          ? 'bg-blue-500/15 text-blue-600 dark:text-[#58a6ff] font-bold ring-1 ring-blue-500/30 dark:ring-[#58a6ff]/40'
+                          : 'text-slate-700 dark:text-[#8b949e] hover:bg-slate-200/70 dark:hover:bg-[#21262d] dark:hover:text-[#e6edf3] font-medium'
                       }`}
                       onClick={() => setSelectedLanguage(isSelected ? null : lang)}
                     >
@@ -397,7 +405,7 @@ export default function AppLayout() {
                         }}
                       />
                       <span className="truncate">{lang}</span>
-                      <span className="ml-auto text-[0.7rem] text-slate-400 dark:text-slate-500 font-tabular font-medium">
+                      <span className="ml-auto text-[0.7rem] text-slate-400 dark:text-[#656d76] font-tabular font-medium">
                         {snippets.filter((s) => s.language === lang).length}
                       </span>
                     </button>
@@ -409,24 +417,24 @@ export default function AppLayout() {
         </div>
 
         {/* 底部用户区域与双轨状态指示（晶体卡片与脉冲指示灯） */}
-        <div className="mt-auto border-t border-slate-200/60 dark:border-white/6 p-3">
+        <div className="mt-auto border-t border-slate-200/60 dark:border-[#30363d]/60 p-3">
           <div className="flex items-center justify-between">
             <button
               type="button"
               onClick={openSettingsModal}
-              className="flex items-center gap-2.5 min-w-0 flex-1 p-1.5 rounded-xl hover:bg-slate-200/60 dark:hover:bg-white/[0.06] text-left transition-colors cursor-pointer group"
+              className="flex items-center gap-2.5 min-w-0 flex-1 p-1.5 rounded-xl hover:bg-slate-200/60 dark:hover:bg-[#21262d] text-left transition-colors cursor-pointer group"
               title="打开设置与同步中心"
             >
               <div className="relative shrink-0">
                 {isAuthenticated && avatarUrl ? (
                   <Avatar src={avatarUrl} size="sm" name={username} className="ring-1 ring-white/20" />
                 ) : (
-                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-200/70 dark:bg-white/10 text-slate-500 dark:text-slate-300 ring-1 ring-white/10">
-                    <Cloud className="h-4 w-4 text-blue-500" />
+                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-200/70 dark:bg-[#21262d] text-slate-500 dark:text-[#8b949e] ring-1 ring-white/10 dark:ring-[#30363d]">
+                    <Cloud className="h-4 w-4 text-[#58a6ff]" />
                   </div>
                 )}
                 <span
-                  className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-white dark:ring-slate-900 ${
+                  className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-white dark:ring-[#161b22] ${
                     isAuthenticated
                       ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]'
                       : 'bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.8)]'
@@ -436,11 +444,11 @@ export default function AppLayout() {
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
-                  <p className="text-xs font-semibold truncate group-hover:text-blue-500 dark:group-hover:text-blue-400 transition-colors">
+                  <p className="text-xs font-semibold truncate group-hover:text-blue-500 dark:group-hover:text-[#58a6ff] transition-colors">
                     {isAuthenticated ? username : '本地离线工作区'}
                   </p>
                 </div>
-                <div className="flex items-center gap-1 text-[0.68rem] text-slate-400 dark:text-slate-500 truncate">
+                <div className="flex items-center gap-1 text-[0.68rem] text-slate-400 dark:text-[#656d76] truncate">
                   <span className="truncate">
                     {isAuthenticated && repoConfig ? `${repoConfig.owner}/${repoConfig.repo}` : '未连接 · 点击配置令牌'}
                   </span>
@@ -503,24 +511,24 @@ export default function AppLayout() {
         onPointerUp={handleSidebarPointerUp}
         onDoubleClick={handleResetSidebarWidth}
         className={`group relative z-20 flex w-2 -ml-1 cursor-col-resize select-none items-center justify-center transition-colors touch-none ${
-          isDraggingSidebar ? 'bg-blue-500/30' : 'hover:bg-blue-500/20'
+          isDraggingSidebar ? 'bg-[#58a6ff]/25' : 'hover:bg-[#58a6ff]/15'
         }`}
       >
-        {/* 纵向中心贯穿高亮线 */}
+        {/* 纵向中心贯穿高亮线：深色模式采用舒适柔和的青蓝低晕光 */}
         <div
           className={`h-full w-px transition-colors duration-150 ${
             isDraggingSidebar
-              ? 'bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.9)]'
-              : 'bg-transparent group-hover:bg-blue-400/80'
+              ? 'bg-[#58a6ff] shadow-[0_0_8px_rgba(88,166,255,0.5)]'
+              : 'bg-transparent group-hover:bg-[#58a6ff]/70'
           }`}
         />
 
         {/* 居中晶体触感手柄（胶囊药丸微纹理） */}
         <div
-          className={`absolute flex h-8 w-3.5 items-center justify-center rounded-full border shadow-sm transition-all duration-150 ${
+          className={`absolute flex h-8 w-3.5 items-center justify-center rounded-full border shadow-xs transition-all duration-150 ${
             isDraggingSidebar
-              ? 'scale-110 border-blue-400 bg-blue-600 text-white shadow-blue-500/50 opacity-100'
-              : 'border-slate-300/80 bg-white/90 text-slate-400 opacity-0 group-hover:opacity-100 dark:border-white/20 dark:bg-slate-800/90 dark:text-slate-300'
+              ? 'scale-110 border-[#58a6ff] bg-[#1f6feb] text-white shadow-md shadow-[#1f6feb]/40 opacity-100'
+              : 'border-slate-300/80 bg-white/90 text-slate-400 opacity-0 group-hover:opacity-100 dark:border-[#30363d] dark:bg-[#161b22] dark:text-[#8b949e]'
           }`}
         >
           <div className="flex flex-col gap-0.5">
@@ -533,8 +541,8 @@ export default function AppLayout() {
 
       {/* ── 右侧主工作区 ── */}
       <main className={`flex flex-1 flex-col overflow-hidden ${isDraggingSidebar ? 'pointer-events-none' : ''}`}>
-        {/* 顶部搜索与多态操作栏：极简晶体面板与顶光折射 */}
-        <header className="crystal-panel sticky top-0 z-20 flex items-center justify-between border-b border-slate-200/80 px-6 py-2.5 dark:border-white/8 shrink-0">
+        {/* 顶部搜索与多态操作栏：采用深冷防眩光面板体系 */}
+        <header className="crystal-panel sticky top-0 z-20 flex items-center justify-between border-b border-slate-200/80 px-6 py-2.5 dark:border-[#30363d] shrink-0">
           <div className="flex items-center gap-3">
             <Input
               id="search-input"
@@ -542,7 +550,7 @@ export default function AppLayout() {
               placeholder="搜索片段标题、代码内容或标签..."
               value={searchQuery}
               onValueChange={setSearchQuery}
-              startContent={<Search className="h-4 w-4 text-slate-400" />}
+              startContent={<Search className="h-4 w-4 text-slate-400 dark:text-[#8b949e]" />}
               className="w-72 xl:w-84 2xl:w-96"
               isClearable
               onClear={() => setSearchQuery('')}
@@ -550,13 +558,13 @@ export default function AppLayout() {
 
             {/* 当前活跃过滤器独立区域（与搜索输入明确隔离，避免混淆） */}
             {(selectedLanguage || selectedFolder) && (
-              <div className="flex items-center gap-1.5 pl-2 border-l border-slate-200/80 dark:border-white/10">
+              <div className="flex items-center gap-1.5 pl-2 border-l border-slate-200/80 dark:border-[#30363d]">
                 {selectedLanguage && (
                   <Chip
                     size="sm"
                     variant="flat"
                     color="primary"
-                    className="font-medium bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800/40"
+                    className="font-medium bg-blue-50 text-blue-700 dark:bg-[#161b22] dark:text-[#58a6ff] border border-blue-200 dark:border-[#30363d]"
                     onClose={() => setSelectedLanguage(null)}
                   >
                     {selectedLanguage}
@@ -567,7 +575,7 @@ export default function AppLayout() {
                     size="sm"
                     variant="flat"
                     color="secondary"
-                    className="font-medium bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/40"
+                    className="font-medium bg-indigo-50 text-indigo-700 dark:bg-[#161b22] dark:text-[#bc8cff] border border-indigo-200 dark:border-[#30363d]"
                     onClose={() => setSelectedFolder(null)}
                   >
                     📁 {selectedFolder}
@@ -575,18 +583,38 @@ export default function AppLayout() {
                 )}
               </div>
             )}
+
+            {/* 未同步草稿显式状态标签（高优先级透出，消灭信息黑盒） */}
+            {unsyncedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setFilterSyncStatus(filterSyncStatus === 'unsynced' ? 'all' : 'unsynced')}
+                className={`
+                  inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all cursor-pointer select-none shrink-0
+                  ${
+                    filterSyncStatus === 'unsynced'
+                      ? 'bg-amber-500 text-white border-amber-600 shadow-xs'
+                      : 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border-amber-500/30'
+                  }
+                `}
+                title="点击仅查看当前未同步至 GitHub 的本地草稿"
+              >
+                <CloudOff className="h-3.5 w-3.5 stroke-[2.5]" />
+                <span>未同步 ({unsyncedCount})</span>
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-2.5">
-            {/* 桌面端三态视图切换控制器 (Linear/Raycast 精致分段控件) */}
-            <div className="flex items-center rounded-xl bg-slate-100/90 dark:bg-white/[0.05] p-0.5 border border-slate-200/80 dark:border-white/8 select-none">
+            {/* 桌面端三态视图切换控制器 (Linear/Raycast 精致分段控件：彻底纠正暗色刺眼纯蓝块) */}
+            <div className="flex items-center rounded-xl bg-slate-100/90 dark:bg-[#161b22] p-0.5 border border-slate-200/80 dark:border-[#30363d] select-none">
               <button
                 type="button"
                 onClick={() => setViewMode('grid')}
                 className={`crystal-press flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs transition-all cursor-pointer ${
                   viewMode === 'grid'
-                    ? 'bg-white dark:bg-blue-600 text-blue-600 dark:text-white shadow-xs font-semibold'
-                    : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200 font-medium'
+                    ? 'bg-white text-blue-600 dark:bg-[#21262d] dark:text-[#58a6ff] dark:border dark:border-[#30363d] shadow-xs font-semibold'
+                    : 'text-slate-500 hover:text-slate-900 dark:text-[#8b949e] dark:hover:text-[#e6edf3] font-medium'
                 }`}
                 title="网格卡片视图"
               >
@@ -598,8 +626,8 @@ export default function AppLayout() {
                 onClick={() => setViewMode('list')}
                 className={`crystal-press flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs transition-all cursor-pointer ${
                   viewMode === 'list'
-                    ? 'bg-white dark:bg-blue-600 text-blue-600 dark:text-white shadow-xs font-semibold'
-                    : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200 font-medium'
+                    ? 'bg-white text-blue-600 dark:bg-[#21262d] dark:text-[#58a6ff] dark:border dark:border-[#30363d] shadow-xs font-semibold'
+                    : 'text-slate-500 hover:text-slate-900 dark:text-[#8b949e] dark:hover:text-[#e6edf3] font-medium'
                 }`}
                 title="超紧凑列表视图"
               >
@@ -611,8 +639,8 @@ export default function AppLayout() {
                 onClick={() => setViewMode('split')}
                 className={`crystal-press flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs transition-all cursor-pointer ${
                   viewMode === 'split'
-                    ? 'bg-white dark:bg-blue-600 text-blue-600 dark:text-white shadow-xs font-semibold'
-                    : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200 font-medium'
+                    ? 'bg-white text-blue-600 dark:bg-[#21262d] dark:text-[#58a6ff] dark:border dark:border-[#30363d] shadow-xs font-semibold'
+                    : 'text-slate-500 hover:text-slate-900 dark:text-[#8b949e] dark:hover:text-[#e6edf3] font-medium'
                 }`}
                 title="三栏分屏工作台"
               >
@@ -621,7 +649,7 @@ export default function AppLayout() {
               </button>
             </div>
 
-            <div className="h-4 w-px bg-slate-300/60 dark:bg-white/10 mx-0.5" />
+            <div className="h-4 w-px bg-slate-300/60 dark:bg-[#30363d] mx-0.5" />
 
             {/* 界面缩放与 4K 高分屏档位切换器 */}
             <Dropdown>
@@ -665,7 +693,7 @@ export default function AppLayout() {
                   if (isAuthenticated) triggerManualSync();
                   else openSettingsModal();
                 }}
-                className="crystal-press flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 dark:bg-white/[0.06] hover:bg-slate-200/70 dark:hover:bg-white/[0.1] border border-slate-200/80 dark:border-white/10 transition-colors cursor-pointer"
+                className="crystal-press flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 dark:bg-[#161b22] hover:bg-slate-200/70 dark:hover:bg-[#21262d] border border-slate-200/80 dark:border-[#30363d] transition-colors cursor-pointer"
               >
                 {syncStatus === 'syncing' ? (
                   <>
@@ -678,7 +706,7 @@ export default function AppLayout() {
                 ) : syncStatus === 'offline' ? (
                   <>
                     <span className="h-2 w-2 rounded-full bg-slate-400 dark:bg-slate-500" />
-                    <span className="text-[0.7rem] text-slate-500 dark:text-slate-400">离线可用</span>
+                    <span className="text-[0.7rem] text-slate-500 dark:text-[#8b949e]">离线可用</span>
                   </>
                 ) : syncStatus === 'error' ? (
                   <>
@@ -709,7 +737,7 @@ export default function AppLayout() {
                 }}
                 isLoading={isLoading}
               >
-                <RefreshCw className={`h-4 w-4 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 ${isLoading ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`h-4 w-4 text-slate-400 hover:text-slate-700 dark:hover:text-[#e6edf3] ${isLoading ? 'animate-spin' : ''}`} />
               </Button>
             </Tooltip>
 
@@ -722,7 +750,7 @@ export default function AppLayout() {
                 className="crystal-press rounded-xl"
                 onPress={openSettingsModal}
               >
-                <Settings className="h-4 w-4 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200" />
+                <Settings className="h-4 w-4 text-slate-400 hover:text-slate-700 dark:hover:text-[#e6edf3]" />
               </Button>
             </Tooltip>
 
@@ -766,13 +794,13 @@ export default function AppLayout() {
             ref={splitContainerRef}
             className={`flex flex-1 overflow-hidden relative ${isDraggingSplit ? 'select-none cursor-col-resize' : ''}`}
           >
-            {/* 中栏：片段紧凑流（晶体磨砂背景，宽度受拖拽动态调控） */}
+            {/* 中栏：片段紧凑流（采用工效学护眼底色 #0d1117，边框对齐 #30363d） */}
             <section
               style={{ width: `${streamWidth}px` }}
-              className="shrink-0 border-r border-slate-200/80 dark:border-white/8 flex flex-col h-full overflow-hidden bg-slate-50/50 dark:bg-black/40"
+              className="shrink-0 border-r border-slate-200/80 dark:border-[#30363d] flex flex-col h-full overflow-hidden bg-slate-50/50 dark:bg-[#0d1117]"
             >
-              <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200/60 dark:border-white/6 text-xs text-slate-600 dark:text-slate-400 select-none">
-                <span className="font-bold text-slate-800 dark:text-slate-200">代码片段流</span>
+              <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200/60 dark:border-[#21262d] text-xs text-slate-600 dark:text-[#8b949e] select-none">
+                <span className="font-bold text-slate-800 dark:text-[#e6edf3]">代码片段流</span>
                 <span className="font-tabular font-medium">{snippets.length} 个项目</span>
               </div>
               <div className="flex-1 overflow-y-auto p-3">
@@ -792,24 +820,24 @@ export default function AppLayout() {
               onPointerUp={handleSplitPointerUp}
               onDoubleClick={handleResetStreamWidth}
               className={`group relative z-20 flex w-2 -ml-1 cursor-col-resize select-none items-center justify-center transition-colors touch-none ${
-                isDraggingSplit ? 'bg-blue-500/30' : 'hover:bg-blue-500/20'
+                isDraggingSplit ? 'bg-[#58a6ff]/25' : 'hover:bg-[#58a6ff]/15'
               }`}
             >
               {/* 纵向中心贯穿高亮线 */}
               <div
                 className={`h-full w-px transition-colors duration-150 ${
                   isDraggingSplit
-                    ? 'bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.9)]'
-                    : 'bg-transparent group-hover:bg-blue-400/80'
+                    ? 'bg-[#58a6ff] shadow-[0_0_8px_rgba(88,166,255,0.5)]'
+                    : 'bg-transparent group-hover:bg-[#58a6ff]/70'
                 }`}
               />
 
               {/* 居中晶体触感手柄（胶囊药丸微纹理） */}
               <div
-                className={`absolute flex h-8 w-3.5 items-center justify-center rounded-full border shadow-sm transition-all duration-150 ${
+                className={`absolute flex h-8 w-3.5 items-center justify-center rounded-full border shadow-xs transition-all duration-150 ${
                   isDraggingSplit
-                    ? 'scale-110 border-blue-400 bg-blue-600 text-white shadow-blue-500/50 opacity-100'
-                    : 'border-slate-300/80 bg-white/90 text-slate-400 opacity-0 group-hover:opacity-100 dark:border-white/20 dark:bg-slate-800/90 dark:text-slate-300'
+                    ? 'scale-110 border-[#58a6ff] bg-[#1f6feb] text-white shadow-md shadow-[#1f6feb]/40 opacity-100'
+                    : 'border-slate-300/80 bg-white/90 text-slate-400 opacity-0 group-hover:opacity-100 dark:border-[#30363d] dark:bg-[#161b22] dark:text-[#8b949e]'
                 }`}
               >
                 <div className="flex flex-col gap-0.5">
@@ -830,18 +858,18 @@ export default function AppLayout() {
                   {/* 弥散极光微晕圆环 */}
                   <div className="pointer-events-none absolute h-96 w-96 rounded-full bg-blue-500/6 blur-3xl" />
 
-                  <div className="crystal-card relative mb-6 flex h-20 w-20 3xl:h-24 3xl:w-24 items-center justify-center rounded-3xl bg-blue-500/10 border border-blue-500/25 shadow-xl">
-                    <Terminal className="h-10 w-10 3xl:h-12 3xl:w-12 text-blue-500 dark:text-blue-400" />
+                  <div className="crystal-card relative mb-6 flex h-20 w-20 3xl:h-24 3xl:w-24 items-center justify-center rounded-3xl bg-blue-500/10 dark:bg-[#161b22] border border-blue-500/25 dark:border-[#30363d] shadow-xl">
+                    <Terminal className="h-10 w-10 3xl:h-12 3xl:w-12 text-blue-500 dark:text-[#58a6ff]" />
                     <span className="absolute -top-1.5 -right-1.5 flex h-4 w-4">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400/40 opacity-75" />
-                      <span className="relative inline-flex rounded-full h-4 w-4 bg-blue-500 shadow-xs" />
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#58a6ff]/40 opacity-75" />
+                      <span className="relative inline-flex rounded-full h-4 w-4 bg-[#58a6ff] shadow-xs" />
                     </span>
                   </div>
 
-                  <h3 className="text-base 3xl:text-lg font-bold text-slate-800 dark:text-slate-100 tracking-display">
+                  <h3 className="text-base 3xl:text-lg font-bold text-slate-800 dark:text-[#e6edf3] tracking-display">
                     即时分屏工作台
                   </h3>
-                  <p className="mt-2 max-w-sm text-xs leading-relaxed text-slate-400 dark:text-slate-400">
+                  <p className="mt-2 max-w-sm text-xs leading-relaxed text-slate-500 dark:text-[#8b949e]">
                     在左侧列表中点击任意代码片段，即可在此无缝查阅、修改并同步至 GitHub 仓库；或立即开启一段新代码。
                   </p>
 
@@ -849,7 +877,7 @@ export default function AppLayout() {
                     <Button
                       color="primary"
                       size="sm"
-                      className="crystal-press font-semibold shadow-md shadow-blue-500/20 hover:shadow-blue-500/35 rounded-xl bg-blue-600 dark:bg-blue-500 text-white"
+                      className="crystal-press font-semibold shadow-md shadow-blue-500/20 hover:shadow-blue-500/35 rounded-xl bg-blue-600 dark:bg-[#1f6feb] hover:dark:bg-[#388bfd] text-white"
                       startContent={<Plus className="h-4 w-4" />}
                       onPress={startCreating}
                     >

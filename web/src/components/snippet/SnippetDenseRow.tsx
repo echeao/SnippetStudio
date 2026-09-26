@@ -11,6 +11,7 @@ import React, { useState } from 'react';
 import { Star, Copy, Check, Clock, FolderOpen, FolderInput } from 'lucide-react';
 import { useAppStore } from '@/stores/appStore';
 import { getLanguageColor } from '@/utils/language';
+import SyncStatusBadge from './SyncStatusBadge';
 import type { Snippet } from '@/types/snippet';
 
 interface SnippetDenseRowProps {
@@ -71,14 +72,14 @@ export default function SnippetDenseRow({
           border transition-all duration-150
           ${
             isSelected
-              ? 'bg-blue-50/70 dark:bg-blue-950/30 border-blue-500/50 shadow-xs ring-1 ring-blue-500/40'
-              : 'bg-white/80 dark:bg-white/[0.03] border-slate-200/70 dark:border-white/8 hover:bg-slate-100/70 dark:hover:bg-white/[0.06] hover:border-slate-300 dark:hover:border-white/15'
+              ? 'bg-blue-50/70 dark:bg-[#1f293d]/50 border-blue-500/50 dark:border-[#58a6ff]/50 shadow-xs ring-1 ring-blue-500/40 dark:ring-[#58a6ff]/40'
+              : 'bg-white/80 dark:bg-[#161b22]/70 border-slate-200/70 dark:border-[#30363d]/70 hover:bg-slate-100/70 dark:hover:bg-[#1c2128] hover:border-slate-300 dark:hover:border-[#30363d]'
           }
         `}
       >
         {/* 左侧垂直状态指示线 */}
         {isSelected && (
-          <span className="absolute left-1 top-2.5 bottom-2.5 w-1 rounded-full bg-blue-500 shadow-xs" />
+          <span className="absolute left-1 top-2.5 bottom-2.5 w-1 rounded-full bg-[#58a6ff] shadow-xs" />
         )}
 
         {/* 第一行：星标 + 标题 + 快捷复制/时间 */}
@@ -90,7 +91,7 @@ export default function SnippetDenseRow({
                 e.stopPropagation();
                 toggleStar(snippet);
               }}
-              className="shrink-0 text-slate-300 hover:text-amber-500 dark:text-slate-600 dark:hover:text-amber-400 transition-colors cursor-pointer"
+              className="shrink-0 text-slate-300 hover:text-amber-500 dark:text-[#656d76] dark:hover:text-amber-400 transition-colors cursor-pointer"
               title={snippet.starred ? '取消收藏' : '收藏'}
             >
               <Star
@@ -100,12 +101,13 @@ export default function SnippetDenseRow({
               />
             </button>
 
-            <span className="text-[0.84rem] font-bold text-slate-900 dark:text-slate-100 truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors tracking-display">
+            <span className="text-[0.84rem] font-bold text-slate-900 dark:text-[#e6edf3] truncate group-hover:text-blue-600 dark:group-hover:text-[#58a6ff] transition-colors tracking-display">
               {snippet.title}
             </span>
+            <SyncStatusBadge snippet={snippet} className="shrink-0" />
           </div>
 
-          <div className="flex items-center gap-1 shrink-0 font-tabular text-[0.7rem] text-slate-400 dark:text-slate-500">
+          <div className="flex items-center gap-1 shrink-0 font-tabular text-[0.7rem] text-slate-400 dark:text-[#8b949e]">
             {/* 移动至文件夹按钮 */}
             <button
               type="button"
@@ -192,8 +194,8 @@ export default function SnippetDenseRow({
         border transition-all duration-150
         ${
           isSelected
-            ? 'bg-blue-50/70 dark:bg-blue-950/30 border-blue-500/50 shadow-xs ring-1 ring-blue-500/40'
-            : 'bg-white/80 dark:bg-white/[0.02] border-slate-200/80 dark:border-white/8 hover:bg-slate-50 dark:hover:bg-white/[0.05] hover:border-slate-300 dark:hover:border-white/15'
+            ? 'bg-blue-50/70 dark:bg-[#1f293d]/50 border-blue-500/50 dark:border-[#58a6ff]/50 shadow-xs ring-1 ring-blue-500/40 dark:ring-[#58a6ff]/40'
+            : 'bg-white/80 dark:bg-[#161b22]/60 border-slate-200/80 dark:border-[#30363d]/60 hover:bg-slate-50 dark:hover:bg-[#1c2128] hover:border-slate-300 dark:hover:border-[#30363d]'
         }
       `}
     >
@@ -205,7 +207,7 @@ export default function SnippetDenseRow({
             e.stopPropagation();
             toggleStar(snippet);
           }}
-          className="shrink-0 p-0.5 rounded text-slate-300 hover:text-amber-500 dark:text-slate-600 dark:hover:text-amber-400 transition-colors cursor-pointer"
+          className="shrink-0 p-0.5 rounded text-slate-300 hover:text-amber-500 dark:text-[#656d76] dark:hover:text-amber-400 transition-colors cursor-pointer"
           title={snippet.starred ? '取消收藏' : '收藏'}
         >
           <Star
@@ -216,7 +218,7 @@ export default function SnippetDenseRow({
         </button>
 
         {/* 语言小药丸胶囊 */}
-        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-white/[0.05] border border-slate-200/70 dark:border-white/8 text-[0.72rem] font-medium text-slate-700 dark:text-slate-300 shrink-0 font-tabular">
+        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#21262d] border border-slate-200/70 dark:border-[#30363d] text-[0.72rem] font-medium text-slate-700 dark:text-[#8b949e] shrink-0 font-tabular">
           <span
             className="inline-block h-2 w-2 rounded-full shrink-0"
             style={{ backgroundColor: langColor }}
@@ -225,9 +227,11 @@ export default function SnippetDenseRow({
         </span>
 
         {/* 标题 */}
-        <span className="text-[0.88rem] font-bold text-slate-900 dark:text-slate-100 truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors tracking-display shrink-0 max-w-[420px] 2xl:max-w-[560px]">
+        <span className="text-[0.88rem] font-bold text-slate-900 dark:text-[#e6edf3] truncate group-hover:text-blue-600 dark:group-hover:text-[#58a6ff] transition-colors tracking-display shrink-0 max-w-[420px] 2xl:max-w-[560px]">
           {snippet.title}
         </span>
+
+        <SyncStatusBadge snippet={snippet} className="shrink-0" />
 
         {/* 文件夹徽章 */}
         {snippet.folderPath && (
@@ -237,10 +241,10 @@ export default function SnippetDenseRow({
               e.stopPropagation();
               openMoveModal(snippet);
             }}
-            className="group/folder inline-flex items-center gap-1 text-[0.7rem] text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400 bg-slate-100/80 dark:bg-white/[0.04] border border-slate-200/60 dark:border-white/6 hover:border-blue-400/40 px-2 py-0.5 rounded-md shrink-0 font-medium transition-colors cursor-pointer"
+            className="group/folder inline-flex items-center gap-1 text-[0.7rem] text-slate-500 hover:text-blue-600 dark:text-[#8b949e] dark:hover:text-[#58a6ff] bg-slate-100/80 dark:bg-[#21262d] border border-slate-200/60 dark:border-[#30363d] hover:border-blue-400/40 px-2 py-0.5 rounded-md shrink-0 font-medium transition-colors cursor-pointer"
             title="点击修改所属文件夹"
           >
-            <FolderOpen className="h-3 w-3 text-slate-400 group-hover/folder:text-blue-500 transition-colors" />
+            <FolderOpen className="h-3 w-3 text-slate-400 group-hover/folder:text-[#58a6ff] transition-colors" />
             <span>{snippet.folderPath}</span>
           </button>
         )}

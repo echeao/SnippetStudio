@@ -14,8 +14,9 @@ import {
 } from '@/components/ui';
 import {
   Save, X, Trash2, ArrowLeft, Loader2, ChevronDown, Check, Copy,
-  Code2, Columns2, Eye, Folder, FolderPlus, FolderTree,
+  Code2, Columns2, Eye, Folder, FolderPlus, FolderTree, CloudOff, UploadCloud,
 } from 'lucide-react';
+import { isRealGitSha } from '@/api/github';
 import { useAppStore } from '@/stores/appStore';
 import {
   getMonacoLanguage,
@@ -45,6 +46,10 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
   const closeEditor = useAppStore((s) => s.closeEditor);
   const snippets = useAppStore((s) => s.snippets);
   const selectedFolder = useAppStore((s) => s.selectedFolder);
+  const forcePushSnippet = useAppStore((s) => s.forcePushSnippet);
+  const discardLocalSnippet = useAppStore((s) => s.discardLocalSnippet);
+
+  const isUnsyncedDraft = Boolean(!isCreating && selectedSnippet && !isRealGitSha(selectedSnippet.sha));
 
   // 初始代码字号：支持根据 2K/4K 视口智能推断并从本地恢复
   const getInitialFontSize = () => {
@@ -276,7 +281,48 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
     return () => observer.disconnect();
   }, []);
 
-  const editorTheme = isDarkMode ? 'vs-dark' : 'light';
+  /**
+   * Monaco 编辑器初始化挂载前注册定制的“深冷工效学主题 (snippet-studio-dark)”
+   * 彻底告别 vs-dark 默认的 #1e1e1e 灰斑断层，使编辑视窗、行号槽与全站 #0d1117 完美融合
+   */
+  const handleEditorWillMount = useCallback((monaco: Parameters<NonNullable<React.ComponentProps<typeof Editor>['beforeMount']>>[0]) => {
+    monaco.editor.defineTheme('snippet-studio-dark', {
+      base: 'vs-dark',
+      inherit: true,
+      rules: [
+        { token: 'comment', foreground: '8b949e', fontStyle: 'italic' },
+        { token: 'keyword', foreground: 'ff7b72' },
+        { token: 'string', foreground: 'a5d6ff' },
+        { token: 'number', foreground: '79c0ff' },
+        { token: 'type', foreground: 'ffa657' },
+        { token: 'delimiter', foreground: '8b949e' },
+      ],
+      colors: {
+        'editor.background': '#0d1117',
+        'editor.foreground': '#e6edf3',
+        'editorGutter.background': '#0d1117',
+        'editorLineNumber.foreground': '#484f58',
+        'editorLineNumber.activeForeground': '#e6edf3',
+        'editor.lineHighlightBackground': '#161b2255',
+        'editor.lineHighlightBorder': '#00000000',
+        'editor.selectionBackground': '#264f7860',
+        'editor.inactiveSelectionBackground': '#264f7825',
+        'editorCursor.foreground': '#58a6ff',
+        'editorWhitespace.foreground': '#30363d',
+        'editorIndentGuide.background1': '#21262d',
+        'editorIndentGuide.activeBackground1': '#30363d',
+        'editorWidget.background': '#161b22',
+        'editorWidget.border': '#30363d',
+        'editorSuggestWidget.background': '#161b22',
+        'editorSuggestWidget.border': '#30363d',
+        'editorSuggestWidget.selectedBackground': '#21262d',
+        'editorHoverWidget.background': '#161b22',
+        'editorHoverWidget.border': '#30363d',
+      },
+    });
+  }, []);
+
+  const editorTheme = isDarkMode ? 'snippet-studio-dark' : 'light';
 
   /** 初始化表单数据 */
   useEffect(() => {
@@ -366,6 +412,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
       height="100%"
       language={getMonacoLanguage(language)}
       theme={editorTheme}
+      beforeMount={handleEditorWillMount}
       value={content}
       onChange={(value) => {
         const val = value || '';
@@ -437,7 +484,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
   return (
     <div className="flex h-full flex-col bg-white dark:bg-[#0d1117] transition-colors">
       {/* 顶部现代化精简工具栏 */}
-      <div className="flex items-center justify-between border-b border-slate-200/80 px-4 py-2.5 dark:border-white/8 shrink-0">
+      <div className="flex items-center justify-between border-b border-slate-200/80 px-4 py-2.5 dark:border-[#30363d] shrink-0">
         <div className="flex items-center gap-3">
           {!isInline ? (
             <Button
@@ -466,7 +513,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
 
           {/* 实时状态提示器 */}
           <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+            <span className="text-xs font-semibold text-slate-600 dark:text-[#8b949e]">
               {isCreating ? '新建代码片段' : '代码工作台'}
             </span>
             {isDirty ? (
@@ -479,26 +526,69 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
                 <Loader2 className="h-3 w-3 animate-spin" />
                 正在同步云端...
               </span>
+            ) : isUnsyncedDraft ? (
+              <span className="inline-flex items-center gap-1.5 text-[0.7rem] text-amber-600 dark:text-amber-400 font-medium bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/30">
+                <CloudOff className="h-3 w-3 stroke-[2.5]" />
+                仅本地草稿 (未同步)
+              </span>
             ) : (
-              <span className="hidden sm:inline-flex items-center gap-1 text-[0.68rem] text-slate-400 dark:text-slate-500 font-mono">
+              <span className="hidden sm:inline-flex items-center gap-1 text-[0.68rem] text-slate-400 dark:text-[#656d76] font-mono">
                 <Check className="h-3 w-3 text-emerald-500/80" />
-                已同步
+                云端已同步
               </span>
             )}
           </div>
         </div>
 
         <div className="flex items-center gap-2">
+          {/* 未同步草稿专属极速自愈操作栏 */}
+          {isUnsyncedDraft && (
+            <div className="flex items-center gap-1.5 mr-1">
+              <Button
+                size="sm"
+                color="warning"
+                variant="flat"
+                className="text-xs h-7 px-2.5 font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 hover:bg-amber-500/25"
+                onPress={async () => {
+                  if (selectedSnippet) {
+                    try {
+                      await forcePushSnippet(selectedSnippet);
+                    } catch (e) {
+                      console.error('强制推送草稿失败:', e);
+                    }
+                  }
+                }}
+                startContent={<UploadCloud className="h-3.5 w-3.5" />}
+              >
+                推送到 GitHub
+              </Button>
+              <Button
+                size="sm"
+                color="danger"
+                variant="light"
+                className="text-xs h-7 px-2 text-rose-500 hover:bg-rose-500/10 font-medium"
+                onPress={async () => {
+                  if (selectedSnippet && window.confirm(`确定要彻底丢弃本地草稿「${selectedSnippet.title}」吗？\n（此操作将从本地 IndexedDB 抹除该条目）`)) {
+                    await discardLocalSnippet(selectedSnippet);
+                  }
+                }}
+                title="清除此本地草稿 / 历史旧路径残留"
+                startContent={<Trash2 className="h-3.5 w-3.5" />}
+              >
+                丢弃草稿
+              </Button>
+            </div>
+          )}
           {/* 可预览语言专属三态视图切换胶囊 (Linear 风格分段微控件) */}
           {isPreviewable && (
-            <div className="flex items-center rounded-lg bg-slate-100 dark:bg-white/[0.06] p-0.5 border border-slate-200/80 dark:border-white/10 text-xs select-none">
+            <div className="flex items-center rounded-lg bg-slate-100 dark:bg-[#161b22] p-0.5 border border-slate-200/80 dark:border-[#30363d] text-xs select-none">
               <button
                 type="button"
                 onClick={() => handleViewModeChange('code')}
                 className={`flex items-center gap-1 px-2 py-0.5 rounded font-medium transition-colors cursor-pointer ${
                   editorViewMode === 'code'
-                    ? 'bg-white dark:bg-blue-600 text-blue-600 dark:text-white shadow-xs font-semibold'
-                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                    ? 'bg-white dark:bg-[#21262d] text-blue-600 dark:text-[#58a6ff] dark:border dark:border-[#30363d]/80 shadow-xs font-semibold'
+                    : 'text-slate-500 hover:text-slate-800 dark:text-[#8b949e] dark:hover:text-[#e6edf3]'
                 }`}
                 title="纯代码编辑模式"
               >
@@ -510,8 +600,8 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
                 onClick={() => handleViewModeChange('split')}
                 className={`flex items-center gap-1 px-2 py-0.5 rounded font-medium transition-colors cursor-pointer ${
                   editorViewMode === 'split'
-                    ? 'bg-white dark:bg-blue-600 text-blue-600 dark:text-white shadow-xs font-semibold'
-                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                    ? 'bg-white dark:bg-[#21262d] text-blue-600 dark:text-[#58a6ff] dark:border dark:border-[#30363d]/80 shadow-xs font-semibold'
+                    : 'text-slate-500 hover:text-slate-800 dark:text-[#8b949e] dark:hover:text-[#e6edf3]'
                 }`}
                 title="双栏分屏实时对照"
               >
@@ -523,8 +613,8 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
                 onClick={() => handleViewModeChange('preview')}
                 className={`flex items-center gap-1 px-2 py-0.5 rounded font-medium transition-colors cursor-pointer ${
                   editorViewMode === 'preview'
-                    ? 'bg-white dark:bg-blue-600 text-blue-600 dark:text-white shadow-xs font-semibold'
-                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                    ? 'bg-white dark:bg-[#21262d] text-blue-600 dark:text-[#58a6ff] dark:border dark:border-[#30363d]/80 shadow-xs font-semibold'
+                    : 'text-slate-500 hover:text-slate-800 dark:text-[#8b949e] dark:hover:text-[#e6edf3]'
                 }`}
                 title="沉浸式全屏渲染预览"
               >
@@ -535,22 +625,22 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
           )}
 
           {/* 代码字号微调微药丸 */}
-          <div className="flex items-center rounded-lg bg-slate-100 dark:bg-white/[0.06] p-0.5 border border-slate-200/80 dark:border-white/10 text-xs select-none">
+          <div className="flex items-center rounded-lg bg-slate-100 dark:bg-[#161b22] p-0.5 border border-slate-200/80 dark:border-[#30363d] text-xs select-none">
             <button
               type="button"
               onClick={() => handleFontSizeChange(-1)}
-              className="px-2 py-0.5 rounded hover:bg-white dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 font-medium transition-colors cursor-pointer"
+              className="px-2 py-0.5 rounded hover:bg-white dark:hover:bg-[#21262d] text-slate-600 dark:text-[#8b949e] dark:hover:text-[#e6edf3] font-medium transition-colors cursor-pointer"
               title="缩小字号"
             >
               A-
             </button>
-            <span className="px-1.5 font-mono text-[0.7rem] text-slate-500 dark:text-slate-400">
+            <span className="px-1.5 font-mono text-[0.7rem] text-slate-500 dark:text-[#8b949e]">
               {editorFontSize}px
             </span>
             <button
               type="button"
               onClick={() => handleFontSizeChange(1)}
-              className="px-2 py-0.5 rounded hover:bg-white dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 font-medium transition-colors cursor-pointer"
+              className="px-2 py-0.5 rounded hover:bg-white dark:hover:bg-[#21262d] text-slate-600 dark:text-[#8b949e] dark:hover:text-[#e6edf3] font-medium transition-colors cursor-pointer"
               title="放大字号"
             >
               A+
@@ -564,7 +654,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
             className={`font-medium rounded-lg px-2.5 h-7 text-xs transition-all cursor-pointer ${
               copied
                 ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
-                : 'bg-slate-100 dark:bg-white/[0.06] text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-white/[0.1] border border-slate-200/80 dark:border-white/10'
+                : 'bg-slate-100 dark:bg-[#161b22] text-slate-700 dark:text-[#8b949e] hover:bg-slate-200/70 dark:hover:bg-[#21262d] dark:hover:text-[#e6edf3] border border-slate-200/80 dark:border-[#30363d]'
             }`}
             startContent={
               copied ? (
@@ -596,7 +686,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
           <Button
             size="sm"
             color="primary"
-            className="font-medium rounded-lg px-3 shadow-xs bg-blue-600 hover:bg-blue-500 dark:bg-blue-500 text-white"
+            className="font-medium rounded-lg px-3 shadow-xs bg-blue-600 hover:bg-blue-500 dark:bg-[#1f6feb] dark:hover:bg-[#388bfd] text-white"
             startContent={isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
             onPress={handleSave}
             isLoading={isSaving}
@@ -609,7 +699,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
       </div>
 
       {/* Notion 式大标题与单行极简内联属性栏 */}
-      <div className="px-6 pt-4 pb-3 flex flex-col gap-2.5 border-b border-slate-200/60 dark:border-white/6 bg-white/50 dark:bg-transparent">
+      <div className="px-6 pt-4 pb-3 flex flex-col gap-2.5 border-b border-slate-200/60 dark:border-[#30363d]/60 bg-white/50 dark:bg-transparent">
         {/* 1. 大标题输入 */}
         <input
           id="editor-title"
@@ -621,7 +711,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
             setIsDirty(true);
           }}
           placeholder="代码片段标题 (草稿可留空，将自动提取首行有效注释/内容)..."
-          className="w-full bg-transparent text-lg md:text-xl font-bold text-slate-900 dark:text-slate-100 placeholder:text-slate-400/80 dark:placeholder:text-slate-600 outline-none border-none tracking-tight"
+          className="w-full bg-transparent text-lg md:text-xl font-bold text-slate-900 dark:text-[#e6edf3] placeholder:text-slate-400/80 dark:placeholder:text-[#656d76] outline-none border-none tracking-tight"
         />
 
         {/* 2. 单行轻量属性胶囊条 (Inline Property Bar) */}
@@ -635,7 +725,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
                 setIsLangMenuOpen(!isLangMenuOpen);
                 setIsFolderMenuOpen(false);
               }}
-              className="h-7 pl-2.5 pr-2 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-white/[0.06] hover:bg-slate-200/70 dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-white/10 outline-none cursor-pointer transition-all duration-150 inline-flex items-center gap-1.5 select-none active:scale-[0.98]"
+              className="h-7 pl-2.5 pr-2 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-[#161b22] hover:bg-slate-200/70 dark:hover:bg-[#21262d] text-slate-700 dark:text-[#8b949e] border border-slate-200/80 dark:border-[#30363d] outline-none cursor-pointer transition-all duration-150 inline-flex items-center gap-1.5 select-none active:scale-[0.98]"
             >
               <span
                 className="h-2 w-2 rounded-full shrink-0 shadow-xs"
@@ -651,7 +741,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
 
             {/* Hero UI 风格浮层 Popover */}
             {isLangMenuOpen && (
-              <div className="absolute top-full left-0 mt-1.5 z-50 w-52 max-h-72 overflow-y-auto rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white/95 dark:bg-[#161b22]/95 backdrop-blur-xl shadow-2xl p-1.5 animate-in fade-in zoom-in-95 duration-100 flex flex-col gap-0.5">
+              <div className="absolute top-full left-0 mt-1.5 z-50 w-52 max-h-72 overflow-y-auto rounded-2xl border border-slate-200/90 dark:border-[#30363d] bg-white/95 dark:bg-[#161b22]/98 backdrop-blur-xl shadow-2xl p-1.5 animate-in fade-in zoom-in-95 duration-100 flex flex-col gap-0.5">
                 <div className="px-2 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider select-none">
                   编程语言 ({allLanguages.length})
                 </div>
@@ -670,8 +760,8 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
                       }}
                       className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-xs font-medium transition-colors text-left cursor-pointer ${
                         isSelected
-                          ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 font-bold'
-                          : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]'
+                          ? 'bg-blue-500/10 text-blue-600 dark:text-[#58a6ff] font-bold'
+                          : 'text-slate-700 dark:text-[#8b949e] hover:bg-slate-100 dark:hover:bg-[#21262d] dark:hover:text-[#e6edf3]'
                       }`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
@@ -694,7 +784,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
 
           {/* 智能语言推断灵动微徽标 */}
           {autoDetectBadge && (
-            <span className="inline-flex items-center text-[0.7rem] px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 font-medium animate-pulse shadow-xs">
+            <span className="inline-flex items-center text-[0.7rem] px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-[#58a6ff] border border-blue-500/20 font-medium animate-pulse shadow-xs">
               {autoDetectBadge}
             </span>
           )}
@@ -709,14 +799,14 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
                   setIsFolderMenuOpen(!isFolderMenuOpen);
                   setIsLangMenuOpen(false);
                 }}
-                className="h-7 pl-2.5 pr-2 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-white/[0.06] hover:bg-slate-200/70 dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-white/10 outline-none cursor-pointer transition-all duration-150 inline-flex items-center gap-1.5 max-w-[180px] select-none active:scale-[0.98]"
+                className="h-7 pl-2.5 pr-2 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-[#161b22] hover:bg-slate-200/70 dark:hover:bg-[#21262d] text-slate-700 dark:text-[#8b949e] border border-slate-200/80 dark:border-[#30363d] outline-none cursor-pointer transition-all duration-150 inline-flex items-center gap-1.5 max-w-[180px] select-none active:scale-[0.98]"
               >
                 <Folder className="h-3.5 w-3.5 text-slate-400 shrink-0" />
                 <span className="truncate">
                   {folderPath ? folderPath : '根目录 (无文件夹)'}
                 </span>
                 <ChevronDown
-                  className={`h-3.5 w-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${
+                  className={`h-3.5 w-3.5 text-slate-400 transition-transform duration-200 ${
                     isFolderMenuOpen ? 'rotate-180 text-blue-500' : ''
                   }`}
                 />
@@ -724,7 +814,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
 
               {/* Hero UI 风格浮层 Popover */}
               {isFolderMenuOpen && (
-                <div className="absolute top-full left-0 mt-1.5 z-50 w-60 max-h-72 overflow-y-auto rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white/95 dark:bg-[#161b22]/95 backdrop-blur-xl shadow-2xl p-1.5 animate-in fade-in zoom-in-95 duration-100 flex flex-col gap-0.5">
+                <div className="absolute top-full left-0 mt-1.5 z-50 w-60 max-h-72 overflow-y-auto rounded-2xl border border-slate-200/90 dark:border-[#30363d] bg-white/95 dark:bg-[#161b22]/98 backdrop-blur-xl shadow-2xl p-1.5 animate-in fade-in zoom-in-95 duration-100 flex flex-col gap-0.5">
                   <div className="px-2 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider select-none">
                     归属文件夹
                   </div>
@@ -739,8 +829,8 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
                     }}
                     className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-xs font-medium transition-colors text-left cursor-pointer ${
                       !folderPath
-                        ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 font-bold'
-                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]'
+                        ? 'bg-blue-500/10 text-blue-600 dark:text-[#58a6ff] font-bold'
+                        : 'text-slate-700 dark:text-[#8b949e] hover:bg-slate-100 dark:hover:bg-[#21262d] dark:hover:text-[#e6edf3]'
                     }`}
                   >
                     <div className="flex items-center gap-2 min-w-0">
@@ -764,8 +854,8 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
                         }}
                         className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-xs font-medium transition-colors text-left cursor-pointer ${
                           isSelected
-                            ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 font-bold'
-                            : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]'
+                            ? 'bg-blue-500/10 text-blue-600 dark:text-[#58a6ff] font-bold'
+                            : 'text-slate-700 dark:text-[#8b949e] hover:bg-slate-100 dark:hover:bg-[#21262d] dark:hover:text-[#e6edf3]'
                         }`}
                       >
                         <div className="flex items-center gap-2 min-w-0">
@@ -782,7 +872,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
                     <button
                       type="button"
                       onClick={() => setIsFolderMenuOpen(false)}
-                      className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-xs font-bold bg-blue-500/10 text-blue-600 dark:text-blue-400 text-left cursor-pointer"
+                      className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-xs font-bold bg-blue-500/10 text-blue-600 dark:text-[#58a6ff] text-left cursor-pointer"
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         <Folder className="h-3.5 w-3.5 text-amber-500 shrink-0" />
@@ -792,7 +882,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
                     </button>
                   )}
 
-                  <div className="border-t border-slate-200/80 dark:border-white/10 my-1" />
+                  <div className="border-t border-slate-200/80 dark:border-[#30363d] my-1" />
 
                   {/* 新建文件夹操作项 */}
                   <button
@@ -802,7 +892,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
                       setIsCustomFolderInput(true);
                       setCustomFolderName('');
                     }}
-                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-500/10 transition-colors text-left cursor-pointer"
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-blue-600 dark:text-[#58a6ff] hover:bg-blue-500/10 transition-colors text-left cursor-pointer"
                   >
                     <FolderPlus className="h-3.5 w-3.5 shrink-0" />
                     <span>+ 新建文件夹...</span>
@@ -812,7 +902,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
             </div>
           ) : (
             /* 原地新建文件夹输入微胶囊 */
-            <div className="inline-flex items-center h-7 px-2 rounded-lg text-xs bg-slate-100 dark:bg-white/[0.06] border border-blue-500/80 ring-1 ring-blue-500/25 text-slate-700 dark:text-slate-300 gap-1.5 transition-all">
+            <div className="inline-flex items-center h-7 px-2 rounded-lg text-xs bg-slate-100 dark:bg-[#161b22] border border-blue-500/80 ring-1 ring-blue-500/25 text-slate-700 dark:text-[#e6edf3] gap-1.5 transition-all">
               <FolderPlus className="h-3.5 w-3.5 text-blue-500 shrink-0" />
               <input
                 id="editor-custom-folder"
@@ -834,7 +924,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
                   }
                 }}
                 placeholder="输入新目录名..."
-                className="w-24 md:w-32 bg-transparent text-xs text-slate-800 dark:text-slate-200 placeholder:text-slate-400 outline-none"
+                className="w-24 md:w-32 bg-transparent text-xs text-slate-800 dark:text-[#e6edf3] placeholder:text-slate-400 dark:placeholder:text-[#656d76] outline-none"
               />
               <button
                 type="button"
@@ -847,7 +937,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
                   }
                   setIsCustomFolderInput(false);
                 }}
-                className="p-0.5 hover:bg-blue-500/20 rounded text-blue-600 dark:text-blue-400 transition-colors cursor-pointer"
+                className="p-0.5 hover:bg-blue-500/20 rounded text-blue-600 dark:text-[#58a6ff] transition-colors cursor-pointer"
               >
                 <Check className="h-3.5 w-3.5" />
               </button>
@@ -855,7 +945,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
                 type="button"
                 title="取消"
                 onClick={() => setIsCustomFolderInput(false)}
-                className="p-0.5 hover:bg-slate-200 dark:hover:bg-white/10 rounded text-slate-400 transition-colors cursor-pointer"
+                className="p-0.5 hover:bg-slate-200 dark:hover:bg-[#21262d] rounded text-slate-400 transition-colors cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -863,7 +953,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
           )}
 
           {/* 标签输入微胶囊 */}
-          <div className="inline-flex items-center h-7 px-2 rounded-lg text-xs bg-slate-100 dark:bg-white/[0.06] hover:bg-slate-200/70 dark:hover:bg-white/[0.1] border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-300 gap-1 transition-colors focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500/25 flex-1 min-w-[160px] max-w-sm">
+          <div className="inline-flex items-center h-7 px-2 rounded-lg text-xs bg-slate-100 dark:bg-[#161b22] hover:bg-slate-200/70 dark:hover:bg-[#1c2128] border border-slate-200/80 dark:border-[#30363d] text-slate-700 dark:text-[#8b949e] gap-1 transition-colors focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500/25 flex-1 min-w-[160px] max-w-sm">
             <span className="text-slate-400 font-mono text-[0.7rem]">#</span>
             <input
               id="editor-tags"
@@ -874,7 +964,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
                 setIsDirty(true);
               }}
               placeholder="标签（逗号分隔）"
-              className="w-full bg-transparent text-xs text-slate-800 dark:text-slate-200 placeholder:text-slate-400 outline-none"
+              className="w-full bg-transparent text-xs text-slate-800 dark:text-[#e6edf3] placeholder:text-slate-400 dark:placeholder:text-[#656d76] outline-none"
             />
           </div>
         </div>
@@ -923,16 +1013,16 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
               <div
                 className={`h-full w-px transition-colors duration-150 ${
                   isDraggingSplit
-                    ? 'bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.9)]'
-                    : 'bg-slate-200 dark:bg-white/10 group-hover:bg-blue-400/80'
+                    ? 'bg-[#58a6ff] shadow-[0_0_8px_rgba(88,166,255,0.6)]'
+                    : 'bg-slate-200 dark:bg-[#30363d] group-hover:bg-[#58a6ff]/80'
                 }`}
               />
               {/* 微晶胶囊药丸指示器 */}
               <div
                 className={`absolute flex h-7 w-3 items-center justify-center rounded-full border shadow-xs transition-all duration-150 ${
                   isDraggingSplit
-                    ? 'scale-110 border-blue-400 bg-blue-600 text-white shadow-blue-500/50 opacity-100'
-                    : 'border-slate-300/80 bg-white/90 text-slate-400 opacity-0 group-hover:opacity-100 dark:border-white/20 dark:bg-slate-800/90 dark:text-slate-300'
+                    ? 'scale-110 border-[#58a6ff] bg-[#1f6feb] text-white shadow-blue-500/40 opacity-100'
+                    : 'border-slate-300/80 bg-white/90 text-slate-400 opacity-0 group-hover:opacity-100 dark:border-[#30363d] dark:bg-[#161b22] dark:text-[#8b949e]'
                 }`}
               >
                 <div className="flex flex-col gap-0.5">
@@ -945,7 +1035,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
             {/* 右侧：实时渲染沙箱 */}
             <div
               style={{ width: `${100 - splitRatio}%` }}
-              className={`h-full overflow-hidden flex-1 border-l border-slate-200/80 dark:border-white/8 ${
+              className={`h-full overflow-hidden flex-1 border-l border-slate-200/80 dark:border-[#30363d] ${
                 isDraggingSplit ? 'pointer-events-none' : ''
               }`}
             >
