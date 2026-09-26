@@ -555,7 +555,7 @@ export default function AppLayout() {
       {/* ── 右侧主工作区 ── */}
       <main className={`flex flex-1 flex-col overflow-hidden ${isDraggingSidebar ? 'pointer-events-none' : ''}`}>
         {/* 顶部搜索与多态操作栏：采用深冷防眩光面板体系，严格保证单行不折行 */}
-        <header className="crystal-panel sticky top-0 z-20 flex items-center justify-between border-b border-slate-200/80 px-6 py-2.5 dark:border-[#30363d] shrink-0 gap-4 overflow-hidden">
+        <header className="crystal-panel sticky top-0 z-20 flex items-center justify-between border-b border-slate-200/80 px-6 py-2.5 dark:border-[#30363d] shrink-0 gap-4">
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <Input
               id="search-input"
@@ -679,7 +679,7 @@ export default function AppLayout() {
                   <ChevronDown className="h-3 w-3 opacity-60" />
                 </button>
               </DropdownTrigger>
-              <DropdownMenu placement="bottom-end" aria-label="界面缩放比例与视窗校准">
+              <DropdownMenu placement="bottom-end" aria-label="界面缩放比例与视窗校准" className="w-64">
                 <DropdownItem key="auto" onPress={() => handleScaleChange('auto')}>
                   自动适配 (4K/高分自适应) {uiScale === 'auto' ? '✓' : ''}
                 </DropdownItem>
