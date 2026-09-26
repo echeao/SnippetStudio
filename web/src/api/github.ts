@@ -280,9 +280,8 @@ export async function saveSnippet(
       }
     }
   } catch (error: unknown) {
-    const status = error && typeof error === 'object' && 'status' in error ? (error as { status: number }).status : 0;
-    // 404 说明远端当前无此文件，可以安全作为全新文件创建
-    if (status !== 404) {
+    // 404 / Not Found 说明远端当前无此文件，可以安全作为全新文件创建
+    if (!isNotFoundError(error)) {
       throw error;
     }
   }
@@ -336,8 +335,24 @@ export async function saveSnippet(
 }
 
 /**
+ * 健壮判断异常是否为 404 Not Found
+ * 兼容数字 status、statusCode、嵌套 response.status 以及 message 包含 Not Found 文本
+ */
+export function isNotFoundError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const anyErr = error as Record<string, unknown>;
+  if (anyErr.status === 404 || anyErr.statusCode === 404) return true;
+  if (anyErr.response && typeof anyErr.response === 'object') {
+    const resp = anyErr.response as Record<string, unknown>;
+    if (resp.status === 404) return true;
+  }
+  const msg = typeof anyErr.message === 'string' ? anyErr.message : '';
+  return msg.includes('Not Found') || msg.includes('404');
+}
+
+/**
  * 从 GitHub 仓库删除一个代码片段
- * 先探查远端是否存在及真实 SHA，若远端已不存在（404）则幂等放行，绝不阻断队列
+ * 先探查远端是否存在及真实 SHA，若远端已不存在（404/Not Found）则幂等放行，绝不阻断队列
  * @param config 仓库配置
  * @param snippet 要删除的代码片段
  */
@@ -347,34 +362,32 @@ export async function deleteSnippet(
 ): Promise<void> {
   const octokit = createOctokit(config.token);
 
-  // 步骤 1：获取远端真实 SHA
-  let remoteSha = isRealGitSha(snippet.sha) ? snippet.sha : undefined;
-  if (!remoteSha) {
-    try {
-      const { data } = await octokit.rest.repos.getContent({
-        owner: config.owner,
-        repo: config.repo,
-        path: snippet.path,
-        ref: config.branch,
-      });
-      if (!Array.isArray(data) && data.type === 'file') {
-        remoteSha = data.sha;
-      }
-    } catch (error: unknown) {
-      const status = error && typeof error === 'object' && 'status' in error ? (error as { status: number }).status : 0;
-      // 若远端已是 404，说明已经不存在该文件，幂等视为删除成功
-      if (status === 404) {
-        return;
-      }
-      throw error;
+  // 步骤 1：远端真实存在性探查
+  let remoteSha: string | undefined;
+  try {
+    const { data } = await octokit.rest.repos.getContent({
+      owner: config.owner,
+      repo: config.repo,
+      path: snippet.path,
+      ref: config.branch,
+    });
+    if (!Array.isArray(data) && data.type === 'file') {
+      remoteSha = data.sha;
     }
+  } catch (error: unknown) {
+    // 关键：若远端已不存在该文件（404 / Not Found），删除目的已天然达成，幂等放行视为成功！
+    if (isNotFoundError(error)) {
+      return;
+    }
+    throw error;
   }
 
+  // 若远端无对应文件，无需向 GitHub 发起删除请求，幂等视为成功
   if (!remoteSha) {
-    // 远端无对应文件，无需向 GitHub 发起删除请求
     return;
   }
 
+  // 步骤 2：向 GitHub 发起真实删除请求
   try {
     await octokit.rest.repos.deleteFile({
       owner: config.owner,
@@ -385,9 +398,8 @@ export async function deleteSnippet(
       branch: config.branch,
     });
   } catch (error: unknown) {
-    const status = error && typeof error === 'object' && 'status' in error ? (error as { status: number }).status : 0;
-    if (status === 404) {
-      // 远端文件在此期间已被删除，幂等放行
+    // 若远端文件在此期间已被删除或返回 404 Not Found，幂等放行视为成功，彻底杜绝死锁与无谓重试
+    if (isNotFoundError(error)) {
       return;
     }
     throw error;
