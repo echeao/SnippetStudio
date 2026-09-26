@@ -300,17 +300,47 @@ export default function SettingsSyncModal() {
     }
   };
 
-  /** 一键将全部代码落盘至挂载文件夹 */
+  /** 一键将全部代码落盘至挂载文件夹（支持句柄缺失时智能自愈唤醒与授权写入） */
   const handleExportToVault = async () => {
-    if (!localVaultHandle) return;
+    let handle = localVaultHandle;
+
+    // 🛡️ 智能自愈：若当前句柄为空（如从旧配置恢复但尚未取得句柄），自动唤起文件夹授权
+    if (!handle) {
+      try {
+        handle = await pickLocalDirectory();
+        setLocalVault(handle, handle.name);
+      } catch (e: unknown) {
+        if (e instanceof Error && e.name === 'AbortError') {
+          // 用户点击取消属于正常行为，静默吸收
+          return;
+        }
+        setVaultNotice(`授权访问文件夹失败: ${e instanceof Error ? e.message : '未知错误'}`);
+        return;
+      }
+    } else if (vaultStatus === 'need_permission') {
+      // 🛡️ 智能自愈：若已有句柄但处于待激活授权状态，先触发权限唤醒
+      const granted = await requestVaultPermission();
+      if (!granted) {
+        setVaultNotice('未激活文件夹读写授权，已取消写入');
+        return;
+      }
+    }
+
+    if (!handle) return;
+
     setIsExportingVault(true);
     setVaultNotice(null);
     try {
-      const count = await exportAllToLocalVault(localVaultHandle, snippets);
-      setVaultNotice(`已成功将 ${count} 个代码片段同步写入到本地目录「${localVaultFolderName}」`);
-      setTimeout(() => setVaultNotice(null), 4000);
+      const res = await exportAllToLocalVault(handle, snippets);
+      const targetName = localVaultFolderName || handle.name;
+      if (res.failedCount === 0) {
+        setVaultNotice(`🎉 成功将全部 ${res.successCount} 个代码片段同步写入本地目录「${targetName}」`);
+      } else {
+        setVaultNotice(`⚠️ 写入完成：成功 ${res.successCount} 个，${res.failedCount} 个失败（${res.firstError || '请检查权限'}）`);
+      }
+      setTimeout(() => setVaultNotice(null), 5000);
     } catch (e: unknown) {
-      setVaultNotice(`同步写入失败: ${e instanceof Error ? e.message : '未知错误'}`);
+      setVaultNotice(`同步写入异常: ${e instanceof Error ? e.message : '未知错误'}`);
     } finally {
       setIsExportingVault(false);
     }
@@ -791,11 +821,17 @@ export default function SettingsSyncModal() {
                     </div>
                     {localVaultFolderName ? (
                       <span className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[0.68rem] font-bold border ${
-                        vaultStatus === 'need_permission'
+                        !localVaultHandle
                           ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
-                          : 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20'
+                          : vaultStatus === 'need_permission'
+                            ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
+                            : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
                       }`}>
-                        {vaultStatus === 'need_permission' ? '需激活读写授权' : '已关联就绪'}
+                        {!localVaultHandle
+                          ? '需重新授权'
+                          : vaultStatus === 'need_permission'
+                            ? '需激活读写权限'
+                            : '已关联就绪'}
                       </span>
                     ) : (
                       <span className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-full bg-slate-200/60 dark:bg-white/10 px-2.5 py-0.5 text-[0.68rem] font-medium text-slate-500 dark:text-slate-400">
@@ -815,7 +851,7 @@ export default function SettingsSyncModal() {
                             </span>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
-                            {vaultStatus === 'need_permission' && (
+                            {localVaultHandle && vaultStatus === 'need_permission' && (
                               <Button
                                 size="sm"
                                 variant="flat"
@@ -842,7 +878,11 @@ export default function SettingsSyncModal() {
                               onPress={handleExportToVault}
                               isLoading={isExportingVault}
                             >
-                              立即全量写入
+                              {!localVaultHandle
+                                ? '授权并全量写入'
+                                : vaultStatus === 'need_permission'
+                                  ? '激活权限并写入'
+                                  : '立即全量写入'}
                             </Button>
                             <Button
                               size="sm"

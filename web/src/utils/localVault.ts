@@ -35,13 +35,48 @@ function calcCrc32(bytes: Uint8Array): number {
   return (crc ^ (-1)) >>> 0;
 }
 
+/** Windows 系统保留文件名清单 */
+const WINDOWS_RESERVED_NAMES = new Set([
+  'CON', 'PRN', 'AUX', 'NUL',
+  'COM1', 'COM2', 'COM3', 'COM4', 'COM5', 'COM6', 'COM7', 'COM8', 'COM9',
+  'LPT1', 'LPT2', 'LPT3', 'LPT4', 'LPT5', 'LPT6', 'LPT7', 'LPT8', 'LPT9',
+]);
+
+/**
+ * 清洗并规范化适用于操作系统物理文件系统的目录与文件名
+ * 过滤 \\ / : * ? " < > | 控制字符、尾随空格与点号，规避 Windows 保留设备名
+ */
+export function sanitizeFileSystemSegment(name: string): string {
+  if (!name || !name.trim()) return '';
+  // eslint-disable-next-line no-control-regex
+  let sanitized = name.trim().replace(/[\\/:*?"<>|\x00-\x1F]/g, '_').replace(/_+/g, '_');
+  // 移除 Windows 禁止的尾随点和尾随空格
+  sanitized = sanitized.replace(/[. ]+$/, '');
+  if (!sanitized) return '';
+
+  const upper = sanitized.toUpperCase();
+  if (WINDOWS_RESERVED_NAMES.has(upper)) {
+    sanitized = `_${sanitized}_`;
+  }
+  return sanitized;
+}
+
 /** 规范化代码片段在物理磁盘中的保存路径 */
 export function getSnippetPhysicalRelativePath(snippet: Snippet): string {
   const ext = getExtensionFromLanguage(snippet.language);
-  // eslint-disable-next-line no-control-regex
-  const safeTitle = snippet.title.trim().replace(/[\\/:*?"<>|\x00-\x1F]/g, '_').replace(/_+/g, '_');
+  const rawTitle = snippet.title.trim() || '未命名片段';
+  const safeTitle = sanitizeFileSystemSegment(rawTitle) || '未命名片段';
   const fileName = safeTitle.endsWith(`.${ext}`) ? safeTitle : `${safeTitle}.${ext}`;
-  const folder = snippet.folderPath?.trim() || '';
+
+  // 对多级目录路径进行分段安全清洗，并剔除前后空段，保障根目录文件直接保存在根路径
+  const folder = (snippet.folderPath || '')
+    .split(/[\\/]/)
+    .map((seg) => seg.trim())
+    .filter((seg) => seg.length > 0)
+    .map((seg) => sanitizeFileSystemSegment(seg))
+    .filter(Boolean)
+    .join('/');
+
   return folder ? `${folder}/${fileName}` : fileName;
 }
 
@@ -213,21 +248,42 @@ export async function writeSnippetToLocalVault(
   await writable.close();
 }
 
+export interface ExportVaultResult {
+  total: number;
+  successCount: number;
+  failedCount: number;
+  firstError?: string;
+}
+
 /** 一键将当前全部代码片段批量物理落盘导出到已挂载目录 */
 export async function exportAllToLocalVault(
   dirHandle: FileSystemDirectoryHandle,
   snippets: Snippet[]
-): Promise<number> {
-  let count = 0;
+): Promise<ExportVaultResult> {
+  let successCount = 0;
+  let failedCount = 0;
+  let firstError: string | undefined;
+
   for (const snippet of snippets) {
     try {
       await writeSnippetToLocalVault(dirHandle, snippet);
-      count++;
+      successCount++;
     } catch (e) {
+      failedCount++;
+      const errMsg = e instanceof Error ? e.message : String(e);
+      if (!firstError) firstError = `${snippet.title}: ${errMsg}`;
       console.error(`写入文件 ${snippet.title} 失败:`, e);
     }
+    // 让渡事件循环，防止数十个文件 I/O 连续执行冻结浏览器主线程
+    await new Promise((resolve) => setTimeout(resolve, 0));
   }
-  return count;
+
+  return {
+    total: snippets.length,
+    successCount,
+    failedCount,
+    firstError,
+  };
 }
 
 /** 从已挂载的本地物理目录中移除指定代码片段文件 */
