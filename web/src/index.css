@@ -68,6 +68,12 @@ body {
   font-family: var(--font-sans);
 }
 
+/* 全局现代极细平滑滚动条标准规则，杜绝 Windows 原生白色粗滚动条 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(140, 140, 140, 0.3) transparent;
+}
+
 /* 自定义滚动条样式（深色/浅色自适应） */
 ::-webkit-scrollbar {
   width: 6px;
@@ -79,12 +85,12 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: hsl(0 0% 50% / 0.3);
-  border-radius: 3px;
+  background: hsl(0 0% 50% / 0.25);
+  border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: hsl(0 0% 50% / 0.5);
+  background: hsl(0 0% 50% / 0.45);
 }
 
 /* Monaco Editor 容器覆盖：确保全屏高度 */

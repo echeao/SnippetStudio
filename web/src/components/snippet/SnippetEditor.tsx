@@ -11,10 +11,12 @@ import Editor from '@monaco-editor/react';
 import {
   Button,
   Modal, ModalContent, ModalHeader, ModalBody, ModalFooter,
+  Dropdown, DropdownTrigger, DropdownMenu, DropdownItem,
 } from '@/components/ui';
 import {
   Save, X, Trash2, ArrowLeft, Loader2, ChevronDown, Check, Copy,
   Code2, Columns2, Eye, Folder, FolderPlus, FolderTree, CloudOff, UploadCloud,
+  MoreHorizontal,
 } from 'lucide-react';
 import { isRealGitSha } from '@/api/github';
 import { useAppStore } from '@/stores/appStore';
@@ -483,9 +485,10 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
 
   return (
     <div className="flex h-full flex-col bg-white dark:bg-[#0d1117] transition-colors">
-      {/* 顶部现代化精简工具栏 */}
-      <div className="flex items-center justify-between border-b border-slate-200/80 px-4 py-2.5 dark:border-[#30363d] shrink-0">
-        <div className="flex items-center gap-3">
+      {/* 顶部现代化精简工具栏：强化左右弹性分工，彻底根除竖向挤压折行 Bug */}
+      <div className="flex items-center justify-between border-b border-slate-200/80 px-4 py-2.5 dark:border-[#30363d] shrink-0 gap-3">
+        {/* 左侧：返回/关闭 + 工作台标题 + 状态指示微胶囊（严格保持单行，防止宽度挤压） */}
+        <div className="flex items-center gap-2.5 min-w-0 shrink-0">
           {!isInline ? (
             <Button
               isIconOnly
@@ -493,7 +496,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
               size="sm"
               onPress={closeEditor}
               aria-label="返回"
-              className="rounded-lg"
+              className="rounded-lg shrink-0"
             >
               <ArrowLeft className="h-4 w-4" />
             </Button>
@@ -505,34 +508,35 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
               onPress={closeEditor}
               title="关闭工作台 (Esc)"
               aria-label="关闭工作台"
-              className="rounded-lg"
+              className="rounded-lg shrink-0"
             >
               <X className="h-4 w-4 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200" />
             </Button>
           )}
 
-          {/* 实时状态提示器 */}
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-slate-600 dark:text-[#8b949e]">
+          {/* 实时状态提示器：whitespace-nowrap 绝对杜绝挤压成竖排汉字 */}
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-xs font-semibold text-slate-700 dark:text-[#8b949e] whitespace-nowrap">
               {isCreating ? '新建代码片段' : '代码工作台'}
             </span>
             {isDirty ? (
-              <span className="inline-flex items-center gap-1.5 text-[0.7rem] text-amber-600 dark:text-amber-400 font-medium bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20">
+              <span className="inline-flex items-center gap-1.5 text-[0.7rem] text-amber-600 dark:text-amber-400 font-medium bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20 whitespace-nowrap shrink-0">
                 <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
                 未保存变更
               </span>
             ) : isSaving ? (
-              <span className="inline-flex items-center gap-1.5 text-[0.7rem] text-blue-500 font-medium">
+              <span className="inline-flex items-center gap-1.5 text-[0.7rem] text-blue-500 font-medium whitespace-nowrap shrink-0">
                 <Loader2 className="h-3 w-3 animate-spin" />
-                正在同步云端...
+                正在同步...
               </span>
             ) : isUnsyncedDraft ? (
-              <span className="inline-flex items-center gap-1.5 text-[0.7rem] text-amber-600 dark:text-amber-400 font-medium bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/30">
+              <span className="inline-flex items-center gap-1 text-[0.7rem] text-amber-600 dark:text-amber-400 font-medium bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/30 whitespace-nowrap shrink-0" title="当前内容仅保存在本地 IndexedDB，尚未推送到 GitHub 远端">
                 <CloudOff className="h-3 w-3 stroke-[2.5]" />
-                仅本地草稿 (未同步)
+                <span className="hidden sm:inline">本地草稿</span>
+                <span className="sm:hidden">草稿</span>
               </span>
             ) : (
-              <span className="hidden sm:inline-flex items-center gap-1 text-[0.68rem] text-slate-400 dark:text-[#656d76] font-mono">
+              <span className="hidden sm:inline-flex items-center gap-1 text-[0.68rem] text-slate-400 dark:text-[#656d76] font-mono whitespace-nowrap shrink-0">
                 <Check className="h-3 w-3 text-emerald-500/80" />
                 云端已同步
               </span>
@@ -540,48 +544,34 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
           </div>
         </div>
 
+        {/* 右侧：高频核心操作直接透出，低频辅助与破坏性操作收纳进精致二级下拉菜单 */}
         <div className="flex items-center gap-2 shrink-0 whitespace-nowrap">
-          {/* 未同步草稿专属极速自愈操作栏 */}
+          {/* 草稿一键推送上云（重要操作，醒目克制，自适应小屏文本） */}
           {isUnsyncedDraft && (
-            <div className="flex items-center gap-1.5 mr-1">
-              <Button
-                size="sm"
-                color="warning"
-                variant="flat"
-                className="text-xs h-7 px-2.5 font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 hover:bg-amber-500/25"
-                onPress={async () => {
-                  if (selectedSnippet) {
-                    try {
-                      await forcePushSnippet(selectedSnippet);
-                    } catch (e) {
-                      console.error('强制推送草稿失败:', e);
-                    }
+            <Button
+              size="sm"
+              color="warning"
+              variant="flat"
+              className="text-xs h-7 px-2.5 font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 hover:bg-amber-500/25 shrink-0"
+              onPress={async () => {
+                if (selectedSnippet) {
+                  try {
+                    await forcePushSnippet(selectedSnippet);
+                  } catch (e) {
+                    console.error('强制推送草稿失败:', e);
                   }
-                }}
-                startContent={<UploadCloud className="h-3.5 w-3.5" />}
-              >
-                推送到 GitHub
-              </Button>
-              <Button
-                size="sm"
-                color="danger"
-                variant="light"
-                className="text-xs h-7 px-2 text-rose-500 hover:bg-rose-500/10 font-medium"
-                onPress={async () => {
-                  if (selectedSnippet && window.confirm(`确定要彻底丢弃本地草稿「${selectedSnippet.title}」吗？\n（此操作将从本地 IndexedDB 抹除该条目）`)) {
-                    await discardLocalSnippet(selectedSnippet);
-                  }
-                }}
-                title="清除此本地草稿 / 历史旧路径残留"
-                startContent={<Trash2 className="h-3.5 w-3.5" />}
-              >
-                丢弃草稿
-              </Button>
-            </div>
+                }
+              }}
+              startContent={<UploadCloud className="h-3.5 w-3.5" />}
+            >
+              <span className="hidden sm:inline">推送到 GitHub</span>
+              <span className="sm:hidden">推送</span>
+            </Button>
           )}
+
           {/* 可预览语言专属三态视图切换胶囊 (Linear 风格分段微控件) */}
           {isPreviewable && (
-            <div className="flex items-center rounded-lg bg-slate-100 dark:bg-[#161b22] p-0.5 border border-slate-200/80 dark:border-[#30363d] text-xs select-none">
+            <div className="flex items-center rounded-lg bg-slate-100 dark:bg-[#161b22] p-0.5 border border-slate-200/80 dark:border-[#30363d] text-xs select-none shrink-0">
               <button
                 type="button"
                 onClick={() => handleViewModeChange('code')}
@@ -593,7 +583,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
                 title="纯代码编辑模式"
               >
                 <Code2 className="h-3.5 w-3.5" />
-                <span className="text-[0.7rem] hidden sm:inline">代码</span>
+                <span className="text-[0.7rem] hidden md:inline">代码</span>
               </button>
               <button
                 type="button"
@@ -606,7 +596,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
                 title="双栏分屏实时对照"
               >
                 <Columns2 className="h-3.5 w-3.5" />
-                <span className="text-[0.7rem] hidden sm:inline">对照</span>
+                <span className="text-[0.7rem] hidden md:inline">对照</span>
               </button>
               <button
                 type="button"
@@ -619,39 +609,16 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
                 title="沉浸式全屏渲染预览"
               >
                 <Eye className="h-3.5 w-3.5" />
-                <span className="text-[0.7rem] hidden sm:inline">预览</span>
+                <span className="text-[0.7rem] hidden md:inline">预览</span>
               </button>
             </div>
           )}
 
-          {/* 代码字号微调微药丸 */}
-          <div className="flex items-center rounded-lg bg-slate-100 dark:bg-[#161b22] p-0.5 border border-slate-200/80 dark:border-[#30363d] text-xs select-none">
-            <button
-              type="button"
-              onClick={() => handleFontSizeChange(-1)}
-              className="px-2 py-0.5 rounded hover:bg-white dark:hover:bg-[#21262d] text-slate-600 dark:text-[#8b949e] dark:hover:text-[#e6edf3] font-medium transition-colors cursor-pointer"
-              title="缩小字号"
-            >
-              A-
-            </button>
-            <span className="px-1.5 font-mono text-[0.7rem] text-slate-500 dark:text-[#8b949e]">
-              {editorFontSize}px
-            </span>
-            <button
-              type="button"
-              onClick={() => handleFontSizeChange(1)}
-              className="px-2 py-0.5 rounded hover:bg-white dark:hover:bg-[#21262d] text-slate-600 dark:text-[#8b949e] dark:hover:text-[#e6edf3] font-medium transition-colors cursor-pointer"
-              title="放大字号"
-            >
-              A+
-            </button>
-          </div>
-
-          {/* 一键复制微胶囊（与 Markdown 预览复制一致的高效体验，针对 Prompt 提示词展示专属文案） */}
+          {/* 一键复制代码微胶囊（针对 Prompt 提示词展示专属文案） */}
           <Button
             size="sm"
             variant="flat"
-            className={`font-medium rounded-lg px-2.5 h-7 text-xs transition-all cursor-pointer ${
+            className={`font-medium rounded-lg px-2.5 h-7 text-xs transition-all cursor-pointer shrink-0 ${
               copied
                 ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
                 : 'bg-slate-100 dark:bg-[#161b22] text-slate-700 dark:text-[#8b949e] hover:bg-slate-200/70 dark:hover:bg-[#21262d] dark:hover:text-[#e6edf3] border border-slate-200/80 dark:border-[#30363d]'
@@ -666,27 +633,82 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
             onPress={handleCopyContent}
             title={language === 'Prompt' ? '一键复制完整 Prompt 提示词到剪贴板' : '一键复制完整代码内容到剪贴板'}
           >
-            {copied ? '已复制 ✓' : language === 'Prompt' ? '复制提示词' : '复制代码'}
+            <span className="hidden sm:inline">{copied ? '已复制' : language === 'Prompt' ? '复制提示词' : '复制代码'}</span>
           </Button>
 
-          {selectedSnippet && !isCreating && (
-            <Button
-              isIconOnly
-              size="sm"
-              variant="light"
-              color="danger"
-              onPress={() => setShowDeleteConfirm(true)}
-              title="删除片段"
-              className="rounded-lg"
-            >
-              <Trash2 className="h-4 w-4" />
-            </Button>
-          )}
+          {/* 更多辅助与管理操作下拉收纳（字号调节、草稿丢弃、片段删除） */}
+          <Dropdown>
+            <DropdownTrigger>
+              <button
+                type="button"
+                className="h-7 w-7 flex items-center justify-center rounded-lg border border-slate-200/80 dark:border-[#30363d] bg-slate-100 dark:bg-[#161b22] text-slate-600 dark:text-[#8b949e] hover:bg-slate-200/70 dark:hover:bg-[#21262d] hover:text-slate-900 dark:hover:text-[#e6edf3] transition-colors cursor-pointer shrink-0"
+                title="更多设置与管理操作 (字号微调 / 丢弃草稿 / 删除片段)"
+              >
+                <MoreHorizontal className="h-3.5 w-3.5" />
+              </button>
+            </DropdownTrigger>
+            <DropdownMenu placement="bottom-end" className="w-56 p-1.5 shadow-xl">
+              {/* 字号调节行 */}
+              <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-100/70 dark:bg-[#161b22] mb-1">
+                <span className="text-xs text-slate-600 dark:text-[#8b949e] font-medium">代码字号</span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); handleFontSizeChange(-1); }}
+                    className="p-1 rounded hover:bg-white dark:hover:bg-[#21262d] text-slate-700 dark:text-[#e6edf3] text-xs font-bold transition-colors cursor-pointer"
+                    title="缩小字号"
+                  >
+                    A-
+                  </button>
+                  <span className="text-xs font-mono font-semibold text-blue-600 dark:text-[#58a6ff]">
+                    {editorFontSize}px
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); handleFontSizeChange(1); }}
+                    className="p-1 rounded hover:bg-white dark:hover:bg-[#21262d] text-slate-700 dark:text-[#e6edf3] text-xs font-bold transition-colors cursor-pointer"
+                    title="放大字号"
+                  >
+                    A+
+                  </button>
+                </div>
+              </div>
 
+              {/* 如果是本地草稿，支持安全丢弃草稿 */}
+              {isUnsyncedDraft && (
+                <DropdownItem
+                  key="discard-draft"
+                  startContent={<Trash2 className="h-3.5 w-3.5 text-rose-500" />}
+                  className="text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-xs"
+                  onPress={async () => {
+                    if (selectedSnippet && window.confirm(`确定要彻底丢弃本地草稿「${selectedSnippet.title}」吗？\n（此操作将从本地 IndexedDB 抹除该条目）`)) {
+                      await discardLocalSnippet(selectedSnippet);
+                    }
+                  }}
+                >
+                  丢弃此本地草稿
+                </DropdownItem>
+              )}
+
+              {/* 删除已保存片段 */}
+              {selectedSnippet && !isCreating && (
+                <DropdownItem
+                  key="delete-snippet"
+                  startContent={<Trash2 className="h-3.5 w-3.5 text-rose-500" />}
+                  className="text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-xs"
+                  onPress={() => setShowDeleteConfirm(true)}
+                >
+                  删除代码片段
+                </DropdownItem>
+              )}
+            </DropdownMenu>
+          </Dropdown>
+
+          {/* 保存主按钮 (Ctrl+S) */}
           <Button
             size="sm"
             color="primary"
-            className="font-medium rounded-lg px-3 shadow-xs bg-blue-600 hover:bg-blue-500 dark:bg-[#1f6feb] dark:hover:bg-[#388bfd] text-white"
+            className="font-medium rounded-lg px-3 h-7 shadow-xs bg-blue-600 hover:bg-blue-500 dark:bg-[#1f6feb] dark:hover:bg-[#388bfd] text-white shrink-0"
             startContent={isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
             onPress={handleSave}
             isLoading={isSaving}

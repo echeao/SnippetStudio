@@ -56,11 +56,21 @@ export default function HtmlPreview({ content, className = '', isDark = false }:
   /** 构造注入环境的完整 HTML 文档 */
   const preparedDoc = useMemo(() => {
     const raw = debouncedContent.trim();
+    const scrollbarStyle = `
+  <style id="snippet-studio-injected-style">
+    * { scrollbar-width: thin; scrollbar-color: rgba(140, 140, 140, 0.3) transparent; }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(140, 140, 140, 0.25); border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(140, 140, 140, 0.45); }
+  </style>`;
+
     if (!raw) {
       return `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
+  ${scrollbarStyle}
   <style>
     body {
       margin: 0;
@@ -71,7 +81,7 @@ export default function HtmlPreview({ content, className = '', isDark = false }:
       justify-content: center;
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       color: ${isDark ? '#8b949e' : '#94a3b8'};
-      background-color: ${isDark ? '#0d1117' : '#ffffff'};
+      background-color: ${isDark ? '#000000' : '#ffffff'};
       text-align: center;
       user-select: none;
     }
@@ -92,7 +102,10 @@ export default function HtmlPreview({ content, className = '', isDark = false }:
 
     // 如果已经是完整页面，注入自适应基础与默认背景
     if (hasHtmlTag) {
-      return raw;
+      if (/<head[\s>]/i.test(raw)) {
+        return raw.replace(/<head[\s>]/i, (match) => `${match}\n${scrollbarStyle}`);
+      }
+      return `${scrollbarStyle}\n${raw}`;
     }
 
     // 片段级代码包裹标准 HTML 骨架
@@ -101,12 +114,13 @@ export default function HtmlPreview({ content, className = '', isDark = false }:
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  ${scrollbarStyle}
   <style>
     body {
       margin: 16px;
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', sans-serif;
       color: ${isDark ? '#e6edf3' : '#0f172a'};
-      background-color: ${isDark ? '#0d1117' : '#ffffff'};
+      background-color: ${isDark ? '#000000' : '#ffffff'};
     }
   </style>
 </head>
@@ -214,11 +228,11 @@ ${raw}
         </div>
       </div>
 
-      {/* 核心视口容器：支持全景或手机边框排版 */}
-      <div className="flex-1 overflow-auto flex items-center justify-center p-2 md:p-4">
+      {/* 核心视口容器：支持全景或手机边框排版，彻底消除 Windows 原生粗白滚动条破坏沉浸感 */}
+      <div className="flex-1 overflow-y-auto overflow-x-hidden flex items-center justify-center p-2 md:p-3 [scrollbar-width:thin] [scrollbar-color:hsl(0_0%_50%_/_0.2)_transparent]">
         {viewportMode === 'responsive' ? (
           /* 1. 响应式撑满视口 */
-          <div className="w-full h-full rounded-xl overflow-hidden border border-slate-200/80 dark:border-[#30363d] bg-white dark:bg-[#0d1117] shadow-sm relative">
+          <div className="w-full h-full rounded-xl overflow-hidden border border-slate-200/80 dark:border-[#30363d] bg-white dark:bg-[#000000] shadow-sm relative">
             <iframe
               key={`responsive-${reloadKey}`}
               ref={iframeRef}
@@ -229,12 +243,12 @@ ${raw}
             />
           </div>
         ) : (
-          /* 2. 模拟 392px 移动端全面屏视口 (小米17 / HyperOS 超窄边框机身) */
-          <div className="w-[392px] h-[780px] max-h-full rounded-[2.5rem] border-[6px] border-slate-800 dark:border-[#30363d] bg-white dark:bg-[#0d1117] shadow-2xl overflow-hidden flex flex-col relative shrink-0">
+          /* 2. 模拟 392px 移动端全面屏视口 (小米17 / HyperOS 超窄微弧边框机身) */
+          <div className="w-[392px] max-w-full h-full max-h-[760px] aspect-[392/780] rounded-[2.5rem] border-[5px] border-slate-800/90 dark:border-[#21262d] bg-white dark:bg-[#000000] shadow-2xl overflow-hidden flex flex-col relative shrink-0 ring-1 ring-slate-900/10 dark:ring-white/10">
             {/* 顶部居中极窄挖孔灵动区 */}
-            <div className="h-6 w-full bg-slate-900 dark:bg-[#161b22] flex items-center justify-center shrink-0 select-none">
-              <div className="h-3 w-16 bg-slate-800 dark:bg-[#21262d] rounded-full flex items-center justify-center">
-                <span className="h-1.5 w-1.5 rounded-full bg-slate-950 dark:bg-[#0d1117]" />
+            <div className="h-6 w-full bg-slate-900 dark:bg-[#0a0c10] flex items-center justify-center shrink-0 select-none">
+              <div className="h-3 w-16 bg-slate-800 dark:bg-[#161b22] rounded-full flex items-center justify-center">
+                <span className="h-1.5 w-1.5 rounded-full bg-slate-950 dark:bg-[#000000]" />
               </div>
             </div>
 
@@ -248,7 +262,7 @@ ${raw}
             />
 
             {/* 底部全面屏手势白条微拟态 */}
-            <div className="h-4 w-full bg-slate-900 dark:bg-[#161b22] flex items-center justify-center shrink-0 select-none">
+            <div className="h-4 w-full bg-slate-900 dark:bg-[#0a0c10] flex items-center justify-center shrink-0 select-none">
               <div className="h-1 w-28 bg-white/30 dark:bg-white/20 rounded-full" />
             </div>
           </div>
