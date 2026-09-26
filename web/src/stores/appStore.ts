@@ -404,14 +404,16 @@ export const useAppStore = create<AppStore>((set, get) => ({
           const hasRealSha = isRealGitSha(local.sha);
           const wasTrackedInRemote = Boolean(prevMetaIndex?.snippets && prevMetaIndex.snippets[path]);
 
+          const isLocallyModifiedSinceSync = lastSync > 0 && local.updatedAt > lastSync;
+
           if (!hasRealSha) {
             // ① 纯本地新建草稿（未曾同步上云）：100% 坚决保留！
             finalMap.set(path, local);
           } else if (pending && pending.action !== 'delete') {
             // ② 虽有旧 SHA，但本地队列中有待提交修改：保护用户创作，保留！
             finalMap.set(path, local);
-          } else if (local.updatedAt > lastSync) {
-            // ③ 本地在上次同步后被重新编辑过：降级为本地草稿保留，防误删
+          } else if (isLocallyModifiedSinceSync) {
+            // ③ 本地确在上次成功同步后被二次编辑过（排除因清缓存导致的 lastSync=0 误判）：降级为本地草稿保留，防误删
             finalMap.set(path, { ...local, sha: '' });
           } else if (wasTrackedInRemote || hasRealSha) {
             // ④ 确认为远端已删除：曾属于远端且本地无新修改，顺应远端意图安全清除

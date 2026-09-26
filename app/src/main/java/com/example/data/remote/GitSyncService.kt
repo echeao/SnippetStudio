@@ -98,6 +98,95 @@ class GitSyncService {
         .build()
         .create(GitHubApiService::class.java)
 
+    private val metaIndexAdapter = moshi.adapter(SnippetStudioMetaIndex::class.java)
+
+    /**
+     * 从 GitHub 仓库拉取 .snippet-studio.json 元数据索引
+     * @return Pair(解析后的索引实体, 文件的当前 SHA 指纹)
+     */
+    suspend fun fetchMetaIndex(
+        authHeader: String,
+        owner: String,
+        repo: String,
+        branch: String
+    ): Pair<SnippetStudioMetaIndex?, String?> {
+        return try {
+            val resp = api.getRepoFile(authHeader, owner, repo, ".snippet-studio.json", branch)
+            if (resp.isSuccessful && resp.body() != null) {
+                val body = resp.body()!!
+                val raw = body.content?.replace("\n", "")?.replace("\r", "") ?: ""
+                val json = String(Base64.decode(raw, Base64.DEFAULT), Charsets.UTF_8)
+                val parsed = metaIndexAdapter.fromJson(json)
+                Pair(parsed, body.sha)
+            } else {
+                Pair(null, null)
+            }
+        } catch (e: Exception) {
+            Pair(null, null)
+        }
+    }
+
+    /**
+     * 将 .snippet-studio.json 元数据索引推送到 GitHub 仓库
+     */
+    suspend fun saveMetaIndex(
+        authHeader: String,
+        owner: String,
+        repo: String,
+        branch: String,
+        metaIndex: SnippetStudioMetaIndex,
+        existingSha: String?
+    ): Result<String> {
+        return try {
+            val json = metaIndexAdapter.toJson(metaIndex)
+            val base64 = Base64.encodeToString(json.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+            val req = RepoContentRequest(
+                message = "Sync metadata index: .snippet-studio.json (Snippet Studio)",
+                content = base64,
+                branch = branch,
+                sha = existingSha
+            )
+            val putResp = api.createOrUpdateRepoFile(authHeader, owner, repo, ".snippet-studio.json", req)
+            if (putResp.isSuccessful && putResp.body() != null) {
+                Result.success(putResp.body()?.content?.sha ?: "")
+            } else {
+                Result.failure(Exception("保存元数据索引失败: HTTP ${putResp.code()} ${putResp.message()}"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * 原子 CAS (Compare-And-Swap) 增量更新 .snippet-studio.json 元数据索引
+     * 内置 3 次乐观重试，彻底杜绝 Web 端与手机端并发推送时的覆盖死锁
+     */
+    suspend fun updateMetaIndexPatch(
+        authHeader: String,
+        owner: String,
+        repo: String,
+        branch: String,
+        patchAction: (SnippetStudioMetaIndex) -> SnippetStudioMetaIndex
+    ): Result<Boolean> {
+        for (attempt in 1..3) {
+            try {
+                val (currentMeta, sha) = fetchMetaIndex(authHeader, owner, repo, branch)
+                val base = currentMeta ?: SnippetStudioMetaIndex()
+                val updated = patchAction(base)
+                val saveRes = saveMetaIndex(authHeader, owner, repo, branch, updated, sha)
+                if (saveRes.isSuccess) {
+                    return Result.success(true)
+                }
+                // 若失败且可能为并发写入，退避重试
+                kotlinx.coroutines.delay(120L * attempt)
+            } catch (e: Exception) {
+                if (attempt == 3) return Result.failure(e)
+                kotlinx.coroutines.delay(120L * attempt)
+            }
+        }
+        return Result.success(false)
+    }
+
     private fun formatAuthHeader(token: String): String {
         val trimmed = token.trim()
         return if (trimmed.startsWith("Bearer ", ignoreCase = true) || trimmed.startsWith("token ", ignoreCase = true)) {
@@ -346,6 +435,28 @@ class GitSyncService {
                 updatedAt = System.currentTimeMillis(),
                 lastSyncedAt = System.currentTimeMillis()
             )
+
+            // 步骤 10：协同增量写回 .snippet-studio.json 元数据索引（支持单条同步时跨端星标与标签同频）
+            try {
+                updateMetaIndexPatch(authHeader, owner, config.repoName, config.branch) { current ->
+                    val map = current.snippets.toMutableMap()
+                    if (isPathChanged && !oldFilePath.isNullOrBlank()) {
+                        map.remove(oldFilePath)
+                        map.remove(oldFilePath.removePrefix("snippets/"))
+                    }
+                    map[newFilePath] = SnippetStudioMetaItem(
+                        starred = updated.isStarred,
+                        tags = updated.tags,
+                        createdAt = updated.createdAt,
+                        updatedAt = updated.updatedAt
+                    )
+                    current.copy(snippets = map)
+                }
+            } catch (e: Exception) {
+                // 元数据索引写入异常不阻断正文落盘成功
+                e.printStackTrace()
+            }
+
             Result.success(updated)
         } catch (e: Exception) {
             Result.failure(e)
@@ -499,37 +610,81 @@ class GitSyncService {
 
         return try {
             val authHeader = formatAuthHeader(config.token)
+            // 步骤 0：先尝试拉取仓库根目录的 .snippet-studio.json 元数据索引，打通跨端星标与标签
+            val (remoteMeta, _) = fetchMetaIndex(authHeader, owner, config.repoName, config.branch)
+
             // 步骤 1：递归扫描 GitHub 仓库 snippets/ 及其各级子目录，返回全量文件元数据与相对路径对
             val filePairs = fetchRepoFilesRecursive(authHeader, owner, config.repoName, "snippets", config.branch)
             val pulledSnippets = mutableListOf<SnippetEntity>()
 
+            // 建立远端物理路径索引集合（用于反向比对本地实体的原路径是否在远端已消失）
+            val remotePathSet = filePairs.mapNotNull { pair ->
+                val fName = pair.first.name ?: return@mapNotNull null
+                pair.first.path ?: if (pair.second.isBlank()) "snippets/$fName" else "snippets/${pair.second}/$fName"
+            }.toSet()
+
+            // 追踪已成功匹配绑定的本地实体 ID，确保单向 1-to-1 精确映射，杜绝多重误绑
+            val matchedLocalIds = mutableSetOf<Long>()
+
             // 步骤 2：逐项遍历远程文件进行本地比对与合并
             for ((fileItem, folder) in filePairs) {
                 val fileName = fileItem.name ?: continue
-                val path = fileItem.path ?: if (folder.isBlank()) "snippets/$fileName" else "snippets/$folder/$fileName"
+                val fullPath = fileItem.path ?: if (folder.isBlank()) "snippets/$fileName" else "snippets/$folder/$fileName"
 
                 val ext = fileName.substringAfterLast('.', "")
                 val detectedLang = CodeLanguage.fromExtension(ext) ?: CodeLanguage.MARKDOWN
                 val relativePath = if (folder.isBlank()) fileName else "$folder/$fileName"
+                val remoteItemSha = fileItem.sha
 
-                // 步骤 2.1：严格双维路径匹配模型（严格防范跨子目录同名文件的错误绑定死锁）
-                // 必须满足：文件夹归属相同 且 文件名或相对路径完全相同
-                val existing = existingSnippets.firstOrNull { local ->
+                // 🌟 步骤 2.1：工业级 3 级渐进式级联匹配模型 (Cascade Match Model)
+                // 级别 1（精确路径匹配）：归属文件夹相同且文件名相同，或者 recorded gitFileName 完全相同
+                var existing = existingSnippets.firstOrNull { local ->
+                    if (matchedLocalIds.contains(local.id)) return@firstOrNull false
                     val matchesFolder = local.normalizedFolderPath.equals(folder, ignoreCase = true)
                     val matchesFileName = local.safeGitFileName.equals(fileName, ignoreCase = true) ||
                                           local.gitFileName?.substringAfterLast('/')?.equals(fileName, ignoreCase = true) == true ||
                                           local.gitFileName?.equals(relativePath, ignoreCase = true) == true
                     matchesFolder && matchesFileName
-                } ?: existingSnippets.firstOrNull { local ->
-                    // 仅当本地与远程同属根目录（空文件夹）且名称匹配时才允许兜底匹配，绝不跨子目录误认
-                    folder.isBlank() && local.normalizedFolderPath.isBlank() &&
-                    (local.safeGitFileName.equals(fileName, ignoreCase = true) || local.title.equals(fileName.substringBeforeLast('.'), ignoreCase = true))
+                }
+
+                // 级别 2（跨子目录位移匹配）：文件名相同，且该本地实体的旧远端完整路径在远端文件树中已被移除
+                // 说明用户在 Web 端或另一台设备上将该文件移入了新文件夹（或从文件夹移回根目录）！
+                if (existing == null) {
+                    existing = existingSnippets.firstOrNull { local ->
+                        if (matchedLocalIds.contains(local.id)) return@firstOrNull false
+                        val oldRemotePath = local.safeGitFilePath
+                        val isOldPathGone = !remotePathSet.contains(oldRemotePath)
+                        val isSameFileName = local.safeGitFileName.equals(fileName, ignoreCase = true) ||
+                                              local.gitFileName?.substringAfterLast('/')?.equals(fileName, ignoreCase = true) == true
+                        isOldPathGone && isSameFileName
+                    }
+                }
+
+                // 级别 3（Git Blob SHA 内容指纹唯一匹配）：文件名与路径均发生改变（改名+移动）
+                // 严格安全约束：只在语言一致、状态为 SYNCED、旧路径已消失、且候选者【有且仅有 1 个】时才判定，严防空文件碰撞！
+                if (existing == null && !remoteItemSha.isNullOrBlank()) {
+                    val candidatePool = existingSnippets.filter { local ->
+                        if (matchedLocalIds.contains(local.id)) return@filter false
+                        val oldRemotePath = local.safeGitFilePath
+                        val isOldPathGone = !remotePathSet.contains(oldRemotePath)
+                        val isSameLang = CodeLanguage.fromDisplayName(local.category) == detectedLang
+                        val isSynced = local.gitSyncStatus == "SYNCED"
+                        val isShaMatched = local.baseSha == remoteItemSha || local.currentLocalGitSha == remoteItemSha
+                        isOldPathGone && isSameLang && isSynced && isShaMatched
+                    }
+                    if (candidatePool.size == 1) {
+                        existing = candidatePool.first()
+                    }
+                }
+
+                // 锁定已匹配的本地实体 ID
+                if (existing != null && existing.id > 0) {
+                    matchedLocalIds.add(existing.id)
                 }
 
                 // 步骤 2.2：三方指纹增量优化 (OCC Fingerprint Optimization)
                 // 若本地实体为干净已同步状态 (SYNCED)，且远程文件 SHA 与本地基准 SHA (baseSha) 完全一致，
-                // 说明云端代码未发生任何变更，无需浪费带宽下载大文件正文，直接复用本地内存正文！
-                val remoteItemSha = fileItem.sha
+                // 说明云端代码正文未发生任何变更，无需浪费带宽下载大文件正文，直接复用本地内存正文！
                 val isLocalCleanAndSynced = existing != null &&
                     existing.gitSyncStatus == "SYNCED" &&
                     existing.content.isNotBlank() &&
@@ -540,7 +695,7 @@ class GitSyncService {
                     Triple(existing!!.content, fileItem.htmlUrl ?: existing.gitHtmlUrl, remoteItemSha)
                 } else {
                     // 步骤 2.3：若发生了变更或初次拉取，调用 getRepoFile 获取 Base64 编码并完成 UTF-8 解码
-                    val fileDetailResp = api.getRepoFile(authHeader, owner, config.repoName, path, config.branch)
+                    val fileDetailResp = api.getRepoFile(authHeader, owner, config.repoName, fullPath, config.branch)
                     val fileDetail = fileDetailResp.body()
                     val decoded = if (fileDetail != null) {
                         try {
@@ -587,9 +742,6 @@ class GitSyncService {
                         finalBaseSha = actualRemoteSha
                     } else if (isConflict) {
                         // 🌟 分支 B2：双端各自并发修改，发生真冲突 (True Conflict)！
-                        // 绝对不能让远端静默覆盖本地未保存的改动：
-                        // 保留本地正文 (finalContent = existing.content)，
-                        // 将远端代码暂存至 conflictContent 字段供用户在 Diff 界面可视化对比裁决。
                         finalContent = existing.content
                         finalSyncStatus = "CONFLICT"
                         finalConflictContent = remoteContent
@@ -603,28 +755,42 @@ class GitSyncService {
                     }
                 }
 
-                // 步骤 2.5：组装融合实体，继承本地物理磁盘 SAF 属性与文件夹归属
+                // 步骤 2.5：融合 .snippet-studio.json 中的元数据（星标与标签互通）
+                val metaItem = remoteMeta?.snippets?.get(fullPath)
+                    ?: remoteMeta?.snippets?.get(fullPath.removePrefix("snippets/"))
+                val isStarred = metaItem?.starred ?: existing?.isStarred ?: false
+                val tags = metaItem?.tags?.ifBlank { null }
+                    ?: existing?.tags?.ifBlank { "Git,Repo,${detectedLang.displayName}" }
+                    ?: "Git,Repo,${detectedLang.displayName}"
+                val createdAt = metaItem?.createdAt ?: existing?.createdAt ?: System.currentTimeMillis()
+                val updatedAt = metaItem?.updatedAt ?: existing?.updatedAt ?: System.currentTimeMillis()
+
+                // 步骤 2.6：组装融合实体，继承本地物理磁盘 SAF 属性，并强制刷新目标文件夹归属
                 val snippet = SnippetEntity(
                     id = existing?.id ?: 0,
-                    title = existing?.title ?: fileName.substringBeforeLast('.'),
+                    title = if (existing != null && existing.safeGitFileName.equals(fileName, ignoreCase = true)) {
+                        existing.title
+                    } else {
+                        fileName.substringBeforeLast('.')
+                    },
                     category = detectedLang.displayName,
                     content = finalContent,
-                    isStarred = existing?.isStarred ?: false,
-                    tags = existing?.tags?.ifBlank { "Git,Repo,${detectedLang.displayName}" } ?: "Git,Repo,${detectedLang.displayName}",
+                    isStarred = isStarred,
+                    tags = tags,
                     gitSyncStatus = finalSyncStatus,
                     gitGistId = null,
-                    gitFileName = relativePath, // 🌟 存储全相对子路径，保持三端路径映射完全一致
+                    gitFileName = relativePath, // 🌟 存储全相对子路径，保持双端路径映射完全一致
                     gitHtmlUrl = htmlUrl,
                     baseSha = finalBaseSha,
                     conflictContent = finalConflictContent,
-                    createdAt = existing?.createdAt ?: System.currentTimeMillis(),
-                    updatedAt = System.currentTimeMillis(),
+                    createdAt = createdAt,
+                    updatedAt = updatedAt,
                     lastSyncedAt = System.currentTimeMillis(),
                     // 继承保留本地物理磁盘属性
                     storageSource = existing?.storageSource ?: "INTERNAL",
                     localFileUri = existing?.localFileUri,
                     localFileName = existing?.localFileName,
-                    folderPath = if (folder.isNotBlank()) folder else (existing?.folderPath ?: "")
+                    folderPath = folder // 🌟 核心：强制同步远端最新文件夹（若在根目录则为 ""）
                 )
                 pulledSnippets.add(snippet)
             }
@@ -678,6 +844,18 @@ class GitSyncService {
                         )
                         val delResp = api.deleteRepoFile(authHeader, owner, config.repoName, filePath, deleteReq)
                         if (delResp.isSuccessful || delResp.code() == 404) {
+                            // 协同清理 .snippet-studio.json 中的对应条目
+                            try {
+                                updateMetaIndexPatch(authHeader, owner, config.repoName, config.branch) { current ->
+                                    val map = current.snippets.toMutableMap()
+                                    map.remove(filePath)
+                                    map.remove(relPath)
+                                    map.remove("snippets/$relPath")
+                                    current.copy(snippets = map)
+                                }
+                            } catch (e: Exception) {
+                                e.printStackTrace()
+                            }
                             Result.success(true)
                         } else {
                             Result.failure(Exception("清剿仓库墓碑失败: HTTP ${delResp.code()}"))
@@ -690,6 +868,42 @@ class GitSyncService {
             }
         } catch (e: Exception) {
             Result.failure(e)
+        }
+    }
+
+    /**
+     * 批量更新 .snippet-studio.json 元数据索引
+     * 专供 SnippetRepository 在 syncAllSnippets 完成后进行单次批量事务提交，防范 GitHub 403 限流
+     */
+    suspend fun batchUpdateMetaIndex(
+        config: GitConfig,
+        activeSnippets: List<SnippetEntity>,
+        deletedPaths: Set<String> = emptySet()
+    ): Result<Boolean> {
+        if (config.token.isBlank() || config.targetType == GitTargetType.GITHUB_GIST) {
+            return Result.success(false)
+        }
+        val owner = if (config.repoOwner.isNotBlank()) config.repoOwner else config.username
+        if (owner.isBlank()) return Result.success(false)
+        val authHeader = formatAuthHeader(config.token)
+
+        return updateMetaIndexPatch(authHeader, owner, config.repoName, config.branch) { current ->
+            val map = current.snippets.toMutableMap()
+            for (del in deletedPaths) {
+                val p = if (del.startsWith("snippets/")) del else "snippets/$del"
+                map.remove(p)
+                map.remove(p.removePrefix("snippets/"))
+            }
+            for (snip in activeSnippets) {
+                val fullPath = snip.safeGitFilePath
+                map[fullPath] = SnippetStudioMetaItem(
+                    starred = snip.isStarred,
+                    tags = snip.tags,
+                    createdAt = snip.createdAt,
+                    updatedAt = snip.updatedAt
+                )
+            }
+            current.copy(snippets = map)
         }
     }
 

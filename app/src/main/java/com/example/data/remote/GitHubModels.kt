@@ -250,3 +250,27 @@ data class RepoDetailResponse(
     @param:Json(name = "html_url")
     val htmlUrl: String? = null
 )
+
+/**
+ * .snippet-studio.json 仓库全局元数据索引文件结构
+ * 与 Web 端 SnippetMetaIndex 完全对齐，承载跨端星标与多维标签
+ */
+@JsonClass(generateAdapter = true)
+data class SnippetStudioMetaIndex(
+    val version: Int = 1,
+    val snippets: Map<String, SnippetStudioMetaItem> = emptyMap()
+)
+
+/**
+ * .snippet-studio.json 单个代码片段的元数据条目
+ * 与 Web 端 SnippetMeta 完全对齐
+ */
+@JsonClass(generateAdapter = true)
+data class SnippetStudioMetaItem(
+    val starred: Boolean = false,
+    val tags: String = "",
+    @param:Json(name = "createdAt")
+    val createdAt: Long = System.currentTimeMillis(),
+    @param:Json(name = "updatedAt")
+    val updatedAt: Long = System.currentTimeMillis()
+)

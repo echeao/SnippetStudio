@@ -1187,39 +1187,58 @@ class SnippetRepository(
                 }
 
                 pullRes.onSuccess { remoteList ->
-                    // 1. 建立远端资产标识哈希索引集 (Remote Asset Identification Set)
+                    // 1. 建立远端资产相对路径与 Gist 标识哈希索引集
                     val isRepoTarget = config.targetType != GitTargetType.GITHUB_GIST
-                    val remoteFileNames = HashSet<String>()
+                    val remoteRelativePaths = HashSet<String>()
                     val remoteGistIds = HashSet<String>()
                     for (remote in remoteList) {
                         remote.gitFileName?.let {
-                            remoteFileNames.add(it)
-                            remoteFileNames.add(it.lowercase())
+                            remoteRelativePaths.add(it)
+                            remoteRelativePaths.add(it.lowercase())
+                            remoteRelativePaths.add("snippets/$it")
+                            remoteRelativePaths.add("snippets/${it.lowercase()}")
                         }
-                        remote.safeGitFileName.let {
-                            remoteFileNames.add(it)
-                            remoteFileNames.add(it.lowercase())
-                        }
+                        val safeRel = remote.currentGitRelativePath
+                        remoteRelativePaths.add(safeRel)
+                        remoteRelativePaths.add(safeRel.lowercase())
+                        remoteRelativePaths.add("snippets/$safeRel")
+                        remoteRelativePaths.add("snippets/${safeRel.lowercase()}")
                         remote.gitGistId?.let { remoteGistIds.add(it) }
                     }
 
+                    // 追踪在拉取合流阶段已被消费（更新/继承/迁移）的本地实体 ID，防止被后续自愈删除误伤
+                    val consumedLocalIds = mutableSetOf<Long>()
+
                     // 2. 正常拉取与合流远程更新
                     for (remote in remoteList) {
-                        val localExisting = initialLocalList.firstOrNull {
+                        // 优先按远端已映射的本地 ID 查找，其次按路径/文件名或 GistId 查重
+                        val localExisting = if (remote.id > 0) {
+                            initialLocalList.firstOrNull { it.id == remote.id }
+                        } else null ?: initialLocalList.firstOrNull {
                             if (!isRepoTarget) {
                                 it.gitGistId == remote.gitGistId
                             } else {
-                                it.gitFileName == remote.gitFileName || it.safeGitFileName == remote.safeGitFileName
+                                it.gitFileName == remote.gitFileName ||
+                                it.currentGitRelativePath == remote.currentGitRelativePath ||
+                                it.safeGitFileName == remote.safeGitFileName
                             }
                         }
 
+                        // 强制继承本地实体自增主键 ID，确保为更新而非插入新孤儿
+                        var toSave = if (localExisting != null && localExisting.id > 0) {
+                            remote.copy(id = localExisting.id)
+                        } else {
+                            remote
+                        }
+
                         // 🌟 核心冲突保护拦截：若拉取探测已判定为 CONFLICT，绝对不覆盖本地原内容！
-                        if (remote.gitSyncStatus == "CONFLICT") {
+                        if (toSave.gitSyncStatus == "CONFLICT") {
                             if (localExisting != null) {
                                 recordLocalSnapshot(localExisting.id, localExisting.title, localExisting.content, "冲突保护本地快照")
                             }
-                            snippetDao.insertSnippet(remote)
-                            conflictItemNames.add(remote.title)
+                            snippetDao.insertSnippet(toSave)
+                            conflictItemNames.add(toSave.title)
+                            consumedLocalIds.add(toSave.id)
                             continue
                         }
 
@@ -1230,62 +1249,98 @@ class SnippetRepository(
                             localExisting.gitSyncStatus == "ERROR"
                         )
                         if (isLocalDirty) {
+                            consumedLocalIds.add(localExisting.id)
                             continue
                         }
 
-                        // 若本地与远端内容、标题完全一致且已经是已同步状态，跳过无谓的 DB 重复写入
-                        if (localExisting != null && localExisting.gitSyncStatus == "SYNCED" &&
-                            localExisting.content == remote.content && localExisting.title == remote.title) {
+                        // 🌟 全维同一性校验：只有当内容、标题、文件夹路径、相对文件名、星标及标签均 100% 同频时，才跳过 DB 写入
+                        val isCompletelyIdentical = localExisting != null &&
+                            localExisting.gitSyncStatus == "SYNCED" &&
+                            localExisting.content == toSave.content &&
+                            localExisting.title == toSave.title &&
+                            localExisting.normalizedFolderPath.equals(toSave.normalizedFolderPath, ignoreCase = true) &&
+                            localExisting.gitFileName == toSave.gitFileName &&
+                            localExisting.isStarred == toSave.isStarred &&
+                            localExisting.tags == toSave.tags
+
+                        if (isCompletelyIdentical) {
+                            consumedLocalIds.add(toSave.id)
                             continue
                         }
 
-                        // 吸收远端更新前，若本地原先有内容，为本地保存一次历史快照留底
-                        if (localExisting != null && localExisting.content.isNotBlank() && localExisting.content != remote.content) {
+                        // 吸收远端更新前，若本地原先有内容变动，为本地保存一次历史快照留底
+                        if (localExisting != null && localExisting.content.isNotBlank() && localExisting.content != toSave.content) {
                             recordLocalSnapshot(localExisting.id, localExisting.title, localExisting.content, "云端更新前留档快照")
                         }
 
-                        snippetDao.insertSnippet(remote)
-                        // 反向穿透刷写物理磁盘
-                        if (remote.storageSource == "LOCAL_DISK" && !remote.localFileUri.isNullOrBlank() && localDiskStorageService != null) {
+                        // 🌟 物理磁盘 SAF 协同迁移（满足暗礁三）：若目录归属发生变动且挂载了物理磁盘，同步位移物理文件
+                        if (localExisting != null && localExisting.storageSource == "LOCAL_DISK" &&
+                            !localExisting.localFileUri.isNullOrBlank() && !localExisting.localFileName.isNullOrBlank() &&
+                            !localExisting.normalizedFolderPath.equals(toSave.normalizedFolderPath, ignoreCase = true) &&
+                            localDiskStorageService != null) {
+                            val isLocalFolderEnabled = gitPreferences.isLocalFolderEnabledFlow.value
+                            val localFolderUri = gitPreferences.localFolderUriFlow.value
+                            if (isLocalFolderEnabled && !localFolderUri.isNullOrBlank()) {
+                                try {
+                                    val moved = localDiskStorageService.moveSnippetFile(
+                                        treeUriString = localFolderUri,
+                                        currentUriString = localExisting.localFileUri,
+                                        currentFileName = localExisting.localFileName,
+                                        targetFolder = toSave.normalizedFolderPath,
+                                        category = toSave.category,
+                                        content = toSave.content
+                                    )
+                                    if (moved != null) {
+                                        toSave = toSave.copy(localFileUri = moved.first, localFileName = moved.second)
+                                    }
+                                } catch (e: Exception) {
+                                    e.printStackTrace()
+                                }
+                            }
+                        }
+
+                        snippetDao.insertSnippet(toSave)
+                        consumedLocalIds.add(toSave.id)
+
+                        // 反向穿透刷写物理磁盘内容
+                        if (toSave.storageSource == "LOCAL_DISK" && !toSave.localFileUri.isNullOrBlank() && localDiskStorageService != null) {
                             try {
-                                localDiskStorageService.updateSnippetFile(remote.localFileUri, remote.content)
+                                localDiskStorageService.updateSnippetFile(toSave.localFileUri, toSave.content)
                             } catch (e: Exception) {
                                 e.printStackTrace()
                             }
                         }
                         pulledCount++
-                        pulledItemNames.add(remote.title)
+                        pulledItemNames.add(toSave.title)
                     }
 
-                    // 🌟 3. 远端删除协同自愈器 (Remote Reset & Orphan Reconciliation)
-                    val toReconcile = mutableListOf<SnippetEntity>()
+                    // 🌟 3. 远端删除协同同步 (Remote Deletion Reconciliation)
+                    // 彻底终结幽灵复活倒灌：对于在远端已被删除且本地未做修改 (SYNCED) 的记录，执行本地安全清除
                     for (local in initialLocalList) {
+                        if (consumedLocalIds.contains(local.id)) continue
                         if (local.gitSyncStatus == "SYNCED") {
                             val existsOnRemote = if (isRepoTarget) {
-                                val fname = local.gitFileName ?: local.safeGitFileName
-                                remoteFileNames.contains(fname) ||
-                                remoteFileNames.contains(fname.lowercase()) ||
-                                remoteFileNames.contains(local.safeGitFileName) ||
-                                remoteFileNames.contains(local.safeGitFileName.lowercase())
+                                val fname = local.gitFileName ?: local.currentGitRelativePath
+                                remoteRelativePaths.contains(fname) ||
+                                remoteRelativePaths.contains(fname.lowercase()) ||
+                                remoteRelativePaths.contains("snippets/$fname") ||
+                                remoteRelativePaths.contains("snippets/${fname.lowercase()}")
                             } else {
                                 local.gitGistId != null && remoteGistIds.contains(local.gitGistId)
                             }
 
                             if (!existsOnRemote) {
-                                val reactivated = local.copy(
-                                    gitSyncStatus = "LOCAL_ONLY",
-                                    gitHtmlUrl = null,
-                                    gitGistId = null,
-                                    gitFileName = null,
-                                    updatedAt = System.currentTimeMillis()
-                                )
-                                toReconcile.add(reactivated)
+                                // 顺应云端删除意图，在本地执行物理清除，绝不标记为 LOCAL_ONLY 倒灌推送！
+                                snippetDao.deleteSnippet(local)
+                                if (local.storageSource == "LOCAL_DISK" && !local.localFileUri.isNullOrBlank() && localDiskStorageService != null) {
+                                    try {
+                                        localDiskStorageService.deleteSnippetFile(local.localFileUri)
+                                    } catch (e: Exception) {
+                                        e.printStackTrace()
+                                    }
+                                }
                             }
                         }
-                    }
-
-                    if (toReconcile.isNotEmpty()) {
-                        snippetDao.updateSnippets(toReconcile)
                     }
                 }
 
@@ -1325,6 +1380,17 @@ class SnippetRepository(
 
                 val updatedConfig = config.copy(lastSyncTime = System.currentTimeMillis())
                 gitPreferences.saveConfig(updatedConfig)
+
+                // 🌟 步骤 4：批处理提交元数据索引 (Batch Finalization)
+                // 单次事务刷新 .snippet-studio.json，杜绝多端并发 409 与 GitHub 403 API 限流
+                if (config.targetType != GitTargetType.GITHUB_GIST) {
+                    try {
+                        val allCurrentSnippets = snippetDao.getAllSnippetsList()
+                        gitSyncService.batchUpdateMetaIndex(config, allCurrentSnippets)
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                    }
+                }
 
                 // 🌟 生成细粒度透明日志：若有文件变动或冲突，详细罗列清单
                 val detailParts = mutableListOf<String>()
