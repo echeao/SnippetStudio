@@ -13,7 +13,7 @@ import {
   Modal, ModalContent, ModalHeader, ModalBody, ModalFooter,
 } from '@/components/ui';
 import {
-  Save, X, Trash2, ArrowLeft, Loader2, ChevronDown, Check,
+  Save, X, Trash2, ArrowLeft, Loader2, ChevronDown, Check, Copy,
   Code2, Columns2, Eye, Folder, FolderPlus, FolderTree,
 } from 'lucide-react';
 import { useAppStore } from '@/stores/appStore';
@@ -157,6 +157,42 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
   const [isDarkMode, setIsDarkMode] = useState(() =>
     typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
   );
+
+  // ── 一键复制状态管理（支持 Prompt 提示词与通用代码正文提取） ──
+  const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // 组件卸载时安全清理定时器，杜绝内存泄漏
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  /** 一键复制当前代码或提示词全文至剪贴板 */
+  const handleCopyContent = useCallback(() => {
+    if (!content) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(content);
+    } else {
+      // 容错降级：适配无安全上下文或非 HTTPS 场景
+      try {
+        const textarea = document.createElement('textarea');
+        textarea.value = content;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+      } catch (err) {
+        console.warn('[SnippetEditor] 复制失败:', err);
+      }
+    }
+    setCopied(true);
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => setCopied(false), 1500);
+  }, [content]);
 
   // ── 富文本与网页实时渲染预览状态 (HTML / Markdown) ──
   const isHtml = isHtmlSnippet(language, title);
@@ -520,6 +556,28 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
               A+
             </button>
           </div>
+
+          {/* 一键复制微胶囊（与 Markdown 预览复制一致的高效体验，针对 Prompt 提示词展示专属文案） */}
+          <Button
+            size="sm"
+            variant="flat"
+            className={`font-medium rounded-lg px-2.5 h-7 text-xs transition-all cursor-pointer ${
+              copied
+                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
+                : 'bg-slate-100 dark:bg-white/[0.06] text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-white/[0.1] border border-slate-200/80 dark:border-white/10'
+            }`}
+            startContent={
+              copied ? (
+                <Check className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+              ) : (
+                <Copy className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+              )
+            }
+            onPress={handleCopyContent}
+            title={language === 'Prompt' ? '一键复制完整 Prompt 提示词到剪贴板' : '一键复制完整代码内容到剪贴板'}
+          >
+            {copied ? '已复制 ✓' : language === 'Prompt' ? '复制提示词' : '复制代码'}
+          </Button>
 
           {selectedSnippet && !isCreating && (
             <Button

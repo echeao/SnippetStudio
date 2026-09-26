@@ -26,23 +26,28 @@ export function isRealGitSha(sha?: string | null): sha is string {
 
 /**
  * 校验并净化仓库内代码片段路径
- * 防御路径穿越漏洞（如 ../ 逃逸）并强制限定在 snippets/ 根命名空间下
+ * 严格防范真正的相对路径逃逸攻击，同时兼容文件名中含有省略号（如 '....txt'）的合法场景
  * @param path 目标路径
  */
 export function sanitizeSnippetPath(path: string): string {
-  // 规范化路径分隔符为正斜杠，并消除连续多斜杠
+  // 1. 规范化路径分隔符为正斜杠，并消除连续多斜杠
   const normalized = path.replace(/\\/g, '/').replace(/\/+/g, '/').trim();
 
-  // 严禁相对路径逃逸或前置根路径
-  if (
-    normalized.includes('..') ||
-    normalized.startsWith('/') ||
-    normalized.startsWith('./')
-  ) {
-    throw new Error(`非法路径参数: '${path}'，严禁包含相对路径或根路径跳跃`);
+  // 2. 严禁以绝对根路径开头
+  if (normalized.startsWith('/')) {
+    throw new Error(`非法路径参数: '${path}'，严禁以根目录斜杠开头`);
   }
 
-  // 强制限定在 snippets/ 根命名空间下
+  // 3. 严格按路径分段 (Path Segments) 独立校验：只有独立段落为 '..' 或 '.' 时才判定为逃逸
+  const segments = normalized.split('/');
+  for (const segment of segments) {
+    const trimmed = segment.trim();
+    if (trimmed === '..' || trimmed === '.') {
+      throw new Error(`非法路径参数: '${path}'，严禁包含相对路径跳跃段落 ('..' 或 '.')`);
+    }
+  }
+
+  // 4. 强制限定在 snippets/ 根命名空间下
   if (!normalized.startsWith(`${SNIPPETS_DIR}/`)) {
     return `${SNIPPETS_DIR}/${normalized.replace(/^snippets\/?/, '')}`;
   }
