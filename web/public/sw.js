@@ -8,7 +8,7 @@
  * ============================================================================
  */
 
-const CACHE_NAME = 'snippet-studio-cache-v1.1';
+const CACHE_NAME = 'snippet-studio-cache-v1.2';
 
 // 核心预缓存文件清单
 const PRECACHE_URLS = [

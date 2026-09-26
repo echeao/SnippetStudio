@@ -74,8 +74,8 @@ const server = http.createServer((req, res) => {
       'Access-Control-Allow-Origin': '*',
     };
 
-    if (ext === '.html' || ext === '.webmanifest') {
-      headers['Cache-Control'] = 'no-cache';
+    if (ext === '.html' || ext === '.webmanifest' || pathname === '/sw.js') {
+      headers['Cache-Control'] = 'no-cache, no-store, must-revalidate';
     } else {
       headers['Cache-Control'] = 'public, max-age=31536000, immutable';
     }

@@ -13,8 +13,8 @@ import {
 } from '@/components/ui';
 import {
   Plus, Search, Star, LayoutGrid, List, RefreshCw,
-  LogOut, Settings, Code2, Columns2, Terminal, ZoomIn, Cloud,
-  Zap, AlertTriangle, CloudOff,
+  LogOut, Settings, Code2, Columns2, Terminal, Cloud,
+  Zap, AlertTriangle, CloudOff, Monitor, ChevronDown,
 } from 'lucide-react';
 import { isRealGitSha } from '@/api/github';
 import { useAppStore } from '@/stores/appStore';
@@ -664,14 +664,22 @@ export default function AppLayout() {
 
             <div className="h-4 w-px bg-slate-300/60 dark:bg-[#30363d] mx-0.5" />
 
-            {/* 界面缩放与 4K 高分屏档位切换器 */}
+            {/* 界面缩放与 2K/4K 视窗调控器 */}
             <Dropdown>
               <DropdownTrigger>
-                <Button isIconOnly variant="light" size="sm" className="crystal-press rounded-xl" title="界面缩放与 4K 适配">
-                  <ZoomIn className="h-4 w-4 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200" />
-                </Button>
+                <button
+                  type="button"
+                  className="crystal-press flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 dark:bg-[#161b22] hover:bg-slate-200/70 dark:hover:bg-[#21262d] border border-slate-200/80 dark:border-[#30363d] text-slate-600 dark:text-[#8b949e] hover:text-slate-900 dark:hover:text-[#e6edf3] transition-colors cursor-pointer shrink-0"
+                  title="界面缩放比例与 2560*1440 视窗校准"
+                >
+                  <Monitor className="h-3.5 w-3.5 text-blue-500 dark:text-[#58a6ff]" />
+                  <span className="font-semibold text-slate-700 dark:text-[#c9d1d9]">
+                    {uiScale === 'auto' ? '自适应' : uiScale === 'compact' ? '90%' : uiScale === 'standard' ? '100%' : uiScale === 'comfortable' ? '115%' : uiScale === 'large' ? '130%' : '145%'}
+                  </span>
+                  <ChevronDown className="h-3 w-3 opacity-60" />
+                </button>
               </DropdownTrigger>
-              <DropdownMenu placement="bottom-end" aria-label="界面缩放比例">
+              <DropdownMenu placement="bottom-end" aria-label="界面缩放比例与视窗校准">
                 <DropdownItem key="auto" onPress={() => handleScaleChange('auto')}>
                   自动适配 (4K/高分自适应) {uiScale === 'auto' ? '✓' : ''}
                 </DropdownItem>
@@ -690,7 +698,7 @@ export default function AppLayout() {
                 <DropdownItem key="xlarge" onPress={() => handleScaleChange('xlarge')}>
                   超大 / 远距 (145%) {uiScale === 'xlarge' ? '✓' : ''}
                 </DropdownItem>
-                <DropdownItem key="reset-2k" onPress={() => resizeWindowTo2K(true)} className="border-t border-slate-200/80 dark:border-[#30363d] mt-1 pt-1 font-semibold text-blue-600 dark:text-[#58a6ff]">
+                <DropdownItem key="reset-2k" onPress={() => resizeWindowTo2K(true)} className="border-t border-slate-200/80 dark:border-[#30363d] mt-1 pt-1.5 font-bold text-blue-600 dark:text-[#58a6ff] hover:bg-blue-500/10">
                   📐 重设视窗为 2560*1440 (居中)
                 </DropdownItem>
               </DropdownMenu>
