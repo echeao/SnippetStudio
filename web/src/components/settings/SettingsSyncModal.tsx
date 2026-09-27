@@ -22,6 +22,12 @@ import {
   ChevronDown, ChevronUp, Lock, Terminal,
   ExternalLink, Keyboard, Key, Trash2,
 } from 'lucide-react';
+import {
+  CODE_FONTS,
+  STORAGE_KEY_FONT_FAMILY,
+  STORAGE_KEY_FONT_LIGATURES,
+  applyCodeFontToDocument,
+} from '@/types/font';
 
 /** 规范 GitHub 官方品牌矢量图标 */
 function GithubIcon({ className = 'h-3.5 w-3.5' }: { className?: string }) {
@@ -192,6 +198,41 @@ export default function SettingsSyncModal() {
     setEditorFontSize(size);
     try {
       localStorage.setItem('snippet-studio-editor-font-size', String(size));
+      window.dispatchEvent(new Event('snippet-studio-editor-prefs-changed'));
+    } catch { /* 忽略异常 */ }
+  };
+
+  // ── 代码字体家族与连字偏好（对标手机端 CodeFontType） ──
+  const [editorFontFamily, setEditorFontFamily] = useState<string>(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEY_FONT_FAMILY) || 'JETBRAINS_MONO';
+    } catch {
+      return 'JETBRAINS_MONO';
+    }
+  });
+
+  const [editorFontLigatures, setEditorFontLigatures] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEY_FONT_LIGATURES) !== 'false';
+    } catch {
+      return true;
+    }
+  });
+
+  const handleFontFamilyChange = (id: string) => {
+    setEditorFontFamily(id);
+    try {
+      localStorage.setItem(STORAGE_KEY_FONT_FAMILY, id);
+      applyCodeFontToDocument(id);
+      window.dispatchEvent(new Event('snippet-studio-editor-prefs-changed'));
+    } catch { /* 忽略异常 */ }
+  };
+
+  const handleFontLigaturesToggle = () => {
+    const next = !editorFontLigatures;
+    setEditorFontLigatures(next);
+    try {
+      localStorage.setItem(STORAGE_KEY_FONT_LIGATURES, String(next));
       window.dispatchEvent(new Event('snippet-studio-editor-prefs-changed'));
     } catch { /* 忽略异常 */ }
   };
@@ -1128,6 +1169,104 @@ export default function SettingsSyncModal() {
                             {size}px
                           </button>
                         ))}
+                      </div>
+                    </div>
+
+                    {/* 编程连字 (Font Ligatures) 开关 */}
+                    <div className="flex items-center justify-between py-2.5">
+                      <div>
+                        <p className="font-semibold text-slate-800 dark:text-slate-200">编程连字 (Font Ligatures)</p>
+                        <p className="text-[0.68rem] text-slate-400">
+                          将 <code className="font-mono text-blue-500 font-semibold">&gt;=</code>, <code className="font-mono text-blue-500 font-semibold">=&gt;</code>, <code className="font-mono text-blue-500 font-semibold">!==</code> 等合并为极客连字符形
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleFontLigaturesToggle}
+                        className={`apple-press-sm relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-hidden ${
+                          editorFontLigatures ? 'bg-blue-600 shadow-xs shadow-blue-500/30' : 'bg-slate-300 dark:bg-white/20'
+                        }`}
+                        aria-label="切换编程连字"
+                      >
+                        <span
+                          className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition-transform duration-200 ${
+                            editorFontLigatures ? 'translate-x-5' : 'translate-x-0'
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    {/* 代码字体风格 (Font Family) 选择与对齐手机端实时预览 */}
+                    <div className="pt-3 pb-1 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                            <span>代码字体风格 (Code Font)</span>
+                            <span className="text-[0.65rem] text-blue-600 dark:text-blue-400 font-normal bg-blue-500/10 px-1.5 py-0.2 rounded border border-blue-500/20">
+                              对齐手机端
+                            </span>
+                          </p>
+                          <p className="text-[0.68rem] text-slate-400">
+                            支持离线秒开的旗舰等宽字体，同步作用于 Monaco 编辑器与全站代码预览
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-2 pt-1">
+                        {CODE_FONTS.map((font) => {
+                          const isSelected = editorFontFamily.toUpperCase() === font.id.toUpperCase();
+                          return (
+                            <div
+                              key={font.id}
+                              onClick={() => handleFontFamilyChange(font.id)}
+                              className={`group relative rounded-xl p-3 border transition-all cursor-pointer select-none ${
+                                isSelected
+                                  ? 'bg-blue-500/[0.08] dark:bg-blue-500/[0.14] border-blue-500/60 shadow-xs shadow-blue-500/10 ring-1 ring-blue-500/30'
+                                  : 'bg-white/60 dark:bg-white/[0.02] border-slate-200/80 dark:border-white/6 hover:border-slate-300 dark:hover:border-white/15 hover:bg-slate-50 dark:hover:bg-white/[0.04]'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-2">
+                                  <div
+                                    className={`h-4 w-4 rounded-full flex items-center justify-center transition-colors ${
+                                      isSelected
+                                        ? 'bg-blue-600 text-white'
+                                        : 'border border-slate-300 dark:border-white/20 text-transparent'
+                                    }`}
+                                  >
+                                    <Check className="h-2.5 w-2.5 stroke-[3]" />
+                                  </div>
+                                  <span
+                                    className={`text-xs font-bold ${
+                                      isSelected ? 'text-blue-600 dark:text-blue-400' : 'text-slate-900 dark:text-slate-100'
+                                    }`}
+                                  >
+                                    {font.displayName}
+                                  </span>
+                                </div>
+                              </div>
+
+                              <p className="text-[0.68rem] text-slate-500 dark:text-slate-400 mt-1 pl-6 leading-relaxed">
+                                {font.subtitle}
+                              </p>
+
+                              {/* 实时微晶字样预览框（复刻手机端 SettingsTab 设计） */}
+                              <div
+                                style={{
+                                  fontFamily: font.fontFamily,
+                                  fontVariantLigatures: editorFontLigatures ? 'contextual common-ligatures' : 'none',
+                                }}
+                                className={`mt-2 ml-6 px-2.5 py-1.5 rounded-lg text-[0.74rem] leading-relaxed border transition-colors truncate ${
+                                  isSelected
+                                    ? 'bg-white dark:bg-[#0d1117] text-slate-800 dark:text-slate-200 border-blue-500/30 shadow-2xs font-semibold'
+                                    : 'bg-slate-100/70 dark:bg-white/[0.03] text-slate-600 dark:text-slate-400 border-slate-200/60 dark:border-white/5'
+                                }`}
+                              >
+                                {font.previewCode}
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   </div>

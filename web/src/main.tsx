@@ -8,8 +8,16 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useAppStore } from './stores/appStore';
+import { applyCodeFontToDocument, getActiveCodeFont } from './types/font';
 import App from './App';
 import './index.css';
+
+// 初始化并激活用户偏好的代码字体栈，确保全站代码与 Monaco 编辑器秒开时基线对齐
+try {
+  applyCodeFontToDocument(getActiveCodeFont().id);
+} catch {
+  // 忽略异常
+}
 
 // 开发环境下便于全局调试与自动化巡检
 if (import.meta.env.DEV) {

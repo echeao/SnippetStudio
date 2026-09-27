@@ -8,7 +8,7 @@
  * ============================================================================
  */
 
-const CACHE_NAME = 'snippet-studio-cache-v1.2';
+const CACHE_NAME = 'snippet-studio-cache-v1.3';
 
 // 核心预缓存文件清单
 const PRECACHE_URLS = [
@@ -18,6 +18,8 @@ const PRECACHE_URLS = [
   '/pwa-192x192.png',
   '/pwa-512x512.png',
   '/manifest.webmanifest',
+  '/fonts/jetbrains-mono-regular.ttf',
+  '/fonts/maple-mono-regular.ttf',
 ];
 
 // 安装阶段：预缓存核心静态资产并立即接管
@@ -92,6 +94,7 @@ self.addEventListener('fetch', (event) => {
     url.pathname.endsWith('.css') ||
     url.pathname.endsWith('.svg') ||
     url.pathname.endsWith('.woff2') ||
+    url.pathname.endsWith('.ttf') ||
     url.pathname.endsWith('.png')
   ) {
     event.respondWith(

@@ -13,10 +13,13 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Snippet Studio Web</title>
-    <!-- 引入 Inter 与 JetBrains Mono 字体 -->
+    <!-- 预加载本地核心代码字体（首屏秒开，杜绝文字跳动） -->
+    <link rel="preload" href="/fonts/jetbrains-mono-regular.ttf" as="font" type="font/ttf" crossorigin />
+    <link rel="preload" href="/fonts/maple-mono-regular.ttf" as="font" type="font/ttf" crossorigin />
+    <!-- 引入 Inter 字体 -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
   </head>
   <body class="min-h-screen bg-background text-foreground antialiased">
     <div id="root"></div>

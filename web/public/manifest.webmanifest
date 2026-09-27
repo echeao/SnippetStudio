@@ -3,7 +3,11 @@
   "name": "SnippetStudio - 随想代码资产工作台",
   "short_name": "SnippetStudio",
   "description": "极速秒开、离线可用、多端协同的轻量级代码片段工作室",
-  "categories": ["developer", "productivity", "utilities"],
+  "categories": [
+    "developer",
+    "productivity",
+    "utilities"
+  ],
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -50,7 +54,7 @@
   ],
   "shortcuts": [
     {
-      "name": "⚡ 极速草稿 (Alt+N)",
+      "name": "极速草稿 (Alt+N)",
       "short_name": "极速草稿",
       "description": "焦点直达编辑器，无需前置起名即写即存",
       "url": "/?action=quick_draft",

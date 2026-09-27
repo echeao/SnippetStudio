@@ -28,6 +28,11 @@ import {
   isHtmlSnippet,
   isMarkdownSnippet,
 } from '@/utils/language';
+import {
+  getCodeFontById,
+  STORAGE_KEY_FONT_FAMILY,
+  STORAGE_KEY_FONT_LIGATURES,
+} from '@/types/font';
 import { toggleTaskAtLine } from '@/utils/markdownTaskHelper';
 import { detectLanguageFromCode, extractSnippetTitle } from '@/utils/detectLanguage';
 import HtmlPreview from './HtmlPreview';
@@ -124,18 +129,33 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
     };
   }, []);
 
-  // ── 实时读取与同步设置中心偏好配置 (Minimap, TabSize, WordWrap) ──
+  // ── 实时读取与同步设置中心偏好配置 (Minimap, TabSize, WordWrap, FontFamily, FontLigatures) ──
   const [editorPrefs, setEditorPrefs] = useState(() => {
     try {
       return {
         minimap: localStorage.getItem('snippet-studio-editor-minimap') === 'true',
         tabSize: Number(localStorage.getItem('snippet-studio-editor-tabsize')) || 2,
         wordWrap: (localStorage.getItem('snippet-studio-editor-wordwrap') as 'on' | 'off') || 'on',
+        fontFamily: localStorage.getItem(STORAGE_KEY_FONT_FAMILY) || 'JETBRAINS_MONO',
+        fontLigatures: localStorage.getItem(STORAGE_KEY_FONT_LIGATURES) !== 'false',
       };
     } catch {
-      return { minimap: false, tabSize: 2, wordWrap: 'on' as const };
+      return {
+        minimap: false,
+        tabSize: 2,
+        wordWrap: 'on' as const,
+        fontFamily: 'JETBRAINS_MONO',
+        fontLigatures: true,
+      };
     }
   });
+
+  const monacoRef = useRef<any>(null);
+  const editorRef = useRef<any>(null);
+
+  const activeFontOption = useMemo(() => {
+    return getCodeFontById(editorPrefs.fontFamily);
+  }, [editorPrefs.fontFamily]);
 
   useEffect(() => {
     const handlePrefsChange = () => {
@@ -144,12 +164,23 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
           minimap: localStorage.getItem('snippet-studio-editor-minimap') === 'true',
           tabSize: Number(localStorage.getItem('snippet-studio-editor-tabsize')) || 2,
           wordWrap: (localStorage.getItem('snippet-studio-editor-wordwrap') as 'on' | 'off') || 'on',
+          fontFamily: localStorage.getItem(STORAGE_KEY_FONT_FAMILY) || 'JETBRAINS_MONO',
+          fontLigatures: localStorage.getItem(STORAGE_KEY_FONT_LIGATURES) !== 'false',
         });
       } catch { /* 忽略 */ }
     };
     window.addEventListener('snippet-studio-editor-prefs-changed', handlePrefsChange);
     return () => window.removeEventListener('snippet-studio-editor-prefs-changed', handlePrefsChange);
   }, []);
+
+  // 字体配置变动时通知 Monaco 重新测量字形边界
+  useEffect(() => {
+    if (monacoRef.current) {
+      try {
+        monacoRef.current.editor.remeasureFonts();
+      } catch { /* 忽略度量异常 */ }
+    }
+  }, [editorPrefs.fontFamily]);
 
   /** 调节代码字号并持久化保存 */
   const handleFontSizeChange = (delta: number) => {
@@ -445,11 +476,24 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
           }
         }
       }}
+      onMount={(editor, monaco) => {
+        editorRef.current = editor;
+        monacoRef.current = monaco;
+        // 监听字体加载状态：一旦 Web 字体就绪立即重新测量，消除字符跳动与光标错位
+        if (typeof document !== 'undefined' && 'fonts' in document) {
+          document.fonts.ready.then(() => {
+            try {
+              monaco.editor.remeasureFonts();
+            } catch { /* 忽略度量异常 */ }
+          });
+        }
+      }}
       options={{
         minimap: { enabled: editorPrefs.minimap },
         fontSize: editorFontSize,
         lineHeight: Math.round(editorFontSize * 1.55),
-        fontFamily: 'var(--font-mono)',
+        fontFamily: activeFontOption.fontFamily,
+        fontLigatures: editorPrefs.fontLigatures,
         lineNumbers: 'on',
         roundedSelection: true,
         scrollBeyondLastLine: false,
