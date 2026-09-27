@@ -37,6 +37,7 @@ import { toggleTaskAtLine } from '@/utils/markdownTaskHelper';
 import { detectLanguageFromCode, extractSnippetTitle } from '@/utils/detectLanguage';
 import HtmlPreview from './HtmlPreview';
 import MarkdownPreview from './MarkdownPreview';
+import { TagPicker } from './TagPicker';
 import type { Snippet } from '@/types/snippet';
 
 interface SnippetEditorProps {
@@ -1018,21 +1019,16 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
             </div>
           )}
 
-          {/* 标签输入微胶囊 */}
-          <div className="inline-flex items-center h-7 px-2 rounded-lg text-xs bg-slate-100 dark:bg-[#161b22] hover:bg-slate-200/70 dark:hover:bg-[#1c2128] border border-slate-200/80 dark:border-[#30363d] text-slate-700 dark:text-[#8b949e] gap-1 transition-colors focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500/25 flex-1 min-w-[160px] max-w-md 2xl:max-w-lg">
-            <span className="text-slate-400 font-mono text-[0.7rem]">#</span>
-            <input
-              id="editor-tags"
-              type="text"
-              value={tags}
-              onChange={(e) => {
-                setTags(e.target.value);
-                setIsDirty(true);
-              }}
-              placeholder="标签（逗号分隔）"
-              className="w-full bg-transparent text-xs text-slate-800 dark:text-[#e6edf3] placeholder:text-slate-400 dark:placeholder:text-[#656d76] outline-none"
-            />
-          </div>
+          {/* 智能点选标签中心（无 Emoji，纯 SVG 矢量微图标与常用预设） */}
+          <TagPicker
+            tags={tags}
+            onChange={(nextTags) => {
+              setTags(nextTags);
+              setIsDirty(true);
+            }}
+            allSnippets={snippets}
+            className="flex-1 min-w-[180px]"
+          />
         </div>
       </div>
 
