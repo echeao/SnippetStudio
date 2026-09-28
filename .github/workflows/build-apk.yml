@@ -123,13 +123,18 @@ jobs:
           fi
 
       # 8. 归档与上传构建产物 (Artifacts)
+      # 存储配额优化策略：
+      # 1. 仅在非 Pull Request（如主分支 push 或手动触发）时上传临时构件，PR 构建仅作编译完整性校验，避免耗尽 Actions 存储配额。
+      # 2. 将临时 Artifact 保留周期设为 1 天（原 30 天），过期后 GitHub 自动销毁释放免费配额（500MB）。
+      # 3. 正式发布请通过推送版本标签 (v*) 触发 GitHub Release，Release 附件不占用 Actions 存储配额。
       - name: 上传 APK 构件 (Upload APK Artifacts)
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: SnippetStudio-APKs-${{ github.sha }}
           path: app/build/outputs/apk/**/*.apk
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 1
 
       # 9. 当推送版本标签 (Tag) 时，自动创建 GitHub Release
       - name: 自动发布 GitHub Release (Publish Release on Tag)
