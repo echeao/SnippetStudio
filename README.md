@@ -52,7 +52,7 @@ Snippet Studio 双端围绕 Git 远程仓库与开放标准文件体系，实现
 graph LR
     subgraph Mobile["📱 Android 移动端 (Xiaomi 17 HyperOS)"]
         M_UI["Compose 声明式 UI + Sora Editor"]
-        M_DB[("Room 本地事务数据库\n(Snippet & Snapshot)")]
+        M_DB[("Room 本地事务数据库<br/>(Snippet & Snapshot)")]
         M_AI["AI Copilot 智能伴写 (BYOK)"]
         M_Sync["GitSyncRepository (双向增量同步)"]
         M_UI --> M_DB
@@ -61,13 +61,13 @@ graph LR
     end
 
     subgraph Cloud["☁️ Git 远程私有资产库 (GitHub / GitLab / Gitee)"]
-        G_Repo[("snippets/ 纯文本与元数据\nsnippets_meta.json")]
+        G_Repo[("snippets/ 纯文本与元数据<br/>snippets_meta.json")]
     end
 
     subgraph Desktop["💻 Web & Desktop 伴侣端 (React 19 + Vite 8)"]
         D_Launcher["Windows 原生 0 黑框浮窗 (SnippetStudio.vbs)"]
         D_UI["HeroUI + Monaco Editor 工业级编辑器"]
-        D_IDB[("IndexedDB Local-First 存储\n(事务型离线数据库)")]
+        D_IDB[("IndexedDB Local-First 存储<br/>(事务型离线数据库)")]
         D_Queue["SyncQueueEngine (离线变更调度器)"]
         D_Vault["Local Vault (物理硬盘源码直通)"]
         D_Launcher --> D_UI
@@ -76,8 +76,8 @@ graph LR
         D_IDB <--> D_Vault
     end
 
-    M_Sync <=== "REST API 增量拉取 / 可视化冲突裁决" ===> G_Repo
-    D_Queue <=== "Octokit 增量推送 / 冲突分叉安全保护" ===> G_Repo
+    M_Sync <-->|REST API 增量拉取 / 可视化冲突裁决| G_Repo
+    D_Queue <-->|Octokit 增量推送 / 冲突分叉安全保护| G_Repo
 ```
 
 ### 2. 双端全景能力矩阵
