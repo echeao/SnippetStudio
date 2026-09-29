@@ -77,6 +77,10 @@ export default function SettingsSyncModal() {
   const unlinkLocalVault = useAppStore((s) => s.unlinkLocalVault);
   const toggleAutoLocalVault = useAppStore((s) => s.toggleAutoLocalVault);
   const logout = useAppStore((s) => s.logout);
+  const syncMode = useAppStore((s) => s.syncMode);
+  const setSyncMode = useAppStore((s) => s.setSyncMode);
+  const changes = useAppStore((s) => s.changes);
+  const openSourceControl = useAppStore((s) => s.openSourceControl);
 
   // ── Tab 导航与同步状态 ──
   const [activeTab, setActiveTab] = useState<TabKey>('git');
@@ -710,6 +714,77 @@ export default function SettingsSyncModal() {
                           )}
                         </div>
                       )}
+                    </div>
+
+                    {/* 云端同步策略分段控制器 (VSCode 模式 vs 自动同步) */}
+                    <div className="rounded-2xl border border-slate-200/80 dark:border-white/6 p-4 bg-slate-50/50 dark:bg-white/[0.02] flex flex-col gap-3">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <h4 className="text-xs font-bold text-slate-800 dark:text-[#e6edf3]">
+                            云端同步策略 (Sync Strategy)
+                          </h4>
+                          <p className="text-[0.7rem] text-slate-400 dark:text-[#8b949e] mt-0.5">
+                            决定保存代码片段时是立即自动提交推送，还是保留为本地变更由您手动审阅与提交
+                          </p>
+                        </div>
+                        {changes.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              closeSettingsModal();
+                              openSourceControl();
+                            }}
+                            className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-blue-500/10 text-blue-600 dark:text-[#58a6ff] hover:bg-blue-500/20 transition-colors cursor-pointer shrink-0"
+                          >
+                            查看未提交变更 ({changes.length}) →
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => setSyncMode('manual')}
+                          className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                            syncMode === 'manual'
+                              ? 'bg-blue-500/10 border-blue-500/40 text-blue-900 dark:text-blue-100 ring-1 ring-blue-500/25'
+                              : 'bg-white dark:bg-[#161b22] border-slate-200/80 dark:border-[#30363d] text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#21262d]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between mb-1">
+                            <span className="text-xs font-bold flex items-center gap-1.5">
+                              <GitBranch className="h-3.5 w-3.5 text-blue-500" />
+                              VSCode 模式 (手动提交)
+                            </span>
+                            <span className="text-[0.62rem] font-bold px-1.5 py-0.2 rounded bg-blue-500/15 text-blue-500">
+                              推荐
+                            </span>
+                          </div>
+                          <p className="text-[0.68rem] opacity-80 leading-relaxed">
+                            保存仅持久化本地 IndexedDB，生成未提交变更，可在源码管理面板查看行级 Diff 并手动推送到 GitHub。
+                          </p>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setSyncMode('auto')}
+                          className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                            syncMode === 'auto'
+                              ? 'bg-blue-500/10 border-blue-500/40 text-blue-900 dark:text-blue-100 ring-1 ring-blue-500/25'
+                              : 'bg-white dark:bg-[#161b22] border-slate-200/80 dark:border-[#30363d] text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#21262d]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between mb-1">
+                            <span className="text-xs font-bold flex items-center gap-1.5">
+                              <RefreshCw className="h-3.5 w-3.5 text-amber-500" />
+                              实时自动同步模式
+                            </span>
+                          </div>
+                          <p className="text-[0.68rem] opacity-80 leading-relaxed">
+                            编辑保存后延迟 2.5 秒自动提交推送至 GitHub 远端，适合习惯全托管后台自动同步的用户。
+                          </p>
+                        </button>
+                      </div>
                     </div>
 
                     {/* 凭据与分支配置修改抽屉 */}

@@ -398,7 +398,8 @@ export async function fetchAllSnippets(
  */
 export async function saveSnippet(
   config: RepoConfig,
-  snippet: Snippet
+  snippet: Snippet,
+  customMessage?: string
 ): Promise<string> {
   const octokit = createOctokit(config.token);
   // 安全加固：强制进行路径白名单消毒
@@ -454,9 +455,9 @@ export async function saveSnippet(
       owner: config.owner,
       repo: config.repo,
       path: cleanPath,
-      message: remoteSha
+      message: customMessage || (remoteSha
         ? `更新: ${snippet.title}`
-        : `新建: ${snippet.title}`,
+        : `新建: ${snippet.title}`),
       content: base64Content,
       branch: config.branch,
       ...(remoteSha ? { sha: remoteSha } : {}),
@@ -507,7 +508,8 @@ export async function saveSnippet(
  */
 export async function deleteSnippet(
   config: RepoConfig,
-  snippet: Snippet
+  snippet: Snippet,
+  customMessage?: string
 ): Promise<void> {
   const octokit = createOctokit(config.token);
   // 安全加固：强制进行路径白名单消毒
@@ -544,7 +546,7 @@ export async function deleteSnippet(
       owner: config.owner,
       repo: config.repo,
       path: cleanPath,
-      message: `删除: ${snippet.title}`,
+      message: customMessage || `删除: ${snippet.title}`,
       sha: remoteSha,
       branch: config.branch,
     });

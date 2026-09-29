@@ -15,6 +15,7 @@ import {
   Plus, Search, Star, LayoutGrid, List, RefreshCw,
   LogOut, Settings, Code2, Columns2, Terminal, Cloud,
   Zap, AlertTriangle, CloudOff, Monitor, ChevronDown,
+  GitBranch, Check,
 } from 'lucide-react';
 import { isRealGitSha } from '@/api/github';
 import { useAppStore } from '@/stores/appStore';
@@ -24,6 +25,8 @@ import SnippetList from '@/components/snippet/SnippetList';
 import SnippetEditor from '@/components/snippet/SnippetEditor';
 import SettingsSyncModal from '@/components/settings/SettingsSyncModal';
 import MoveToFolderModal from '@/components/snippet/MoveToFolderModal';
+import SourceControlDrawer from '@/components/sourcecontrol/SourceControlDrawer';
+import SnippetDiffModal from '@/components/sourcecontrol/SnippetDiffModal';
 import { resizeWindowTo2K } from '@/utils/windowSize';
 import FileTreeView from './FileTreeView';
 
@@ -63,6 +66,8 @@ export default function AppLayout() {
   const clearError = useAppStore((s) => s.clearError);
   const openSettingsModal = useAppStore((s) => s.openSettingsModal);
   const localVaultFolderName = useAppStore((s) => s.localVaultFolderName);
+  const changes = useAppStore((s) => s.changes);
+  const openSourceControl = useAppStore((s) => s.openSourceControl);
 
   // 统计当前未同步上远端的本地草稿数量
   const unsyncedCount = useMemo(() => {
@@ -98,18 +103,27 @@ export default function AppLayout() {
     }
   }, [uiScale]);
 
-  // ── 全局快捷键监听：Alt + N 瞬时唤起极速草稿 ──
+  // ── 全局快捷键监听：Alt + N 唤起草稿 / Ctrl + Shift + G 唤起源码管理 ──
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      // 唤起极速草稿 (Alt + N 或 Ctrl + Shift + N)
       if ((e.altKey && (e.key === 'n' || e.key === 'N')) ||
           ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'n' || e.key === 'N'))) {
         e.preventDefault();
         createDraftSnippet();
+        return;
+      }
+
+      // 唤起 VSCode 风格源码管理面板 (Ctrl + Shift + G / Cmd + Shift + G)
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'g' || e.key === 'G')) {
+        e.preventDefault();
+        openSourceControl();
+        return;
       }
     };
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [createDraftSnippet]);
+  }, [createDraftSnippet, openSourceControl]);
 
   // ── 左侧边栏宽度与跨界平滑拖拽管理 ──
   /** 针对 2560*1440 核心优化视口与 4K 高分屏自适应推断黄金边栏宽度 */
@@ -370,6 +384,24 @@ export default function AppLayout() {
             <Chip size="sm" variant="flat" className="ml-auto text-[0.7rem] font-tabular bg-slate-200/70 dark:bg-white/[0.08] text-slate-700 dark:text-slate-300 font-semibold">
               {starredCount}
             </Chip>
+          </button>
+
+          {/* VSCode 源代码管理 (Source Control) 专属入口 */}
+          <button
+            type="button"
+            className="crystal-press flex items-center gap-2 rounded-xl px-3 py-2 text-left text-sm transition-all cursor-pointer text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] font-medium"
+            onClick={openSourceControl}
+            title="打开源代码管理面板：查看变更差异与手动提交推送"
+          >
+            <GitBranch className="h-4 w-4 shrink-0 text-blue-500 dark:text-[#58a6ff]" />
+            <span>源代码管理</span>
+            {changes.length > 0 ? (
+              <Chip size="sm" variant="flat" className="ml-auto text-[0.7rem] font-tabular bg-blue-500/15 text-blue-600 dark:text-[#58a6ff] font-bold border border-blue-500/30">
+                {changes.length}
+              </Chip>
+            ) : (
+              <Check className="h-3.5 w-3.5 ml-auto text-emerald-500/80 shrink-0" />
+            )}
           </button>
         </nav>
 
@@ -704,19 +736,17 @@ export default function AppLayout() {
               </DropdownMenu>
             </Dropdown>
 
-            {/* 静默同步状态指示微胶囊 */}
+            {/* 源代码管理与同步状态微胶囊 (VSCode Source Control 触发器) */}
             <Tooltip content={
-              syncStatus === 'syncing' ? `正在后台静默同步 (${pendingMutationCount} 个待推送任务)` :
+              changes.length > 0 ? `工作区有 ${changes.length} 项未提交变更，点击打开源码管理面板查看 Diff 并提交` :
+              syncStatus === 'syncing' ? `正在后台静默对账同步中...` :
               syncStatus === 'offline' ? '当前处于离线模式，变更已安全暂存本地 IndexedDB' :
-              syncStatus === 'error' ? `网络同步重试中 (${pendingMutationCount} 项)，点击立即重试` :
-              isAuthenticated ? '本地优先架构 · 已与 GitHub 云端实时同步' : '本地优先模式 · 数据已安全持久化于本地 IndexedDB'
+              syncStatus === 'error' ? `网络同步重试中 (${pendingMutationCount} 项)，点击立即查看` :
+              isAuthenticated ? '工作区与 GitHub 云端已同步，点击查看源码管理' : '本地优先模式 · 数据已安全持久化于本地 IndexedDB'
             }>
               <button
                 type="button"
-                onClick={() => {
-                  if (isAuthenticated) triggerManualSync();
-                  else openSettingsModal();
-                }}
+                onClick={openSourceControl}
                 className="crystal-press flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 dark:bg-[#161b22] hover:bg-slate-200/70 dark:hover:bg-[#21262d] border border-slate-200/80 dark:border-[#30363d] transition-colors cursor-pointer"
               >
                 {syncStatus === 'syncing' ? (
@@ -725,7 +755,12 @@ export default function AppLayout() {
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
                       <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
                     </span>
-                    <span className="text-[0.7rem] text-amber-600 dark:text-amber-400 font-semibold">同步中{pendingMutationCount > 0 ? ` (${pendingMutationCount})` : ''}</span>
+                    <span className="text-[0.7rem] text-amber-600 dark:text-amber-400 font-semibold">同步中</span>
+                  </>
+                ) : changes.length > 0 ? (
+                  <>
+                    <GitBranch className="h-3.5 w-3.5 text-blue-500 dark:text-[#58a6ff]" />
+                    <span className="text-[0.7rem] text-blue-600 dark:text-[#58a6ff] font-bold">待提交 ({changes.length})</span>
                   </>
                 ) : syncStatus === 'offline' ? (
                   <>
@@ -940,6 +975,12 @@ export default function AppLayout() {
 
       {/* ── 文件夹归档与移动模态框 ── */}
       <MoveToFolderModal />
+
+      {/* ── VSCode 风格源代码管理侧滑抽屉 ── */}
+      <SourceControlDrawer />
+
+      {/* ── Monaco 原生代码片段 Diff 对比弹窗 ── */}
+      <SnippetDiffModal />
     </div>
   );
 }

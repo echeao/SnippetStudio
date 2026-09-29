@@ -33,6 +33,8 @@ export interface ConflictEvent {
 type StatusListener = (status: SyncEngineStatus, pendingCount: number) => void;
 type ConflictListener = (event: ConflictEvent) => void;
 
+export const STORAGE_KEY_SYNC_MODE = 'snippet-studio-sync-mode';
+
 class SyncQueueEngine {
   private currentStatus: SyncEngineStatus = 'idle';
   private debounceTimer: number | null = null;
@@ -40,18 +42,34 @@ class SyncQueueEngine {
   private statusListeners: Set<StatusListener> = new Set();
   private conflictListeners: Set<ConflictListener> = new Set();
 
+  /** 
+   * 是否开启自动后台提交同步（默认 false 遵循 VSCode 源码管理手动提交模式）
+   * 开启时：保存后 2.5s 自动向 GitHub 提交推送；
+   * 关闭时：本地保存仅安全暂存入队，由用户在源码管理面板查看 Diff 并手动提交。
+   */
+  private isAutoSyncEnabled: boolean = (() => {
+    try {
+      return localStorage.getItem(STORAGE_KEY_SYNC_MODE) === 'auto';
+    } catch {
+      return false;
+    }
+  })();
+
   /** 获取仓库配置与元数据引用的代理函数，由 store 挂载 */
   private getRepoConfig: (() => RepoConfig | null) | null = null;
   private getMetaIndex: (() => SnippetMetaIndex | null) | null = null;
   private onSnippetUpdatedLocally: ((snippet: Snippet) => void) | null = null;
+  private onSnippetDeletedLocally: ((path: string) => void) | null = null;
 
   constructor() {
     if (typeof window !== 'undefined') {
       // 监听网络连接状态变动
       window.addEventListener('online', () => {
-        console.info('[SyncEngine] 网络已恢复，准备调度静默同步');
+        console.info('[SyncEngine] 网络已恢复');
         this.updateStatus('idle');
-        this.scheduleSync(800);
+        if (this.isAutoSyncEnabled) {
+          this.scheduleSync(800);
+        }
       });
 
       window.addEventListener('offline', () => {
@@ -59,9 +77,9 @@ class SyncQueueEngine {
         this.updateStatus('offline');
       });
 
-      // 页面从后台切回前台时，自动触发一次空闲对账同步
+      // 页面从后台切回前台时，仅在自动模式下触发空闲对账
       document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible' && navigator.onLine) {
+        if (document.visibilityState === 'visible' && navigator.onLine && this.isAutoSyncEnabled) {
           this.scheduleSync(1200);
         }
       });
@@ -74,11 +92,13 @@ class SyncQueueEngine {
   public bindContext(
     getRepoConfig: () => RepoConfig | null,
     getMetaIndex: () => SnippetMetaIndex | null,
-    onSnippetUpdatedLocally: (snippet: Snippet) => void
+    onSnippetUpdatedLocally: (snippet: Snippet) => void,
+    onSnippetDeletedLocally?: (path: string) => void
   ) {
     this.getRepoConfig = getRepoConfig;
     this.getMetaIndex = getMetaIndex;
     this.onSnippetUpdatedLocally = onSnippetUpdatedLocally;
+    this.onSnippetDeletedLocally = onSnippetDeletedLocally || null;
   }
 
   /**
@@ -119,12 +139,17 @@ class SyncQueueEngine {
   }
 
   /**
-   * 将修改推入离线变更队列，并自动触发防抖调度
+   * 将修改推入离线变更队列，自动执行同路径任务幂等合并并根据模式调度
+   * @param action 操作类型
+   * @param path 目标片段相对路径
+   * @param snippet 代码片段实体
+   * @param commitMessage 可选的自定义提交说明
    */
   public async enqueue(
     action: 'create' | 'update' | 'delete',
     path: string,
-    snippet?: Snippet
+    snippet?: Snippet,
+    commitMessage?: string
   ): Promise<void> {
     // 过滤掉本地 fake sha，杜绝将非 Git SHA 压入任务表
     const safeSnippet = snippet
@@ -134,25 +159,79 @@ class SyncQueueEngine {
         }
       : undefined;
 
-    const task: MutationTask = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      action,
-      path,
-      snippet: safeSnippet,
-      timestamp: Date.now(),
-      retryCount: 0,
-      status: 'pending',
-    };
+    // 🛡️ 核心加固：任务路径级幂等折叠合并 (Task Upsert by Path)
+    // 彻底解决用户连续按保存堆积多条任务、提交时因旧 SHA 导致自伤性 409 冲突的致命缺陷
+    const existingTasks = await getAllMutationsFromDB();
+    const existing = existingTasks.find((t) => t.path === path && t.status === 'pending');
 
-    // 1. 持久化至 IndexedDB 队列
-    await putMutationToDB(task);
+    if (existing) {
+      if (action === 'delete') {
+        if (existing.action === 'create') {
+          // 本地新建且从未同步上云的代码：本地删除后直接移除队列任务，无需再向云端发送冗余 delete 请求
+          await deleteMutationFromDB(existing.id);
+          const count = await this.getPendingCount();
+          this.notifyStatus(this.currentStatus, count);
+          return;
+        }
+        existing.action = 'delete';
+        existing.snippet = safeSnippet;
+        existing.timestamp = Date.now();
+        if (commitMessage) existing.commitMessage = commitMessage;
+        await putMutationToDB(existing);
+      } else {
+        // update 或 create：原地合并更新内容与时间戳
+        existing.snippet = safeSnippet;
+        existing.timestamp = Date.now();
+        if (commitMessage) existing.commitMessage = commitMessage;
+        await putMutationToDB(existing);
+      }
+    } else {
+      const task: MutationTask = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        action,
+        path,
+        snippet: safeSnippet,
+        timestamp: Date.now(),
+        retryCount: 0,
+        status: 'pending',
+        commitMessage,
+      };
+      await putMutationToDB(task);
+    }
 
     // 2. 刷新待同步计数并调度
     const count = await this.getPendingCount();
     this.notifyStatus(this.currentStatus, count);
 
-    // 3. 防抖触发消费（2.5 秒空闲防抖，让用户连续输入完毕后再请求）
-    this.scheduleSync(2500);
+    // 3. 仅在自动同步模式下触发消费（2.5 秒空闲防抖）；手动模式下仅排队记录，等待用户在源码管理面板提交
+    if (this.isAutoSyncEnabled) {
+      this.scheduleSync(2500);
+    }
+  }
+
+  /**
+   * 查询当前是否处于自动后台同步模式
+   */
+  public isAutoSync(): boolean {
+    return this.isAutoSyncEnabled;
+  }
+
+  /**
+   * 动态切换自动同步模式 / 手动 VSCode 提交模式
+   * @param enabled 是否开启自动提交
+   */
+  public setAutoSync(enabled: boolean): void {
+    this.isAutoSyncEnabled = enabled;
+    try {
+      localStorage.setItem(STORAGE_KEY_SYNC_MODE, enabled ? 'auto' : 'manual');
+    } catch { /* 忽略 */ }
+
+    if (enabled) {
+      this.scheduleSync(1000);
+    } else if (this.debounceTimer) {
+      window.clearTimeout(this.debounceTimer);
+      this.debounceTimer = null;
+    }
   }
 
   /**
@@ -177,20 +256,21 @@ class SyncQueueEngine {
   }
 
   /**
-   * 立即触发消费队列（供手动同步按钮或重要断点调用）
+   * 立即触发消费队列（供手动同步按钮、源码管理提交或重要断点调用）
+   * @param defaultCommitMessage 可选的全局默认提交说明
    */
-  public async triggerImmediateSync(): Promise<void> {
+  public async triggerImmediateSync(defaultCommitMessage?: string): Promise<void> {
     if (this.debounceTimer) {
       window.clearTimeout(this.debounceTimer);
       this.debounceTimer = null;
     }
-    return this.processQueue();
+    return this.processQueue(defaultCommitMessage);
   }
 
   /**
-   * 重试所有存在异常或失败的任务（供用户在设置界面点击一键重试）
+   * 将所有失败或存在异常的任务重置为 pending 状态（纯状态重置，不抢占触发同步）
    */
-  public async retryFailedMutations(): Promise<void> {
+  public async resetFailedTasks(): Promise<void> {
     const tasks = await getAllMutationsFromDB();
     for (const t of tasks) {
       if (t.status === 'failed' || Boolean(t.lastError) || (t.retryCount || 0) > 0) {
@@ -203,7 +283,15 @@ class SyncQueueEngine {
         await putMutationToDB(t);
       }
     }
-    return this.triggerImmediateSync();
+  }
+
+  /**
+   * 重试所有存在异常或失败的任务（供用户在设置界面点击一键重试）
+   * @param defaultCommitMessage 可选的全局默认提交说明
+   */
+  public async retryFailedMutations(defaultCommitMessage?: string): Promise<void> {
+    await this.resetFailedTasks();
+    return this.triggerImmediateSync(defaultCommitMessage);
   }
 
   /**
@@ -231,7 +319,7 @@ class SyncQueueEngine {
   /**
    * 逐个处理待同步的变更任务
    */
-  private async processQueue(): Promise<void> {
+  private async processQueue(defaultCommitMessage?: string): Promise<void> {
     if (this.isProcessing) return;
     if (typeof window !== 'undefined' && !navigator.onLine) {
       this.updateStatus('offline');
@@ -278,7 +366,8 @@ class SyncQueueEngine {
         try {
           if (task.action === 'create' || task.action === 'update') {
             if (task.snippet) {
-              const newSha = await saveSnippet(repoConfig, task.snippet);
+              const commitMsg = task.commitMessage || defaultCommitMessage;
+              const newSha = await saveSnippet(repoConfig, task.snippet, commitMsg);
               // 同步成功后，用远端最新真实 SHA 回写本地 IndexedDB 与内存
               const updatedSnippet = { ...task.snippet, sha: newSha, updatedAt: Date.now() };
               await putSnippetToDB(updatedSnippet);
@@ -288,7 +377,11 @@ class SyncQueueEngine {
             }
           } else if (task.action === 'delete') {
             if (task.snippet) {
-              await deleteSnippet(repoConfig, task.snippet);
+              const commitMsg = task.commitMessage || defaultCommitMessage;
+              await deleteSnippet(repoConfig, task.snippet, commitMsg);
+              if (this.onSnippetDeletedLocally) {
+                this.onSnippetDeletedLocally(task.path);
+              }
             }
           }
 

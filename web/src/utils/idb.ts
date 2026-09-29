@@ -37,6 +37,8 @@ export interface MutationTask {
   status: 'pending' | 'syncing' | 'failed';
   /** 最近一次失败的错误原因 */
   lastError?: string;
+  /** 用户在源码管理面板指定的自定义 Commit Message 说明 */
+  commitMessage?: string;
 }
 
 let dbInstancePromise: Promise<IDBDatabase> | null = null;

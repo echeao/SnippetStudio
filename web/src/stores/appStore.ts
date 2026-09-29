@@ -36,9 +36,14 @@ import {
 } from '@/utils/idb';
 import {
   syncQueueEngine,
+  STORAGE_KEY_SYNC_MODE,
   type SyncEngineStatus,
   type ConflictEvent,
 } from '@/utils/syncQueue';
+import {
+  computeSnippetChanges,
+  type SnippetChange,
+} from '@/utils/changeDetector';
 
 /** localStorage 辅助配置键名 */
 const STORAGE_KEY_CONFIG = 'snippet-studio-repo-config';
@@ -191,6 +196,14 @@ export interface AppStore {
   pendingMutationCount: number;
   activeConflict: ConflictEvent | null;
 
+  // ── VSCode 源码管理 (Source Control) 状态体系 ──
+  syncMode: 'manual' | 'auto';
+  remoteBaselines: Record<string, Snippet>;
+  changes: SnippetChange[];
+  isSourceControlOpen: boolean;
+  activeDiffChange: SnippetChange | null;
+  isCommitting: boolean;
+
   // ── UI 状态 ──
   selectedSnippet: Snippet | null;
   isLoading: boolean;
@@ -210,7 +223,7 @@ export interface AppStore {
   login: (token: string, owner: string, repo: string, branch?: string) => Promise<void>;
   logout: () => void;
   updateRepoConfig: (config: RepoConfig) => Promise<void>;
-  loadSnippets: () => Promise<void>;
+  loadSnippets: (options?: { silent?: boolean }) => Promise<void>;
   saveSnippet: (snippet: Snippet, oldPath?: string) => Promise<void>;
   deleteSnippet: (snippet: Snippet) => Promise<void>;
   toggleStar: (snippet: Snippet) => Promise<void>;
@@ -224,6 +237,17 @@ export interface AppStore {
   closeEditor: () => void;
   openSettingsModal: () => void;
   closeSettingsModal: () => void;
+
+  // 源码管理与差异比对动作
+  setSyncMode: (mode: 'manual' | 'auto') => void;
+  openSourceControl: () => void;
+  closeSourceControl: () => void;
+  openDiffModal: (change: SnippetChange) => void;
+  closeDiffModal: () => void;
+  commitAndPushChanges: (commitMessage?: string) => Promise<void>;
+  discardChange: (change: SnippetChange) => Promise<void>;
+  discardAllChanges: () => Promise<void>;
+
   setLocalVault: (handle: FileSystemDirectoryHandle | null, name: string | null) => void;
   unlinkLocalVault: () => void;
   toggleAutoLocalVault: () => void;
@@ -276,6 +300,20 @@ export const useAppStore = create<AppStore>((set, get) => ({
   syncStatus: 'idle',
   pendingMutationCount: 0,
   activeConflict: null,
+
+  // ── VSCode 源码管理初始状态 ──
+  syncMode: (() => {
+    try {
+      return (localStorage.getItem(STORAGE_KEY_SYNC_MODE) as 'manual' | 'auto') || 'manual';
+    } catch {
+      return 'manual';
+    }
+  })(),
+  remoteBaselines: {},
+  changes: [],
+  isSourceControlOpen: false,
+  activeDiffChange: null,
+  isCommitting: false,
 
   selectedSnippet: null,
   isLoading: false,
@@ -359,16 +397,31 @@ export const useAppStore = create<AppStore>((set, get) => ({
       isCreating: false,
       isSettingsModalOpen: false,
       error: null,
+      changes: [],
+      remoteBaselines: {},
+      isSourceControlOpen: false,
+      activeDiffChange: null,
     });
   },
 
-  loadSnippets: async () => {
+  loadSnippets: async (options) => {
     const { repoConfig } = get();
     if (!repoConfig) return;
 
-    set({ isLoading: true, error: null });
+    const silent = options?.silent ?? false;
+    if (!silent) {
+      set({ isLoading: true, error: null });
+    }
+
     try {
       const { snippets: remoteSnippets, metaIndex } = await fetchAllSnippets(repoConfig);
+
+      // 建立远端基准快照字典并持久化存储，供 VSCode 变更检测与 Diff 对比使用
+      const baselineMap: Record<string, Snippet> = {};
+      for (const rs of remoteSnippets) {
+        baselineMap[rs.path] = rs;
+      }
+      await setMetaToDB('remoteBaselines', baselineMap);
 
       // 1. 读取本地当前全部存量代码片段与待处理任务队列
       const localSnippets = await getAllSnippetsFromDB();
@@ -473,6 +526,9 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
       const isSelectedDeleted = activeSelected && pathsToDeleteLocally.includes(activeSelected.path);
 
+      // 重新推导当前工作区相对于最新远端基准的变更列表
+      const latestChanges = computeSnippetChanges(finalSnippets, baselineMap);
+
       set({
         snippets: finalSnippets,
         selectedSnippet: isSelectedDeleted ? null : get().selectedSnippet,
@@ -480,10 +536,16 @@ export const useAppStore = create<AppStore>((set, get) => ({
         metaIndex,
         lastSyncTime: syncTime,
         isLoading: false,
+        remoteBaselines: baselineMap,
+        changes: latestChanges,
       });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : '拉取远程片段失败';
-      set({ isLoading: false, error: message });
+      if (!silent) {
+        set({ isLoading: false, error: message });
+      } else {
+        console.warn('[Sync] 后台静默拉取远端暂缓，继续使用本地 IndexedDB 缓存数据:', message);
+      }
     }
   },
 
@@ -556,12 +618,16 @@ export const useAppStore = create<AppStore>((set, get) => ({
         // 异步更新 IndexedDB 索引
         setMetaToDB('metaIndex', newMeta).catch(console.error);
 
+        // 重新推导未提交变更（受仓库连接状态守卫）
+        const newChanges = computeSnippetChanges(newSnippets, state.remoteBaselines, Boolean(state.repoConfig));
+
         return {
           snippets: newSnippets,
           metaIndex: newMeta,
           selectedSnippet: updatedSnippet,
           isSaving: false,
           isCreating: false,
+          changes: newChanges,
         };
       });
     } catch (error: unknown) {
@@ -600,12 +666,15 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
         setMetaToDB('metaIndex', newMeta).catch(console.error);
 
+        const newChanges = computeSnippetChanges(newSnippets, state.remoteBaselines, Boolean(state.repoConfig));
+
         return {
           snippets: newSnippets,
           metaIndex: newMeta,
           selectedSnippet: null,
           isEditorOpen: false,
           isLoading: false,
+          changes: newChanges,
         };
       });
     } catch (error: unknown) {
@@ -891,8 +960,13 @@ export const useAppStore = create<AppStore>((set, get) => ({
   discardLocalSnippet: async (snippet) => {
     set({ isLoading: true, error: null });
     try {
+      const { localVaultHandle, isAutoLocalVaultEnabled } = get();
       await deleteSnippetFromDB(snippet.path);
       await deleteMutationsByPath(snippet.path);
+
+      if (localVaultHandle && isAutoLocalVaultEnabled) {
+        deleteSnippetFromLocalVault(localVaultHandle, snippet).catch(console.warn);
+      }
 
       set((state) => {
         const newSnippets = state.snippets.filter((s) => s.path !== snippet.path);
@@ -904,16 +978,253 @@ export const useAppStore = create<AppStore>((set, get) => ({
         };
         setMetaToDB('metaIndex', newMeta).catch(console.warn);
 
+        const newChanges = computeSnippetChanges(newSnippets, state.remoteBaselines, Boolean(state.repoConfig));
+
         return {
           snippets: newSnippets,
           metaIndex: newMeta,
+          changes: newChanges,
           selectedSnippet: state.selectedSnippet?.path === snippet.path ? null : state.selectedSnippet,
           isEditorOpen: state.selectedSnippet?.path === snippet.path ? false : state.isEditorOpen,
+          activeDiffChange: state.activeDiffChange?.path === snippet.path ? null : state.activeDiffChange,
           isLoading: false,
         };
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : '清理本地草稿失败';
+      set({ isLoading: false, error: msg });
+      throw err;
+    }
+  },
+
+  // ── VSCode 源码管理与差异比对动作实现 ──
+  setSyncMode: (mode: 'manual' | 'auto') => {
+    syncQueueEngine.setAutoSync(mode === 'auto');
+    set({ syncMode: mode });
+  },
+
+  openSourceControl: () => set({ isSourceControlOpen: true }),
+  closeSourceControl: () => set({ isSourceControlOpen: false }),
+
+  openDiffModal: (change: SnippetChange) => set({ activeDiffChange: change }),
+  closeDiffModal: () => set({ activeDiffChange: null }),
+
+  commitAndPushChanges: async (commitMessage?: string) => {
+    const { repoConfig } = get();
+    if (!repoConfig) return;
+    set({ isCommitting: true, error: null });
+    try {
+      // 1. 检查是否有未进入队列的本地新建草稿，安全压入离线变更队列并附带自定义提交说明
+      const currentChanges = get().changes;
+      for (const ch of currentChanges) {
+        if (ch.type === 'added' && ch.localSnippet) {
+          await syncQueueEngine.enqueue('update', ch.path, ch.localSnippet, commitMessage);
+        }
+      }
+
+      // 2. 将之前可能失败的任务恢复为 pending 状态，并单一触发即时同步，确保提交说明直达 GitHub API
+      await syncQueueEngine.resetFailedTasks();
+      await syncQueueEngine.triggerImmediateSync(commitMessage);
+
+      // 3. 静默重新对账拉取远端最新快照，并自动关闭已提交的比对视窗
+      await get().loadSnippets({ silent: true });
+      set({ isCommitting: false, activeDiffChange: null });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '提交并同步至 GitHub 失败';
+      set({ isCommitting: false, error: msg });
+      throw err;
+    }
+  },
+
+  discardChange: async (change: SnippetChange) => {
+    set({ isLoading: true, error: null });
+    try {
+      const { localVaultHandle, isAutoLocalVaultEnabled } = get();
+
+      if (change.type === 'added') {
+        // 新增草稿：直接本地删除并清理队列
+        await deleteSnippetFromDB(change.path);
+        await deleteMutationsByPath(change.path);
+        if (localVaultHandle && isAutoLocalVaultEnabled && change.localSnippet) {
+          deleteSnippetFromLocalVault(localVaultHandle, change.localSnippet).catch(console.warn);
+        }
+        set((state) => {
+          const newSnippets = state.snippets.filter((s) => s.path !== change.path);
+          const newMetaSnippets = { ...(state.metaIndex?.snippets || {}) };
+          delete newMetaSnippets[change.path];
+          const newMeta: SnippetMetaIndex = {
+            version: 1,
+            snippets: newMetaSnippets,
+          };
+          setMetaToDB('metaIndex', newMeta).catch(console.warn);
+
+          const newChanges = computeSnippetChanges(newSnippets, state.remoteBaselines, Boolean(state.repoConfig));
+          return {
+            snippets: newSnippets,
+            metaIndex: newMeta,
+            changes: newChanges,
+            selectedSnippet: state.selectedSnippet?.path === change.path ? null : state.selectedSnippet,
+            isEditorOpen: state.selectedSnippet?.path === change.path ? false : state.isEditorOpen,
+            activeDiffChange: state.activeDiffChange?.path === change.path ? null : state.activeDiffChange,
+            isLoading: false,
+          };
+        });
+      } else if (change.type === 'modified' && change.baselineSnippet) {
+        // 修改的文件：使用基准快照版本回滚覆盖本地，并同步还原元数据索引
+        await putSnippetToDB(change.baselineSnippet);
+        await deleteMutationsByPath(change.path);
+        if (localVaultHandle && isAutoLocalVaultEnabled) {
+          writeSnippetToLocalVault(localVaultHandle, change.baselineSnippet).catch(console.warn);
+        }
+        set((state) => {
+          const newSnippets = state.snippets.map((s) => (s.path === change.path ? change.baselineSnippet! : s));
+          const newMetaSnippets = {
+            ...(state.metaIndex?.snippets || {}),
+            [change.path]: {
+              starred: Boolean(change.baselineSnippet?.starred),
+              tags: change.baselineSnippet?.tags || '',
+              createdAt: change.baselineSnippet?.createdAt || Date.now(),
+              updatedAt: change.baselineSnippet?.updatedAt || Date.now(),
+            },
+          };
+          const newMeta: SnippetMetaIndex = { version: 1, snippets: newMetaSnippets };
+          setMetaToDB('metaIndex', newMeta).catch(console.warn);
+
+          const newChanges = computeSnippetChanges(newSnippets, state.remoteBaselines, Boolean(state.repoConfig));
+          return {
+            snippets: newSnippets,
+            metaIndex: newMeta,
+            changes: newChanges,
+            selectedSnippet: state.selectedSnippet?.path === change.path ? change.baselineSnippet : state.selectedSnippet,
+            activeDiffChange: state.activeDiffChange?.path === change.path ? null : state.activeDiffChange,
+            isLoading: false,
+          };
+        });
+      } else if (change.type === 'deleted' && change.baselineSnippet) {
+        // 删除的文件：重新恢复放回本地，并核心恢复元数据索引（星标、标签），保障跨端数据不丢失
+        await putSnippetToDB(change.baselineSnippet);
+        await deleteMutationsByPath(change.path);
+        if (localVaultHandle && isAutoLocalVaultEnabled) {
+          writeSnippetToLocalVault(localVaultHandle, change.baselineSnippet).catch(console.warn);
+        }
+        set((state) => {
+          const newSnippets = [change.baselineSnippet!, ...state.snippets];
+          const newMetaSnippets = {
+            ...(state.metaIndex?.snippets || {}),
+            [change.path]: {
+              starred: Boolean(change.baselineSnippet?.starred),
+              tags: change.baselineSnippet?.tags || '',
+              createdAt: change.baselineSnippet?.createdAt || Date.now(),
+              updatedAt: change.baselineSnippet?.updatedAt || Date.now(),
+            },
+          };
+          const newMeta: SnippetMetaIndex = { version: 1, snippets: newMetaSnippets };
+          setMetaToDB('metaIndex', newMeta).catch(console.warn);
+
+          const newChanges = computeSnippetChanges(newSnippets, state.remoteBaselines, Boolean(state.repoConfig));
+          return {
+            snippets: newSnippets,
+            metaIndex: newMeta,
+            changes: newChanges,
+            activeDiffChange: state.activeDiffChange?.path === change.path ? null : state.activeDiffChange,
+            isLoading: false,
+          };
+        });
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '放弃变更失败';
+      set({ isLoading: false, error: msg });
+      throw err;
+    }
+  },
+
+  discardAllChanges: async () => {
+    const currentChanges = [...get().changes];
+    if (currentChanges.length === 0) return;
+
+    set({ isLoading: true, error: null });
+    try {
+      const { localVaultHandle, isAutoLocalVaultEnabled } = get();
+      const currentSnippets = [...get().snippets];
+      const snippetMap = new Map(currentSnippets.map((s) => [s.path, s]));
+      const currentMeta = get().metaIndex || { version: 1, snippets: {} };
+      const newMetaSnippets = { ...currentMeta.snippets };
+
+      // 1. 批量安全回滚/删除底层 IndexedDB 与任务队列记录
+      for (const ch of currentChanges) {
+        if (ch.type === 'added') {
+          await deleteSnippetFromDB(ch.path);
+          await deleteMutationsByPath(ch.path);
+          snippetMap.delete(ch.path);
+          delete newMetaSnippets[ch.path];
+          if (localVaultHandle && isAutoLocalVaultEnabled && ch.localSnippet) {
+            deleteSnippetFromLocalVault(localVaultHandle, ch.localSnippet).catch(console.warn);
+          }
+        } else if (ch.type === 'modified' && ch.baselineSnippet) {
+          await putSnippetToDB(ch.baselineSnippet);
+          await deleteMutationsByPath(ch.path);
+          snippetMap.set(ch.path, ch.baselineSnippet);
+          newMetaSnippets[ch.path] = {
+            starred: Boolean(ch.baselineSnippet.starred),
+            tags: ch.baselineSnippet.tags || '',
+            createdAt: ch.baselineSnippet.createdAt || Date.now(),
+            updatedAt: ch.baselineSnippet.updatedAt || Date.now(),
+          };
+          if (localVaultHandle && isAutoLocalVaultEnabled) {
+            writeSnippetToLocalVault(localVaultHandle, ch.baselineSnippet).catch(console.warn);
+          }
+        } else if (ch.type === 'deleted' && ch.baselineSnippet) {
+          await putSnippetToDB(ch.baselineSnippet);
+          await deleteMutationsByPath(ch.path);
+          snippetMap.set(ch.path, ch.baselineSnippet);
+          newMetaSnippets[ch.path] = {
+            starred: Boolean(ch.baselineSnippet.starred),
+            tags: ch.baselineSnippet.tags || '',
+            createdAt: ch.baselineSnippet.createdAt || Date.now(),
+            updatedAt: ch.baselineSnippet.updatedAt || Date.now(),
+          };
+          if (localVaultHandle && isAutoLocalVaultEnabled) {
+            writeSnippetToLocalVault(localVaultHandle, ch.baselineSnippet).catch(console.warn);
+          }
+        }
+      }
+
+      // 2. 批量构建最终片段与元数据索引并落盘
+      const finalSnippets = Array.from(snippetMap.values());
+      finalSnippets.sort((a, b) => b.updatedAt - a.updatedAt);
+      const newMeta: SnippetMetaIndex = { version: 1, snippets: newMetaSnippets };
+      await setMetaToDB('metaIndex', newMeta);
+
+      // 3. 一次性重算变更清单并单次更新全局状态，彻底消除界面连续闪烁
+      const isConnected = Boolean(get().repoConfig);
+      const newChanges = computeSnippetChanges(finalSnippets, get().remoteBaselines, isConnected);
+
+      // 4. 针对当前激活片段执行联动对账，确保全部放弃后编辑器视窗同步刷新且不残留已删除草稿
+      let newSelectedSnippet = get().selectedSnippet;
+      let newIsEditorOpen = get().isEditorOpen;
+      if (newSelectedSnippet) {
+        const found = snippetMap.get(newSelectedSnippet.path);
+        if (found) {
+          // 若片段仍在（已回滚覆盖为基准版本），更新引用为最新对象
+          newSelectedSnippet = found;
+        } else {
+          // 若片段已被丢弃删除（如 added 草稿），安全置空并关闭编辑器视窗
+          newSelectedSnippet = null;
+          newIsEditorOpen = false;
+        }
+      }
+
+      set({
+        snippets: finalSnippets,
+        metaIndex: newMeta,
+        changes: newChanges,
+        selectedSnippet: newSelectedSnippet,
+        isEditorOpen: newIsEditorOpen,
+        activeDiffChange: null,
+        isLoading: false,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '全部放弃变更失败';
       set({ isLoading: false, error: msg });
       throw err;
     }
@@ -929,16 +1240,17 @@ export const useAppStore = create<AppStore>((set, get) => ({
       console.warn('[Sync] 重试失败任务异常，继续执行即时同步:', err);
       await syncQueueEngine.triggerImmediateSync();
     }
-    await get().loadSnippets();
+    await get().loadSnippets({ silent: false });
   },
 
   initialize: async () => {
     // 1. 平滑迁移旧版 localStorage 数据到 IndexedDB
     await migrateFromLocalStorage();
 
-    // 2. 从本地 IndexedDB 瞬时读取全量代码片段与元数据
+    // 2. 从本地 IndexedDB 瞬时读取全量代码片段、元数据与远端基准
     let localSnippets = await getAllSnippetsFromDB();
     const localMeta = await getMetaFromDB<SnippetMetaIndex>('metaIndex');
+    const savedBaselines = (await getMetaFromDB<Record<string, Snippet>>('remoteBaselines')) || {};
     const savedConfig = loadSavedConfig();
 
     // 首次冷启动且无任何片段时，植入精选演示片段
@@ -947,9 +1259,15 @@ export const useAppStore = create<AppStore>((set, get) => ({
       await saveSnippetsToDB(localSnippets);
     }
 
+    // 仅在已配置远端仓库时推导变更，未配置时为安全本地离线模式
+    const initialChanges = computeSnippetChanges(localSnippets, savedBaselines, Boolean(savedConfig));
+
     set({
       snippets: localSnippets,
       metaIndex: localMeta,
+      remoteBaselines: savedBaselines,
+      changes: initialChanges,
+      isLoading: false,
     });
 
     // 2.1 恢复 W3C 物理目录持久化 Handle（利用 IndexedDB 结构化克隆）
@@ -1000,9 +1318,31 @@ export const useAppStore = create<AppStore>((set, get) => ({
           const newSnippets = [...state.snippets];
           if (idx >= 0) newSnippets[idx] = updatedSnippet;
           else newSnippets.unshift(updatedSnippet);
+
+          // 核心闭环：同步上云后立刻将最新版本推入基准快照，毫秒级消除待提交变更项
+          const newBaselines = { ...state.remoteBaselines, [updatedSnippet.path]: updatedSnippet };
+          setMetaToDB('remoteBaselines', newBaselines).catch(console.warn);
+
+          const newChanges = computeSnippetChanges(newSnippets, newBaselines, Boolean(state.repoConfig));
           return {
             snippets: newSnippets,
+            remoteBaselines: newBaselines,
+            changes: newChanges,
             selectedSnippet: state.selectedSnippet?.path === updatedSnippet.path ? updatedSnippet : state.selectedSnippet,
+          };
+        });
+      },
+      (deletedPath) => {
+        set((state) => {
+          // 核心闭环：远端删除成功后从基准快照中移除，消除已删除待提交假象
+          const newBaselines = { ...state.remoteBaselines };
+          delete newBaselines[deletedPath];
+          setMetaToDB('remoteBaselines', newBaselines).catch(console.warn);
+
+          const newChanges = computeSnippetChanges(state.snippets, newBaselines, Boolean(state.repoConfig));
+          return {
+            remoteBaselines: newBaselines,
+            changes: newChanges,
           };
         });
       }
@@ -1036,8 +1376,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
       return;
     }
 
-    // 6. 若存在云端配置，先校验 Token 凭据合法性
-    set({ isLoading: true });
+    // 6. 若存在云端配置，在后台静默验证 Token（绝对不设置全局 isLoading: true 阻断主页面渲染）
     try {
       const { username, avatarUrl } = await validateToken(savedConfig.token);
       set({
@@ -1045,20 +1384,15 @@ export const useAppStore = create<AppStore>((set, get) => ({
         repoConfig: savedConfig,
         username,
         avatarUrl,
-        isLoading: false,
+      });
+
+      // 鉴权成功后，后台静默调度增量对账，绝不闪烁阻塞 Spinner
+      get().loadSnippets({ silent: true }).catch((loadErr) => {
+        console.warn('后台静默拉取远端片段暂缓，继续使用本地 IndexedDB 缓存数据:', loadErr);
       });
     } catch (tokenErr) {
       console.warn('云端连通性校验提示: Token 鉴权失败或已失效，平滑降级为本地离线模式', tokenErr);
-      set({ isAuthenticated: false, isLoading: false });
-      return;
-    }
-
-    // Token 鉴权成功后，独立尝试同步远端片段并调度待处理队列（即使偶发网络抖动也不剥夺登录态）
-    try {
-      await get().loadSnippets();
-      syncQueueEngine.scheduleSync(500);
-    } catch (loadErr) {
-      console.warn('初次拉取远端片段暂缓，继续使用本地 IndexedDB 缓存数据:', loadErr);
+      set({ isAuthenticated: false });
     }
   },
 }));

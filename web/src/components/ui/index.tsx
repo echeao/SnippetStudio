@@ -6,7 +6,7 @@
  * ========================================
  */
 
-import React, { useState, useRef, useEffect, forwardRef } from 'react';
+import React, { useState, useRef, useEffect, useCallback, forwardRef } from 'react';
 import { X, ChevronDown, Loader2 } from 'lucide-react';
 
 /* ── 1. Button 按钮组件 ── */
@@ -241,7 +241,7 @@ export interface ChipProps extends React.HTMLAttributes<HTMLDivElement> {
 export const Chip: React.FC<ChipProps> = ({
   children,
   className = '',
-  variant = 'flat',
+  variant: _variant = 'flat',
   color = 'default',
   size = 'md',
   startContent,
@@ -330,20 +330,34 @@ Card.displayName = 'Card';
 export interface ModalProps {
   isOpen: boolean;
   onOpenChange?: (open: boolean) => void;
-  size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl';
+  onClose?: () => void;
+  size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl' | 'full';
+  className?: string;
   children: React.ReactNode;
 }
 
-export const Modal: React.FC<ModalProps> = ({ isOpen, onOpenChange, size = 'md', children }) => {
+export const Modal: React.FC<ModalProps> = ({
+  isOpen,
+  onOpenChange,
+  onClose,
+  size = 'md',
+  className = '',
+  children,
+}) => {
+  const handleClose = useCallback(() => {
+    if (onClose) onClose();
+    if (onOpenChange) onOpenChange(false);
+  }, [onClose, onOpenChange]);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen && onOpenChange) {
-        onOpenChange(false);
+      if (e.key === 'Escape' && isOpen) {
+        handleClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onOpenChange]);
+  }, [isOpen, handleClose]);
 
   if (!isOpen) return null;
 
@@ -353,6 +367,10 @@ export const Modal: React.FC<ModalProps> = ({ isOpen, onOpenChange, size = 'md',
     lg: 'max-w-lg',
     xl: 'max-w-xl',
     '2xl': 'max-w-2xl',
+    '3xl': 'max-w-3xl',
+    '4xl': 'max-w-4xl',
+    '5xl': 'max-w-6xl',
+    full: 'max-w-[96vw] w-full',
   }[size];
 
   return (
@@ -360,11 +378,11 @@ export const Modal: React.FC<ModalProps> = ({ isOpen, onOpenChange, size = 'md',
       {/* 遮罩背景 */}
       <div
         className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity animate-in fade-in"
-        onClick={() => onOpenChange && onOpenChange(false)}
+        onClick={handleClose}
       />
       {/* 内容卡片 */}
       <div
-        className={`relative z-10 w-full ${sizeClasses} rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-2xl animate-in zoom-in-95 duration-150`}
+        className={`relative z-10 w-full ${sizeClasses} rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-2xl animate-in zoom-in-95 duration-150 ${className}`}
       >
         {children}
       </div>
@@ -372,15 +390,17 @@ export const Modal: React.FC<ModalProps> = ({ isOpen, onOpenChange, size = 'md',
   );
 };
 
-export const ModalContent: React.FC<{ children: React.ReactNode }> = ({ children }) => <>{children}</>;
-export const ModalHeader: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="mb-3 text-lg font-bold text-slate-900 dark:text-slate-100">{children}</div>
+export const ModalContent: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className = '' }) => (
+  <div className={className}>{children}</div>
 );
-export const ModalBody: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="mb-6 text-sm text-slate-600 dark:text-slate-300 space-y-2">{children}</div>
+export const ModalHeader: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className = '' }) => (
+  <div className={`mb-3 text-lg font-bold text-slate-900 dark:text-slate-100 ${className}`}>{children}</div>
 );
-export const ModalFooter: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="flex justify-end gap-2">{children}</div>
+export const ModalBody: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className = '' }) => (
+  <div className={`mb-6 text-sm text-slate-600 dark:text-slate-300 space-y-2 ${className}`}>{children}</div>
+);
+export const ModalFooter: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className = '' }) => (
+  <div className={`flex justify-end gap-2 ${className}`}>{children}</div>
 );
 
 /* ── 6. Select 下拉选择组件 ── */

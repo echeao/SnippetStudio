@@ -66,8 +66,8 @@ export default function SnippetList() {
     return result;
   }, [snippets, searchQuery, selectedLanguage, selectedFolder, showStarredOnly, filterSyncStatus]);
 
-  // 加载状态
-  if (isLoading) {
+  // 加载状态：仅在本地没有任何数据且正从远端首次加载时展示全屏 Spinner，消除已有数据时的突兀空白与动画闪烁
+  if (isLoading && snippets.length === 0) {
     return (
       <div className="flex h-64 items-center justify-center">
         <Spinner size="lg" label="正在从 GitHub 拉取代码片段..." />

@@ -16,7 +16,7 @@ import {
 import {
   Save, X, Trash2, ArrowLeft, Loader2, ChevronDown, Check, Copy,
   Code2, Columns2, Eye, Folder, FolderPlus, FolderTree, CloudOff, UploadCloud,
-  MoreHorizontal,
+  MoreHorizontal, GitCompare,
 } from 'lucide-react';
 import { isRealGitSha } from '@/api/github';
 import { useAppStore } from '@/stores/appStore';
@@ -38,6 +38,7 @@ import { detectLanguageFromCode, extractSnippetTitle } from '@/utils/detectLangu
 import HtmlPreview from './HtmlPreview';
 import MarkdownPreview from './MarkdownPreview';
 import { TagPicker } from './TagPicker';
+import { registerSnippetStudioTheme } from '@/utils/monacoTheme';
 import type { Snippet } from '@/types/snippet';
 
 interface SnippetEditorProps {
@@ -56,6 +57,13 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
   const selectedFolder = useAppStore((s) => s.selectedFolder);
   const forcePushSnippet = useAppStore((s) => s.forcePushSnippet);
   const discardLocalSnippet = useAppStore((s) => s.discardLocalSnippet);
+  const changes = useAppStore((s) => s.changes);
+  const openDiffModal = useAppStore((s) => s.openDiffModal);
+
+  const currentChange = useMemo(() => {
+    if (!selectedSnippet) return null;
+    return changes.find((c) => c.path === selectedSnippet.path) || null;
+  }, [changes, selectedSnippet]);
 
   const isUnsyncedDraft = Boolean(!isCreating && selectedSnippet && !isRealGitSha(selectedSnippet.sha));
 
@@ -320,40 +328,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
    * 彻底告别 vs-dark 默认的 #1e1e1e 灰斑断层，使编辑视窗、行号槽与全站 #0d1117 完美融合
    */
   const handleEditorWillMount = useCallback((monaco: Parameters<NonNullable<React.ComponentProps<typeof Editor>['beforeMount']>>[0]) => {
-    monaco.editor.defineTheme('snippet-studio-dark', {
-      base: 'vs-dark',
-      inherit: true,
-      rules: [
-        { token: 'comment', foreground: '8b949e', fontStyle: 'italic' },
-        { token: 'keyword', foreground: 'ff7b72' },
-        { token: 'string', foreground: 'a5d6ff' },
-        { token: 'number', foreground: '79c0ff' },
-        { token: 'type', foreground: 'ffa657' },
-        { token: 'delimiter', foreground: '8b949e' },
-      ],
-      colors: {
-        'editor.background': '#0d1117',
-        'editor.foreground': '#e6edf3',
-        'editorGutter.background': '#0d1117',
-        'editorLineNumber.foreground': '#484f58',
-        'editorLineNumber.activeForeground': '#e6edf3',
-        'editor.lineHighlightBackground': '#161b2255',
-        'editor.lineHighlightBorder': '#00000000',
-        'editor.selectionBackground': '#264f7860',
-        'editor.inactiveSelectionBackground': '#264f7825',
-        'editorCursor.foreground': '#58a6ff',
-        'editorWhitespace.foreground': '#30363d',
-        'editorIndentGuide.background1': '#21262d',
-        'editorIndentGuide.activeBackground1': '#30363d',
-        'editorWidget.background': '#161b22',
-        'editorWidget.border': '#30363d',
-        'editorSuggestWidget.background': '#161b22',
-        'editorSuggestWidget.border': '#30363d',
-        'editorSuggestWidget.selectedBackground': '#21262d',
-        'editorHoverWidget.background': '#161b22',
-        'editorHoverWidget.border': '#30363d',
-      },
-    });
+    registerSnippetStudioTheme(monaco);
   }, []);
 
   const editorTheme = isDarkMode ? 'snippet-studio-dark' : 'light';
@@ -748,6 +723,21 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
               )}
             </DropdownMenu>
           </Dropdown>
+
+          {/* 查看变更 Diff 对比 (对标 VSCode 查看单文件 Diff) */}
+          {currentChange && (
+            <Button
+              size="sm"
+              variant="flat"
+              className="text-xs h-7 px-2.5 font-semibold bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-[#58a6ff] border border-blue-500/25 shrink-0 rounded-lg"
+              onPress={() => openDiffModal(currentChange)}
+              startContent={<GitCompare className="h-3.5 w-3.5" />}
+              title="比对当前本地修改与云端基准版本的差异 (Diff)"
+            >
+              <span className="hidden sm:inline">查看 Diff</span>
+              <span className="sm:hidden">Diff</span>
+            </Button>
+          )}
 
           {/* 保存主按钮 (Ctrl+S) */}
           <Button
