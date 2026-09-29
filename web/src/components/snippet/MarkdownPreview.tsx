@@ -21,6 +21,7 @@ import {
   ListTodo,
 } from 'lucide-react';
 import { getTaskLineIndices } from '@/utils/markdownTaskHelper';
+import { highlightCode } from '@/utils/codeHighlighter';
 
 interface MarkdownPreviewProps {
   /** 原始 Markdown 完整文本 */
@@ -69,11 +70,14 @@ export default function MarkdownPreview({
     // 创建定制的 Renderer
     const renderer = new marked.Renderer();
 
-    // 1. 拦截代码块渲染：注入顶部状态栏、语言标签与一键复制按钮
+    // 1. 拦截代码块渲染：注入顶部状态栏、语言标签、一键复制按钮与轻量语法高亮着色
     renderer.code = function ({ text, lang }) {
       const language = lang ? lang.split(/\s+/)[0] : 'text';
-      // 转义正文中的双引号，安全嵌入 data 属性
+      // 转义正文中的双引号，安全嵌入 data 属性供复制使用
       const safeText = encodeURIComponent(text);
+      // 执行语法词法着色（对标 Android MarkdownTemplate 引擎）
+      const highlightedHtml = highlightCode(text, language);
+
       return `
         <div class="code-block-wrapper my-3.5 rounded-xl overflow-hidden border border-slate-200/80 dark:border-[#30363d] bg-slate-900 dark:bg-[#161b22] text-slate-100 shadow-xs">
           <div class="flex items-center justify-between px-3.5 py-1.5 bg-slate-950/80 dark:bg-[#0d1117] border-b border-white/5 dark:border-[#30363d] select-none">
@@ -89,10 +93,7 @@ export default function MarkdownPreview({
               <span>复制代码</span>
             </button>
           </div>
-          <pre class="p-3.5 overflow-x-auto text-[0.8rem] leading-relaxed font-mono"><code>${text
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')}</code></pre>
+          <pre class="p-3.5 overflow-x-auto text-[0.8rem] leading-relaxed font-mono"><code class="language-${language}">${highlightedHtml}</code></pre>
         </div>
       `;
     };

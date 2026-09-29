@@ -475,6 +475,54 @@ body {
   border-color: rgba(240, 246, 252, 0.12);
 }
 
+/* ==========================================================================
+ * 12. Markdown 代码块语法高亮配色系统 (Syntax Token Palette)
+ * 对标 Android 端 MarkdownTemplate.kt，适配 Pure OLED 与 Linear / GitHub Dark 沉浸美学
+ * ========================================================================== */
+.code-block-wrapper pre code {
+  color: #e6edf3;
+  font-family: var(--font-mono);
+}
+
+/* 注释：柔和中灰、斜体 */
+.code-block-wrapper .token-comm {
+  color: #8b949e !important;
+  font-style: italic;
+}
+
+/* 字符串与模板字面量：清新翡翠绿 */
+.code-block-wrapper .token-str {
+  color: #7ee787 !important;
+}
+
+/* 关键字：珊瑚粉红、加粗强化 */
+.code-block-wrapper .token-kw {
+  color: #ff7b72 !important;
+  font-weight: 600;
+}
+
+/* 函数与方法调用：优雅淡紫 */
+.code-block-wrapper .token-fn {
+  color: #d2a8ff !important;
+}
+
+/* 数字常量与单位后缀：天青科技蓝 */
+.code-block-wrapper .token-num {
+  color: #79c0ff !important;
+}
+
+/* 类型定义与 PascalCase 类名：暖金琥珀色 */
+.code-block-wrapper .token-type {
+  color: #ffa657 !important;
+  font-weight: 500;
+}
+
+/* 布尔值与空值常量：湖水蓝绿、字重提升 */
+.code-block-wrapper .token-bool {
+  color: #56b6c2 !important;
+  font-weight: 600;
+}
+
 /* 表格 (Table) 现代化质感 */
 .markdown-body table {
   width: 100%;

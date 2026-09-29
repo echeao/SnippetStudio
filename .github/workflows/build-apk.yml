@@ -1,30 +1,22 @@
 name: Build & Package Android APK
 
-# 触发条件配置
+# 触发条件配置：仅在主动推送版本标签或手动触发时执行，杜绝日常普通分支推送时频繁占用 Actions 配额
 on:
-  # 当向主分支推送代码或提交标签时触发
+  # 只有当主动推送以 'v' 开头的版本标签时触发构建与正式发布
   push:
-    branches:
-      - main
-      - master
     tags:
       - 'v*'
-  # 发起向主分支的 Pull Request 时触发
-  pull_request:
-    branches:
-      - main
-      - master
-  # 支持在 GitHub Actions 页面手动触发构建
+  # 支持在 GitHub Actions 页面手动按需触发构建测试
   workflow_dispatch:
     inputs:
       build_type:
         description: '请选择构建类型 (Build Type)'
         required: true
-        default: 'debug'
+        default: 'release'
         type: choice
         options:
-          - 'debug'
           - 'release'
+          - 'debug'
           - 'both'
 
 # 授予创建 GitHub Release 所需的写入权限
@@ -43,9 +35,9 @@ jobs:
         with:
           fetch-depth: 0
 
-      # 2. 设置 JDK 17 构建环境
+      # 2. 设置 JDK 17 构建环境（升级至 setup-java@v5 原生支持 Node 24 并优化缓存）
       - name: 设置 Java JDK 17 (Set up JDK 17)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '17'
@@ -91,7 +83,7 @@ jobs:
             echo "has_keystore=false" >> "$GITHUB_OUTPUT"
           fi
 
-      # 7. 执行 Gradle 打包任务
+      # 7. 执行 Gradle 编译打包任务
       - name: 执行 Gradle 编译打包 (Assemble APK)
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
@@ -115,28 +107,15 @@ jobs:
             fi
           fi
 
-          if [ "$BUILD_CHOICE" = "debug" ] || [ "$BUILD_CHOICE" = "both" ] || [ -z "$BUILD_CHOICE" ]; then
+          if [ "$BUILD_CHOICE" = "debug" ] || [ "$BUILD_CHOICE" = "both" ]; then
             if [ "$IS_TAG" != "true" ] || [ "$BUILD_CHOICE" = "both" ]; then
               echo "🛠️ 正在编译 Debug 测试版 APK..."
               ./gradlew assembleDebug --stacktrace
             fi
           fi
 
-      # 8. 归档与上传构建产物 (Artifacts)
-      # 存储配额优化策略：
-      # 1. 仅在非 Pull Request（如主分支 push 或手动触发）时上传临时构件，PR 构建仅作编译完整性校验，避免耗尽 Actions 存储配额。
-      # 2. 将临时 Artifact 保留周期设为 1 天（原 30 天），过期后 GitHub 自动销毁释放免费配额（500MB）。
-      # 3. 正式发布请通过推送版本标签 (v*) 触发 GitHub Release，Release 附件不占用 Actions 存储配额。
-      - name: 上传 APK 构件 (Upload APK Artifacts)
-        if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@v4
-        with:
-          name: SnippetStudio-APKs-${{ github.sha }}
-          path: app/build/outputs/apk/**/*.apk
-          if-no-files-found: error
-          retention-days: 1
-
-      # 9. 当推送版本标签 (Tag) 时，自动创建 GitHub Release
+      # 8. 当推送版本标签 (Tag) 时，优先自动发布 GitHub Release
+      # 核心保障说明：Release 附件直接存储在 GitHub Releases 服务中，完全不占用 GitHub Actions 500MB 的 Artifact 存储配额。
       - name: 自动发布 GitHub Release (Publish Release on Tag)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
@@ -147,3 +126,16 @@ jobs:
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # 9. 归档与上传构建产物 (Artifacts)
+      # 存储配额防御策略：
+      # 1. 设置 continue-on-error: true，即便 GitHub 免费存储配额（500MB）暂时超额被拒，也不会导致构建流水线标红判定失败。
+      # 2. 将临时 Artifact 保留周期设为 1 天，过期后 GitHub 自动销毁释放免费配额。
+      - name: 上传 APK 构件 (Upload APK Artifacts)
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: SnippetStudio-APKs-${{ github.sha }}
+          path: app/build/outputs/apk/**/*.apk
+          if-no-files-found: warn
+          retention-days: 1
