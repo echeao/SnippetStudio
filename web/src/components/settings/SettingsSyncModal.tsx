@@ -404,15 +404,10 @@ export default function SettingsSyncModal() {
                 <Sliders className="h-4.5 w-4.5" />
               </div>
               <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="text-sm font-bold text-slate-900 dark:text-[#e6edf3] tracking-tight">
-                    设置与数据同步
-                  </h2>
-                  <span className="inline-flex items-center rounded-md bg-slate-100 dark:bg-white/10 px-2 py-0.5 text-[0.65rem] font-mono font-medium text-slate-500 dark:text-slate-400">
-                    v1.0.0
-                  </span>
-                </div>
-                <p className="text-[0.72rem] text-slate-500 dark:text-slate-400 mt-0.5">
+                <h2 className="text-sm font-bold text-slate-900 dark:text-[#e6edf3] tracking-tight">
+                  设置与数据同步
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-[#8b949e] mt-0.5 leading-normal">
                   管理 GitHub 远端同步、本地文件关联与代码编辑器偏好
                 </p>
               </div>
@@ -659,12 +654,17 @@ export default function SettingsSyncModal() {
                         </div>
                       )}
 
-                      {(syncStatus === 'error' || pendingMutationCount > 0) && (
+                      {/* 仅在真正存在同步任务失败时展示错误提示，杜绝无害的本地未提交变更引发恐慌 */}
+                      {(syncStatus === 'error' || failedTasks.length > 0) && (
                         <div className="mt-3.5 flex flex-col gap-2 rounded-xl bg-rose-500/10 p-3 border border-rose-500/20 text-xs">
                           <div className="flex items-center justify-between text-rose-600 dark:text-rose-400">
                             <div className="flex items-center gap-2">
                               <AlertCircle className="h-4 w-4 shrink-0" />
-                              <span className="font-semibold">本地有 {pendingMutationCount} 个变更同步遇到异常</span>
+                              <span className="font-semibold">
+                                {failedTasks.length > 0
+                                  ? `云端同步队列中有 ${failedTasks.length} 个任务遇到异常`
+                                  : '云端同步请求遇到异常'}
+                              </span>
                             </div>
                             <div className="flex items-center gap-1.5">
                               {failedTasks.length > 0 && (
@@ -716,14 +716,14 @@ export default function SettingsSyncModal() {
                       )}
                     </div>
 
-                    {/* 云端同步策略分段控制器 (VSCode 模式 vs 自动同步) */}
-                    <div className="rounded-2xl border border-slate-200/80 dark:border-white/6 p-4 bg-slate-50/50 dark:bg-white/[0.02] flex flex-col gap-3">
-                      <div className="flex items-center justify-between">
-                        <div>
+                    {/* 云端同步策略分段控制器 (手动提交 vs 即时自动漫游) */}
+                    <div className="rounded-2xl border border-slate-200/80 dark:border-white/6 p-4.5 bg-slate-50/50 dark:bg-white/[0.02] flex flex-col gap-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="space-y-0.5">
                           <h4 className="text-xs font-bold text-slate-800 dark:text-[#e6edf3]">
-                            云端同步策略 (Sync Strategy)
+                            云端同步策略
                           </h4>
-                          <p className="text-[0.7rem] text-slate-400 dark:text-[#8b949e] mt-0.5">
+                          <p className="text-xs text-slate-400 dark:text-[#8b949e] leading-normal">
                             决定保存代码片段时是立即自动提交推送，还是保留为本地变更由您手动审阅与提交
                           </p>
                         </div>
@@ -745,43 +745,43 @@ export default function SettingsSyncModal() {
                         <button
                           type="button"
                           onClick={() => setSyncMode('manual')}
-                          className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                          className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
                             syncMode === 'manual'
                               ? 'bg-blue-500/10 border-blue-500/40 text-blue-900 dark:text-blue-100 ring-1 ring-blue-500/25'
                               : 'bg-white dark:bg-[#161b22] border-slate-200/80 dark:border-[#30363d] text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#21262d]'
                           }`}
                         >
-                          <div className="flex items-center justify-between mb-1">
+                          <div className="flex items-center justify-between mb-1.5">
                             <span className="text-xs font-bold flex items-center gap-1.5">
                               <GitBranch className="h-3.5 w-3.5 text-blue-500" />
-                              VSCode 模式 (手动提交)
+                              手动审阅推送 (Git Commit)
                             </span>
-                            <span className="text-[0.62rem] font-bold px-1.5 py-0.2 rounded bg-blue-500/15 text-blue-500">
+                            <span className="text-[0.62rem] font-bold px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-500">
                               推荐
                             </span>
                           </div>
-                          <p className="text-[0.68rem] opacity-80 leading-relaxed">
-                            保存仅持久化本地 IndexedDB，生成未提交变更，可在源码管理面板查看行级 Diff 并手动推送到 GitHub。
+                          <p className="text-xs opacity-80 leading-relaxed">
+                            代码安全落盘本地数据库，可在源码管理面板细粒度对比行级 Diff 并按需手动推送至远端。
                           </p>
                         </button>
 
                         <button
                           type="button"
                           onClick={() => setSyncMode('auto')}
-                          className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                          className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
                             syncMode === 'auto'
                               ? 'bg-blue-500/10 border-blue-500/40 text-blue-900 dark:text-blue-100 ring-1 ring-blue-500/25'
                               : 'bg-white dark:bg-[#161b22] border-slate-200/80 dark:border-[#30363d] text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#21262d]'
                           }`}
                         >
-                          <div className="flex items-center justify-between mb-1">
+                          <div className="flex items-center justify-between mb-1.5">
                             <span className="text-xs font-bold flex items-center gap-1.5">
                               <RefreshCw className="h-3.5 w-3.5 text-amber-500" />
-                              实时自动同步模式
+                              即时自动漫游模式
                             </span>
                           </div>
-                          <p className="text-[0.68rem] opacity-80 leading-relaxed">
-                            编辑保存后延迟 2.5 秒自动提交推送至 GitHub 远端，适合习惯全托管后台自动同步的用户。
+                          <p className="text-xs opacity-80 leading-relaxed">
+                            片段修改保存后在后台静默自动提交推送到 GitHub，适合多设备间无感漫游与免手动维护。
                           </p>
                         </button>
                       </div>
@@ -926,17 +926,17 @@ export default function SettingsSyncModal() {
                       <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-500 ring-1 ring-blue-500/25">
                         <HardDrive className="h-4 w-4" />
                       </div>
-                      <div className="min-w-0">
+                      <div className="min-w-0 space-y-0.5">
                         <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">
                           本地目录映射 (File System Access)
                         </h3>
-                        <p className="text-[0.68rem] text-slate-400 mt-0.5 leading-normal">
+                        <p className="text-xs text-slate-400 leading-normal">
                           授权访问本地磁盘文件夹后，保存片段时将自动同步生成源码文件（.kt / .ts / .py 等），实现电脑本地实时落盘。
                         </p>
                       </div>
                     </div>
                     {localVaultFolderName ? (
-                      <span className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[0.68rem] font-bold border ${
+                      <span className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold border ${
                         !localVaultHandle
                           ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
                           : vaultStatus === 'need_permission'
@@ -947,10 +947,10 @@ export default function SettingsSyncModal() {
                           ? '需重新授权'
                           : vaultStatus === 'need_permission'
                             ? '需激活读写权限'
-                            : '已关联就绪'}
+                            : '已就绪'}
                       </span>
                     ) : (
-                      <span className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-full bg-slate-200/60 dark:bg-white/10 px-2.5 py-0.5 text-[0.68rem] font-medium text-slate-500 dark:text-slate-400">
+                      <span className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-full bg-slate-200/60 dark:bg-white/10 px-2.5 py-0.5 text-xs font-medium text-slate-500 dark:text-slate-400">
                         未关联
                       </span>
                     )}
@@ -967,7 +967,8 @@ export default function SettingsSyncModal() {
                             </span>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
-                            {localVaultHandle && vaultStatus === 'need_permission' && (
+                            {/* 当需要权限时突出激活权限；就绪时展示全量落盘，避免多按钮堆叠 */}
+                            {!localVaultHandle || vaultStatus === 'need_permission' ? (
                               <Button
                                 size="sm"
                                 variant="flat"
@@ -982,32 +983,28 @@ export default function SettingsSyncModal() {
                                   }
                                 }}
                               >
-                                激活权限
+                                激活读写权限
+                              </Button>
+                            ) : (
+                              <Button
+                                size="sm"
+                                variant="primary"
+                                color="primary"
+                                className="rounded-xl text-xs font-semibold shadow-xs cursor-pointer"
+                                startContent={<Download className="h-3.5 w-3.5" />}
+                                onPress={handleExportToVault}
+                                isLoading={isExportingVault}
+                              >
+                                立即全量落盘
                               </Button>
                             )}
                             <Button
                               size="sm"
-                              variant="primary"
-                              color="primary"
-                              className="rounded-xl text-xs font-semibold shadow-xs cursor-pointer"
-                              startContent={<Download className="h-3.5 w-3.5" />}
-                              onPress={handleExportToVault}
-                              isLoading={isExportingVault}
-                            >
-                              {!localVaultHandle
-                                ? '授权并全量写入'
-                                : vaultStatus === 'need_permission'
-                                  ? '激活权限并写入'
-                                  : '立即全量写入'}
-                            </Button>
-                            <Button
-                              size="sm"
                               variant="light"
-                              color="danger"
-                              className="rounded-xl text-xs font-medium text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                              className="rounded-xl text-xs font-medium text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer"
                               onPress={unlinkLocalVault}
                             >
-                              解绑目录
+                              解除映射
                             </Button>
                           </div>
                         </div>
@@ -1025,11 +1022,11 @@ export default function SettingsSyncModal() {
 
                       {localVaultFolderName && (
                         <div className="flex items-center justify-between pt-1 border-t border-slate-200/50 dark:border-white/5">
-                          <div>
+                          <div className="space-y-0.5">
                             <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
                               保存片段时自动同步落盘
                             </p>
-                            <p className="text-[0.68rem] text-slate-400">
+                            <p className="text-xs text-slate-400 leading-normal">
                               开启后，在网页端每次保存片段都会在本地目录同步更新对应源码文件
                             </p>
                           </div>
@@ -1149,9 +1146,9 @@ export default function SettingsSyncModal() {
                   <div className="divide-y divide-slate-200/50 dark:divide-white/6 text-xs">
                     {/* 代码小地图开关 */}
                     <div className="flex items-center justify-between py-2.5">
-                      <div>
-                        <p className="font-semibold text-slate-800 dark:text-slate-200">代码缩略图 (Minimap)</p>
-                        <p className="text-[0.68rem] text-slate-400">在编辑器右侧展示全局代码微缩导航</p>
+                      <div className="space-y-0.5">
+                        <p className="font-semibold text-xs text-slate-800 dark:text-slate-200">代码缩略图 (Minimap)</p>
+                        <p className="text-xs text-slate-400 leading-normal">在编辑器右侧展示全局代码微缩导航</p>
                       </div>
                       <button
                         type="button"
@@ -1171,9 +1168,9 @@ export default function SettingsSyncModal() {
 
                     {/* Tab 缩进空格 */}
                     <div className="flex items-center justify-between py-2.5">
-                      <div>
-                        <p className="font-semibold text-slate-800 dark:text-slate-200">Tab 缩进空格 (Tab Size)</p>
-                        <p className="text-[0.68rem] text-slate-400">设定代码缩进与排版空格量级</p>
+                      <div className="space-y-0.5">
+                        <p className="font-semibold text-xs text-slate-800 dark:text-slate-200">Tab 缩进空格 (Tab Size)</p>
+                        <p className="text-xs text-slate-400 leading-normal">设定代码缩进与排版空格量级</p>
                       </div>
                       <div className="flex items-center gap-1 rounded-xl bg-slate-200/60 dark:bg-white/10 p-1">
                         <button
@@ -1203,9 +1200,9 @@ export default function SettingsSyncModal() {
 
                     {/* 自动折行 */}
                     <div className="flex items-center justify-between py-2.5">
-                      <div>
-                        <p className="font-semibold text-slate-800 dark:text-slate-200">自动折行 (Word Wrap)</p>
-                        <p className="text-[0.68rem] text-slate-400">超出编辑视窗边界的代码行自动平滑折行</p>
+                      <div className="space-y-0.5">
+                        <p className="font-semibold text-xs text-slate-800 dark:text-slate-200">自动折行 (Word Wrap)</p>
+                        <p className="text-xs text-slate-400 leading-normal">超出编辑视窗边界的代码行自动平滑折行</p>
                       </div>
                       <button
                         type="button"
@@ -1225,9 +1222,9 @@ export default function SettingsSyncModal() {
 
                     {/* 代码字体大小调节 */}
                     <div className="flex items-center justify-between py-2.5">
-                      <div>
-                        <p className="font-semibold text-slate-800 dark:text-slate-200">代码字体大小 (Font Size)</p>
-                        <p className="text-[0.68rem] text-slate-400">设定代码编辑区显示字号</p>
+                      <div className="space-y-0.5">
+                        <p className="font-semibold text-xs text-slate-800 dark:text-slate-200">代码字体大小 (Font Size)</p>
+                        <p className="text-xs text-slate-400 leading-normal">设定代码编辑区显示字号</p>
                       </div>
                       <div className="flex items-center gap-1 rounded-xl bg-slate-200/60 dark:bg-white/10 p-1">
                         {[13, 14, 16].map((size) => (
@@ -1249,9 +1246,9 @@ export default function SettingsSyncModal() {
 
                     {/* 编程连字 (Font Ligatures) 开关 */}
                     <div className="flex items-center justify-between py-2.5">
-                      <div>
-                        <p className="font-semibold text-slate-800 dark:text-slate-200">编程连字 (Font Ligatures)</p>
-                        <p className="text-[0.68rem] text-slate-400">
+                      <div className="space-y-0.5">
+                        <p className="font-semibold text-xs text-slate-800 dark:text-slate-200">编程连字 (Font Ligatures)</p>
+                        <p className="text-xs text-slate-400 leading-normal">
                           将 <code className="font-mono text-blue-500 font-semibold">&gt;=</code>, <code className="font-mono text-blue-500 font-semibold">=&gt;</code>, <code className="font-mono text-blue-500 font-semibold">!==</code> 等合并为极客连字符形
                         </p>
                       </div>
@@ -1273,65 +1270,67 @@ export default function SettingsSyncModal() {
 
                     {/* 代码字体风格 (Font Family) 选择与对齐手机端实时预览 */}
                     <div className="pt-3 pb-1 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <p className="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                            <span>代码字体风格 (Code Font)</span>
-                            <span className="text-[0.65rem] text-blue-600 dark:text-blue-400 font-normal bg-blue-500/10 px-1.5 py-0.2 rounded border border-blue-500/20">
-                              对齐手机端
-                            </span>
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          <p className="font-semibold text-xs text-slate-800 dark:text-slate-200">
+                            代码字体风格 (Code Font)
                           </p>
-                          <p className="text-[0.68rem] text-slate-400">
-                            支持离线秒开的旗舰等宽字体，同步作用于 Monaco 编辑器与全站代码预览
-                          </p>
+                          <span className="text-[0.65rem] text-blue-600 dark:text-blue-400 font-normal bg-blue-500/10 px-1.5 py-0.5 rounded border border-blue-500/20">
+                            对齐手机端
+                          </span>
                         </div>
+                        <p className="text-xs text-slate-400 leading-normal">
+                          支持离线秒开的旗舰等宽字体，同步作用于 Monaco 编辑器与全站代码预览
+                        </p>
                       </div>
 
-                      <div className="grid grid-cols-1 gap-2 pt-1">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                         {CODE_FONTS.map((font) => {
                           const isSelected = editorFontFamily.toUpperCase() === font.id.toUpperCase();
                           return (
                             <div
                               key={font.id}
                               onClick={() => handleFontFamilyChange(font.id)}
-                              className={`group relative rounded-xl p-3 border transition-all cursor-pointer select-none ${
+                              className={`group relative rounded-xl p-3 border transition-all cursor-pointer select-none flex flex-col justify-between ${
                                 isSelected
-                                  ? 'bg-blue-500/[0.08] dark:bg-blue-500/[0.14] border-blue-500/60 shadow-xs shadow-blue-500/10 ring-1 ring-blue-500/30'
+                                  ? 'bg-blue-500/[0.08] dark:bg-blue-500/[0.14] border-blue-500/60 shadow-xs ring-1 ring-blue-500/30'
                                   : 'bg-white/60 dark:bg-white/[0.02] border-slate-200/80 dark:border-white/6 hover:border-slate-300 dark:hover:border-white/15 hover:bg-slate-50 dark:hover:bg-white/[0.04]'
                               }`}
                             >
-                              <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-2">
-                                  <div
-                                    className={`h-4 w-4 rounded-full flex items-center justify-center transition-colors ${
-                                      isSelected
-                                        ? 'bg-blue-600 text-white'
-                                        : 'border border-slate-300 dark:border-white/20 text-transparent'
-                                    }`}
-                                  >
-                                    <Check className="h-2.5 w-2.5 stroke-[3]" />
+                              <div>
+                                <div className="flex items-center justify-between mb-1">
+                                  <div className="flex items-center gap-2">
+                                    <div
+                                      className={`h-4 w-4 rounded-full flex items-center justify-center transition-colors shrink-0 ${
+                                        isSelected
+                                          ? 'bg-blue-600 text-white'
+                                          : 'border border-slate-300 dark:border-white/20 text-transparent'
+                                      }`}
+                                    >
+                                      <Check className="h-2.5 w-2.5 stroke-[3]" />
+                                    </div>
+                                    <span
+                                      className={`text-xs font-bold ${
+                                        isSelected ? 'text-blue-600 dark:text-blue-400' : 'text-slate-900 dark:text-slate-100'
+                                      }`}
+                                    >
+                                      {font.displayName}
+                                    </span>
                                   </div>
-                                  <span
-                                    className={`text-xs font-bold ${
-                                      isSelected ? 'text-blue-600 dark:text-blue-400' : 'text-slate-900 dark:text-slate-100'
-                                    }`}
-                                  >
-                                    {font.displayName}
-                                  </span>
                                 </div>
+
+                                <p className="text-xs text-slate-500 dark:text-slate-400 pl-6 leading-normal mb-2">
+                                  {font.subtitle}
+                                </p>
                               </div>
 
-                              <p className="text-[0.68rem] text-slate-500 dark:text-slate-400 mt-1 pl-6 leading-relaxed">
-                                {font.subtitle}
-                              </p>
-
-                              {/* 实时微晶字样预览框（复刻手机端 SettingsTab 设计） */}
+                              {/* 实时微晶字样预览框 */}
                               <div
                                 style={{
                                   fontFamily: font.fontFamily,
                                   fontVariantLigatures: editorFontLigatures ? 'contextual common-ligatures' : 'none',
                                 }}
-                                className={`mt-2 ml-6 px-2.5 py-1.5 rounded-lg text-[0.74rem] leading-relaxed border transition-colors truncate ${
+                                className={`px-2.5 py-1.5 rounded-lg text-xs leading-normal border transition-colors truncate ${
                                   isSelected
                                     ? 'bg-white dark:bg-[#0d1117] text-slate-800 dark:text-slate-200 border-blue-500/30 shadow-2xs font-semibold'
                                     : 'bg-slate-100/70 dark:bg-white/[0.03] text-slate-600 dark:text-slate-400 border-slate-200/60 dark:border-white/5'
@@ -1347,7 +1346,7 @@ export default function SettingsSyncModal() {
                   </div>
                 </div>
 
-                {/* 关于 SnippetStudio：产品化人话介绍与实用链接 */}
+                {/* 关于 SnippetStudio */}
                 <div className="rounded-2xl border border-slate-200/80 dark:border-white/8 bg-gradient-to-b from-slate-50/60 to-white dark:from-white/[0.02] dark:to-transparent p-4.5 space-y-3.5">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
@@ -1356,7 +1355,7 @@ export default function SettingsSyncModal() {
                         关于 SnippetStudio
                       </h3>
                     </div>
-                    <span className="text-[0.68rem] font-mono text-slate-400">
+                    <span className="text-xs font-mono text-slate-400">
                       Companion v1.0.0
                     </span>
                   </div>
@@ -1366,7 +1365,7 @@ export default function SettingsSyncModal() {
                       <p className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1">
                         <span>🛡️</span> 本地优先与安全
                       </p>
-                      <p className="text-[0.68rem] text-slate-500 dark:text-slate-400 leading-relaxed">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 leading-normal">
                         直连 GitHub 官方 API 与本地磁盘，零第三方服务器中转，数据私密掌控。
                       </p>
                     </div>
@@ -1375,7 +1374,7 @@ export default function SettingsSyncModal() {
                       <p className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1">
                         <span>📱</span> 多端互通协作
                       </p>
-                      <p className="text-[0.68rem] text-slate-500 dark:text-slate-400 leading-relaxed">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 leading-normal">
                         与移动端采用统一存储规范与目录结构，代码片段随时随地拉取查阅。
                       </p>
                     </div>
@@ -1384,7 +1383,7 @@ export default function SettingsSyncModal() {
                       <p className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1">
                         <span>⚡</span> 极致轻量极速
                       </p>
-                      <p className="text-[0.68rem] text-slate-500 dark:text-slate-400 leading-relaxed">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 leading-normal">
                         纯前端静态架构，离线依然全功能可用，毫秒级即时检索与落盘。
                       </p>
                     </div>
@@ -1393,14 +1392,14 @@ export default function SettingsSyncModal() {
                   {/* 快捷操作与说明 */}
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/50 dark:border-white/6 text-xs text-slate-500 dark:text-slate-400">
                     <div className="flex items-center gap-3">
-                      <span className="flex items-center gap-1">
+                      <span className="flex items-center gap-1.5">
                         <Keyboard className="h-3.5 w-3.5 text-slate-400" />
-                        <span className="text-[0.7rem]">
+                        <span className="text-xs">
                           <kbd className="apple-keycap font-mono text-[0.65rem]">Ctrl/⌘+S</kbd> 保存
                         </span>
                       </span>
-                      <span className="flex items-center gap-1">
-                        <span className="text-[0.7rem]">
+                      <span className="flex items-center gap-1.5">
+                        <span className="text-xs">
                           <kbd className="apple-keycap font-mono text-[0.65rem]">Ctrl/⌘+K</kbd> 搜索
                         </span>
                       </span>
@@ -1410,7 +1409,7 @@ export default function SettingsSyncModal() {
                       href="https://github.com/echeao/SnippetStudio"
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 text-[0.72rem] text-blue-500 hover:text-blue-600 dark:hover:text-blue-400 font-medium transition-colors"
+                      className="inline-flex items-center gap-1.5 text-xs text-blue-500 hover:text-blue-600 dark:hover:text-blue-400 font-medium transition-colors"
                     >
                       <GithubIcon className="h-3.5 w-3.5" />
                       <span>GitHub 开源主页</span>
@@ -1420,7 +1419,7 @@ export default function SettingsSyncModal() {
                 </div>
 
                 {/* 底部版权与环境小字 */}
-                <div className="flex items-center justify-between text-[0.7rem] text-slate-400 px-3 py-1 bg-slate-100/40 dark:bg-white/[0.02] rounded-xl border border-slate-200/40 dark:border-white/5">
+                <div className="flex items-center justify-between text-xs text-slate-400 px-3 py-1.5 bg-slate-100/40 dark:bg-white/[0.02] rounded-xl border border-slate-200/40 dark:border-white/5">
                   <span>SnippetStudio Web · Local-First Code Manager</span>
                   <span>MIT License</span>
                 </div>
@@ -1430,16 +1429,16 @@ export default function SettingsSyncModal() {
 
           {/* ── 底部操作栏 ── */}
           <div className="flex items-center justify-between border-t border-slate-200/60 px-6 py-3.5 dark:border-white/8 bg-slate-50/50 dark:bg-white/[0.015]">
-            <span className="text-[0.7rem] text-slate-400">
+            <span className="text-xs text-slate-400">
               按 <kbd className="apple-keycap font-sans text-[0.68rem]">Esc</kbd> 快速关闭
             </span>
             <Button
               size="sm"
               variant="flat"
-              className="rounded-xl font-medium px-5 text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 cursor-pointer"
+              className="rounded-xl font-semibold px-6 text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 cursor-pointer"
               onPress={closeSettingsModal}
             >
-              完成并关闭
+              完成
             </Button>
           </div>
         </div>

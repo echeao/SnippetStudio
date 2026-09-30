@@ -17,6 +17,7 @@ import {
   ModalHeader,
   ModalBody,
   ModalFooter,
+  Tooltip,
 } from '@/components/ui';
 import {
   GitBranch,
@@ -149,24 +150,42 @@ export default function SourceControlDrawer() {
           </div>
         </div>
 
-        {/* 模式切换说明与快捷状态条 */}
-        <div className="px-5 py-2.5 bg-slate-100/60 dark:bg-[#161b22]/60 border-b border-slate-200/60 dark:border-[#21262d] flex items-center justify-between text-xs text-slate-600 dark:text-[#8b949e]">
-          <div className="flex items-center gap-1.5 font-medium">
-            <span className="h-2 w-2 rounded-full bg-emerald-500" />
-            <span>当前策略：<strong>{syncMode === 'manual' ? 'VSCode 手动提交模式' : '保存即时自动同步'}</strong></span>
+        {/* 同步机制双态分段切换器 (Linear 风格，消灭工程师调试废话) */}
+        <div className="px-5 py-2.5 bg-slate-50/90 dark:bg-[#161b22]/70 border-b border-slate-200/60 dark:border-[#21262d] flex items-center justify-between text-xs">
+          <div className="flex items-center gap-2">
+            <span className="h-2 w-2 rounded-full bg-emerald-500 shadow-xs" />
+            <span className="text-slate-600 dark:text-[#8b949e] font-medium text-[0.72rem]">同步策略</span>
           </div>
-          <button
-            type="button"
-            onClick={() => setSyncMode(syncMode === 'manual' ? 'auto' : 'manual')}
-            className="text-[0.68rem] text-blue-500 hover:text-blue-600 dark:hover:text-[#58a6ff] font-semibold cursor-pointer underline underline-offset-2"
-          >
-            切换为{syncMode === 'manual' ? '自动同步' : '手动提交'}
-          </button>
+
+          <div className="flex items-center rounded-lg bg-slate-200/60 dark:bg-[#21262d] p-0.5 border border-slate-300/40 dark:border-white/5 text-[0.72rem] select-none">
+            <button
+              type="button"
+              onClick={() => setSyncMode('manual')}
+              className={`px-2.5 py-1 rounded-md transition-all cursor-pointer font-medium ${
+                syncMode === 'manual'
+                  ? 'bg-white dark:bg-[#30363d] text-blue-600 dark:text-[#58a6ff] font-bold shadow-xs'
+                  : 'text-slate-500 hover:text-slate-900 dark:text-[#8b949e] dark:hover:text-[#e6edf3]'
+              }`}
+            >
+              手动提交 (Git)
+            </button>
+            <button
+              type="button"
+              onClick={() => setSyncMode('auto')}
+              className={`px-2.5 py-1 rounded-md transition-all cursor-pointer font-medium ${
+                syncMode === 'auto'
+                  ? 'bg-white dark:bg-[#30363d] text-emerald-600 dark:text-emerald-400 font-bold shadow-xs'
+                  : 'text-slate-500 hover:text-slate-900 dark:text-[#8b949e] dark:hover:text-[#e6edf3]'
+              }`}
+            >
+              即时自动漫游
+            </button>
+          </div>
         </div>
 
         {/* 提交操作区 (Commit Input Box) */}
-        <div className="p-4 border-b border-slate-200/80 dark:border-[#30363d] flex flex-col gap-2.5 bg-slate-50/40 dark:bg-transparent shrink-0">
-          <div className="relative">
+        <div className="p-4 border-b border-slate-200/80 dark:border-[#30363d] flex flex-col gap-3 bg-white dark:bg-[#0d1117] shrink-0">
+          <div className="relative flex flex-col rounded-xl border border-slate-200/90 dark:border-[#30363d] bg-slate-50/50 dark:bg-[#161b22]/70 focus-within:border-blue-500/80 focus-within:ring-1 focus-within:ring-blue-500/30 transition-all overflow-hidden">
             <textarea
               value={commitMessage}
               onChange={(e) => setCommitMessage(e.target.value)}
@@ -178,50 +197,50 @@ export default function SourceControlDrawer() {
                   }
                 }
               }}
-              placeholder="编写提交说明 (Commit message)... (按 Ctrl+Enter 提交推送，可留空自动智能生成)"
+              placeholder="填写提交说明 (Ctrl+Enter 快速提交，留空由 AI 智能生成)..."
               rows={2}
-              className="w-full text-xs p-3 rounded-xl bg-white dark:bg-[#161b22] border border-slate-200/80 dark:border-[#30363d] focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none resize-none transition-all placeholder:text-slate-400 dark:placeholder:text-[#656d76]"
+              className="w-full text-xs p-3 bg-transparent outline-none resize-none placeholder:text-slate-400 dark:placeholder:text-[#656d76] text-slate-800 dark:text-[#e6edf3]"
             />
-            {suggestedMessage && !commitMessage && (
-              <button
-                type="button"
-                onClick={handleApplySuggestion}
-                className="absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 text-[0.68rem] px-2 py-0.5 rounded-md bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-[#58a6ff] cursor-pointer transition-colors"
-                title="采纳建议信息"
-              >
-                <Sparkles className="h-3 w-3" />
-                <span>智能填入</span>
-              </button>
-            )}
+            {/* 底部微操作辅助条 */}
+            <div className="px-3 py-1.5 bg-slate-100/60 dark:bg-[#21262d]/50 border-t border-slate-200/50 dark:border-white/5 flex items-center justify-between text-[11px] text-slate-400 select-none">
+              <span className="font-mono text-[0.68rem]">
+                {commitMessage.length > 0 ? `${commitMessage.length} 字符` : '留空将智能生成标准 Commit'}
+              </span>
+              {suggestedMessage && !commitMessage && (
+                <button
+                  type="button"
+                  onClick={handleApplySuggestion}
+                  className="inline-flex items-center gap-1 text-[0.68rem] px-2 py-0.5 rounded-md bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-[#58a6ff] font-semibold cursor-pointer transition-colors"
+                  title="采纳建议信息"
+                >
+                  <Sparkles className="h-3 w-3" />
+                  <span>智能填入</span>
+                </button>
+              )}
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <Button
-              color="primary"
-              size="sm"
-              className="flex-1 font-semibold rounded-xl bg-blue-600 hover:bg-blue-500 dark:bg-[#1f6feb] dark:hover:bg-[#388bfd] text-white shadow-xs"
-              startContent={<GitCommit className="h-3.5 w-3.5" />}
-              onPress={handleCommitAndPush}
-              isDisabled={!isAuthenticated || changes.length === 0 || isCommitting}
-              isLoading={isCommitting}
-            >
-              {isCommitting ? '正在提交推送...' : '✓ 提交并同步至 GitHub (Commit & Push)'}
-            </Button>
-
-            {changes.length > 0 && (
-              <Button
-                size="sm"
-                variant="flat"
-                color="danger"
-                className="font-medium rounded-xl text-xs bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/20"
-                startContent={<RotateCcw className="h-3 w-3" />}
-                onPress={() => setShowDiscardAllConfirm(true)}
-                title="放弃当前所有未提交修改"
-              >
-                全部放弃
-              </Button>
+          {/* 主提交按钮 (单行贯通，视觉力量集中，移除大杂烩符号) */}
+          <Button
+            color="primary"
+            size="sm"
+            className="w-full font-semibold rounded-xl h-8.5 bg-blue-600 hover:bg-blue-500 dark:bg-[#1f6feb] dark:hover:bg-[#388bfd] text-white shadow-xs transition-all duration-150 flex items-center justify-center gap-2"
+            startContent={<GitCommit className="h-3.5 w-3.5" />}
+            onPress={handleCommitAndPush}
+            isDisabled={!isAuthenticated || changes.length === 0 || isCommitting}
+            isLoading={isCommitting}
+          >
+            {isCommitting ? (
+              <span>正在提交并推送...</span>
+            ) : (
+              <div className="flex items-center gap-2">
+                <span>提交并推送到 GitHub</span>
+                <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-black/15 dark:bg-white/15 opacity-80">
+                  Ctrl+Enter
+                </span>
+              </div>
             )}
-          </div>
+          </Button>
         </div>
 
         {/* 变更清单区域 (Changes Tree List) */}
@@ -252,6 +271,25 @@ export default function SourceControlDrawer() {
             </div>
           ) : (
             <>
+              {/* 资产变更清单标头与安全隔离的全部放弃入口 */}
+              <div className="flex items-center justify-between px-1 pt-0.5 pb-1 text-xs text-slate-500 dark:text-[#8b949e] select-none border-b border-slate-200/50 dark:border-white/5">
+                <span className="text-[0.68rem] font-bold uppercase tracking-wider text-slate-500 dark:text-[#8b949e]">
+                  变更代码资产 ({changes.length})
+                </span>
+                {changes.length > 0 && (
+                  <Tooltip content="放弃当前所有未提交的本地修改 (不可逆，将弹出二次确认)">
+                    <button
+                      type="button"
+                      onClick={() => setShowDiscardAllConfirm(true)}
+                      className="inline-flex items-center gap-1 text-[0.68rem] px-2 py-0.5 rounded-md text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      <span>全部放弃</span>
+                    </button>
+                  </Tooltip>
+                )}
+              </div>
+
               {/* 分组 1：已修改 (Modified) */}
               {groupedChanges.modified.length > 0 && (
                 <div className="space-y-1">
@@ -474,28 +512,30 @@ function ChangeRowItem({
 
         {/* 悬浮快捷操作 */}
         <div className="opacity-0 group-hover:opacity-100 flex items-center gap-1 transition-opacity">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpenDiff();
-            }}
-            className="p-1 rounded-lg hover:bg-slate-200/80 dark:hover:bg-[#21262d] text-slate-400 hover:text-blue-500 dark:hover:text-[#58a6ff] cursor-pointer"
-            title="查看 Diff 对比"
-          >
-            <Eye className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onDiscard();
-            }}
-            className="p-1 rounded-lg hover:bg-slate-200/80 dark:hover:bg-[#21262d] text-slate-400 hover:text-rose-500 cursor-pointer"
-            title="放弃此项修改"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-          </button>
+          <Tooltip content="审查 Diff 差异 (行级比对)">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenDiff();
+              }}
+              className="p-1 rounded-lg hover:bg-slate-200/80 dark:hover:bg-[#21262d] text-slate-400 hover:text-blue-500 dark:hover:text-[#58a6ff] cursor-pointer"
+            >
+              <Eye className="h-3.5 w-3.5" />
+            </button>
+          </Tooltip>
+          <Tooltip content="放弃此代码片段修改">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDiscard();
+              }}
+              className="p-1 rounded-lg hover:bg-slate-200/80 dark:hover:bg-[#21262d] text-slate-400 hover:text-rose-500 cursor-pointer"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+            </button>
+          </Tooltip>
         </div>
       </div>
     </div>
