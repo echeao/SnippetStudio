@@ -13,7 +13,7 @@ import type { Snippet } from '@/types/snippet';
 
 interface SyncStatusBadgeProps {
   snippet: Snippet;
-  /** 是否仅在异常/草稿时显示（已同步状态下静默隐藏，保持界面极度清爽） */
+  /** 是否仅在异常/草稿时显示（默认 true，已同步状态下静默隐藏，保持界面极度清爽与高信噪比） */
   hideIfSynced?: boolean;
   className?: string;
   onClick?: (e: React.MouseEvent) => void;
@@ -21,7 +21,7 @@ interface SyncStatusBadgeProps {
 
 export default function SyncStatusBadge({
   snippet,
-  hideIfSynced = false,
+  hideIfSynced = true,
   className = '',
   onClick,
 }: SyncStatusBadgeProps) {

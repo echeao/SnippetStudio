@@ -1,0 +1,1442 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SnippetStudio 伴侣端 · UI 重构高保真 Demo</title>
+  <style>
+    :root {
+      --bg-base: #f8fafc;
+      --bg-surface: #ffffff;
+      --bg-sidebar: #f1f5f9;
+      --bg-hover: #f1f5f9;
+      --bg-active: #e2e8f0;
+      --border-subtle: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --text-faint: #94a3b8;
+      --accent-primary: #3b82f6;
+      --accent-primary-hover: #2563eb;
+      --accent-glow: rgba(59, 130, 246, 0.15);
+      --card-selected-bg: #eff6ff;
+      --card-selected-border: #3b82f6;
+      --mono-font: "JetBrains Mono", Consolas, Menlo, Monaco, monospace;
+      --sans-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --shadow-subtle: 0 1px 3px rgba(0,0,0,0.04), 0 1px 2px rgba(0,0,0,0.02);
+      --shadow-hover: 0 4px 12px rgba(0,0,0,0.06);
+    }
+
+    [data-theme="dark"] {
+      --bg-base: #090a0f;
+      --bg-surface: #11131a;
+      --bg-sidebar: #0d0f15;
+      --bg-hover: #1a1d27;
+      --bg-active: #222634;
+      --border-subtle: #1e2230;
+      --border-strong: #2d3345;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --text-faint: #475569;
+      --accent-primary: #3b82f6;
+      --accent-primary-hover: #60a5fa;
+      --accent-glow: rgba(59, 130, 246, 0.25);
+      --card-selected-bg: #131b2e;
+      --card-selected-border: #3b82f6;
+      --shadow-subtle: 0 1px 3px rgba(0,0,0,0.4);
+      --shadow-hover: 0 6px 20px rgba(0,0,0,0.5);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    body {
+      font-family: var(--sans-font);
+      background: var(--bg-base);
+      color: var(--text-main);
+      overflow: hidden;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      font-size: 13px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* 顶部控制与对比横幅 */
+    .top-banner {
+      height: 38px;
+      background: linear-gradient(90deg, #1e1b4b, #0f172a);
+      color: #e2e8f0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      font-size: 12px;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+      z-index: 100;
+    }
+    .top-banner .badge {
+      background: #3b82f6;
+      color: white;
+      padding: 2px 8px;
+      border-radius: 99px;
+      font-weight: 600;
+      font-size: 11px;
+      margin-right: 8px;
+    }
+    .top-banner .controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .btn-toggle {
+      background: rgba(255,255,255,0.12);
+      border: 1px solid rgba(255,255,255,0.2);
+      color: white;
+      padding: 4px 10px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.2s;
+    }
+    .btn-toggle:hover {
+      background: rgba(255,255,255,0.2);
+    }
+    .btn-toggle.active {
+      background: #ef4444;
+      border-color: #ef4444;
+    }
+
+    /* 窗口应用栏 */
+    .app-header {
+      height: 48px;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      padding: 0 14px;
+      justify-content: space-between;
+    }
+    .app-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 226px;
+    }
+    .brand-icon {
+      width: 28px;
+      height: 28px;
+      background: linear-gradient(135deg, #3b82f6, #6366f1);
+      border-radius: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      font-family: var(--mono-font);
+      font-weight: bold;
+      font-size: 13px;
+      box-shadow: 0 2px 8px var(--accent-glow);
+    }
+    .brand-title {
+      font-weight: 600;
+      font-size: 13px;
+      letter-spacing: -0.2px;
+    }
+    .brand-tag {
+      font-size: 10px;
+      color: var(--text-muted);
+      background: var(--bg-hover);
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+
+    /* 顶栏全局搜索 */
+    .search-wrapper {
+      flex: 1;
+      max-width: 480px;
+      position: relative;
+    }
+    .search-input {
+      width: 100%;
+      height: 32px;
+      background: var(--bg-base);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 0 32px 0 34px;
+      font-size: 12px;
+      color: var(--text-main);
+      outline: none;
+      transition: all 0.2s;
+    }
+    .search-input:focus {
+      border-color: var(--accent-primary);
+      box-shadow: 0 0 0 3px var(--accent-glow);
+      background: var(--bg-surface);
+    }
+    .search-icon-left {
+      position: absolute;
+      left: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-faint);
+    }
+    .search-key-badge {
+      position: absolute;
+      right: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 10px;
+      font-family: var(--mono-font);
+      padding: 2px 5px;
+      background: var(--bg-hover);
+      color: var(--text-muted);
+      border: 1px solid var(--border-subtle);
+      border-radius: 4px;
+    }
+
+    /* 顶栏右侧快捷工具 */
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .view-group {
+      display: flex;
+      background: var(--bg-base);
+      padding: 2px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-subtle);
+    }
+    .view-btn {
+      background: none;
+      border: none;
+      padding: 4px 8px;
+      font-size: 11px;
+      color: var(--text-muted);
+      border-radius: 4px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .view-btn.active {
+      background: var(--bg-surface);
+      color: var(--text-main);
+      box-shadow: var(--shadow-subtle);
+      font-weight: 500;
+    }
+    .header-icon-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .header-icon-btn:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+    .sync-status-indicator {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: #10b981;
+      padding: 4px 10px;
+      background: rgba(16, 185, 129, 0.08);
+      border-radius: 99px;
+      border: 1px solid rgba(16, 185, 129, 0.2);
+    }
+    .pulse-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #10b981;
+    }
+
+    /* 主三栏布局 */
+    .app-body {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+    }
+
+    /* 左侧边栏 */
+    .sidebar {
+      width: 240px;
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+    }
+    .sidebar-cta-wrap {
+      padding: 12px 14px 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    /* 优化后的优雅主按钮 */
+    .btn-create-snippet {
+      width: 100%;
+      height: 36px;
+      background: var(--accent-primary);
+      border: none;
+      border-radius: var(--radius-sm);
+      color: white;
+      font-weight: 500;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      box-shadow: 0 2px 6px var(--accent-glow);
+      transition: transform 0.1s, background 0.15s;
+    }
+    .btn-create-snippet:hover {
+      background: var(--accent-primary-hover);
+    }
+    .btn-create-snippet:active {
+      transform: scale(0.98);
+    }
+
+    /* 原始版本的重叠大噪点草稿按钮 (通过 js 控制切换) */
+    .legacy-cta-box {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .legacy-btn-large {
+      height: 40px;
+      border-radius: 20px;
+      background: linear-gradient(90deg, #3b82f6, #6366f1);
+      color: white;
+      font-weight: bold;
+      border: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .legacy-btn-draft {
+      height: 32px;
+      border-radius: 16px;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      color: #334155;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: 12px;
+    }
+
+    .sidebar-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 10px;
+    }
+    .nav-section-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-faint);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      padding: 10px 8px 4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.15s;
+      margin-bottom: 2px;
+      font-size: 12px;
+    }
+    .nav-item:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+    .nav-item.active {
+      background: var(--bg-surface);
+      color: var(--accent-primary);
+      font-weight: 500;
+      box-shadow: var(--shadow-subtle);
+    }
+    .nav-item-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .nav-badge {
+      font-size: 11px;
+      font-family: var(--mono-font);
+      color: var(--text-faint);
+      background: var(--bg-hover);
+      padding: 1px 6px;
+      border-radius: 99px;
+    }
+
+    /* 文件夹树 */
+    .tree-folder {
+      margin-left: 4px;
+    }
+    .tree-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 5px 8px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+    .tree-row:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+    .tree-row-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .tree-sub-list {
+      padding-left: 20px;
+      border-left: 1px dashed var(--border-subtle);
+      margin-left: 14px;
+      margin-bottom: 4px;
+    }
+
+    /* 语言分类 */
+    .lang-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 5px 8px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .lang-item:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+    .lang-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+    }
+
+    /* 侧边栏底部账号 */
+    .sidebar-footer {
+      padding: 10px 14px;
+      border-top: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .user-profile {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .avatar {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: #fbbf24;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      border: 1px solid var(--border-subtle);
+    }
+    .user-meta-name {
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.2;
+    }
+    .user-meta-repo {
+      font-size: 10px;
+      color: var(--text-faint);
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    /* 中间列表流 */
+    .stream-column {
+      width: 360px;
+      background: var(--bg-base);
+      border-right: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+    }
+    .stream-header {
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+    }
+    .stream-title-wrap {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .stream-title {
+      font-weight: 600;
+      font-size: 13px;
+    }
+    .stream-count {
+      font-size: 11px;
+      font-family: var(--mono-font);
+      color: var(--text-faint);
+    }
+
+    .stream-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    /* 代码片段卡片 */
+    .snippet-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      cursor: pointer;
+      transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+      position: relative;
+      box-shadow: var(--shadow-subtle);
+    }
+    .snippet-card:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-1px);
+      box-shadow: var(--shadow-hover);
+    }
+    .snippet-card.selected {
+      border-color: var(--card-selected-border);
+      background: var(--card-selected-bg);
+      box-shadow: 0 0 0 1px var(--card-selected-border);
+    }
+    .card-row-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .card-title-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow: hidden;
+    }
+    .star-icon {
+      color: var(--text-faint);
+      cursor: pointer;
+      transition: color 0.15s;
+    }
+    .star-icon.starred {
+      color: #eab308;
+      fill: #eab308;
+    }
+    .snippet-title {
+      font-weight: 600;
+      font-size: 13px;
+      color: var(--text-main);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* 优化后的状态：克制的时间展示 */
+    .clean-meta-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .snippet-time {
+      font-size: 11px;
+      color: var(--text-faint);
+      font-family: var(--mono-font);
+    }
+
+    /* 原始版本的绿药丸 (测试对比模式) */
+    .legacy-green-pill {
+      display: none;
+      background: #dcfce7;
+      color: #15803d;
+      border: 1px solid #86efac;
+      padding: 2px 8px;
+      border-radius: 99px;
+      font-size: 10px;
+      font-weight: 600;
+    }
+
+    /* 特殊异常提示（仅在修改未同步或发生冲突时显示） */
+    .state-badge-warn {
+      background: rgba(245, 158, 11, 0.12);
+      color: #d97706;
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .state-badge-syncing {
+      background: rgba(59, 130, 246, 0.1);
+      color: #3b82f6;
+      border: 1px solid rgba(59, 130, 246, 0.3);
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .card-row-bottom {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .card-tags-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card-lang-tag {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-weight: 500;
+    }
+    .card-lines-mono {
+      font-family: var(--mono-font);
+      color: var(--text-faint);
+      font-size: 10px;
+    }
+    .card-category-tag {
+      background: var(--bg-base);
+      border: 1px solid var(--border-subtle);
+      padding: 1px 6px;
+      border-radius: 4px;
+      color: var(--text-muted);
+      font-size: 10px;
+    }
+
+    /* 右侧工作台 (Workbench) */
+    .workbench-column {
+      flex: 1;
+      background: var(--bg-surface);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* 空状态极客生产力看板 (Empty State Command Deck) */
+    .deck-empty-state {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 40px;
+      overflow-y: auto;
+    }
+    .deck-icon-glow-box {
+      width: 68px;
+      height: 68px;
+      border-radius: 18px;
+      background: linear-gradient(135deg, rgba(59,130,246,0.1), rgba(99,102,241,0.1));
+      border: 1px solid rgba(59,130,246,0.25);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 20px;
+      box-shadow: 0 10px 30px var(--accent-glow);
+    }
+    .deck-title {
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.4px;
+      margin-bottom: 8px;
+    }
+    .deck-desc {
+      font-size: 13px;
+      color: var(--text-muted);
+      text-align: center;
+      max-width: 440px;
+      line-height: 1.6;
+      margin-bottom: 28px;
+    }
+
+    /* 快捷操作卡片矩阵 */
+    .action-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      width: 100%;
+      max-width: 580px;
+      margin-bottom: 32px;
+    }
+    .action-card {
+      background: var(--bg-base);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      text-align: left;
+    }
+    .action-card:hover {
+      border-color: var(--accent-primary);
+      background: var(--card-selected-bg);
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-hover);
+    }
+    .action-card-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      background: var(--bg-surface);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 10px;
+      color: var(--accent-primary);
+      box-shadow: var(--shadow-subtle);
+    }
+    .action-card-title {
+      font-weight: 600;
+      font-size: 12px;
+      margin-bottom: 4px;
+    }
+    .action-card-sub {
+      font-size: 11px;
+      color: var(--text-faint);
+    }
+
+    /* 键盘快捷流指引 */
+    .shortcut-legend {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      background: var(--bg-base);
+      border: 1px solid var(--border-subtle);
+      padding: 8px 16px;
+      border-radius: 99px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .shortcut-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .kbd {
+      font-family: var(--mono-font);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 10px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+      color: var(--text-main);
+    }
+
+    /* 选中代码片段后的真实编辑器视图 */
+    .editor-view-container {
+      display: none;
+      flex-direction: column;
+      height: 100%;
+    }
+    .editor-top-nav {
+      height: 48px;
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      background: var(--bg-surface);
+    }
+    .breadcrumb-path {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+    }
+    .breadcrumb-folder {
+      color: var(--text-muted);
+    }
+    .breadcrumb-file {
+      font-weight: 600;
+      color: var(--text-main);
+    }
+    .editor-tools {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn-editor-action {
+      background: var(--bg-base);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-muted);
+      padding: 5px 10px;
+      border-radius: var(--radius-sm);
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .btn-editor-action:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+    .btn-save-sync {
+      background: var(--accent-primary);
+      border: 1px solid var(--accent-primary);
+      color: white;
+      font-weight: 500;
+    }
+    .btn-save-sync:hover {
+      background: var(--accent-primary-hover);
+    }
+
+    /* 仿 Monaco Editor 真实编辑区 */
+    .mock-monaco {
+      flex: 1;
+      display: flex;
+      background: var(--bg-surface);
+      overflow-y: auto;
+      font-family: var(--mono-font);
+      font-size: 12.5px;
+      line-height: 1.6;
+    }
+    .monaco-line-numbers {
+      width: 46px;
+      padding: 16px 0;
+      color: var(--text-faint);
+      text-align: right;
+      padding-right: 14px;
+      border-right: 1px solid var(--border-subtle);
+      user-select: none;
+      background: var(--bg-sidebar);
+    }
+    .monaco-code-content {
+      flex: 1;
+      padding: 16px 20px;
+      white-space: pre-wrap;
+      outline: none;
+      color: var(--text-main);
+    }
+    .token-comment { color: #64748b; font-style: italic; }
+    .token-keyword { color: #8b5cf6; font-weight: 600; }
+    .token-string { color: #10b981; }
+    .token-func { color: #3b82f6; }
+
+    /* 编辑器底栏 */
+    .editor-status-bar {
+      height: 26px;
+      border-top: 1px solid var(--border-subtle);
+      background: var(--bg-sidebar);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      font-size: 11px;
+      font-family: var(--mono-font);
+      color: var(--text-faint);
+    }
+
+    /* 原始对比模式激活时的覆写样式 */
+    body.legacy-mode .clean-meta-right .snippet-time {
+      display: inline-block;
+    }
+    body.legacy-mode .legacy-green-pill {
+      display: inline-block !important;
+    }
+    body.legacy-mode .btn-create-snippet {
+      display: none;
+    }
+    body.legacy-mode .legacy-cta-box {
+      display: flex;
+    }
+  </style>
+</head>
+<body data-theme="light">
+
+  <!-- 顶部交互演示栏 -->
+  <div class="top-banner">
+    <div style="display: flex; align-items: center;">
+      <span class="badge">UI 锐评方案 DEMO</span>
+      <span>正在体验：<b>现代克制高阶版</b>（已解决绿药丸泛滥、白底刺眼、空状态单薄等问题）</span>
+    </div>
+    <div class="controls">
+      <button class="btn-toggle" id="btnToggleNoise" onclick="toggleNoiseMode()">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+        <span>对比：切回原始噪点版本</span>
+      </button>
+      <button class="btn-toggle" onclick="toggleTheme()">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+        <span id="themeBtnText">切换为 OLED 暗黑模式</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 主应用顶栏 -->
+  <header class="app-header">
+    <div class="app-brand">
+      <div class="brand-icon">&lt;/&gt;</div>
+      <div>
+        <div class="brand-title">Snippet Studio</div>
+        <div class="brand-tag">Web 伴侣端 · 120Hz</div>
+      </div>
+    </div>
+
+    <!-- 全局快捷搜索 -->
+    <div class="search-wrapper">
+      <svg class="search-icon-left" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <input type="text" class="search-input" placeholder="搜索片段标题、代码内容、#标签或分类..." />
+      <span class="search-key-badge">Ctrl K</span>
+    </div>
+
+    <!-- 视图与状态控制 -->
+    <div class="header-actions">
+      <div class="view-group">
+        <button class="view-btn">网格</button>
+        <button class="view-btn">列表</button>
+        <button class="view-btn active">分屏</button>
+      </div>
+
+      <div class="sync-status-indicator" title="所有代码已与 GitHub 远程资产同步无误">
+        <div class="pulse-dot"></div>
+        <span>云端就绪</span>
+      </div>
+
+      <button class="header-icon-btn" title="立即同步">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+      </button>
+      <button class="header-icon-btn" title="偏好设置">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- 主体工作区 -->
+  <div class="app-body">
+    <!-- 1. 左侧边栏 -->
+    <aside class="sidebar">
+      <div class="sidebar-cta-wrap">
+        <!-- 优化后优雅单按钮 -->
+        <button class="btn-create-snippet" onclick="showWorkbenchDeck()">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
+          <span>新建代码片段</span>
+        </button>
+
+        <!-- 原始问题版本的双按钮狂欢（由对比模式触发） -->
+        <div class="legacy-cta-box" id="legacyCtaBox">
+          <button class="legacy-btn-large">+ 新建片段</button>
+          <button class="legacy-btn-draft">⚡ 极速草稿 (Alt+N)</button>
+        </div>
+      </div>
+
+      <div class="sidebar-scroll">
+        <div class="nav-section-title">视图导航</div>
+        <div class="nav-item active">
+          <div class="nav-item-left">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m18 15-6-6-6 6"/></svg>
+            <span>全部片段</span>
+          </div>
+          <span class="nav-badge">48</span>
+        </div>
+        <div class="nav-item">
+          <div class="nav-item-left">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            <span>我的收藏</span>
+          </div>
+          <!-- 优化：计数为0时直接隐藏，消除“0”噪点 -->
+        </div>
+        <div class="nav-item">
+          <div class="nav-item-left">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
+            <span>代码版本管理</span>
+          </div>
+        </div>
+
+        <div class="nav-section-title">极客文件夹</div>
+        <div class="tree-folder">
+          <div class="tree-row">
+            <div class="tree-row-left">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+              <span>需求文档</span>
+            </div>
+            <span class="nav-badge">1</span>
+          </div>
+          <div class="tree-row">
+            <div class="tree-row-left">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+              <span>html</span>
+            </div>
+            <span class="nav-badge">15</span>
+          </div>
+          <div class="tree-row">
+            <div class="tree-row-left">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+              <span>Java</span>
+            </div>
+            <span class="nav-badge">3</span>
+          </div>
+          <div class="tree-row">
+            <div class="tree-row-left">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+              <span>Prompt</span>
+            </div>
+            <span class="nav-badge">15</span>
+          </div>
+          <!-- 展开项列表 -->
+          <div class="tree-sub-list">
+            <div class="tree-row" onclick="selectSnippet('Prompt_3984', 'Prompt', 'Markdown', 9, '#Prompt 角色指令')">
+              <div class="tree-row-left"><span>Prompt_3984</span></div>
+            </div>
+            <div class="tree-row" onclick="selectSnippet('Role (角色设定)', 'Prompt', 'Markdown', 38, '#角色设定 预设提示词')">
+              <div class="tree-row-left"><span>Role (角色设定)</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="nav-section-title">语言统计</div>
+        <div class="lang-item">
+          <div style="display:flex; align-items:center; gap:6px;">
+            <div class="lang-dot" style="background:#e34c26"></div>
+            <span>HTML</span>
+          </div>
+          <span class="nav-badge">15</span>
+        </div>
+        <div class="lang-item">
+          <div style="display:flex; align-items:center; gap:6px;">
+            <div class="lang-dot" style="background:#b07219"></div>
+            <span>Java</span>
+          </div>
+          <span class="nav-badge">3</span>
+        </div>
+        <div class="lang-item">
+          <div style="display:flex; align-items:center; gap:6px;">
+            <div class="lang-dot" style="background:#083fa1"></div>
+            <span>Markdown</span>
+          </div>
+          <span class="nav-badge">18</span>
+        </div>
+        <div class="lang-item">
+          <div style="display:flex; align-items:center; gap:6px;">
+            <div class="lang-dot" style="background:#a855f7"></div>
+            <span>Prompt</span>
+          </div>
+          <span class="nav-badge">10</span>
+        </div>
+        <div class="lang-item">
+          <div style="display:flex; align-items:center; gap:6px;">
+            <div class="lang-dot" style="background:#3178c6"></div>
+            <span>TypeScript</span>
+          </div>
+          <span class="nav-badge">2</span>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="user-profile">
+          <div class="avatar">🌻</div>
+          <div>
+            <div class="user-meta-name">echeao</div>
+            <div class="user-meta-repo">echeao/myDocument</div>
+          </div>
+        </div>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--text-faint); cursor:pointer;"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </div>
+    </aside>
+
+    <!-- 2. 中间代码片段流 (去噪重构) -->
+    <section class="stream-column">
+      <div class="stream-header">
+        <div class="stream-title-wrap">
+          <span class="stream-title">代码片段流</span>
+          <span class="stream-count">48 项</span>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--text-faint); cursor:pointer;"><path d="M3 6h18M7 12h10M10 18h4"/></svg>
+        </div>
+      </div>
+
+      <div class="stream-list" id="snippetList">
+        <!-- 卡片 1 (演示选中态) -->
+        <div class="snippet-card selected" onclick="selectSnippet('Prompt_3984', 'Prompt', 'Markdown', 9, '你是一名顶级的资深全栈工程师，擅长通过设计工程学（Design Engineering）与微交互来打造极致的软件体验...', this)">
+          <div class="card-row-top">
+            <div class="card-title-group">
+              <svg class="star-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" onclick="toggleStar(event, this)"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+              <span class="snippet-title">Prompt_3984</span>
+            </div>
+            <div class="clean-meta-right">
+              <span class="legacy-green-pill">已同步</span>
+              <span class="snippet-time">9h 前</span>
+            </div>
+          </div>
+          <div class="card-row-bottom">
+            <div class="card-tags-group">
+              <span class="card-lang-tag">
+                <span class="lang-dot" style="background:#083fa1"></span>
+                <span>Markdown</span>
+              </span>
+              <span class="card-lines-mono">9 行</span>
+            </div>
+            <span class="card-category-tag">#Prompt</span>
+          </div>
+        </div>
+
+        <!-- 卡片 2 (演示有本地修改时的克制提醒，而不是全盘绿色) -->
+        <div class="snippet-card" onclick="selectSnippet('Markdown_4132', '需求文档', 'Markdown', 2197, '# 跨端架构设计规范与底层协议契约\n\n本文档定义了 SnippetStudio 在移动端（Xiaomi 17 HyperOS）与桌面伴侣端（React 19）之间的数据同步协议...', this)">
+          <div class="card-row-top">
+            <div class="card-title-group">
+              <svg class="star-icon starred" width="13" height="13" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" onclick="toggleStar(event, this)"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+              <span class="snippet-title">Markdown_4132</span>
+            </div>
+            <div class="clean-meta-right">
+              <span class="legacy-green-pill">已同步</span>
+              <!-- 优化亮点：仅当本地改动未同步时才展示微黄提示，避免常态轰炸 -->
+              <span class="state-badge-warn" title="检测到本地有草稿未保存">
+                <span style="width:4px; height:4px; border-radius:50%; background:#d97706;"></span>
+                <span>未提交</span>
+              </span>
+              <span class="snippet-time">21h 前</span>
+            </div>
+          </div>
+          <div class="card-row-bottom">
+            <div class="card-tags-group">
+              <span class="card-lang-tag">
+                <span class="lang-dot" style="background:#083fa1"></span>
+                <span>Markdown</span>
+              </span>
+              <span class="card-lines-mono">2,197 行</span>
+            </div>
+            <span class="card-category-tag">#Markdown</span>
+          </div>
+        </div>
+
+        <!-- 卡片 3 -->
+        <div class="snippet-card" onclick="selectSnippet('Role (角色设定)', 'Prompt', 'Markdown', 38, '### 系统角色设定\n\n你是 Antigravity 全能编码助手。在面对复杂设计时，你具备严谨的品味与极客工程规范...', this)">
+          <div class="card-row-top">
+            <div class="card-title-group">
+              <svg class="star-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" onclick="toggleStar(event, this)"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+              <span class="snippet-title">Role (角色设定)</span>
+            </div>
+            <div class="clean-meta-right">
+              <span class="legacy-green-pill">已同步</span>
+              <span class="snippet-time">21h 前</span>
+            </div>
+          </div>
+          <div class="card-row-bottom">
+            <div class="card-tags-group">
+              <span class="card-lang-tag">
+                <span class="lang-dot" style="background:#a855f7"></span>
+                <span>Prompt</span>
+              </span>
+              <span class="card-lines-mono">38 行</span>
+            </div>
+            <span class="card-category-tag">#角色预设</span>
+          </div>
+        </div>
+
+        <!-- 卡片 4 -->
+        <div class="snippet-card" onclick="selectSnippet('Prompt_2151', 'Prompt', 'Prompt', 1, '为我分析这段代码的内存泄漏风险与 GC 开销...', this)">
+          <div class="card-row-top">
+            <div class="card-title-group">
+              <svg class="star-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" onclick="toggleStar(event, this)"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+              <span class="snippet-title">Prompt_2151</span>
+            </div>
+            <div class="clean-meta-right">
+              <span class="legacy-green-pill">已同步</span>
+              <span class="snippet-time">2d 前</span>
+            </div>
+          </div>
+          <div class="card-row-bottom">
+            <div class="card-tags-group">
+              <span class="card-lang-tag">
+                <span class="lang-dot" style="background:#a855f7"></span>
+                <span>Prompt</span>
+              </span>
+              <span class="card-lines-mono">1 行</span>
+            </div>
+            <span class="card-category-tag">#Prompt</span>
+          </div>
+        </div>
+
+        <!-- 卡片 5 -->
+        <div class="snippet-card" onclick="selectSnippet('优化 (HyperOS 调校方案)', 'html', 'HTML', 536, '<!DOCTYPE html>\n<html>\n  <head><title>HyperOS 渲染调优</title></head>\n  <body>\n    <!-- 强制走 graphicsLayer 杜绝主线程重绘 -->\n  </body>\n</html>', this)">
+          <div class="card-row-top">
+            <div class="card-title-group">
+              <svg class="star-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" onclick="toggleStar(event, this)"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+              <span class="snippet-title">优化</span>
+            </div>
+            <div class="clean-meta-right">
+              <span class="legacy-green-pill">已同步</span>
+              <span class="snippet-time">2d 前</span>
+            </div>
+          </div>
+          <div class="card-row-bottom">
+            <div class="card-tags-group">
+              <span class="card-lang-tag">
+                <span class="lang-dot" style="background:#e34c26"></span>
+                <span>HTML</span>
+              </span>
+              <span class="card-lines-mono">536 行</span>
+            </div>
+            <span class="card-category-tag">#html</span>
+          </div>
+        </div>
+
+        <!-- 卡片 6 -->
+        <div class="snippet-card" onclick="selectSnippet('大模型对话解读', 'Prompt', 'Prompt', 1, '深度解读大模型长上下文注意力衰减与精准提取指令', this)">
+          <div class="card-row-top">
+            <div class="card-title-group">
+              <svg class="star-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" onclick="toggleStar(event, this)"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+              <span class="snippet-title">大模型对话解读</span>
+            </div>
+            <div class="clean-meta-right">
+              <span class="legacy-green-pill">已同步</span>
+              <span class="snippet-time">2d 前</span>
+            </div>
+          </div>
+          <div class="card-row-bottom">
+            <div class="card-tags-group">
+              <span class="card-lang-tag">
+                <span class="lang-dot" style="background:#a855f7"></span>
+                <span>Prompt</span>
+              </span>
+              <span class="card-lines-mono">1 行</span>
+            </div>
+            <span class="card-category-tag">#Prompt</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 右侧工作台 (Workbench) -->
+    <main class="workbench-column">
+      
+      <!-- 视图 A：升维后的极客生产力看板 (Empty State Command Deck) -->
+      <div class="deck-empty-state" id="deckEmptyView" style="display: flex;">
+        <div class="deck-icon-glow-box">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+        </div>
+        <h2 class="deck-title">即时分屏工作台</h2>
+        <p class="deck-desc">
+          在左侧选择代码片段即可即时预览编辑；支持千万行 Monaco 流畅渲染，更改将自动进入离线队列并同步至远程 GitHub 资产仓库。
+        </p>
+
+        <!-- 极速快捷卡片矩阵（让 50% 面积充满生产力工具的质感） -->
+        <div class="action-grid">
+          <div class="action-card" onclick="selectSnippet('新建剪贴板代码', '草稿', 'JavaScript', 12, '// 从系统剪贴板快速导入的代码\nconst greeting = \"Hello SnippetStudio\";\nconsole.log(greeting);')">
+            <div class="action-card-icon">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            </div>
+            <div class="action-card-title">从剪贴板创建</div>
+            <div class="action-card-sub">自动识别语言与结构</div>
+          </div>
+
+          <div class="action-card" onclick="selectSnippet('Prompt_新模板', 'Prompt', 'Markdown', 24, '# 架构工程师系统 Prompt\n\n你是一名资深系统架构师，负责审查技术方案...')">
+            <div class="action-card-icon">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            </div>
+            <div class="action-card-title">新建 AI Prompt</div>
+            <div class="action-card-sub">预设角色与工程参数</div>
+          </div>
+
+          <div class="action-card" onclick="selectSnippet('需求方案_草稿', '需求文档', 'Markdown', 45, '# 新功能架构设计\n\n## 1. 背景与目标\n...\n## 2. 技术指标')">
+            <div class="action-card-icon">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+            </div>
+            <div class="action-card-title">新建技术方案</div>
+            <div class="action-card-sub">Markdown GFM 双模态渲染</div>
+          </div>
+        </div>
+
+        <!-- 键盘流提示 -->
+        <div class="shortcut-legend">
+          <div class="shortcut-item"><span class="kbd">↑</span><span class="kbd">↓</span> 浏览切换</div>
+          <div class="shortcut-item"><span class="kbd">Ctrl</span>+<span class="kbd">S</span> 保存更新</div>
+          <div class="shortcut-item"><span class="kbd">Ctrl</span>+<span class="kbd">K</span> 快速搜索</div>
+          <div class="shortcut-item"><span class="kbd">Esc</span> 返回工作台</div>
+        </div>
+      </div>
+
+      <!-- 视图 B：选中代码片段后的真实 Monaco Editor 预览 -->
+      <div class="editor-view-container" id="editorView">
+        <div class="editor-top-nav">
+          <div class="breadcrumb-path">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--text-faint);"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            <span class="breadcrumb-folder" id="editFolder">Prompt</span>
+            <span style="color:var(--text-faint)">/</span>
+            <span class="breadcrumb-file" id="editFileName">Prompt_3984</span>
+          </div>
+
+          <div class="editor-tools">
+            <button class="btn-editor-action" onclick="showWorkbenchDeck()">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+              <span>关闭分屏</span>
+            </button>
+            <button class="btn-editor-action" onclick="copySnippetCode()">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              <span id="copyBtnText">复制片段</span>
+            </button>
+            <button class="btn-editor-action btn-save-sync" onclick="alert('已加入 Local-First 离线队列，正在推送到 GitHub！')">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+              <span>保存与同步</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="mock-monaco">
+          <div class="monaco-line-numbers" id="lineNumbers">
+            1<br/>2<br/>3<br/>4<br/>5<br/>6<br/>7<br/>8<br/>9
+          </div>
+          <div class="monaco-code-content" id="codeContent" contenteditable="true" spellcheck="false">
+# 系统级全栈设计工程 Prompt
+你是一名精通现代 Web 与 Android 跨端体系的顶级全栈工程师。
+
+### 核心调优原则：
+1. **去噪与克制**：常态信息不喧哗，异常状态才报警；
+2. **Surface 阶梯**：拒绝扁平日光灯纯白，构建有景深的层级；
+3. **Monaco 极速渲染**：保持毫秒级流畅响应与无损离线队列同步。
+          </div>
+        </div>
+
+        <div class="editor-status-bar">
+          <div style="display:flex; gap:12px;">
+            <span>UTF-8</span>
+            <span id="statusBarLang">Markdown</span>
+            <span id="statusBarLines">9 行 · 284 字符</span>
+          </div>
+          <div>
+            <span>Git 分支: main · 同步无冲突</span>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <script>
+    let isNoiseMode = false;
+
+    function toggleTheme() {
+      const body = document.body;
+      const current = body.getAttribute('data-theme');
+      const next = current === 'dark' ? 'light' : 'dark';
+      body.setAttribute('data-theme', next);
+      document.getElementById('themeBtnText').innerText = next === 'dark' ? '切换为微灰浅色模式' : '切换为 OLED 暗黑模式';
+    }
+
+    function toggleNoiseMode() {
+      isNoiseMode = !isNoiseMode;
+      const body = document.body;
+      const btn = document.getElementById('btnToggleNoise');
+      if (isNoiseMode) {
+        body.classList.add('legacy-mode');
+        btn.classList.add('active');
+        btn.querySelector('span').innerText = '当前为：原始噪点模式 (满屏绿药丸/双重CTA)';
+      } else {
+        body.classList.remove('legacy-mode');
+        btn.classList.remove('active');
+        btn.querySelector('span').innerText = '对比：切回原始噪点版本';
+      }
+    }
+
+    function selectSnippet(title, folder, lang, lines, code, cardElement) {
+      if (cardElement) {
+        document.querySelectorAll('.snippet-card').forEach(c => c.classList.remove('selected'));
+        cardElement.classList.add('selected');
+      }
+
+      document.getElementById('deckEmptyView').style.display = 'none';
+      const editorView = document.getElementById('editorView');
+      editorView.style.display = 'flex';
+
+      document.getElementById('editFileName').innerText = title;
+      document.getElementById('editFolder').innerText = folder;
+      document.getElementById('statusBarLang').innerText = lang;
+      document.getElementById('codeContent').innerText = code;
+
+      // 生成行号
+      let lineHtml = '';
+      const totalLines = Math.max(lines, code.split('\n').length);
+      for (let i = 1; i <= totalLines; i++) {
+        lineHtml += i + '<br/>';
+      }
+      document.getElementById('lineNumbers').innerHTML = lineHtml;
+      document.getElementById('statusBarLines').innerText = totalLines + ' 行 · ' + code.length + ' 字符';
+    }
+
+    function showWorkbenchDeck() {
+      document.getElementById('editorView').style.display = 'none';
+      document.getElementById('deckEmptyView').style.display = 'flex';
+      document.querySelectorAll('.snippet-card').forEach(c => c.classList.remove('selected'));
+    }
+
+    function toggleStar(e, starEl) {
+      e.stopPropagation();
+      starEl.classList.toggle('starred');
+    }
+
+    function copySnippetCode() {
+      const code = document.getElementById('codeContent').innerText;
+      navigator.clipboard.writeText(code);
+      const textSpan = document.getElementById('copyBtnText');
+      textSpan.innerText = '已复制！';
+      setTimeout(() => { textSpan.innerText = '复制片段'; }, 1500);
+    }
+
+    // 默认展示选中第一个
+    window.onload = () => {
+      // 可以在此处做初始化
+    };
+  </script>
+</body>
+</html>

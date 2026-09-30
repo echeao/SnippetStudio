@@ -531,21 +531,58 @@ export const Avatar: React.FC<AvatarProps> = ({ src, name = '', size = 'md', cla
 export interface TooltipProps {
   content: React.ReactNode;
   children: React.ReactElement;
+  placement?: 'top' | 'bottom' | 'bottom-start' | 'bottom-end' | 'left' | 'right';
   className?: string;
 }
 
-export const Tooltip: React.FC<TooltipProps> = ({ content, children }) => {
+export const Tooltip: React.FC<TooltipProps> = ({ content, children, placement = 'top', className = '' }) => {
   const [visible, setVisible] = useState(false);
+  const triggerRef = useRef<HTMLDivElement>(null);
+  const [computedPlacement, setComputedPlacement] = useState(placement);
+
+  const handleMouseEnter = () => {
+    // 智能视窗边界检测：若元素距离窗口顶部小于 44px 且原配置向上，则自动翻转为向下弹出，杜绝遮挡或截断
+    if (triggerRef.current) {
+      const rect = triggerRef.current.getBoundingClientRect();
+      if (rect.top < 44 && placement.startsWith('top')) {
+        setComputedPlacement('bottom');
+      } else {
+        setComputedPlacement(placement);
+      }
+    }
+    setVisible(true);
+  };
+
+  const getPlacementClass = () => {
+    switch (computedPlacement) {
+      case 'bottom':
+        return 'top-full left-1/2 -translate-x-1/2 mt-1.5';
+      case 'bottom-start':
+        return 'top-full left-0 mt-1.5';
+      case 'bottom-end':
+        return 'top-full right-0 mt-1.5';
+      case 'left':
+        return 'right-full top-1/2 -translate-y-1/2 mr-1.5';
+      case 'right':
+        return 'left-full top-1/2 -translate-y-1/2 ml-1.5';
+      case 'top':
+      default:
+        return 'bottom-full left-1/2 -translate-x-1/2 mb-1.5';
+    }
+  };
 
   return (
     <div
-      className="relative inline-flex"
-      onMouseEnter={() => setVisible(true)}
+      ref={triggerRef}
+      className={`relative inline-flex ${className}`}
+      onMouseEnter={handleMouseEnter}
       onMouseLeave={() => setVisible(false)}
     >
       {children}
-      {visible && (
-        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 rounded-md bg-slate-900 text-slate-100 dark:bg-slate-100 dark:text-slate-900 text-[10px] font-medium shadow-md whitespace-nowrap z-50 pointer-events-none animate-in fade-in duration-100">
+      {visible && content && (
+        <div
+          className={`absolute ${getPlacementClass()} px-2.5 py-1 rounded-lg bg-slate-900/90 dark:bg-[#161b22]/95 text-slate-100 dark:text-[#e6edf3] border border-white/10 dark:border-[#30363d] backdrop-blur-md text-[11px] font-medium shadow-xl whitespace-nowrap z-50 pointer-events-none animate-in fade-in zoom-in-95 duration-100`}
+        >
           {content}
         </div>
       )}

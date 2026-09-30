@@ -153,7 +153,7 @@ export default function SnippetDenseRow({
 
           <span className="shrink-0 text-slate-300 dark:text-slate-700">·</span>
 
-          <span className="shrink-0">
+          <span className="shrink-0 font-mono text-[0.68rem] text-slate-400 dark:text-[#8b949e]">
             {lineCount} 行
           </span>
 
@@ -166,17 +166,17 @@ export default function SnippetDenseRow({
                   e.stopPropagation();
                   openMoveModal(snippet);
                 }}
-                className="group/folder inline-flex items-center gap-1 truncate text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400 transition-colors cursor-pointer"
+                className="group/folder inline-flex items-center gap-1 truncate text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-[#58a6ff] transition-colors cursor-pointer"
                 title="点击修改所属文件夹"
               >
-                <FolderOpen className="h-3 w-3 shrink-0 text-slate-400 group-hover/folder:text-blue-500" />
+                <FolderOpen className="h-3 w-3 shrink-0 text-slate-400 group-hover/folder:text-[#58a6ff]" />
                 <span className="truncate max-w-[120px]">{snippet.folderPath}</span>
               </button>
             </>
           )}
 
           {tagList.length > 0 && (
-            <span className="hidden xl:inline-block truncate text-slate-400 dark:text-slate-500">
+            <span className="inline-block truncate text-[0.66rem] font-medium px-1.5 py-0.2 rounded bg-slate-100 dark:bg-white/[0.04] text-slate-500 dark:text-[#8b949e] border border-slate-200/50 dark:border-white/5">
               #{tagList[0]}
             </span>
           )}

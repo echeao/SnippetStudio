@@ -15,7 +15,7 @@ import {
   Plus, Search, Star, LayoutGrid, List, RefreshCw,
   LogOut, Settings, Code2, Columns2, Terminal, Cloud,
   Zap, AlertTriangle, CloudOff, Monitor, ChevronDown,
-  GitBranch, Check,
+  GitBranch,
 } from 'lucide-react';
 import { isRealGitSha } from '@/api/github';
 import { useAppStore } from '@/stores/appStore';
@@ -321,14 +321,13 @@ export default function AppLayout() {
           </div>
         </div>
 
-        {/* 新建与极速草稿按钮组 */}
-        <div className="p-3 flex flex-col gap-1.5">
+        {/* 新建与极速草稿按钮组：采用现代收敛的组合按钮体系 */}
+        <div className="p-3 flex items-center gap-1.5">
           <Button
             id="btn-new-snippet"
             color="primary"
-            fullWidth
-            className="crystal-press font-semibold shadow-sm shadow-blue-500/15 hover:shadow-md hover:shadow-blue-500/25 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white transition-all duration-200"
-            startContent={<Plus className="h-4 w-4" />}
+            className="crystal-press flex-1 font-semibold shadow-xs hover:shadow-md hover:shadow-blue-500/20 rounded-xl bg-blue-600 hover:bg-blue-500 text-white transition-all duration-200 text-xs h-9"
+            startContent={<Plus className="h-3.5 w-3.5 stroke-[2.5]" />}
             onPress={startCreating}
           >
             新建片段
@@ -337,14 +336,12 @@ export default function AppLayout() {
           <Button
             id="btn-quick-draft"
             variant="flat"
-            fullWidth
-            size="sm"
-            className="crystal-press font-medium rounded-xl text-xs bg-amber-500/10 hover:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/20 transition-all duration-200"
-            startContent={<Zap className="h-3.5 w-3.5 text-amber-500 animate-pulse" />}
+            isIconOnly
+            className="crystal-press rounded-xl h-9 w-9 bg-slate-100 hover:bg-amber-500/15 dark:bg-[#21262d] dark:hover:bg-amber-500/20 text-slate-600 hover:text-amber-600 dark:text-[#8b949e] dark:hover:text-amber-300 border border-slate-200/80 dark:border-[#30363d] transition-all duration-150"
             onPress={createDraftSnippet}
-            title="免起名、光标直达，自动首行生成标题 (快捷键: Alt+N)"
+            title="极速草稿 (快捷键: Alt+N)：免起名、光标直达"
           >
-            ⚡ 极速草稿 (Alt+N)
+            <Zap className="h-4 w-4" />
           </Button>
         </div>
 
@@ -381,9 +378,11 @@ export default function AppLayout() {
           >
             <Star className={`h-4 w-4 shrink-0 ${showStarredOnly ? 'fill-amber-400 text-amber-500' : 'text-amber-500/70'}`} />
             我的收藏
-            <Chip size="sm" variant="flat" className="ml-auto text-[0.7rem] font-tabular bg-slate-200/70 dark:bg-white/[0.08] text-slate-700 dark:text-slate-300 font-semibold">
-              {starredCount}
-            </Chip>
+            {starredCount > 0 && (
+              <Chip size="sm" variant="flat" className="ml-auto text-[0.7rem] font-tabular bg-slate-200/70 dark:bg-white/[0.08] text-slate-700 dark:text-slate-300 font-semibold">
+                {starredCount}
+              </Chip>
+            )}
           </button>
 
           {/* VSCode 源代码管理 (Source Control) 专属入口 */}
@@ -395,12 +394,10 @@ export default function AppLayout() {
           >
             <GitBranch className="h-4 w-4 shrink-0 text-blue-500 dark:text-[#58a6ff]" />
             <span>源代码管理</span>
-            {changes.length > 0 ? (
+            {changes.length > 0 && (
               <Chip size="sm" variant="flat" className="ml-auto text-[0.7rem] font-tabular bg-blue-500/15 text-blue-600 dark:text-[#58a6ff] font-bold border border-blue-500/30">
                 {changes.length}
               </Chip>
-            ) : (
-              <Check className="h-3.5 w-3.5 ml-auto text-emerald-500/80 shrink-0" />
             )}
           </button>
         </nav>
@@ -737,13 +734,16 @@ export default function AppLayout() {
             </Dropdown>
 
             {/* 源代码管理与同步状态微胶囊 (VSCode Source Control 触发器) */}
-            <Tooltip content={
-              changes.length > 0 ? `工作区有 ${changes.length} 项未提交变更，点击打开源码管理面板查看 Diff 并提交` :
-              syncStatus === 'syncing' ? `正在后台静默对账同步中...` :
-              syncStatus === 'offline' ? '当前处于离线模式，变更已安全暂存本地 IndexedDB' :
-              syncStatus === 'error' ? `网络同步重试中 (${pendingMutationCount} 项)，点击立即查看` :
-              isAuthenticated ? '工作区与 GitHub 云端已同步，点击查看源码管理' : '本地优先模式 · 数据已安全持久化于本地 IndexedDB'
-            }>
+            <Tooltip
+              placement="bottom"
+              content={
+                changes.length > 0 ? `工作区有 ${changes.length} 项未提交变更，点击查看 Diff 并提交` :
+                syncStatus === 'syncing' ? `正在后台对账同步中...` :
+                syncStatus === 'offline' ? '离线模式 · 变更已暂存本地 IndexedDB' :
+                syncStatus === 'error' ? `网络同步重试中 (${pendingMutationCount} 项)` :
+                isAuthenticated ? '工作区与云端已同步 · 点击打开源码管理' : '本地优先模式 · 数据已持久化'
+              }
+            >
               <button
                 type="button"
                 onClick={openSourceControl}
@@ -781,7 +781,7 @@ export default function AppLayout() {
               </button>
             </Tooltip>
 
-            <Tooltip content={isAuthenticated ? '从 GitHub 云端手动同步刷新' : '本地离线模式 (点击配置 GitHub 令牌)'}>
+            <Tooltip placement="bottom" content={isAuthenticated ? '从 GitHub 云端手动同步刷新' : '本地离线模式 (点击配置 GitHub 令牌)'}>
               <Button
                 isIconOnly
                 variant="light"
@@ -800,7 +800,7 @@ export default function AppLayout() {
               </Button>
             </Tooltip>
 
-            <Tooltip content="设置与同步中心 (Git & 本地总线)">
+            <Tooltip placement="bottom-end" content="设置与同步中心 (Git & 本地总线)">
               <Button
                 id="btn-top-settings"
                 isIconOnly
@@ -912,50 +912,99 @@ export default function AppLayout() {
               {selectedSnippet || isCreating ? (
                 <SnippetEditor isInline={true} />
               ) : (
-                /* 纯粹极简晶体流空态界面 (Crystal Dot Matrix & Blueprint) */
-                <div className="relative flex h-full flex-col items-center justify-center p-8 text-center select-none crystal-grid-dots overflow-hidden">
+                /* 纯粹极简极客生产力看板 (Command Deck Empty State) */
+                <div className="relative flex h-full flex-col items-center justify-center p-8 text-center select-none crystal-grid-dots overflow-y-auto">
                   {/* 弥散极光微晕圆环 */}
-                  <div className="pointer-events-none absolute h-96 w-96 rounded-full bg-blue-500/6 blur-3xl" />
+                  <div className="pointer-events-none absolute h-96 w-96 rounded-full bg-blue-500/5 blur-3xl" />
 
-                  <div className="crystal-card relative mb-6 flex h-20 w-20 3xl:h-24 3xl:w-24 items-center justify-center rounded-3xl bg-blue-500/10 dark:bg-[#161b22] border border-blue-500/25 dark:border-[#30363d] shadow-xl">
-                    <Terminal className="h-10 w-10 3xl:h-12 3xl:w-12 text-blue-500 dark:text-[#58a6ff]" />
-                    <span className="absolute -top-1.5 -right-1.5 flex h-4 w-4">
+                  {/* 居中晶体图标 */}
+                  <div className="relative mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-500/10 dark:bg-[#161b22] border border-blue-500/20 dark:border-[#30363d] shadow-lg shadow-blue-500/10">
+                    <Terminal className="h-8 w-8 text-blue-500 dark:text-[#58a6ff]" />
+                    <span className="absolute -top-1 -right-1 flex h-3.5 w-3.5">
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#58a6ff]/40 opacity-75" />
-                      <span className="relative inline-flex rounded-full h-4 w-4 bg-[#58a6ff] shadow-xs" />
+                      <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-[#58a6ff] shadow-xs" />
                     </span>
                   </div>
 
-                  <h3 className="text-base 3xl:text-lg font-bold text-slate-800 dark:text-[#e6edf3] tracking-display">
+                  <h3 className="text-base 2xl:text-lg font-bold text-slate-800 dark:text-[#e6edf3] tracking-display">
                     即时分屏工作台
                   </h3>
-                  <p className="mt-2 max-w-sm text-xs leading-relaxed text-slate-500 dark:text-[#8b949e]">
-                    在左侧列表中点击任意代码片段，即可在此无缝查阅、修改并同步至 GitHub 仓库；或立即开启一段新代码。
+                  <p className="mt-2 max-w-md text-xs leading-relaxed text-slate-500 dark:text-[#8b949e]">
+                    在左侧选择代码片段即可即时预览编辑；支持千万行 Monaco 流畅渲染，更改将自动进入离线队列并同步至远程 GitHub 资产仓库。
                   </p>
 
-                  <div className="mt-6 flex items-center gap-3">
-                    <Button
-                      color="primary"
-                      size="sm"
-                      className="crystal-press font-semibold shadow-md shadow-blue-500/20 hover:shadow-blue-500/35 rounded-xl bg-blue-600 dark:bg-[#1f6feb] hover:dark:bg-[#388bfd] text-white"
-                      startContent={<Plus className="h-4 w-4" />}
-                      onPress={startCreating}
+                  {/* 极速行动卡片矩阵：充分激活右侧 50% 视窗 */}
+                  <div className="mt-7 grid grid-cols-3 gap-3 w-full max-w-lg text-left">
+                    <button
+                      type="button"
+                      onClick={() => createDraftSnippet()}
+                      className="group p-3 rounded-xl bg-slate-50/80 dark:bg-[#161b22]/90 border border-slate-200/80 dark:border-[#30363d] hover:border-blue-500/50 dark:hover:border-[#58a6ff]/50 hover:bg-blue-50/30 dark:hover:bg-[#1f293d]/30 transition-all duration-150 cursor-pointer shadow-xs hover:-translate-y-0.5"
                     >
-                      新建片段
-                    </Button>
+                      <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-white dark:bg-[#21262d] text-blue-600 dark:text-[#58a6ff] border border-slate-200/60 dark:border-[#30363d] mb-2.5 shadow-2xs group-hover:scale-105 transition-transform">
+                        <Zap className="h-3.5 w-3.5" />
+                      </div>
+                      <div className="font-semibold text-xs text-slate-800 dark:text-[#e6edf3] group-hover:text-blue-600 dark:group-hover:text-[#58a6ff] transition-colors">
+                        极速草稿
+                      </div>
+                      <div className="text-[0.68rem] text-slate-400 dark:text-[#8b949e] mt-0.5 truncate">
+                        Alt+N 免起名秒记
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={startCreating}
+                      className="group p-3 rounded-xl bg-slate-50/80 dark:bg-[#161b22]/90 border border-slate-200/80 dark:border-[#30363d] hover:border-blue-500/50 dark:hover:border-[#58a6ff]/50 hover:bg-blue-50/30 dark:hover:bg-[#1f293d]/30 transition-all duration-150 cursor-pointer shadow-xs hover:-translate-y-0.5"
+                    >
+                      <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-white dark:bg-[#21262d] text-indigo-600 dark:text-[#bc8cff] border border-slate-200/60 dark:border-[#30363d] mb-2.5 shadow-2xs group-hover:scale-105 transition-transform">
+                        <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+                      </div>
+                      <div className="font-semibold text-xs text-slate-800 dark:text-[#e6edf3] group-hover:text-blue-600 dark:group-hover:text-[#58a6ff] transition-colors">
+                        新建代码片段
+                      </div>
+                      <div className="text-[0.68rem] text-slate-400 dark:text-[#8b949e] mt-0.5 truncate">
+                        支持 60+ 语言与高亮
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={openSourceControl}
+                      className="group p-3 rounded-xl bg-slate-50/80 dark:bg-[#161b22]/90 border border-slate-200/80 dark:border-[#30363d] hover:border-blue-500/50 dark:hover:border-[#58a6ff]/50 hover:bg-blue-50/30 dark:hover:bg-[#1f293d]/30 transition-all duration-150 cursor-pointer shadow-xs hover:-translate-y-0.5"
+                    >
+                      <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-white dark:bg-[#21262d] text-emerald-600 dark:text-emerald-400 border border-slate-200/60 dark:border-[#30363d] mb-2.5 shadow-2xs group-hover:scale-105 transition-transform">
+                        <GitBranch className="h-3.5 w-3.5" />
+                      </div>
+                      <div className="font-semibold text-xs text-slate-800 dark:text-[#e6edf3] group-hover:text-blue-600 dark:group-hover:text-[#58a6ff] transition-colors">
+                        源代码管理
+                      </div>
+                      <div className="text-[0.68rem] text-slate-400 dark:text-[#8b949e] mt-0.5 truncate">
+                        版本比对与云端推送
+                      </div>
+                    </button>
                   </div>
 
-                  {/* 晶体按键徽章 */}
-                  <div className="mt-10 flex items-center gap-3 text-xs text-slate-400 select-none">
+                  {/* 现代键盘流指南 */}
+                  <div className="mt-8 flex items-center gap-4 text-xs text-slate-400 dark:text-[#8b949e] select-none bg-slate-100/70 dark:bg-[#161b22]/60 px-4 py-1.5 rounded-full border border-slate-200/60 dark:border-[#30363d]">
                     <span className="flex items-center gap-1.5">
-                      <span className="apple-keycap">Ctrl</span>
+                      <span className="apple-keycap font-mono text-[0.65rem]">Ctrl</span>
                       <span>+</span>
-                      <span className="apple-keycap">S</span>
-                      <span className="ml-1 text-[0.72rem]">保存更新</span>
+                      <span className="apple-keycap font-mono text-[0.65rem]">K</span>
+                      <span className="ml-1 text-[0.7rem]">全局搜索</span>
                     </span>
                     <span>·</span>
                     <span className="flex items-center gap-1.5">
-                      <span className="apple-keycap">Esc</span>
-                      <span className="ml-1 text-[0.72rem]">退出工作台</span>
+                      <span className="apple-keycap font-mono text-[0.65rem]">Alt</span>
+                      <span>+</span>
+                      <span className="apple-keycap font-mono text-[0.65rem]">N</span>
+                      <span className="ml-1 text-[0.7rem]">极速草稿</span>
+                    </span>
+                    <span>·</span>
+                    <span className="flex items-center gap-1.5">
+                      <span className="apple-keycap font-mono text-[0.65rem]">Ctrl</span>
+                      <span>+</span>
+                      <span className="apple-keycap font-mono text-[0.65rem]">S</span>
+                      <span className="ml-1 text-[0.7rem]">保存更新</span>
                     </span>
                   </div>
                 </div>
