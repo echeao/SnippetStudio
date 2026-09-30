@@ -1,0 +1,62 @@
+name: Release Web & Desktop Companion
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: 构建并打包 Web 伴侣端发布产物
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 检出仓库代码 (Checkout Repository)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 设置 Node.js 环境 (Set up Node.js)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
+
+      - name: 安装前端依赖 (Install Dependencies)
+        run: |
+          cd web
+          npm ci || npm install
+
+      - name: 运行代码规范检查 (Lint)
+        run: |
+          cd web
+          npm run lint
+
+      - name: 构建生产产物 (Build Web Production)
+        run: |
+          cd web
+          npm run build
+
+      - name: 打包桌面伴侣端运行包 (Package Desktop Distribution)
+        run: |
+          mkdir -p dist-package
+          cp -r web/dist dist-package/
+          cp web/SnippetStudio.vbs dist-package/
+          cd dist-package
+          zip -r ../SnippetStudio-Web-Desktop-${{ github.ref_name }}.zip .
+          cd ..
+
+      - name: 自动发布或追加 GitHub Release (Publish Release on Tag)
+        uses: softprops/action-gh-release@v2
+        with:
+          files: SnippetStudio-Web-Desktop-*.zip
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
