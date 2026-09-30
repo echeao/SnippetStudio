@@ -294,14 +294,19 @@ export default function FileTreeView() {
       <div
         key={node.id}
         onClick={() => selectSnippet(node.snippet)}
-        style={{ paddingLeft: `${node.depth === 0 ? 8 : 6}px` }}
-        className={`group flex items-center gap-2 py-1.5 pr-2 rounded-xl text-xs transition-all cursor-pointer whitespace-nowrap overflow-hidden ${
+        style={{ paddingLeft: `${node.depth === 0 ? 10 : 8}px` }}
+        className={`group relative flex items-center gap-2 py-1.5 pr-2 rounded-xl text-xs transition-all cursor-pointer whitespace-nowrap overflow-hidden ${
           isSelected
-            ? 'bg-blue-600 text-white font-semibold shadow-xs shadow-blue-500/30'
+            ? 'bg-blue-500/15 text-blue-600 dark:text-[#58a6ff] font-semibold ring-1 ring-blue-500/30'
             : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/50 dark:hover:bg-white/[0.04] hover:text-slate-900 dark:hover:text-slate-200 font-medium'
         }`}
         title={`${node.name} (${node.snippet.language})`}
       >
+        {/* 左侧微指示亮条，与中栏分屏卡片视觉共振 */}
+        {isSelected && (
+          <span className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-r-full bg-blue-600 dark:bg-[#58a6ff]" />
+        )}
+
         {/* 语言识别微晶色彩指示圆点 */}
         <span
           className="h-2 w-2 shrink-0 rounded-full ring-1 ring-black/10 dark:ring-white/20"
@@ -313,7 +318,7 @@ export default function FileTreeView() {
 
         {/* 收藏星标 */}
         {node.snippet.starred && (
-          <Star className={`h-3 w-3 shrink-0 ${isSelected ? 'fill-white text-white' : 'fill-amber-400 text-amber-500'}`} />
+          <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-500" />
         )}
       </div>
     );

@@ -840,12 +840,12 @@ export default function AppLayout() {
             ref={splitContainerRef}
             className={`flex flex-1 overflow-hidden relative ${isDraggingSplit ? 'select-none cursor-col-resize' : ''}`}
           >
-            {/* 中栏：片段紧凑流（采用工效学护眼底色 #0d1117，边框对齐 #30363d） */}
+            {/* 中栏：片段紧凑流（浅色阶梯 bg-slate-100/70，暗色护眼底色 #0b0f15） */}
             <section
               style={{ width: `${streamWidth}px` }}
-              className="shrink-0 border-r border-slate-200/80 dark:border-[#30363d] flex flex-col h-full overflow-hidden bg-slate-50/50 dark:bg-[#0d1117]"
+              className="shrink-0 border-r border-slate-200/80 dark:border-[#30363d] flex flex-col h-full overflow-hidden bg-slate-100/70 dark:bg-[#0b0f15]"
             >
-              <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200/60 dark:border-[#21262d] text-xs text-slate-600 dark:text-[#8b949e] select-none">
+              <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200/60 dark:border-[#21262d] text-xs text-slate-600 dark:text-[#8b949e] select-none bg-slate-100/90 dark:bg-[#0d1117]">
                 <span className="font-bold text-slate-800 dark:text-[#e6edf3]">代码片段流</span>
                 <span className="font-tabular font-medium">{snippets.length} 个项目</span>
               </div>

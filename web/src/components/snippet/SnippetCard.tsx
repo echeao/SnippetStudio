@@ -50,12 +50,19 @@ export default function SnippetCard({ snippet, isSelected = false }: SnippetCard
   const totalLineCount = snippet.content ? snippet.content.split('\n').length : 0;
   const langColor = getLanguageColor(snippet.language);
 
-  // 解析标签列表
-  const tagList: string[] = Array.isArray(snippet.tags)
-    ? (snippet.tags as string[])
-    : typeof snippet.tags === 'string'
-    ? (snippet.tags as string).split(',').map((t) => t.trim()).filter(Boolean)
-    : [];
+  // 解析标签列表，智能过滤与当前语言或所属文件夹完全同名的冗余标签
+  const tagList: string[] = (
+    Array.isArray(snippet.tags)
+      ? (snippet.tags as string[])
+      : typeof snippet.tags === 'string'
+      ? (snippet.tags as string).split(',').map((t) => t.trim()).filter(Boolean)
+      : []
+  ).filter((tag) => {
+    const lower = tag.toLowerCase();
+    const langLower = (snippet.language || '').toLowerCase();
+    const folderLower = (snippet.folderPath || '').toLowerCase();
+    return lower !== langLower && lower !== folderLower;
+  });
 
   return (
     <div
@@ -80,8 +87,14 @@ export default function SnippetCard({ snippet, isSelected = false }: SnippetCard
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 min-w-0">
-              <h3 className="text-[0.92rem] font-bold text-slate-900 dark:text-[#e6edf3] group-hover:text-blue-600 dark:group-hover:text-[#58a6ff] transition-colors tracking-display truncate whitespace-nowrap min-w-0 flex-1 leading-snug">
-                {snippet.title}
+              <h3
+                className={`text-[0.92rem] font-bold group-hover:text-blue-600 dark:group-hover:text-[#58a6ff] transition-colors tracking-display truncate whitespace-nowrap min-w-0 flex-1 leading-snug ${
+                  snippet.title?.trim()
+                    ? 'text-slate-900 dark:text-[#e6edf3]'
+                    : 'text-slate-400 dark:text-[#8b949e] italic font-normal'
+                }`}
+              >
+                {snippet.title?.trim() || '未命名片段'}
               </h3>
               <SyncStatusBadge snippet={snippet} className="shrink-0" />
             </div>

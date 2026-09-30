@@ -55,12 +55,19 @@ export default function SnippetDenseRow({
   const lineCount = snippet.content ? snippet.content.split('\n').length : 0;
   const langColor = getLanguageColor(snippet.language);
 
-  // 解析标签
-  const tagList: string[] = Array.isArray(snippet.tags)
-    ? (snippet.tags as string[])
-    : typeof snippet.tags === 'string'
-    ? (snippet.tags as string).split(',').map((t) => t.trim()).filter(Boolean)
-    : [];
+  // 解析标签，智能过滤与当前语言或所属文件夹完全同名的冗余标签，消灭“元数据过度呈现”
+  const tagList: string[] = (
+    Array.isArray(snippet.tags)
+      ? (snippet.tags as string[])
+      : typeof snippet.tags === 'string'
+      ? (snippet.tags as string).split(',').map((t) => t.trim()).filter(Boolean)
+      : []
+  ).filter((tag) => {
+    const lower = tag.toLowerCase();
+    const langLower = (snippet.language || '').toLowerCase();
+    const folderLower = (snippet.folderPath || '').toLowerCase();
+    return lower !== langLower && lower !== folderLower;
+  });
 
   // ── 模式 1：分屏中栏紧凑双行卡片模式 (Compact) ──
   if (compact) {
@@ -72,26 +79,31 @@ export default function SnippetDenseRow({
           border transition-all duration-150
           ${
             isSelected
-              ? 'bg-blue-50/70 dark:bg-[#1f293d]/50 border-blue-500/50 dark:border-[#58a6ff]/50 shadow-xs ring-1 ring-blue-500/40 dark:ring-[#58a6ff]/40'
-              : 'bg-white/80 dark:bg-[#161b22]/70 border-slate-200/70 dark:border-[#30363d]/70 hover:bg-slate-100/70 dark:hover:bg-[#1c2128] hover:border-slate-300 dark:hover:border-[#30363d]'
+              ? 'bg-blue-50/80 dark:bg-[#1f293d]/60 border-blue-500/50 dark:border-[#58a6ff]/50 shadow-xs ring-1 ring-blue-500/30 dark:ring-[#58a6ff]/30'
+              : 'bg-white dark:bg-[#161b22] border-slate-200/80 dark:border-[#30363d]/70 hover:bg-slate-50/90 dark:hover:bg-[#1c2128] hover:border-slate-300 dark:hover:border-[#30363d] shadow-[0_1px_2px_rgba(0,0,0,0.03)]'
           }
         `}
       >
-        {/* 左侧垂直状态指示线 */}
+        {/* 左侧垂直状态指示线 (Accent Bar) */}
         {isSelected && (
-          <span className="absolute left-1 top-2.5 bottom-2.5 w-1 rounded-full bg-[#58a6ff] shadow-xs" />
+          <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-blue-600 dark:bg-[#58a6ff] shadow-xs" />
         )}
 
         {/* 第一行：星标 + 标题 + 快捷复制/时间 */}
         <div className="flex items-center justify-between gap-2 min-w-0 pl-1.5">
           <div className="flex items-center gap-2 min-w-0 flex-1">
+            {/* 星标：已收藏常驻高亮金黄，未收藏常态隐形、Hover 渐显，净化左侧扫描线 */}
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 toggleStar(snippet);
               }}
-              className="shrink-0 text-slate-300 hover:text-amber-500 dark:text-[#656d76] dark:hover:text-amber-400 transition-colors cursor-pointer"
+              className={`shrink-0 p-0.5 rounded transition-all cursor-pointer ${
+                snippet.starred
+                  ? 'opacity-100 text-amber-500'
+                  : 'opacity-0 group-hover:opacity-100 text-slate-300 hover:text-amber-500 dark:text-[#656d76] dark:hover:text-amber-400'
+              }`}
               title={snippet.starred ? '取消收藏' : '收藏'}
             >
               <Star
@@ -101,8 +113,15 @@ export default function SnippetDenseRow({
               />
             </button>
 
-            <span className="text-[0.84rem] font-bold text-slate-900 dark:text-[#e6edf3] truncate whitespace-nowrap min-w-0 flex-1 group-hover:text-blue-600 dark:group-hover:text-[#58a6ff] transition-colors tracking-display">
-              {snippet.title}
+            {/* 标题：带空标题防御性兜底，杜绝无头幽灵卡片破绽 */}
+            <span
+              className={`text-[0.84rem] font-bold truncate whitespace-nowrap min-w-0 flex-1 group-hover:text-blue-600 dark:group-hover:text-[#58a6ff] transition-colors tracking-display ${
+                snippet.title?.trim()
+                  ? 'text-slate-900 dark:text-[#e6edf3]'
+                  : 'text-slate-400 dark:text-[#8b949e] italic font-normal'
+              }`}
+            >
+              {snippet.title?.trim() || '未命名片段'}
             </span>
             <SyncStatusBadge snippet={snippet} className="shrink-0" />
           </div>
@@ -201,13 +220,18 @@ export default function SnippetDenseRow({
     >
       {/* 左侧：收藏星标 + 标题 + 文件夹 + 标签 */}
       <div className="flex items-center gap-3 min-w-0 flex-1 overflow-hidden">
+        {/* 收藏星标：未收藏常态隐形、Hover 渐显，净化左对齐扫描线 */}
         <button
           type="button"
           onClick={(e) => {
             e.stopPropagation();
             toggleStar(snippet);
           }}
-          className="shrink-0 p-0.5 rounded text-slate-300 hover:text-amber-500 dark:text-[#656d76] dark:hover:text-amber-400 transition-colors cursor-pointer"
+          className={`shrink-0 p-0.5 rounded transition-all cursor-pointer ${
+            snippet.starred
+              ? 'opacity-100 text-amber-500'
+              : 'opacity-0 group-hover:opacity-100 text-slate-300 hover:text-amber-500 dark:text-[#656d76] dark:hover:text-amber-400'
+          }`}
           title={snippet.starred ? '取消收藏' : '收藏'}
         >
           <Star
@@ -226,9 +250,15 @@ export default function SnippetDenseRow({
           {snippet.language}
         </span>
 
-        {/* 标题（弹性收缩，在 2560 与 4K 宽屏下充分享受横向视野，杜绝折行） */}
-        <span className="text-[0.88rem] font-bold text-slate-900 dark:text-[#e6edf3] truncate whitespace-nowrap group-hover:text-blue-600 dark:group-hover:text-[#58a6ff] transition-colors tracking-display min-w-0 shrink max-w-[460px] 2xl:max-w-[680px]">
-          {snippet.title}
+        {/* 标题（弹性收缩，带空值兜底） */}
+        <span
+          className={`text-[0.88rem] font-bold truncate whitespace-nowrap group-hover:text-blue-600 dark:group-hover:text-[#58a6ff] transition-colors tracking-display min-w-0 shrink max-w-[460px] 2xl:max-w-[680px] ${
+            snippet.title?.trim()
+              ? 'text-slate-900 dark:text-[#e6edf3]'
+              : 'text-slate-400 dark:text-[#8b949e] italic font-normal'
+          }`}
+        >
+          {snippet.title?.trim() || '未命名片段'}
         </span>
 
         <SyncStatusBadge snippet={snippet} className="shrink-0" />

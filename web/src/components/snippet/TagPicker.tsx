@@ -36,6 +36,8 @@ export interface TagPickerProps {
   onChange: (nextTags: string) => void;
   /** 全量代码片段库（用于提取去重后的历史标签） */
   allSnippets?: Snippet[];
+  /** 当前代码片段的语言名称（用于检测与规避同名标签过度呈现） */
+  currentLanguage?: string;
   /** 自定义外部类名 */
   className?: string;
 }
@@ -44,6 +46,7 @@ export const TagPicker: React.FC<TagPickerProps> = ({
   tags,
   onChange,
   allSnippets = [],
+  currentLanguage,
   className = '',
 }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -139,10 +142,14 @@ export const TagPicker: React.FC<TagPickerProps> = ({
         {selectedTags.map((tagName) => {
           const meta = getTagVisualMeta(tagName);
           const Icon = meta.icon;
+          const isSameAsLang = Boolean(currentLanguage && tagName.toLowerCase() === currentLanguage.toLowerCase());
           return (
             <div
               key={tagName}
-              className={`inline-flex items-center gap-1 h-6 pl-2 pr-1 rounded-lg text-xs font-medium border select-none transition-all shadow-2xs ${meta.bgClass} ${meta.borderClass} ${meta.colorClass}`}
+              className={`inline-flex items-center gap-1 h-6 pl-2 pr-1 rounded-lg text-xs font-medium border select-none transition-all shadow-2xs ${meta.bgClass} ${meta.borderClass} ${meta.colorClass} ${
+                isSameAsLang ? 'opacity-80 ring-1 ring-amber-500/25' : ''
+              }`}
+              title={isSameAsLang ? `标签 “${tagName}” 与当前语言重合` : undefined}
             >
               <Icon className="h-3 w-3 shrink-0 opacity-80" />
               <span className="truncate max-w-[120px]">{tagName}</span>

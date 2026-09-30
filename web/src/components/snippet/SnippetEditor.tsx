@@ -12,6 +12,7 @@ import {
   Button,
   Modal, ModalContent, ModalHeader, ModalBody, ModalFooter,
   Dropdown, DropdownTrigger, DropdownMenu, DropdownItem,
+  Tooltip,
 } from '@/components/ui';
 import {
   Save, X, Trash2, ArrowLeft, Loader2, ChevronDown, Check, Copy,
@@ -102,6 +103,20 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
   // 智能推断语言提示微胶囊
   const [autoDetectBadge, setAutoDetectBadge] = useState<string | null>(null);
   const isTitleManuallyEditedRef = useRef(false);
+
+  // 编辑器实时光标位置（行列号跟踪）
+  const [cursorPos, setCursorPos] = useState({ line: 1, col: 1 });
+
+  /** 字符与 Token 统计（为 AI 提示词与代码提供精准工效学指示） */
+  const charCount = content.length;
+  const lineCount = content ? content.split('\n').length : 0;
+  const estimatedTokens = useMemo(() => {
+    if (!content) return 0;
+    const cjkMatches = content.match(/[\u4e00-\u9fa5\u3040-\u30ff\uac00-\ud7af]/g);
+    const cjkCount = cjkMatches ? cjkMatches.length : 0;
+    const otherCount = content.length - cjkCount;
+    return Math.ceil(cjkCount * 1.2 + otherCount * 0.25);
+  }, [content]);
 
   /** 提取当前仓库内所有已存在的唯一文件夹列表（去重并按拼音/字典序排序） */
   const existingFolders = useMemo(() => {
@@ -463,18 +478,22 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
             } catch { /* 忽略度量异常 */ }
           });
         }
+        // 实时捕获光标行列位置以驱动底部状态栏
+        editor.onDidChangeCursorPosition((e) => {
+          setCursorPos({ line: e.position.lineNumber, col: e.position.column });
+        });
       }}
       options={{
         minimap: { enabled: editorPrefs.minimap },
         fontSize: editorFontSize,
-        lineHeight: Math.round(editorFontSize * 1.55),
+        lineHeight: Math.round(editorFontSize * 1.65),
         fontFamily: activeFontOption.fontFamily,
         fontLigatures: editorPrefs.fontLigatures,
         lineNumbers: 'on',
         roundedSelection: true,
         scrollBeyondLastLine: false,
         automaticLayout: true,
-        padding: { top: 14, bottom: 14 },
+        padding: { top: 16, bottom: 20 },
         tabSize: editorPrefs.tabSize,
         wordWrap: editorPrefs.wordWrap,
         bracketPairColorization: { enabled: true },
@@ -534,20 +553,28 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
             </Button>
           )}
 
-          {/* 实时状态提示器：whitespace-nowrap 绝对杜绝挤压成竖排汉字 */}
+          {/* 面包屑导航与实时状态提示器 */}
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-xs font-semibold text-slate-700 dark:text-[#8b949e] whitespace-nowrap">
-              {isCreating ? '新建代码片段' : '代码工作台'}
-            </span>
+            <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-[#8b949e] min-w-0">
+              <span className="flex items-center gap-1 text-slate-600 dark:text-[#8b949e] font-medium truncate max-w-[130px]">
+                <Folder className="h-3.5 w-3.5 text-amber-500/80 shrink-0" />
+                <span className="truncate">{folderPath ? folderPath : '根目录'}</span>
+              </span>
+              <span className="text-slate-300 dark:text-[#30363d]">/</span>
+              <span className="font-medium text-slate-500 dark:text-[#8b949e] truncate max-w-[180px]">
+                {isCreating ? '新建代码片段' : title ? title : '未命名片段'}
+              </span>
+            </div>
+
             {isDirty ? (
               <span className="inline-flex items-center gap-1.5 text-[0.7rem] text-amber-600 dark:text-amber-400 font-medium bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20 whitespace-nowrap shrink-0">
                 <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
-                未保存变更
+                未保存
               </span>
             ) : isSaving ? (
               <span className="inline-flex items-center gap-1.5 text-[0.7rem] text-blue-500 font-medium whitespace-nowrap shrink-0">
                 <Loader2 className="h-3 w-3 animate-spin" />
-                正在同步...
+                同步中...
               </span>
             ) : isUnsyncedDraft ? (
               <span className="inline-flex items-center gap-1 text-[0.7rem] text-amber-600 dark:text-amber-400 font-medium bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/30 whitespace-nowrap shrink-0" title="当前内容仅保存在本地 IndexedDB，尚未推送到 GitHub 远端">
@@ -558,7 +585,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
             ) : (
               <span className="hidden sm:inline-flex items-center gap-1 text-[0.68rem] text-slate-400 dark:text-[#656d76] font-mono whitespace-nowrap shrink-0">
                 <Check className="h-3 w-3 text-emerald-500/80" />
-                云端已同步
+                已同步
               </span>
             )}
           </div>
@@ -634,27 +661,25 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
             </div>
           )}
 
-          {/* 一键复制代码微胶囊（针对 Prompt 提示词展示专属文案） */}
-          <Button
-            size="sm"
-            variant="flat"
-            className={`font-medium rounded-lg px-2.5 h-7 text-xs transition-all cursor-pointer shrink-0 ${
-              copied
-                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
-                : 'bg-slate-100 dark:bg-[#161b22] text-slate-700 dark:text-[#8b949e] hover:bg-slate-200/70 dark:hover:bg-[#21262d] dark:hover:text-[#e6edf3] border border-slate-200/80 dark:border-[#30363d]'
-            }`}
-            startContent={
-              copied ? (
-                <Check className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+          {/* 一键复制代码图标按钮 (带 Tooltip 智能反馈，与右侧 ... 更多菜单统一步调) */}
+          <Tooltip content={copied ? '已复制到剪贴板！' : language === 'Prompt' ? '一键复制 Prompt 提示词' : '一键复制代码'}>
+            <button
+              type="button"
+              onClick={handleCopyContent}
+              className={`h-7 w-7 flex items-center justify-center rounded-lg border transition-all cursor-pointer shrink-0 select-none active:scale-[0.96] ${
+                copied
+                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 shadow-xs'
+                  : 'bg-slate-100 dark:bg-[#161b22] text-slate-600 dark:text-[#8b949e] hover:bg-slate-200/70 dark:hover:bg-[#21262d] hover:text-slate-900 dark:hover:text-[#e6edf3] border-slate-200/80 dark:border-[#30363d]'
+              }`}
+              aria-label={language === 'Prompt' ? '复制 Prompt 提示词' : '复制代码'}
+            >
+              {copied ? (
+                <Check className="h-3.5 w-3.5 text-emerald-500 animate-in zoom-in-75 duration-150" />
               ) : (
-                <Copy className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
-              )
-            }
-            onPress={handleCopyContent}
-            title={language === 'Prompt' ? '一键复制完整 Prompt 提示词到剪贴板' : '一键复制完整代码内容到剪贴板'}
-          >
-            <span className="hidden sm:inline">{copied ? '已复制' : language === 'Prompt' ? '复制提示词' : '复制代码'}</span>
-          </Button>
+                <Copy className="h-3.5 w-3.5" />
+              )}
+            </button>
+          </Tooltip>
 
           {/* 更多辅助与管理操作下拉收纳（字号调节、草稿丢弃、片段删除） */}
           <Dropdown>
@@ -739,41 +764,46 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
             </Button>
           )}
 
-          {/* 保存主按钮 (Ctrl+S) */}
+          {/* 保存主按钮 (Ctrl+S) - 动态状态感知 */}
           <Button
             size="sm"
-            color="primary"
-            className="font-medium rounded-lg px-3 h-7 shadow-xs bg-blue-600 hover:bg-blue-500 dark:bg-[#1f6feb] dark:hover:bg-[#388bfd] text-white shrink-0"
+            className={`font-medium rounded-lg px-3 h-7 shadow-xs transition-all duration-150 shrink-0 ${
+              isDirty
+                ? 'bg-blue-600 hover:bg-blue-500 dark:bg-[#1f6feb] dark:hover:bg-[#388bfd] text-white shadow-blue-500/20'
+                : 'bg-slate-100 dark:bg-[#161b22] text-slate-600 dark:text-[#8b949e] hover:bg-slate-200/70 dark:hover:bg-[#21262d] border border-slate-200/80 dark:border-[#30363d]'
+            }`}
             startContent={isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
             onPress={handleSave}
             isLoading={isSaving}
             isDisabled={isSaving}
             title="保存更新至本地与云端 (Ctrl+S)"
           >
-            {isSaving ? '保存中' : '保存'}
+            {isSaving ? '保存中' : isDirty ? '保存更改' : '已保存'}
           </Button>
         </div>
       </div>
 
       {/* Notion 式大标题与单行极简内联属性栏 */}
-      <div className="px-6 pt-4 pb-3 flex flex-col gap-2.5 border-b border-slate-200/60 dark:border-[#30363d]/60 bg-white/50 dark:bg-transparent">
-        {/* 1. 大标题输入 */}
-        <input
-          id="editor-title"
-          type="text"
-          value={title}
-          onChange={(e) => {
-            isTitleManuallyEditedRef.current = true;
-            setTitle(e.target.value);
-            setIsDirty(true);
-          }}
-          placeholder="代码片段标题 (草稿可留空，将自动提取首行有效注释/内容)..."
-          className="w-full bg-transparent text-lg md:text-xl 2xl:text-2xl font-bold text-slate-900 dark:text-[#e6edf3] placeholder:text-slate-400/80 dark:placeholder:text-[#656d76] outline-none border-none tracking-tight"
-        />
+      <div className="px-6 pt-5 pb-3.5 flex flex-col gap-3 border-b border-slate-200/60 dark:border-[#30363d]/60 bg-white/40 dark:bg-transparent">
+        {/* 1. 大标题输入：带精致的 Hover 微底色与 Focus 专注引导 */}
+        <div className="group/title relative -mx-2 px-2 py-1 rounded-xl transition-all duration-200 hover:bg-slate-100/60 dark:hover:bg-[#161b22]/50 focus-within:bg-slate-100/80 dark:focus-within:bg-[#161b22]/80 focus-within:ring-1 focus-within:ring-blue-500/30">
+          <input
+            id="editor-title"
+            type="text"
+            value={title}
+            onChange={(e) => {
+              isTitleManuallyEditedRef.current = true;
+              setTitle(e.target.value);
+              setIsDirty(true);
+            }}
+            placeholder="代码片段标题 (草稿可留空，将自动提取首行有效注释/内容)..."
+            className="w-full bg-transparent text-xl md:text-2xl 2xl:text-3xl font-extrabold text-slate-900 dark:text-[#f0f6fc] placeholder:text-slate-300 dark:placeholder:text-[#484f58] placeholder:font-normal outline-none border-none tracking-tight selection:bg-blue-500/20 leading-tight"
+          />
+        </div>
 
-        {/* 2. 单行轻量属性胶囊条 (Inline Property Bar) */}
-        <div className="flex flex-wrap items-center gap-2">
-          {/* 语言选择微胶囊 (Hero UI 风格浮层) */}
+        {/* 2. 单行轻量元数据标头栏 (Inline Metadata Header) - 告别塑料积木胶囊 */}
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {/* 语言选择：幽灵微交互标尺 */}
           <div className="relative inline-flex items-center" ref={langMenuRef}>
             <button
               id="editor-language-trigger"
@@ -782,15 +812,15 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
                 setIsLangMenuOpen(!isLangMenuOpen);
                 setIsFolderMenuOpen(false);
               }}
-              className="h-7 pl-2.5 pr-2 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-[#161b22] hover:bg-slate-200/70 dark:hover:bg-[#21262d] text-slate-700 dark:text-[#8b949e] border border-slate-200/80 dark:border-[#30363d] outline-none cursor-pointer transition-all duration-150 inline-flex items-center gap-1.5 select-none active:scale-[0.98]"
+              className="h-6.5 px-2 rounded-lg font-semibold text-slate-700 dark:text-[#c9d1d9] hover:bg-slate-100 dark:hover:bg-[#21262d] outline-none cursor-pointer transition-colors inline-flex items-center gap-1.5 select-none active:scale-[0.98]"
             >
               <span
-                className="h-2 w-2 rounded-full shrink-0 shadow-xs"
+                className="h-2 w-2 rounded-full shrink-0 shadow-2xs"
                 style={{ backgroundColor: langColor }}
               />
               <span>{language}</span>
               <ChevronDown
-                className={`h-3.5 w-3.5 text-slate-400 transition-transform duration-200 ${
+                className={`h-3 w-3 text-slate-400 transition-transform duration-200 ${
                   isLangMenuOpen ? 'rotate-180 text-blue-500' : ''
                 }`}
               />
@@ -856,14 +886,14 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
                   setIsFolderMenuOpen(!isFolderMenuOpen);
                   setIsLangMenuOpen(false);
                 }}
-                className="h-7 pl-2.5 pr-2 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-[#161b22] hover:bg-slate-200/70 dark:hover:bg-[#21262d] text-slate-700 dark:text-[#8b949e] border border-slate-200/80 dark:border-[#30363d] outline-none cursor-pointer transition-all duration-150 inline-flex items-center gap-1.5 max-w-[180px] select-none active:scale-[0.98]"
+                className="h-6.5 px-2 rounded-lg font-medium text-slate-600 dark:text-[#8b949e] hover:bg-slate-100 dark:hover:bg-[#21262d] outline-none cursor-pointer transition-colors inline-flex items-center gap-1.5 max-w-[180px] select-none active:scale-[0.98]"
               >
-                <Folder className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                <Folder className="h-3.5 w-3.5 text-amber-500/80 shrink-0" />
                 <span className="truncate">
-                  {folderPath ? folderPath : '根目录 (无文件夹)'}
+                  {folderPath ? folderPath : '根目录'}
                 </span>
                 <ChevronDown
-                  className={`h-3.5 w-3.5 text-slate-400 transition-transform duration-200 ${
+                  className={`h-3 w-3 text-slate-400 transition-transform duration-200 ${
                     isFolderMenuOpen ? 'rotate-180 text-blue-500' : ''
                   }`}
                 />
@@ -1009,9 +1039,13 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
             </div>
           )}
 
+          {/* 属性与标签明确隔离细分割线 */}
+          <div className="h-3.5 w-px bg-slate-200 dark:bg-[#30363d] mx-1 shrink-0" />
+
           {/* 智能点选标签中心（无 Emoji，纯 SVG 矢量微图标与常用预设） */}
           <TagPicker
             tags={tags}
+            currentLanguage={language}
             onChange={(nextTags) => {
               setTags(nextTags);
               setIsDirty(true);
@@ -1098,6 +1132,36 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
           /* 模式 C：100% 满屏代码编辑 */
           renderEditorInstance()
         )}
+      </div>
+
+      {/* ── 底部专业工效学状态栏 (Status Bar) ── */}
+      <div className="h-7 border-t border-slate-200/80 dark:border-[#30363d] bg-slate-50/90 dark:bg-[#161b22] px-4 flex items-center justify-between text-[11px] font-mono text-slate-500 dark:text-[#8b949e] select-none shrink-0">
+        {/* 左侧：语言 + 编码 + 规模统计 + Prompt 专属 Token 指示 */}
+        <div className="flex items-center gap-2.5">
+          <span className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300">
+            <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: langColor }} />
+            <span>{language}</span>
+          </span>
+          <span className="text-slate-300 dark:text-[#30363d]">·</span>
+          <span>UTF-8</span>
+          <span className="text-slate-300 dark:text-[#30363d]">·</span>
+          <span>{lineCount} 行 · {charCount} 字符</span>
+          {language === 'Prompt' && (
+            <>
+              <span className="text-slate-300 dark:text-[#30363d]">·</span>
+              <span className="text-blue-600 dark:text-[#58a6ff] font-semibold" title="预估大模型消耗 Token 数量">
+                ~{estimatedTokens} Tokens
+              </span>
+            </>
+          )}
+        </div>
+
+        {/* 右侧：实时光标位置与缩进 */}
+        <div className="flex items-center gap-3">
+          <span>第 {cursorPos.line} 行, 第 {cursorPos.col} 列</span>
+          <span className="text-slate-300 dark:text-[#30363d]">·</span>
+          <span>Spaces: {editorPrefs.tabSize}</span>
+        </div>
       </div>
 
       {/* 删除确认弹窗 */}
