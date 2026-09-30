@@ -12,7 +12,7 @@ import {
   Dropdown, DropdownTrigger, DropdownMenu, DropdownItem,
 } from '@/components/ui';
 import {
-  Plus, Search, Star, LayoutGrid, List, RefreshCw,
+  Plus, Search, Star, LayoutGrid, RefreshCw,
   LogOut, Settings, Code2, Columns2, Terminal, Cloud,
   Zap, AlertTriangle, CloudOff, Monitor, ChevronDown,
   GitBranch,
@@ -662,19 +662,6 @@ export default function AppLayout() {
               >
                 <LayoutGrid className="h-3.5 w-3.5" />
                 <span className="hidden md:inline">网格</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('list')}
-                className={`crystal-press flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs transition-all cursor-pointer ${
-                  viewMode === 'list'
-                    ? 'bg-white text-blue-600 dark:bg-[#21262d] dark:text-[#58a6ff] dark:border dark:border-[#30363d] shadow-xs font-semibold'
-                    : 'text-slate-500 hover:text-slate-900 dark:text-[#8b949e] dark:hover:text-[#e6edf3] font-medium'
-                }`}
-                title="超紧凑列表视图"
-              >
-                <List className="h-3.5 w-3.5" />
-                <span className="hidden md:inline">列表</span>
               </button>
               <button
                 type="button"

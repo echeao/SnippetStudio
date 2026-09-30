@@ -52,19 +52,24 @@ const STORAGE_KEY_VAULT_NAME = 'snippet-studio-vault-name';
 const STORAGE_KEY_VAULT_AUTO = 'snippet-studio-vault-auto';
 const STORAGE_KEY_VIEW_MODE = 'snippet-studio-view-mode';
 
-/** 从本地存储恢复已保存的视图模式（网格 / 列表 / 三栏分屏） */
-function loadSavedViewMode(): 'list' | 'grid' | 'split' {
+/** 从本地存储恢复已保存的视图模式（网格 / 三栏分屏） */
+function loadSavedViewMode(): 'grid' | 'split' {
   try {
     const saved = localStorage.getItem(STORAGE_KEY_VIEW_MODE);
-    if (saved === 'list' || saved === 'grid' || saved === 'split') {
+    if (saved === 'grid' || saved === 'split') {
       return saved;
+    }
+    // 脏数据/旧版本兼容自愈：若历史存储为已废弃的 'list'，自动平滑迁移为 'split'
+    if (saved === 'list') {
+      localStorage.setItem(STORAGE_KEY_VIEW_MODE, 'split');
+      return 'split';
     }
   } catch { /* 静默忽略 */ }
   return 'grid';
 }
 
 /** 持久化视图模式偏好设置 */
-function persistViewMode(mode: 'list' | 'grid' | 'split') {
+function persistViewMode(mode: 'grid' | 'split') {
   try {
     localStorage.setItem(STORAGE_KEY_VIEW_MODE, mode);
   } catch { /* 静默忽略 */ }
@@ -212,7 +217,7 @@ export interface AppStore {
   selectedLanguage: string | null;
   selectedFolder: string | null;
   showStarredOnly: boolean;
-  viewMode: 'list' | 'grid' | 'split';
+  viewMode: 'grid' | 'split';
   isEditorOpen: boolean;
   isCreating: boolean;
   isSettingsModalOpen: boolean;
@@ -258,7 +263,7 @@ export interface AppStore {
   setSelectedFolder: (folder: string | null) => void;
   toggleStarredOnly: () => void;
   toggleViewMode: () => void;
-  setViewMode: (mode: 'list' | 'grid' | 'split') => void;
+  setViewMode: (mode: 'grid' | 'split') => void;
   filterSyncStatus: 'all' | 'synced' | 'unsynced';
   setFilterSyncStatus: (filter: 'all' | 'synced' | 'unsynced') => void;
   /** 强制将本地草稿推送到 GitHub 远端获取真实 SHA */
@@ -886,10 +891,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   toggleViewMode: () => {
     set((state) => {
-      let next: 'grid' | 'list' | 'split' = 'grid';
-      if (state.viewMode === 'grid') next = 'list';
-      else if (state.viewMode === 'list') next = 'split';
-      else next = 'grid';
+      const next: 'grid' | 'split' = state.viewMode === 'grid' ? 'split' : 'grid';
       // 持久化当前视图模式偏好
       persistViewMode(next);
       return {
