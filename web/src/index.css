@@ -512,50 +512,66 @@ body {
 }
 
 /* ==========================================================================
- * 12. Markdown 代码块语法高亮配色系统 (Syntax Token Palette)
- * 对标 Android 端 MarkdownTemplate.kt，适配 Pure OLED 与 Linear / GitHub Dark 沉浸美学
+ * 12. 全局代码语法高亮配色系统 (Syntax Token Palette)
+ * 对标 Android 端 MarkdownTemplate.kt，兼容 Markdown 预览与 SnippetCard 微视窗
+ * 同时为浅色模式 (Light) 与深色模式 (Dark Deep Slate) 提供高人机工效学对比度
  * ========================================================================== */
-.code-block-wrapper pre code {
-  color: #e6edf3;
+.code-block-wrapper pre code,
+.syntax-highlight-code {
   font-family: var(--font-mono);
 }
 
-/* 注释：柔和中灰、斜体 */
-.code-block-wrapper .token-comm {
-  color: #8b949e !important;
+/* ── 浅色模式语法高亮色彩体系 (Light High-Contrast Ergonomics) ── */
+.token-comm {
+  color: #64748b !important; /* 柔和石板灰 */
   font-style: italic;
 }
-
-/* 字符串与模板字面量：清新翡翠绿 */
-.code-block-wrapper .token-str {
-  color: #7ee787 !important;
+.token-str {
+  color: #0d9488 !important; /* 青绿翡翠 */
 }
-
-/* 关键字：珊瑚粉红、加粗强化 */
-.code-block-wrapper .token-kw {
-  color: #ff7b72 !important;
+.token-kw {
+  color: #e11d48 !important; /* 鲜明玫红 */
+  font-weight: 600;
+}
+.token-fn {
+  color: #7c3aed !important; /* 优雅深紫 */
+}
+.token-num {
+  color: #0284c7 !important; /* 科技深天蓝 */
+}
+.token-type {
+  color: #d97706 !important; /* 琥珀金棕 */
+  font-weight: 500;
+}
+.token-bool {
+  color: #0891b2 !important; /* 湖蓝青色 */
   font-weight: 600;
 }
 
-/* 函数与方法调用：优雅淡紫 */
-.code-block-wrapper .token-fn {
-  color: #d2a8ff !important;
+/* ── 深色模式语法高亮色彩体系 (Dark Deep Slate / OLED 护眼) ── */
+.dark .token-comm {
+  color: #8b949e !important; /* 护眼中灰 */
+  font-style: italic;
 }
-
-/* 数字常量与单位后缀：天青科技蓝 */
-.code-block-wrapper .token-num {
-  color: #79c0ff !important;
+.dark .token-str {
+  color: #7ee787 !important; /* 清新荧光绿 */
 }
-
-/* 类型定义与 PascalCase 类名：暖金琥珀色 */
-.code-block-wrapper .token-type {
-  color: #ffa657 !important;
+.dark .token-kw {
+  color: #ff7b72 !important; /* 珊瑚浅粉红 */
+  font-weight: 600;
+}
+.dark .token-fn {
+  color: #d2a8ff !important; /* 柔和浅紫 */
+}
+.dark .token-num {
+  color: #79c0ff !important; /* 晴空浅蓝 */
+}
+.dark .token-type {
+  color: #ffa657 !important; /* 暖阳浅橙 */
   font-weight: 500;
 }
-
-/* 布尔值与空值常量：湖水蓝绿、字重提升 */
-.code-block-wrapper .token-bool {
-  color: #56b6c2 !important;
+.dark .token-bool {
+  color: #56b6c2 !important; /* 青碧湖水蓝 */
   font-weight: 600;
 }
 

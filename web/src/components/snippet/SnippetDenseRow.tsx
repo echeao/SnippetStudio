@@ -7,7 +7,7 @@
  * ========================================
  */
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Star, Copy, Check, Clock, FolderOpen, FolderInput } from 'lucide-react';
 import { useAppStore } from '@/stores/appStore';
 import { getLanguageColor } from '@/utils/language';
@@ -31,8 +31,9 @@ export default function SnippetDenseRow({
   const openMoveModal = useAppStore((s) => s.openMoveModal);
   const [copied, setCopied] = useState(false);
 
-  /** 格式化时间为友好相对时间 */
-  const formatTime = (ts: number) => {
+  /** 格式化时间为友好相对时间 (使用 useMemo 消除 impure 函数告警) */
+  const relativeTime = useMemo(() => {
+    const ts = snippet.updatedAt;
     const diff = Date.now() - ts;
     const minutes = Math.floor(diff / 60000);
     if (minutes < 1) return '刚刚';
@@ -42,7 +43,7 @@ export default function SnippetDenseRow({
     const days = Math.floor(hours / 24);
     if (days < 30) return `${days}d 前`;
     return new Date(ts).toLocaleDateString('zh-CN');
-  };
+  }, [snippet.updatedAt]);
 
   /** 处理一键复制 */
   const handleCopy = (e: React.MouseEvent) => {
@@ -156,7 +157,7 @@ export default function SnippetDenseRow({
             >
               {copied ? <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" /> : <Copy className="h-3 w-3" />}
             </button>
-            <span className="font-medium shrink-0">{formatTime(snippet.updatedAt)}</span>
+            <span className="font-medium shrink-0">{relativeTime}</span>
           </div>
         </div>
 
@@ -302,7 +303,7 @@ export default function SnippetDenseRow({
 
         <span className="inline-flex items-center gap-1 w-20 justify-end shrink-0">
           <Clock className="h-3 w-3" />
-          <span>{formatTime(snippet.updatedAt)}</span>
+          <span>{relativeTime}</span>
         </span>
 
         {/* 移动至文件夹按钮 */}

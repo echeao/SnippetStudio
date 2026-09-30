@@ -46,9 +46,13 @@ export default function SnippetList() {
       result = result.filter((s) => s.language === selectedLanguage);
     }
 
-    // 文件夹过滤
+    // 文件夹过滤（支持虚拟目录 __uncategorized__ 过滤未归类根目录片段）
     if (selectedFolder !== null) {
-      result = result.filter((s) => s.folderPath === selectedFolder);
+      if (selectedFolder === '__uncategorized__') {
+        result = result.filter((s) => !s.folderPath || !s.folderPath.trim());
+      } else {
+        result = result.filter((s) => s.folderPath === selectedFolder);
+      }
     }
 
     // 仅收藏过滤

@@ -6,10 +6,11 @@
  * ========================================
  */
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Star, Clock, Copy, Check, FolderOpen, FolderInput } from 'lucide-react';
 import { useAppStore } from '@/stores/appStore';
 import { getLanguageColor } from '@/utils/language';
+import { highlightCode } from '@/utils/codeHighlighter';
 import SyncStatusBadge from './SyncStatusBadge';
 import type { Snippet } from '@/types/snippet';
 
@@ -24,8 +25,9 @@ export default function SnippetCard({ snippet, isSelected = false }: SnippetCard
   const openMoveModal = useAppStore((s) => s.openMoveModal);
   const [copied, setCopied] = useState(false);
 
-  /** 格式化时间为友好相对时间 */
-  const formatTime = (ts: number) => {
+  /** 格式化时间为友好相对时间（使用 useMemo 固化依赖，规避渲染期纯度告警） */
+  const relativeTime = useMemo(() => {
+    const ts = snippet.updatedAt;
     const diff = Date.now() - ts;
     const minutes = Math.floor(diff / 60000);
     if (minutes < 1) return '刚刚';
@@ -35,7 +37,7 @@ export default function SnippetCard({ snippet, isSelected = false }: SnippetCard
     const days = Math.floor(hours / 24);
     if (days < 30) return `${days}d 前`;
     return new Date(ts).toLocaleDateString('zh-CN');
-  };
+  }, [snippet.updatedAt]);
 
   /** 处理一键复制代码到剪贴板 */
   const handleCopy = (e: React.MouseEvent) => {
@@ -46,23 +48,30 @@ export default function SnippetCard({ snippet, isSelected = false }: SnippetCard
   };
 
   // 截取前 4 行代码用于精致微视窗展示
-  const lines = snippet.content.split('\n').slice(0, 4);
+  const lines = useMemo(() => {
+    if (!snippet.content) return [];
+    return snippet.content.split('\n').slice(0, 4);
+  }, [snippet.content]);
+
   const totalLineCount = snippet.content ? snippet.content.split('\n').length : 0;
   const langColor = getLanguageColor(snippet.language);
 
-  // 解析标签列表，智能过滤与当前语言或所属文件夹完全同名的冗余标签
-  const tagList: string[] = (
-    Array.isArray(snippet.tags)
+  // 解析标签列表，严格过滤与当前语言或所属文件夹同名（不区分大小写）的冗余标签
+  const tagList: string[] = useMemo(() => {
+    const rawTags = Array.isArray(snippet.tags)
       ? (snippet.tags as string[])
       : typeof snippet.tags === 'string'
       ? (snippet.tags as string).split(',').map((t) => t.trim()).filter(Boolean)
-      : []
-  ).filter((tag) => {
-    const lower = tag.toLowerCase();
-    const langLower = (snippet.language || '').toLowerCase();
-    const folderLower = (snippet.folderPath || '').toLowerCase();
-    return lower !== langLower && lower !== folderLower;
-  });
+      : [];
+
+    const langLower = (snippet.language || '').toLowerCase().trim();
+    const folderLower = (snippet.folderPath || '').toLowerCase().trim();
+
+    return rawTags.filter((tag) => {
+      const lower = tag.toLowerCase().trim();
+      return lower !== langLower && lower !== folderLower && lower !== `#${langLower}`;
+    });
+  }, [snippet.tags, snippet.language, snippet.folderPath]);
 
   return (
     <div
@@ -70,7 +79,7 @@ export default function SnippetCard({ snippet, isSelected = false }: SnippetCard
       className={`
         group relative flex flex-col justify-between rounded-2xl cursor-pointer select-none
         border transition-all duration-200
-        bg-white/80 dark:bg-[#161b22]/85 backdrop-blur-md
+        bg-white/90 dark:bg-[#161b22]/90 backdrop-blur-md
         border-slate-200/90 dark:border-[#30363d]/80
         hover:border-blue-500/50 dark:hover:border-[#58a6ff]/50
         hover:shadow-lg hover:shadow-blue-500/5 dark:hover:shadow-[#010409]/40
@@ -93,6 +102,7 @@ export default function SnippetCard({ snippet, isSelected = false }: SnippetCard
                     ? 'text-slate-900 dark:text-[#e6edf3]'
                     : 'text-slate-400 dark:text-[#8b949e] italic font-normal'
                 }`}
+                title={snippet.title?.trim() || '未命名片段'}
               >
                 {snippet.title?.trim() || '未命名片段'}
               </h3>
@@ -166,28 +176,33 @@ export default function SnippetCard({ snippet, isSelected = false }: SnippetCard
           </div>
         </div>
 
-        {/* 现代极简代码预览卡片（专注内容本身与优雅渐变遮罩） */}
-        <div className="relative rounded-xl border border-slate-200/70 dark:border-[#30363d]/60 bg-slate-50/70 dark:bg-[#0d1117]/80 overflow-hidden">
-          {/* 代码预览内容 */}
-          <div className="p-3 font-mono text-[0.76rem] leading-relaxed text-slate-700 dark:text-[#c9d1d9] select-text overflow-hidden min-h-[92px]">
+        {/* 现代极简代码微视窗（去除冗余行号，释放水平宽度，集成专业语法着色） */}
+        <div className="relative rounded-xl border border-slate-200/80 dark:border-[#30363d]/60 bg-slate-100/70 dark:bg-[#0d1117]/85 overflow-hidden transition-colors">
+          <div className="p-3 font-mono text-[0.76rem] leading-relaxed text-slate-800 dark:text-[#c9d1d9] select-text overflow-hidden min-h-[68px] flex flex-col justify-center">
             {lines.length > 0 && lines.some((l) => l.trim()) ? (
-              lines.map((line, idx) => (
-                <div key={idx} className="flex gap-2">
-                  <span className="w-4 shrink-0 select-none text-right text-[0.68rem] font-tabular text-slate-400/80 dark:text-[#484f58]">
-                    {idx + 1}
-                  </span>
-                  <span className="truncate flex-1 text-slate-700 dark:text-[#c9d1d9] font-medium">
-                    {line || ' '}
-                  </span>
-                </div>
-              ))
+              <div className="flex flex-col gap-1 w-full overflow-hidden">
+                {lines.map((line, idx) => {
+                  const highlighted = highlightCode(line, snippet.language);
+                  return (
+                    <div
+                      key={idx}
+                      className="truncate w-full font-mono text-[0.75rem] leading-relaxed syntax-highlight-code"
+                      dangerouslySetInnerHTML={{
+                        __html: highlighted || '&nbsp;',
+                      }}
+                    />
+                  );
+                })}
+              </div>
             ) : (
-              <span className="text-slate-400/70 dark:text-[#656d76] italic text-[0.74rem]">// 空代码片段</span>
+              <span className="text-slate-400/80 dark:text-[#656d76] italic text-[0.74rem]">// 空代码片段</span>
             )}
           </div>
 
           {/* 底部平滑渐变虚化，赋予代码纵深感 */}
-          <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-6 bg-gradient-to-t from-slate-50/90 dark:from-[#0d1117] to-transparent" />
+          {lines.length >= 3 && (
+            <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-6 bg-gradient-to-t from-slate-100/90 dark:from-[#0d1117] to-transparent" />
+          )}
         </div>
 
         {/* 标签栏（若存在标签则优雅展示） */}
@@ -221,7 +236,7 @@ export default function SnippetCard({ snippet, isSelected = false }: SnippetCard
 
         <div className="flex items-center gap-1 font-tabular text-[0.7rem] text-slate-400 dark:text-slate-500 shrink-0">
           <Clock className="h-3 w-3 shrink-0" />
-          <span>{formatTime(snippet.updatedAt)}</span>
+          <span>{relativeTime}</span>
         </div>
       </div>
     </div>

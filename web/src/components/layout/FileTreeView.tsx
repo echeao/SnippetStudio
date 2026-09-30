@@ -142,7 +142,21 @@ function buildFileTree(snippets: Snippet[]): FileTreeNode[] {
   finalizedRootFolders.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
   rootFiles.sort((a, b) => b.snippet.updatedAt - a.snippet.updatedAt);
 
-  return [...finalizedRootFolders, ...rootFiles];
+  // 💡 人机工效学重构：若存在未指定所属目录的散落根片段，收拢至专属虚拟目录节点，根除侧边栏被海量文件冲散的问题
+  if (rootFiles.length > 0) {
+    const uncategorizedFolder: FileTreeFolderNode = {
+      type: 'folder',
+      id: 'folder___uncategorized__',
+      name: '未归类片段',
+      fullPath: '__uncategorized__',
+      depth: 0,
+      children: rootFiles.map((f) => ({ ...f, depth: 1 })),
+      totalSnippetCount: rootFiles.length,
+    };
+    return [...finalizedRootFolders, uncategorizedFolder];
+  }
+
+  return finalizedRootFolders;
 }
 
 export default function FileTreeView() {
@@ -307,9 +321,9 @@ export default function FileTreeView() {
           <span className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-r-full bg-blue-600 dark:bg-[#58a6ff]" />
         )}
 
-        {/* 语言识别微晶色彩指示圆点 */}
+        {/* 语言识别微晶色彩指示微点：柔化侵略性，消除虚警误判 */}
         <span
-          className="h-2 w-2 shrink-0 rounded-full ring-1 ring-black/10 dark:ring-white/20"
+          className="h-1.5 w-1.5 shrink-0 rounded-full opacity-75 group-hover:opacity-100 ring-1 ring-black/10 dark:ring-white/20 transition-all duration-150"
           style={{ backgroundColor: langColor }}
         />
 

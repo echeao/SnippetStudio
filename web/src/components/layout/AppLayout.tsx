@@ -103,7 +103,7 @@ export default function AppLayout() {
     }
   }, [uiScale]);
 
-  // ── 全局快捷键监听：Alt + N 唤起草稿 / Ctrl + Shift + G 唤起源码管理 ──
+  // ── 全局快捷键监听：Alt + N 唤起草稿 / Ctrl + K 聚焦搜索 / Ctrl + Shift + G 唤起源码管理 ──
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
       // 唤起极速草稿 (Alt + N 或 Ctrl + Shift + N)
@@ -111,6 +111,17 @@ export default function AppLayout() {
           ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'n' || e.key === 'N'))) {
         e.preventDefault();
         createDraftSnippet();
+        return;
+      }
+
+      // 聚焦全局搜索框 (Ctrl + K / Cmd + K)
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
+        e.preventDefault();
+        const searchInput = document.getElementById('search-input') as HTMLInputElement | null;
+        if (searchInput) {
+          searchInput.focus();
+          searchInput.select();
+        }
         return;
       }
 
@@ -154,7 +165,9 @@ export default function AppLayout() {
   const [isDraggingSidebar, setIsDraggingSidebar] = useState(false);
   const isDraggingSidebarRef = useRef(false);
   const currentSidebarWidthRef = useRef(sidebarWidth);
-  currentSidebarWidthRef.current = sidebarWidth;
+  useEffect(() => {
+    currentSidebarWidthRef.current = sidebarWidth;
+  }, [sidebarWidth]);
 
   /** 双击手柄快速平滑复位为黄金默认边栏宽度 */
   const handleResetSidebarWidth = useCallback(() => {
@@ -232,7 +245,9 @@ export default function AppLayout() {
   const [isDraggingSplit, setIsDraggingSplit] = useState(false);
   const isDraggingSplitRef = useRef(false);
   const currentStreamWidthRef = useRef(streamWidth);
-  currentStreamWidthRef.current = streamWidth;
+  useEffect(() => {
+    currentStreamWidthRef.current = streamWidth;
+  }, [streamWidth]);
 
   /** 双击手柄快速平滑复位为黄金默认宽度 */
   const handleResetStreamWidth = useCallback(() => {
@@ -333,16 +348,17 @@ export default function AppLayout() {
             新建片段
           </Button>
 
-          <Button
-            id="btn-quick-draft"
-            variant="flat"
-            isIconOnly
-            className="crystal-press rounded-xl h-9 w-9 bg-slate-100 hover:bg-amber-500/15 dark:bg-[#21262d] dark:hover:bg-amber-500/20 text-slate-600 hover:text-amber-600 dark:text-[#8b949e] dark:hover:text-amber-300 border border-slate-200/80 dark:border-[#30363d] transition-all duration-150"
-            onPress={createDraftSnippet}
-            title="极速草稿 (快捷键: Alt+N)：免起名、光标直达"
-          >
-            <Zap className="h-4 w-4" />
-          </Button>
+          <Tooltip content="极速草稿 (Alt+N)：免起名、光标直达编辑器" placement="bottom">
+            <Button
+              id="btn-quick-draft"
+              variant="flat"
+              isIconOnly
+              className="crystal-press rounded-xl h-9 w-9 bg-slate-100 hover:bg-amber-500/15 dark:bg-[#21262d] dark:hover:bg-amber-500/20 text-slate-600 hover:text-amber-600 dark:text-[#8b949e] dark:hover:text-amber-300 border border-slate-200/80 dark:border-[#30363d] transition-all duration-150 shrink-0"
+              onPress={createDraftSnippet}
+            >
+              <Zap className="h-4 w-4" />
+            </Button>
+          </Tooltip>
         </div>
 
         {/* 快捷筛选区：带触感反馈 */}
@@ -593,6 +609,11 @@ export default function AppLayout() {
               value={searchQuery}
               onValueChange={setSearchQuery}
               startContent={<Search className="h-4 w-4 text-slate-400 dark:text-[#8b949e]" />}
+              endContent={
+                <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[0.62rem] font-mono text-slate-400 dark:text-[#8b949e] bg-slate-100 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/10 rounded font-semibold select-none">
+                  Ctrl K
+                </kbd>
+              }
               className="w-72 xl:w-80 2xl:w-96 3xl:w-[26rem] shrink-0"
               isClearable
               onClear={() => setSearchQuery('')}
@@ -620,7 +641,9 @@ export default function AppLayout() {
                     className="font-medium bg-indigo-50 text-indigo-700 dark:bg-[#161b22] dark:text-[#bc8cff] border border-indigo-200 dark:border-[#30363d] shrink-0 max-w-[160px] truncate"
                     onClose={() => setSelectedFolder(null)}
                   >
-                    <span className="truncate">📁 {selectedFolder}</span>
+                    <span className="truncate">
+                      📁 {selectedFolder === '__uncategorized__' ? '未归类片段' : selectedFolder}
+                    </span>
                   </Chip>
                 )}
               </div>
