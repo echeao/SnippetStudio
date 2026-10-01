@@ -88,7 +88,13 @@ def distribute_assets():
 '''
     with open('web/public/favicon.svg', 'w', encoding='utf-8') as f:
         f.write(svg_content)
-    print('  ✓ web/public/favicon.svg updated')
+    # 生成 Windows 原生多分辨率金字塔 app.ico 与 favicon.ico
+    print('Generating Windows native multi-resolution app.ico and favicon.ico...')
+    ico_sizes = [(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
+    master_full.save('web/public/app.ico', format='ICO', sizes=ico_sizes)
+    master_full.save('web/public/favicon.ico', format='ICO', sizes=ico_sizes)
+    print('  ✓ web/public/app.ico (16~256px 6-tier multi-resolution ICO)')
+    print('  ✓ web/public/favicon.ico (16~256px 6-tier multi-resolution ICO)')
 
     print('🎉 所有平台与资产无缝分发完毕！')
 
