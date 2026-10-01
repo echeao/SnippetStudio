@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
@@ -47,32 +48,41 @@ fun AppBrandLogo(
         modifier
     }
 
+    // 浅色 HyperOS 白玉微晶流体渐变底色 (#FFFFFF -> #F7FAFE -> #EDF3FA)
+    val lightHyperOsBrush = Brush.linearGradient(
+        colors = listOf(
+            Color(0xFFFFFFFF),
+            Color(0xFFF7FAFE),
+            Color(0xFFEDF3FA)
+        )
+    )
+
     Box(
         modifier = clickableModifier
             .size(size)
             .shadow(
-                elevation = 8.dp,
+                elevation = 10.dp,
                 shape = shape,
-                ambientColor = Color(0x3300F2FE),
-                spotColor = Color(0x4D8B5CF6)
+                ambientColor = Color(0x1F0F172A), // 柔和深冷墨蓝环境漫反射
+                spotColor = Color(0x2E3B82F6)    // 极淡电光极光蓝投射柔光
             )
             .clip(shape)
-            .background(Color(0xFF05070E))
+            .background(lightHyperOsBrush)
             .border(
                 width = 1.dp,
-                color = Color(0x2AFFFFFF),
+                color = Color(0x80FFFFFF), // 白玉微晶迎光半透明倒角高光边
                 shape = shape
             ),
         contentAlignment = Alignment.Center
     ) {
-        // 底层：深空纯黑 OLED 渐变与辐射冷光
+        // 底层：HyperOS 浅色白玉渐变与极淡辐射冷光
         Image(
             painter = painterResource(id = R.drawable.ic_launcher_background),
             contentDescription = null,
             modifier = Modifier.fillMaxSize()
         )
 
-        // 前景：高精微晶琉璃代码超级符号 S (DCI-P3 霓虹青至极光紫罗兰)
+        // 前景：用户原版「玻璃霓虹代码之 S 标志」主体 (100% 晶莹琉璃微晶霓虹光感，居中黄金安全视域)
         Image(
             painter = painterResource(id = R.mipmap.ic_launcher_foreground),
             contentDescription = "SnippetStudio 品牌标识",
