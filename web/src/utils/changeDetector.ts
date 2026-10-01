@@ -76,6 +76,11 @@ function calculateLineDiffStats(oldText: string, newText: string): { added: numb
   return { added, deleted };
 }
 
+/** 规范化换行符，彻底抹平 Windows CRLF (\r\n) 与 POSIX/Git LF (\n) 的系统环境差异 */
+function normalizeNewlines(str?: string): string {
+  return (str || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+}
+
 /**
  * 计算当前本地工作区相对于云端基准的全部变更清单
  * @param localSnippets 本地当前全部片段
@@ -113,15 +118,31 @@ export function computeSnippetChanges(
         deletedLines: 0,
       });
     } else {
-      // 场景 2：远端有基准，比对内容、标题或关键属性是否发生变化
-      const isContentDiff = snippet.content !== baseline.content;
-      const isTitleDiff = snippet.title !== baseline.title;
-      const isLangDiff = snippet.language !== baseline.language;
-      const isFolderDiff = snippet.folderPath !== baseline.folderPath;
-      const isTagsDiff = (snippet.tags || '') !== (baseline.tags || '');
+      // 场景 2：远端有基准，比对内容、标题或关键属性是否发生真实变化
 
-      if (isContentDiff || isTitleDiff || isLangDiff || isFolderDiff || isTagsDiff) {
-        const { added, deleted } = calculateLineDiffStats(baseline.content || '', snippet.content || '');
+      // 🛡️ 核心加固 1：Git Blob SHA 权威快速短路放行
+      // 若双方均持有合法 40 位 Git SHA 且两者完全一致，代表底层 Git 资产内容绝对一致，直接认定无修改
+      const hasBothRealSha = isRealGitSha(snippet.sha) && isRealGitSha(baseline.sha);
+      const isShaIdentical = hasBothRealSha && snippet.sha === baseline.sha;
+
+      // 仅在 SHA 不一致时，比对内容（强制标准化换行符，抹平跨端 CRLF 与 LF 差异）
+      const isContentDiff = !isShaIdentical && normalizeNewlines(snippet.content) !== normalizeNewlines(baseline.content);
+
+      // 目录与标签属性标准化比对
+      const cleanLocalFolder = (snippet.folderPath || '').trim().replace(/^[/\\]+|[/\\]+$/g, '');
+      const cleanBaselineFolder = (baseline.folderPath || '').trim().replace(/^[/\\]+|[/\\]+$/g, '');
+      const isFolderDiff = cleanLocalFolder !== cleanBaselineFolder;
+      const isTagsDiff = (snippet.tags || '').trim() !== (baseline.tags || '').trim();
+
+      // 标题与语言比对（当 SHA 不一致时才比对；SHA 一致时远端标题由文件名反解，不能作为实质内容修改）
+      const isTitleDiff = !isShaIdentical && (snippet.title || '').trim() !== (baseline.title || '').trim();
+      const isLangDiff = !isShaIdentical && (snippet.language || '').trim().toLowerCase() !== (baseline.language || '').trim().toLowerCase();
+
+      if (isContentDiff || isFolderDiff || isTagsDiff || isTitleDiff || isLangDiff) {
+        const { added, deleted } = calculateLineDiffStats(
+          normalizeNewlines(baseline.content),
+          normalizeNewlines(snippet.content)
+        );
         changes.push({
           path: snippet.path,
           type: 'modified',

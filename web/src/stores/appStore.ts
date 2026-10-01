@@ -421,8 +421,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
     try {
       const { snippets: remoteSnippets, metaIndex } = await fetchAllSnippets(repoConfig);
 
-      // 建立远端基准快照字典并持久化存储，供 VSCode 变更检测与 Diff 对比使用
-      const baselineMap: Record<string, Snippet> = {};
+      // 建立远端基准快照字典（增量继承本地已确认同步的权威基准，杜绝 GitHub 分布式副本延迟清空基准）
+      const baselineMap: Record<string, Snippet> = { ...(get().remoteBaselines || {}) };
       for (const rs of remoteSnippets) {
         baselineMap[rs.path] = rs;
       }
@@ -435,7 +435,6 @@ export const useAppStore = create<AppStore>((set, get) => ({
       const pendingMap = new Map(pendingMutations.map((m) => [m.path, m]));
 
       // 2. 取出历史同步基准与历史远端元数据索引
-      const lastSync = get().lastSyncTime || 0;
       const prevMetaIndex = get().metaIndex || (await getMetaFromDB<SnippetMetaIndex>('metaIndex'));
       const remoteMap = new Map(remoteSnippets.map((rs) => [rs.path, rs]));
       const finalMap = new Map<string, Snippet>();
@@ -472,23 +471,24 @@ export const useAppStore = create<AppStore>((set, get) => ({
           const hasRealSha = isRealGitSha(local.sha);
           const wasTrackedInRemote = Boolean(prevMetaIndex?.snippets && prevMetaIndex.snippets[path]);
 
-          const isLocallyModifiedSinceSync = lastSync > 0 && local.updatedAt > lastSync;
-
           if (!hasRealSha) {
             // ① 纯本地新建草稿（未曾同步上云）：100% 坚决保留！
             finalMap.set(path, local);
           } else if (pending && pending.action !== 'delete') {
             // ② 虽有旧 SHA，但本地队列中有待提交修改：保护用户创作，保留！
             finalMap.set(path, local);
-          } else if (isLocallyModifiedSinceSync) {
-            // ③ 本地确在上次成功同步后被二次编辑过（排除因清缓存导致的 lastSync=0 误判）：降级为本地草稿保留，防误删
-            finalMap.set(path, { ...local, sha: '' });
-          } else if (wasTrackedInRemote || hasRealSha) {
-            // ④ 确认为远端已删除：曾属于远端且本地无新修改，顺应远端意图安全清除
-            pathsToDeleteLocally.push(path);
           } else {
-            // 其他未知场景，保险起见一律保留为本地草稿
-            finalMap.set(path, local);
+            // 🛡️ 防御 GitHub API 写入后的副本延迟：若该文件更新时间在 60 秒内，代表为近期本地同步或保存产物，坚决不能误删！
+            const isRecentlySyncedOrCreated = Date.now() - (local.updatedAt || 0) < 60_000;
+            if (isRecentlySyncedOrCreated) {
+              finalMap.set(path, local);
+            } else if (wasTrackedInRemote) {
+              // 确认为远端已删除：曾明确记录于远端元数据索引中，且近期本地无修改，顺应远端意图安全清除
+              pathsToDeleteLocally.push(path);
+            } else {
+              // 其他未知场景，保险起见一律保留为本地草稿
+              finalMap.set(path, local);
+            }
           }
         }
       }
@@ -1028,9 +1028,13 @@ export const useAppStore = create<AppStore>((set, get) => ({
       await syncQueueEngine.resetFailedTasks();
       await syncQueueEngine.triggerImmediateSync(commitMessage);
 
-      // 3. 静默重新对账拉取远端最新快照，并自动关闭已提交的比对视窗
-      await get().loadSnippets({ silent: true });
-      set({ isCommitting: false, activeDiffChange: null });
+      // 3. 本地状态已由同步回调精准就绪，立即关闭比对弹窗与重置提交态，即时呈现 0 项干净工作区
+      set({ isCommitting: false, activeDiffChange: null, changes: [] });
+
+      // 4. 延迟 3 秒调度一次静默平滑对账，避开 GitHub API 分布式副本与 CDN 缓存同步延迟
+      setTimeout(() => {
+        get().loadSnippets({ silent: true }).catch((e) => console.warn('[Commit] 延迟静默对账提示:', e));
+      }, 3000);
     } catch (err) {
       const msg = err instanceof Error ? err.message : '提交并同步至 GitHub 失败';
       set({ isCommitting: false, error: msg });
