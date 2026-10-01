@@ -46,6 +46,7 @@ jobs:
         run: |
           mkdir -p dist-package
           cp -r web/dist dist-package/
+          cp -r web/scripts dist-package/
           cp web/SnippetStudio.vbs dist-package/
           cd dist-package
           zip -r ../SnippetStudio-Web-Desktop-${{ github.ref_name }}.zip .

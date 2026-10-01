@@ -362,8 +362,10 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
       setLanguage('Markdown'); // 🌟 对齐手机端新建片段默认语言 Markdown
       setContent('');
       setTags('');
-      // 若侧边栏当前正聚焦在某个具体文件夹下，新建时默认预选该文件夹；否则默认为根目录
-      setFolderPath(selectedFolder || '');
+      // 若侧边栏当前正聚焦在某个具体文件夹下，新建时默认预选该文件夹；
+      // 注意：虚拟目录 '__uncategorized__' 代表未归类根目录，必须脱敏还原为空字符串 ''，防止污染物理路径
+      const effectiveFolder = selectedFolder === '__uncategorized__' ? '' : (selectedFolder || '');
+      setFolderPath(effectiveFolder);
       setIsDirty(false);
       setIsCustomFolderInput(false);
       setCustomFolderName('');
@@ -384,7 +386,8 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
     // eslint-disable-next-line no-control-regex
     const safeTitle = finalTitle.replace(/[\\/:*?"<>|\x00-\x1F]/g, '_').replace(/_+/g, '_');
     const fileName = safeTitle.endsWith(`.${ext}`) ? safeTitle : `${safeTitle}.${ext}`;
-    const cleanFolder = folderPath.trim().replace(/^[/\\]+|[/\\]+$/g, '');
+    const rawFolder = folderPath === '__uncategorized__' ? '' : folderPath;
+    const cleanFolder = rawFolder.trim().replace(/^[/\\]+|[/\\]+$/g, '');
     const newPath = cleanFolder
       ? `snippets/${cleanFolder}/${fileName}`
       : `snippets/${fileName}`;
