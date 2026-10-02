@@ -13,7 +13,7 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- 108x108 满铺浅色白玉渐变底板 -->
+    <!-- 1. 108x108 满铺 3D 磨砂对角线环境光基底 (#FFFFFF 阳光面 -> #EDF2F7 中间过渡 -> #DFE7F0 阴影面) -->
     <path
         android:pathData="M0,0h108v108h-108z">
         <aapt:attr name="android:fillColor">
@@ -24,23 +24,42 @@
                 android:endY="108"
                 android:type="linear">
                 <item android:offset="0.0" android:color="#FFFFFF" />
-                <item android:offset="0.5" android:color="#F7FAFE" />
-                <item android:offset="1.0" android:color="#EDF3FA" />
+                <item android:offset="0.35" android:color="#FAFCFF" />
+                <item android:offset="0.7" android:color="#EEF4FA" />
+                <item android:offset="1.0" android:color="#DFE7F2" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- 中心极光柔和辐射冷光晕染 (托举玻璃霓虹 S 的立体悬浮景深) -->
+    <!-- 2. 四周边缘 3D 实体倒角微拟态内陷柔阴影 (模拟磨砂亚克力/冷白玉边缘自然凹陷厚度) -->
     <path
-        android:pathData="M54,54 m-38,0 a38,38 0 1,0 76,0 a38,38 0 1,0 -76,0">
+        android:pathData="M0,0h108v108h-108z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:centerX="54"
                 android:centerY="54"
-                android:gradientRadius="38"
+                android:gradientRadius="54"
                 android:type="radial">
-                <item android:offset="0.0" android:color="#1A00F2FE" />
-                <item android:offset="0.6" android:color="#0F8B5CF6" />
+                <item android:offset="0.0" android:color="#00FFFFFF" />
+                <item android:offset="0.75" android:color="#00CBD5E1" />
+                <item android:offset="0.92" android:color="#1FCBD5E1" />
+                <item android:offset="1.0" android:color="#3D94A3B8" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 3. 中心极光双色漫射光床 (承托立体 S 标志的光学反射，带来温润磨砂漫反射) -->
+    <path
+        android:pathData="M54,54 m-45,0 a45,45 0 1,0 90,0 a45,45 0 1,0 -90,0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="54"
+                android:centerY="54"
+                android:gradientRadius="45"
+                android:type="radial">
+                <item android:offset="0.0" android:color="#2E00D2FF" />
+                <item android:offset="0.45" android:color="#1F38BDF8" />
+                <item android:offset="0.75" android:color="#148B5CF6" />
                 <item android:offset="1.0" android:color="#00FFFFFF" />
             </gradient>
         </aapt:attr>
