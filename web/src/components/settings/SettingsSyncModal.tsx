@@ -20,7 +20,7 @@ import {
   FolderOpen, Download, LogOut, Eye, EyeOff,
   AlertCircle, ShieldCheck, X, Check, GitBranch,
   ChevronDown, ChevronUp, Lock, Terminal,
-  ExternalLink, Keyboard, Key, Trash2,
+  ExternalLink, Keyboard, Key, Trash2, Zap,
 } from 'lucide-react';
 import {
   CODE_FONTS,
@@ -44,7 +44,7 @@ function GithubIcon({ className = 'h-3.5 w-3.5' }: { className?: string }) {
 import { useAppStore } from '@/stores/appStore';
 import {
   isFileSystemAccessSupported, pickLocalDirectory,
-  exportAllToLocalVault, downloadSnippetsAsZip,
+  exportAllToLocalVault, exportAllNative, downloadSnippetsAsZip,
   downloadSnippetsBackupJson,
 } from '@/utils/localVault';
 import { syncQueueEngine } from '@/utils/syncQueue';
@@ -61,6 +61,9 @@ export default function SettingsSyncModal() {
   const avatarUrl = useAppStore((s) => s.avatarUrl);
   const snippets = useAppStore((s) => s.snippets);
   const lastSyncTime = useAppStore((s) => s.lastSyncTime);
+  const isNativeVault = useAppStore((s) => s.isNativeVault);
+  const nativeVaultPath = useAppStore((s) => s.nativeVaultPath);
+  const pickNativeVaultFolder = useAppStore((s) => s.pickNativeVaultFolder);
   const localVaultFolderName = useAppStore((s) => s.localVaultFolderName);
   const localVaultHandle = useAppStore((s) => s.localVaultHandle);
   const isAutoLocalVaultEnabled = useAppStore((s) => s.isAutoLocalVaultEnabled);
@@ -331,8 +334,21 @@ export default function SettingsSyncModal() {
     }
   };
 
-  /** 挂载本地物理代码文件夹 */
+  /** 挂载或切换本地物理代码文件夹 */
   const handleMountDirectory = async () => {
+    if (isNativeVault) {
+      try {
+        const ok = await pickNativeVaultFolder();
+        if (ok) {
+          setVaultNotice('🎉 已成功关联至新的本地原生代码文件夹');
+          setTimeout(() => setVaultNotice(null), 3500);
+        }
+      } catch (e: unknown) {
+        setVaultNotice(`选择文件夹失败: ${e instanceof Error ? e.message : '未知错误'}`);
+      }
+      return;
+    }
+
     try {
       const handle = await pickLocalDirectory();
       setLocalVault(handle, handle.name);
@@ -345,36 +361,58 @@ export default function SettingsSyncModal() {
     }
   };
 
-  /** 一键将全部代码落盘至挂载文件夹（支持句柄缺失时智能自愈唤醒与授权写入） */
+  /** 一键将全部代码落盘至物理文件夹（支持原生微核免授权极速落盘与 W3C 智能自愈） */
   const handleExportToVault = async () => {
+    setIsExportingVault(true);
+    setVaultNotice(null);
+
+    // ⚡ 1. 若处于原生桌面微核直连模式：无需任何权限弹窗，直接毫秒级极速落盘
+    if (isNativeVault) {
+      try {
+        const res = await exportAllNative(snippets);
+        const targetName = localVaultFolderName || nativeVaultPath || 'snippets';
+        if (res.failedCount === 0) {
+          setVaultNotice(`⚡ 原生极速落盘成功：全部 ${res.successCount} 个代码片段已瞬时保存到「${targetName}」`);
+        } else {
+          setVaultNotice(`⚠️ 写入完成：成功 ${res.successCount} 个，${res.failedCount} 个失败（${res.firstError || '请检查权限'}）`);
+        }
+        setTimeout(() => setVaultNotice(null), 5000);
+      } catch (e: unknown) {
+        setVaultNotice(`原生极速写入异常: ${e instanceof Error ? e.message : '未知错误'}`);
+      } finally {
+        setIsExportingVault(false);
+      }
+      return;
+    }
+
+    // 🛡️ 2. 纯 Web 环境：走原有的 W3C File System Access 句柄
     let handle = localVaultHandle;
 
-    // 🛡️ 智能自愈：若当前句柄为空（如从旧配置恢复但尚未取得句柄），自动唤起文件夹授权
+    // 智能自愈：若当前句柄为空，自动唤起文件夹授权
     if (!handle) {
       try {
         handle = await pickLocalDirectory();
         setLocalVault(handle, handle.name);
       } catch (e: unknown) {
-        if (e instanceof Error && e.name === 'AbortError') {
-          // 用户点击取消属于正常行为，静默吸收
-          return;
-        }
+        setIsExportingVault(false);
+        if (e instanceof Error && e.name === 'AbortError') return;
         setVaultNotice(`授权访问文件夹失败: ${e instanceof Error ? e.message : '未知错误'}`);
         return;
       }
     } else if (vaultStatus === 'need_permission') {
-      // 🛡️ 智能自愈：若已有句柄但处于待激活授权状态，先触发权限唤醒
       const granted = await requestVaultPermission();
       if (!granted) {
+        setIsExportingVault(false);
         setVaultNotice('未激活文件夹读写授权，已取消写入');
         return;
       }
     }
 
-    if (!handle) return;
+    if (!handle) {
+      setIsExportingVault(false);
+      return;
+    }
 
-    setIsExportingVault(true);
-    setVaultNotice(null);
     try {
       const res = await exportAllToLocalVault(handle, snippets);
       const targetName = localVaultFolderName || handle.name;
@@ -923,19 +961,34 @@ export default function SettingsSyncModal() {
                 <div className="rounded-2xl border border-slate-200/80 dark:border-white/8 bg-gradient-to-b from-slate-50/80 to-white dark:from-white/[0.04] dark:to-transparent p-5 shadow-xs space-y-4">
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-500 ring-1 ring-blue-500/25">
-                        <HardDrive className="h-4 w-4" />
+                      <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ring-1 ${
+                        isNativeVault
+                          ? 'bg-emerald-500/10 text-emerald-500 ring-emerald-500/25'
+                          : 'bg-blue-500/10 text-blue-500 ring-blue-500/25'
+                      }`}>
+                        {isNativeVault ? <Zap className="h-4 w-4" /> : <HardDrive className="h-4 w-4" />}
                       </div>
                       <div className="min-w-0 space-y-0.5">
-                        <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                          本地目录映射 (File System Access)
+                        <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                          <span>本地代码库落盘</span>
+                          {isNativeVault && (
+                            <span className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                              ⚡ 原生微核
+                            </span>
+                          )}
                         </h3>
                         <p className="text-xs text-slate-400 leading-normal">
-                          授权访问本地磁盘文件夹后，保存片段时将自动同步生成源码文件（.kt / .ts / .py 等），实现电脑本地实时落盘。
+                          {isNativeVault
+                            ? '已接入本地原生 Node.js 微核，保存时直接走系统内核落盘（0 授权/零弹窗/1ms 极速 I/O）。'
+                            : '授权访问本地磁盘文件夹后，保存片段时将自动同步生成源码文件，实现电脑本地实时落盘。'}
                         </p>
                       </div>
                     </div>
-                    {localVaultFolderName ? (
+                    {isNativeVault ? (
+                      <span className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold border bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20">
+                        ⚡ 原生就绪 (免授权)
+                      </span>
+                    ) : localVaultFolderName ? (
                       <span className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold border ${
                         !localVaultHandle
                           ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
@@ -956,7 +1009,65 @@ export default function SettingsSyncModal() {
                     )}
                   </div>
 
-                  {fsSupported ? (
+                  {isNativeVault ? (
+                    <div className="space-y-3.5 pt-1">
+                      <div className="flex items-center justify-between rounded-xl bg-slate-100/70 dark:bg-white/5 px-3.5 py-2.5 border border-slate-200/60 dark:border-white/6">
+                        <div className="flex items-center gap-2.5 min-w-0" title={nativeVaultPath || ''}>
+                          <FolderOpen className="h-4 w-4 text-emerald-500 shrink-0" />
+                          <span className="text-xs font-mono font-bold text-slate-800 dark:text-slate-100 truncate">
+                            {nativeVaultPath || localVaultFolderName || 'snippets'}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Button
+                            size="sm"
+                            variant="flat"
+                            className="rounded-xl text-xs font-semibold cursor-pointer"
+                            startContent={<FolderOpen className="h-3.5 w-3.5" />}
+                            onPress={handleMountDirectory}
+                          >
+                            更换目录
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            color="primary"
+                            className="rounded-xl text-xs font-semibold shadow-xs cursor-pointer"
+                            startContent={<Download className="h-3.5 w-3.5" />}
+                            onPress={handleExportToVault}
+                            isLoading={isExportingVault}
+                          >
+                            立即全量落盘
+                          </Button>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-1 border-t border-slate-200/50 dark:border-white/5">
+                        <div className="space-y-0.5">
+                          <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                            保存片段时自动同步落盘
+                          </p>
+                          <p className="text-xs text-slate-400 leading-normal">
+                            开启后，每次保存代码都会在本地微核目录同步写入物理文件
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={toggleAutoLocalVault}
+                          className={`apple-press-sm relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-hidden ${
+                            isAutoLocalVaultEnabled ? 'bg-emerald-600 shadow-xs shadow-emerald-500/30' : 'bg-slate-300 dark:bg-white/20'
+                          }`}
+                          aria-label="切换自动保存落盘"
+                        >
+                          <span
+                            className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition-transform duration-200 ${
+                              isAutoLocalVaultEnabled ? 'translate-x-5' : 'translate-x-0'
+                            }`}
+                          />
+                        </button>
+                      </div>
+                    </div>
+                  ) : fsSupported ? (
                     <div className="space-y-3.5 pt-1">
                       {localVaultFolderName ? (
                         <div className="flex items-center justify-between rounded-xl bg-slate-100/70 dark:bg-white/5 px-3.5 py-2.5 border border-slate-200/60 dark:border-white/6">

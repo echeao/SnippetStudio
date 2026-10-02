@@ -18,7 +18,15 @@ import {
   saveSnippet,
   saveMetaIndex,
 } from '@/api/github';
-import { writeSnippetToLocalVault, deleteSnippetFromLocalVault } from '@/utils/localVault';
+import {
+  writeSnippetToLocalVault,
+  deleteSnippetFromLocalVault,
+  checkNativeVaultStatus,
+  writeSnippetNative,
+  deleteSnippetNative,
+  selectNativeVaultFolder,
+  configureNativeVaultPath,
+} from '@/utils/localVault';
 import { getExtensionFromLanguage } from '@/utils/language';
 import {
   getAllSnippetsFromDB,
@@ -187,6 +195,8 @@ export interface AppStore {
   lastSyncTime: number | null;
 
   // ── 本地物理工作区 (Local Vault) 状态 ──
+  isNativeVault: boolean;
+  nativeVaultPath: string | null;
   localVaultHandle: FileSystemDirectoryHandle | null;
   localVaultFolderName: string | null;
   isAutoLocalVaultEnabled: boolean;
@@ -258,6 +268,12 @@ export interface AppStore {
   toggleAutoLocalVault: () => void;
   /** 用户主动点击激活/重新授权物理目录读写权限（符合浏览器安全沙箱手势要求） */
   requestVaultPermission: () => Promise<boolean>;
+  /** 刷新并探测本地原生 Node.js 微核状态 */
+  refreshNativeVaultStatus: () => Promise<void>;
+  /** 调起系统原生文件选择对话框设置物理目录 (免浏览器弹窗) */
+  pickNativeVaultFolder: () => Promise<boolean>;
+  /** 手动指定原生代码库物理绝对路径 */
+  setNativeVaultPath: (vaultPath: string) => Promise<boolean>;
   setSearchQuery: (query: string) => void;
   setSelectedLanguage: (lang: string | null) => void;
   setSelectedFolder: (folder: string | null) => void;
@@ -277,6 +293,32 @@ export interface AppStore {
   initialize: () => Promise<void>;
 }
 
+/**
+ * 内部物理磁盘落盘调度器（双模态支持：原生微核优先，W3C 句柄兜底）
+ */
+function dispatchVaultWrite(get: () => AppStore, snippet: Snippet) {
+  const { isNativeVault, localVaultHandle, isAutoLocalVaultEnabled } = get();
+  if (!isAutoLocalVaultEnabled) return;
+  if (isNativeVault) {
+    writeSnippetNative(snippet).catch((err) => console.warn('[NativeVault 写入警告]:', err));
+  } else if (localVaultHandle) {
+    writeSnippetToLocalVault(localVaultHandle, snippet).catch((err) => console.warn('[W3C Vault 写入警告]:', err));
+  }
+}
+
+/**
+ * 内部物理磁盘删除调度器（双模态支持：原生微核优先，W3C 句柄兜底）
+ */
+function dispatchVaultDelete(get: () => AppStore, snippet: Snippet) {
+  const { isNativeVault, localVaultHandle, isAutoLocalVaultEnabled } = get();
+  if (!isAutoLocalVaultEnabled) return;
+  if (isNativeVault) {
+    deleteSnippetNative(snippet).catch((err) => console.warn('[NativeVault 删除警告]:', err));
+  } else if (localVaultHandle) {
+    deleteSnippetFromLocalVault(localVaultHandle, snippet).catch((err) => console.warn('[W3C Vault 删除警告]:', err));
+  }
+}
+
 export const useAppStore = create<AppStore>((set, get) => ({
   // ── 初始状态 ──
   isAuthenticated: false,
@@ -290,6 +332,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
     } catch { return null; }
   })(),
 
+  isNativeVault: false,
+  nativeVaultPath: null,
   localVaultHandle: null,
   localVaultFolderName: (() => {
     try { return localStorage.getItem(STORAGE_KEY_VAULT_NAME); } catch { return null; }
@@ -518,13 +562,10 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
       // ── 步骤 E：物理目录联动清理远端已删除的文件 ──
       if (pathsToDeleteLocally.length > 0) {
-        const { localVaultHandle, isAutoLocalVaultEnabled } = get();
-        if (localVaultHandle && isAutoLocalVaultEnabled) {
-          for (const delPath of pathsToDeleteLocally) {
-            const delSnippet = localMap.get(delPath);
-            if (delSnippet) {
-              deleteSnippetFromLocalVault(localVaultHandle, delSnippet).catch(console.warn);
-            }
+        for (const delPath of pathsToDeleteLocally) {
+          const delSnippet = localMap.get(delPath);
+          if (delSnippet) {
+            dispatchVaultDelete(get, delSnippet);
           }
         }
       }
@@ -555,7 +596,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   },
 
   saveSnippet: async (snippet, oldPath) => {
-    const { localVaultHandle, isAutoLocalVaultEnabled, repoConfig } = get();
+    const { repoConfig } = get();
 
     set({ isSaving: true, error: null });
     try {
@@ -573,16 +614,10 @@ export const useAppStore = create<AppStore>((set, get) => ({
         await deleteSnippetFromDB(oldPath);
       }
 
-      // 2. 本地物理工作区联动
-      if (localVaultHandle && isAutoLocalVaultEnabled) {
-        writeSnippetToLocalVault(localVaultHandle, updatedSnippet).catch((err) => {
-          console.warn('本地物理落盘失败:', err);
-        });
-        if (isPathChanged && oldPath) {
-          deleteSnippetFromLocalVault(localVaultHandle, { ...snippet, path: oldPath }).catch((err) => {
-            console.warn('清理本地旧物理文件失败:', err);
-          });
-        }
+      // 2. 本地物理工作区联动 (双模态原生优先)
+      dispatchVaultWrite(get, updatedSnippet);
+      if (isPathChanged && oldPath) {
+        dispatchVaultDelete(get, { ...snippet, path: oldPath });
       }
 
       // 3. 压入后台静默同步队列 (即使断网或弱网也不会阻断用户心流)
@@ -643,19 +678,15 @@ export const useAppStore = create<AppStore>((set, get) => ({
   },
 
   deleteSnippet: async (snippet) => {
-    const { localVaultHandle, isAutoLocalVaultEnabled, repoConfig } = get();
+    const { repoConfig } = get();
 
     set({ isLoading: true, error: null });
     try {
       // 1. 本地优先从 IndexedDB 中删除
       await deleteSnippetFromDB(snippet.path);
 
-      // 2. 本地物理文件移除
-      if (localVaultHandle && isAutoLocalVaultEnabled) {
-        deleteSnippetFromLocalVault(localVaultHandle, snippet).catch((err) => {
-          console.warn('本地文件删除失败:', err);
-        });
-      }
+      // 2. 本地物理文件移除 (双模态调度)
+      dispatchVaultDelete(get, snippet);
 
       // 3. 压入离线变更队列静默推送远端
       if (repoConfig) {
@@ -805,7 +836,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
       sha: '',
     };
 
-    const { viewMode, localVaultHandle, isAutoLocalVaultEnabled } = get();
+    const { viewMode } = get();
     set((state) => ({
       snippets: [draftSnippet, ...state.snippets],
       selectedSnippet: draftSnippet,
@@ -816,12 +847,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
     // 1. 本地快速入库
     putSnippetToDB(draftSnippet).catch(console.error);
 
-    // 2. 物理工作区自动联动落盘
-    if (localVaultHandle && isAutoLocalVaultEnabled) {
-      writeSnippetToLocalVault(localVaultHandle, draftSnippet).catch((err) => {
-        console.warn('极速草稿本地物理落盘失败:', err);
-      });
-    }
+    // 2. 物理工作区自动联动落盘 (双模态调度)
+    dispatchVaultWrite(get, draftSnippet);
   },
 
   closeEditor: () => {
@@ -882,6 +909,56 @@ export const useAppStore = create<AppStore>((set, get) => ({
       try { localStorage.setItem(STORAGE_KEY_VAULT_AUTO, String(next)); } catch {}
       return { isAutoLocalVaultEnabled: next };
     });
+  },
+
+  refreshNativeVaultStatus: async () => {
+    try {
+      const status = await checkNativeVaultStatus();
+      if (status && status.isNative) {
+        set({
+          isNativeVault: true,
+          nativeVaultPath: status.vaultPath,
+          localVaultFolderName: status.folderName || '本地物理知识库',
+          isAutoLocalVaultEnabled: status.autoSync,
+          vaultStatus: 'connected',
+        });
+      }
+    } catch (err) {
+      console.warn('刷新原生微核状态异常:', err);
+    }
+  },
+
+  pickNativeVaultFolder: async () => {
+    try {
+      const res = await selectNativeVaultFolder();
+      if (res && res.ok && res.vaultPath) {
+        set({
+          isNativeVault: true,
+          nativeVaultPath: res.vaultPath,
+          localVaultFolderName: res.folderName || '本地物理知识库',
+          vaultStatus: 'connected',
+        });
+        return true;
+      }
+      return false;
+    } catch (err) {
+      console.error('原生选择文件夹失败:', err);
+      return false;
+    }
+  },
+
+  setNativeVaultPath: async (vaultPath: string) => {
+    try {
+      const ok = await configureNativeVaultPath(vaultPath);
+      if (ok) {
+        await get().refreshNativeVaultStatus();
+        return true;
+      }
+      return false;
+    } catch (err) {
+      console.error('设置原生代码库物理路径失败:', err);
+      return false;
+    }
   },
 
   setSearchQuery: (query) => set({ searchQuery: query }),
@@ -1045,14 +1122,12 @@ export const useAppStore = create<AppStore>((set, get) => ({
   discardChange: async (change: SnippetChange) => {
     set({ isLoading: true, error: null });
     try {
-      const { localVaultHandle, isAutoLocalVaultEnabled } = get();
-
       if (change.type === 'added') {
         // 新增草稿：直接本地删除并清理队列
         await deleteSnippetFromDB(change.path);
         await deleteMutationsByPath(change.path);
-        if (localVaultHandle && isAutoLocalVaultEnabled && change.localSnippet) {
-          deleteSnippetFromLocalVault(localVaultHandle, change.localSnippet).catch(console.warn);
+        if (change.localSnippet) {
+          dispatchVaultDelete(get, change.localSnippet);
         }
         set((state) => {
           const newSnippets = state.snippets.filter((s) => s.path !== change.path);
@@ -1079,9 +1154,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
         // 修改的文件：使用基准快照版本回滚覆盖本地，并同步还原元数据索引
         await putSnippetToDB(change.baselineSnippet);
         await deleteMutationsByPath(change.path);
-        if (localVaultHandle && isAutoLocalVaultEnabled) {
-          writeSnippetToLocalVault(localVaultHandle, change.baselineSnippet).catch(console.warn);
-        }
+        dispatchVaultWrite(get, change.baselineSnippet);
         set((state) => {
           const newSnippets = state.snippets.map((s) => (s.path === change.path ? change.baselineSnippet! : s));
           const newMetaSnippets = {
@@ -1110,9 +1183,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
         // 删除的文件：重新恢复放回本地，并核心恢复元数据索引（星标、标签），保障跨端数据不丢失
         await putSnippetToDB(change.baselineSnippet);
         await deleteMutationsByPath(change.path);
-        if (localVaultHandle && isAutoLocalVaultEnabled) {
-          writeSnippetToLocalVault(localVaultHandle, change.baselineSnippet).catch(console.warn);
-        }
+        dispatchVaultWrite(get, change.baselineSnippet);
         set((state) => {
           const newSnippets = [change.baselineSnippet!, ...state.snippets];
           const newMetaSnippets = {
@@ -1150,7 +1221,6 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
     set({ isLoading: true, error: null });
     try {
-      const { localVaultHandle, isAutoLocalVaultEnabled } = get();
       const currentSnippets = [...get().snippets];
       const snippetMap = new Map(currentSnippets.map((s) => [s.path, s]));
       const currentMeta = get().metaIndex || { version: 1, snippets: {} };
@@ -1163,8 +1233,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
           await deleteMutationsByPath(ch.path);
           snippetMap.delete(ch.path);
           delete newMetaSnippets[ch.path];
-          if (localVaultHandle && isAutoLocalVaultEnabled && ch.localSnippet) {
-            deleteSnippetFromLocalVault(localVaultHandle, ch.localSnippet).catch(console.warn);
+          if (ch.localSnippet) {
+            dispatchVaultDelete(get, ch.localSnippet);
           }
         } else if (ch.type === 'modified' && ch.baselineSnippet) {
           await putSnippetToDB(ch.baselineSnippet);
@@ -1176,9 +1246,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
             createdAt: ch.baselineSnippet.createdAt || Date.now(),
             updatedAt: ch.baselineSnippet.updatedAt || Date.now(),
           };
-          if (localVaultHandle && isAutoLocalVaultEnabled) {
-            writeSnippetToLocalVault(localVaultHandle, ch.baselineSnippet).catch(console.warn);
-          }
+          dispatchVaultWrite(get, ch.baselineSnippet);
         } else if (ch.type === 'deleted' && ch.baselineSnippet) {
           await putSnippetToDB(ch.baselineSnippet);
           await deleteMutationsByPath(ch.path);
@@ -1189,9 +1257,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
             createdAt: ch.baselineSnippet.createdAt || Date.now(),
             updatedAt: ch.baselineSnippet.updatedAt || Date.now(),
           };
-          if (localVaultHandle && isAutoLocalVaultEnabled) {
-            writeSnippetToLocalVault(localVaultHandle, ch.baselineSnippet).catch(console.warn);
-          }
+          dispatchVaultWrite(get, ch.baselineSnippet);
         }
       }
 
@@ -1276,42 +1342,62 @@ export const useAppStore = create<AppStore>((set, get) => ({
       isLoading: false,
     });
 
-    // 2.1 恢复 W3C 物理目录持久化 Handle（利用 IndexedDB 结构化克隆）
+    // 2.1 优先探测桌面原生本地微核通道 (0 授权/零弹窗/极速 I/O)
+    let nativeConnected = false;
     try {
-      const savedVaultHandle = await getVaultHandleFromDB();
-      const savedVaultName = (() => {
-        try { return localStorage.getItem(STORAGE_KEY_VAULT_NAME); } catch { return null; }
-      })();
+      const nativeStatus = await checkNativeVaultStatus();
+      if (nativeStatus && nativeStatus.isNative) {
+        nativeConnected = true;
+        set({
+          isNativeVault: true,
+          nativeVaultPath: nativeStatus.vaultPath,
+          localVaultFolderName: nativeStatus.folderName || '本地物理知识库',
+          isAutoLocalVaultEnabled: nativeStatus.autoSync,
+          vaultStatus: 'connected',
+        });
+      }
+    } catch (e) {
+      console.warn('探测本地原生微核通道提示:', e);
+    }
 
-      if (savedVaultHandle && savedVaultName) {
-        try {
-          // queryPermission 是只读查询，在启动时调用完全符合规范，无需用户手势
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const perm = await (savedVaultHandle as any).queryPermission({ mode: 'readwrite' });
-          if (perm === 'granted') {
-            set({
-              localVaultHandle: savedVaultHandle,
-              localVaultFolderName: savedVaultName,
-              vaultStatus: 'connected',
-            });
-          } else {
-            // 浏览器安全策略要求用户手势激活
+    // 2.2 若非原生桌面微核环境，平滑降级执行 W3C File System 恢复逻辑
+    if (!nativeConnected) {
+      try {
+        const savedVaultHandle = await getVaultHandleFromDB();
+        const savedVaultName = (() => {
+          try { return localStorage.getItem(STORAGE_KEY_VAULT_NAME); } catch { return null; }
+        })();
+
+        if (savedVaultHandle && savedVaultName) {
+          try {
+            // queryPermission 是只读查询，在启动时调用完全符合规范，无需用户手势
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const perm = await (savedVaultHandle as any).queryPermission({ mode: 'readwrite' });
+            if (perm === 'granted') {
+              set({
+                localVaultHandle: savedVaultHandle,
+                localVaultFolderName: savedVaultName,
+                vaultStatus: 'connected',
+              });
+            } else {
+              // 浏览器安全策略要求用户手势激活
+              set({
+                localVaultHandle: savedVaultHandle,
+                localVaultFolderName: savedVaultName,
+                vaultStatus: 'need_permission',
+              });
+            }
+          } catch {
             set({
               localVaultHandle: savedVaultHandle,
               localVaultFolderName: savedVaultName,
               vaultStatus: 'need_permission',
             });
           }
-        } catch {
-          set({
-            localVaultHandle: savedVaultHandle,
-            localVaultFolderName: savedVaultName,
-            vaultStatus: 'need_permission',
-          });
         }
+      } catch (vaultErr) {
+        console.warn('从 IndexedDB 恢复物理目录 Handle 提示:', vaultErr);
       }
-    } catch (vaultErr) {
-      console.warn('从 IndexedDB 恢复物理目录 Handle 提示:', vaultErr);
     }
 
     // 3. 初始化并挂载离线同步队列引擎上下文

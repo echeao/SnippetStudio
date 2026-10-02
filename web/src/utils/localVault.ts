@@ -311,3 +311,111 @@ export async function deleteSnippetFromLocalVault(
   }
 }
 
+// ── 4. 桌面原生微核通道 (Native Desktop Engine - 0 授权/零弹窗/极速 I/O) ──
+
+export interface NativeVaultStatus {
+  ok: boolean;
+  isNative: boolean;
+  vaultPath: string;
+  folderName: string;
+  exists: boolean;
+  autoSync: boolean;
+}
+
+/** 检查当前环境是否可连接本地 Node.js 原生微核 */
+export async function checkNativeVaultStatus(): Promise<NativeVaultStatus | null> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1000);
+    const res = await fetch('/api/vault/status', { signal: controller.signal });
+    clearTimeout(timer);
+    if (res.ok) {
+      const data = await res.json();
+      if (data && data.isNative) return data;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/** 原生微核通道：单文件原子写入落盘 (1~3ms) */
+export async function writeSnippetNative(snippet: Snippet): Promise<boolean> {
+  try {
+    const relativePath = getSnippetPhysicalRelativePath(snippet);
+    const res = await fetch('/api/vault/write', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ relativePath, content: snippet.content }),
+    });
+    return res.ok;
+  } catch (err) {
+    console.warn('[NativeVault] 写入文件失败:', err);
+    return false;
+  }
+}
+
+/** 原生微核通道：单文件物理删除 */
+export async function deleteSnippetNative(snippet: Snippet): Promise<boolean> {
+  try {
+    const relativePath = getSnippetPhysicalRelativePath(snippet);
+    const res = await fetch('/api/vault/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ relativePath }),
+    });
+    return res.ok;
+  } catch (err) {
+    console.warn('[NativeVault] 删除文件失败:', err);
+    return false;
+  }
+}
+
+/** 原生微核通道：批量全量快速落盘 */
+export async function exportAllNative(snippets: Snippet[]): Promise<ExportVaultResult> {
+  const files = snippets.map((s) => ({
+    relativePath: getSnippetPhysicalRelativePath(s),
+    content: s.content,
+  }));
+  const res = await fetch('/api/vault/export-all', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ files }),
+  });
+  if (res.ok) {
+    const data = await res.json();
+    return {
+      total: data.total ?? snippets.length,
+      successCount: data.successCount ?? snippets.length,
+      failedCount: data.failedCount ?? 0,
+      firstError: data.firstError,
+    };
+  }
+  throw new Error(`微核全量写入响应失败: HTTP ${res.status}`);
+}
+
+/** 原生微核通道：调起 Windows 原生文件夹选择器 */
+export async function selectNativeVaultFolder(): Promise<{
+  ok: boolean;
+  canceled?: boolean;
+  vaultPath?: string;
+  folderName?: string;
+}> {
+  const res = await fetch('/api/vault/select-folder', { method: 'POST' });
+  if (res.ok) {
+    return await res.json();
+  }
+  throw new Error('调起原生文件夹选择器失败');
+}
+
+/** 原生微核通道：直接配置物理路径 */
+export async function configureNativeVaultPath(vaultPath: string): Promise<boolean> {
+  const res = await fetch('/api/vault/config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ vaultPath }),
+  });
+  return res.ok;
+}
+
+

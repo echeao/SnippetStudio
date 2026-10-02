@@ -34,7 +34,14 @@ const MIME_TYPES = {
   '.ttf': 'font/ttf',
 };
 
-const server = http.createServer((req, res) => {
+const { handleVaultApi } = require('./vault_service.cjs');
+
+const server = http.createServer(async (req, res) => {
+  // 优先拦截并分发本地原生代码库 API 请求 (0 授权原生落盘)
+  if (await handleVaultApi(req, res)) {
+    return;
+  }
+
   // 规范化请求路径
   const parsedUrl = new URL(req.url, `http://${HOST}:${PORT}`);
   let pathname = decodeURIComponent(parsedUrl.pathname);
