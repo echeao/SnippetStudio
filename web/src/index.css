@@ -673,3 +673,18 @@ body {
     padding-right: max(1.5rem, calc(100vw - env(titlebar-area-width, calc(100vw - 148px)) + 1rem)) !important;
   }
 }
+
+/* ============================================================================
+ * 设置与数据同步中心 — 微排版与防折行叠印保障系统 (Settings Modal Typography)
+ * 核心目标：
+ * 1. 彻底根除低于 12px 极限小字在 Windows ClearType 下笔画撕裂粘连
+ * 2. 强制锁定 line-height: 1.68，消除 Inter 与中文字体度量冲突造成的两行文本相撞
+ * 3. 规范天地间隙，赋予描述文本充沛的呼吸感与现代 SaaS 桌面质感
+ * ============================================================================ */
+.setting-desc {
+  font-size: 0.78rem !important;
+  line-height: 1.68 !important;
+  display: block !important;
+  min-height: fit-content !important;
+  word-break: break-word !important;
+}

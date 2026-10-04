@@ -382,7 +382,7 @@ export const Modal: React.FC<ModalProps> = ({
       />
       {/* 内容卡片 */}
       <div
-        className={`relative z-10 w-full ${sizeClasses} rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-2xl animate-in zoom-in-95 duration-150 ${className}`}
+        className={`relative z-10 w-full ${sizeClasses} rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl animate-in zoom-in-95 duration-150 ${className.includes('p-') ? '' : 'p-6'} ${className}`}
       >
         {children}
       </div>

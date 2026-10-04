@@ -332,33 +332,36 @@ export default function AppLayout() {
           </div>
           <div className="window-no-drag">
             <h1 className="text-sm 3xl:text-base font-bold tracking-display">Snippet Studio</h1>
-            <p className="text-[0.7rem] text-slate-400 dark:text-[#8b949e] font-medium tracking-micro">Web 伴侣端 · 120Hz</p>
+            <p className="text-[0.7rem] text-slate-400 dark:text-[#8b949e] font-medium tracking-micro">Web Companion · 极速工作台</p>
           </div>
         </div>
 
-        {/* 新建与极速草稿按钮组：采用现代收敛的组合按钮体系 */}
-        <div className="p-3 flex items-center gap-1.5">
-          <Button
-            id="btn-new-snippet"
-            color="primary"
-            className="crystal-press flex-1 font-semibold shadow-xs hover:shadow-md hover:shadow-blue-500/20 rounded-xl bg-blue-600 hover:bg-blue-500 text-white transition-all duration-200 text-xs h-9"
-            startContent={<Plus className="h-3.5 w-3.5 stroke-[2.5]" />}
-            onPress={startCreating}
-          >
-            新建片段
-          </Button>
-
-          <Tooltip content="极速草稿 (Alt+N)：免起名、光标直达编辑器" placement="bottom">
-            <Button
-              id="btn-quick-draft"
-              variant="flat"
-              isIconOnly
-              className="crystal-press rounded-xl h-9 w-9 bg-slate-100 hover:bg-amber-500/15 dark:bg-[#21262d] dark:hover:bg-amber-500/20 text-slate-600 hover:text-amber-600 dark:text-[#8b949e] dark:hover:text-amber-300 border border-slate-200/80 dark:border-[#30363d] transition-all duration-150 shrink-0"
-              onPress={createDraftSnippet}
+        {/* 新建与极速草稿一体式组合按钮 (Split Button) */}
+        <div className="p-3">
+          <div className="flex items-center rounded-xl bg-blue-600 hover:bg-blue-500 shadow-xs hover:shadow-md hover:shadow-blue-500/20 text-white transition-all duration-150 h-9 p-0.5 select-none">
+            <button
+              id="btn-new-snippet"
+              type="button"
+              onClick={startCreating}
+              className="crystal-press flex-1 h-full flex items-center justify-center gap-1.5 px-3 rounded-lg text-xs font-semibold hover:bg-white/10 active:bg-white/20 transition-colors cursor-pointer"
             >
-              <Zap className="h-4 w-4" />
-            </Button>
-          </Tooltip>
+              <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+              <span>新建片段</span>
+            </button>
+            <div className="h-4 w-px bg-white/25 shrink-0" />
+            <Tooltip content="极速草稿 (Alt+N)：免起名、光标直达编辑器" placement="bottom">
+              <button
+                id="btn-quick-draft"
+                type="button"
+                onClick={createDraftSnippet}
+                className="crystal-press h-full w-8 flex items-center justify-center rounded-lg hover:bg-white/10 active:bg-white/20 transition-colors cursor-pointer shrink-0 text-white/90 hover:text-amber-200"
+                title="极速草稿 (Alt+N)"
+                aria-label="极速草稿"
+              >
+                <Zap className="h-3.5 w-3.5 fill-current opacity-90" />
+              </button>
+            </Tooltip>
+          </div>
         </div>
 
         {/* 快捷筛选区：带触感反馈 */}
@@ -610,9 +613,14 @@ export default function AppLayout() {
               onValueChange={setSearchQuery}
               startContent={<Search className="h-4 w-4 text-slate-400 dark:text-[#8b949e]" />}
               endContent={
-                <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[0.62rem] font-mono text-slate-400 dark:text-[#8b949e] bg-slate-100 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/10 rounded font-semibold select-none">
-                  Ctrl K
-                </kbd>
+                <div className="hidden sm:inline-flex items-center gap-1 shrink-0 select-none pointer-events-none">
+                  <kbd className="px-1.5 py-0.5 text-[0.62rem] font-mono text-slate-400 dark:text-[#8b949e] bg-slate-100 dark:bg-white/[0.08] border border-slate-200/90 dark:border-white/10 rounded shadow-2xs font-semibold whitespace-nowrap leading-none">
+                    Ctrl
+                  </kbd>
+                  <kbd className="px-1.5 py-0.5 text-[0.62rem] font-mono text-slate-400 dark:text-[#8b949e] bg-slate-100 dark:bg-white/[0.08] border border-slate-200/90 dark:border-white/10 rounded shadow-2xs font-semibold whitespace-nowrap leading-none">
+                    K
+                  </kbd>
+                </div>
               }
               className="w-72 xl:w-80 2xl:w-96 3xl:w-[26rem] shrink-0"
               isClearable
@@ -669,6 +677,9 @@ export default function AppLayout() {
               </button>
             )}
           </div>
+
+          {/* 搜索过滤区与全局视窗/同步工具组之间的物理分割线 */}
+          <div className="h-4 w-px bg-slate-200/80 dark:border-white/10 shrink-0 hidden sm:block" />
 
           <div className="flex items-center gap-2.5 shrink-0">
             {/* 桌面端三态视图切换控制器 (Linear/Raycast 精致分段控件：彻底纠正暗色刺眼纯蓝块) */}
@@ -939,7 +950,7 @@ export default function AppLayout() {
                   <h3 className="text-base 2xl:text-lg font-bold text-slate-800 dark:text-[#e6edf3] tracking-display">
                     即时分屏工作台
                   </h3>
-                  <p className="mt-2 max-w-md text-xs leading-relaxed text-slate-500 dark:text-[#8b949e]">
+                  <p className="mt-2.5 max-w-lg text-[0.8rem] text-slate-500 dark:text-[#8b949e] leading-[1.75] tracking-normal select-text">
                     在左侧选择代码片段即可即时预览编辑；支持千万行 Monaco 流畅渲染，更改将自动进入离线队列并同步至远程 GitHub 资产仓库。
                   </p>
 

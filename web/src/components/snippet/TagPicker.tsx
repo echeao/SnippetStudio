@@ -138,11 +138,12 @@ export const TagPicker: React.FC<TagPickerProps> = ({
     <div className={`relative inline-flex items-center ${className}`} ref={containerRef}>
       {/* ── 外露常驻区：Hero UI 风格流式微晶胶囊容器 ── */}
       <div className="flex flex-wrap items-center gap-1.5 min-h-[28px]">
-        {/* 已选标签列表 */}
+        {/* 已选标签列表：自动过滤与当前语言完全同名的标签，消除属性栏冗余呈现 */}
         {selectedTags.map((tagName) => {
+          const isSameAsLang = Boolean(currentLanguage && tagName.toLowerCase().trim() === currentLanguage.toLowerCase().trim());
+          if (isSameAsLang) return null;
           const meta = getTagVisualMeta(tagName);
           const Icon = meta.icon;
-          const isSameAsLang = Boolean(currentLanguage && tagName.toLowerCase() === currentLanguage.toLowerCase());
           return (
             <div
               key={tagName}

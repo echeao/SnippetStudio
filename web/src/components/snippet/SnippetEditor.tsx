@@ -504,6 +504,10 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
         smoothScrolling: true,
         cursorBlinking: 'smooth',
         cursorSmoothCaretAnimation: 'on',
+        unicodeHighlight: {
+          invisibleCharacters: false,
+          ambiguousCharacters: false,
+        },
       }}
     />
   );
@@ -528,8 +532,8 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
   return (
     <div className="flex h-full flex-col bg-white dark:bg-[#0d1117] transition-colors">
       {/* 顶部现代化精简工具栏：强化左右弹性分工，彻底根除竖向挤压折行 Bug */}
-      <div className="flex items-center justify-between border-b border-slate-200/80 px-4 py-2.5 dark:border-[#30363d] shrink-0 gap-3">
-        {/* 左侧：返回/关闭 + 工作台标题 + 状态指示微胶囊（严格保持单行，防止宽度挤压） */}
+      <div className="flex items-center justify-between border-b border-slate-200/80 px-4 py-2 dark:border-[#30363d] shrink-0 gap-3">
+        {/* 左侧：返回/关闭 + 路径归属 + 状态指示微胶囊（严格保持单行，防止宽度挤压） */}
         <div className="flex items-center gap-2.5 min-w-0 shrink-0">
           {!isInline ? (
             <Button
@@ -556,18 +560,16 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
             </Button>
           )}
 
-          {/* 面包屑导航与实时状态提示器 */}
+          {/* 路径与实时状态指示器 (去重：不在此处重复大标题) */}
           <div className="flex items-center gap-2 min-w-0">
-            <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-[#8b949e] min-w-0">
-              <span className="flex items-center gap-1 text-slate-600 dark:text-[#8b949e] font-medium truncate max-w-[130px]">
+            <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-[#8b949e] min-w-0 select-none">
+              <span className="flex items-center gap-1 text-slate-600 dark:text-[#8b949e] font-medium truncate max-w-[140px]">
                 <Folder className="h-3.5 w-3.5 text-amber-500/80 shrink-0" />
                 <span className="truncate">{folderPath ? folderPath : '根目录'}</span>
               </span>
-              <span className="text-slate-300 dark:text-[#30363d]">/</span>
-              <span className="font-medium text-slate-500 dark:text-[#8b949e] truncate max-w-[180px]">
-                {isCreating ? '新建代码片段' : title ? title : '未命名片段'}
-              </span>
             </div>
+
+            <div className="h-3 w-px bg-slate-200 dark:bg-[#30363d] shrink-0" />
 
             {isDirty ? (
               <span className="inline-flex items-center gap-1.5 text-[0.7rem] text-amber-600 dark:text-amber-400 font-medium bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20 whitespace-nowrap shrink-0">
@@ -787,7 +789,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
       </div>
 
       {/* Notion 式大标题与单行极简内联属性栏 */}
-      <div className="px-6 pt-5 pb-3.5 flex flex-col gap-3 border-b border-slate-200/60 dark:border-[#30363d]/60 bg-white/40 dark:bg-transparent">
+      <div className="px-6 pt-3.5 pb-2.5 flex flex-col gap-2 border-b border-slate-200/60 dark:border-[#30363d]/60 bg-white/40 dark:bg-transparent">
         {/* 1. 大标题输入：带精致的 Hover 微底色与 Focus 专注引导 */}
         <div className="group/title relative -mx-2 px-2 py-1 rounded-xl transition-all duration-200 hover:bg-slate-100/60 dark:hover:bg-[#161b22]/50 focus-within:bg-slate-100/80 dark:focus-within:bg-[#161b22]/80 focus-within:ring-1 focus-within:ring-blue-500/30">
           <input

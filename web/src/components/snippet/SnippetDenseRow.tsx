@@ -56,6 +56,19 @@ export default function SnippetDenseRow({
   const lineCount = snippet.content ? snippet.content.split('\n').length : 0;
   const langColor = getLanguageColor(snippet.language);
 
+  /** 提取首行或有效代码微摘要，让代码流卡片具备即时辨识度 */
+  const previewSnippet = useMemo(() => {
+    if (!snippet.content) return '';
+    const rawLines = snippet.content.split('\n').map((l) => l.trim()).filter(Boolean);
+    if (rawLines.length === 0) return '';
+    const first = rawLines[0];
+    const cleanFirst = first.replace(/^([#/*\-\s]|<!--)+/, '').trim();
+    if (cleanFirst.toLowerCase() === (snippet.title || '').trim().toLowerCase() && rawLines.length > 1) {
+      return rawLines[1];
+    }
+    return first;
+  }, [snippet.content, snippet.title]);
+
   // 解析标签，智能过滤与当前语言或所属文件夹完全同名的冗余标签，消灭“元数据过度呈现”
   const tagList: string[] = (
     Array.isArray(snippet.tags)
@@ -80,14 +93,14 @@ export default function SnippetDenseRow({
           border transition-all duration-150
           ${
             isSelected
-              ? 'bg-blue-50/80 dark:bg-[#1f293d]/60 border-blue-500/50 dark:border-[#58a6ff]/50 shadow-xs ring-1 ring-blue-500/30 dark:ring-[#58a6ff]/30'
+              ? 'bg-blue-50/90 dark:bg-[#1f293d]/80 border-blue-500/60 dark:border-[#58a6ff]/60 shadow-xs ring-1 ring-blue-500/30 dark:ring-[#58a6ff]/30'
               : 'bg-white dark:bg-[#161b22] border-slate-200/80 dark:border-[#30363d]/70 hover:bg-slate-50/90 dark:hover:bg-[#1c2128] hover:border-slate-300 dark:hover:border-[#30363d] shadow-[0_1px_2px_rgba(0,0,0,0.03)]'
           }
         `}
       >
         {/* 左侧垂直状态指示线 (Accent Bar) */}
         {isSelected && (
-          <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-blue-600 dark:bg-[#58a6ff] shadow-xs" />
+          <span className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-blue-600 dark:bg-[#58a6ff] shadow-xs" />
         )}
 
         {/* 第一行：星标 + 标题 + 快捷复制/时间 */}
@@ -161,6 +174,13 @@ export default function SnippetDenseRow({
           </div>
         </div>
 
+        {/* 代码正文微缩预览（打造沉浸式代码画廊，提升检索信息密度） */}
+        {previewSnippet && (
+          <p className="text-[0.72rem] text-slate-500/90 dark:text-[#8b949e] font-mono truncate pl-7 leading-tight select-none opacity-85">
+            {previewSnippet}
+          </p>
+        )}
+
         {/* 第二行：语言色标 + 语言 + 行数 + 文件夹/标签（严格单行不换行） */}
         <div className="flex items-center gap-2 text-[0.7rem] text-slate-500 dark:text-slate-400 pl-7 min-w-0 font-tabular font-medium whitespace-nowrap overflow-hidden">
           <span className="inline-flex items-center gap-1 shrink-0 font-semibold text-slate-700 dark:text-slate-300">
@@ -174,7 +194,7 @@ export default function SnippetDenseRow({
           <span className="shrink-0 text-slate-300 dark:text-slate-700">·</span>
 
           <span className="shrink-0 font-mono text-[0.68rem] text-slate-400 dark:text-[#8b949e]">
-            {lineCount} 行
+            {lineCount <= 1 ? '单行' : `${lineCount} 行`}
           </span>
 
           {snippet.folderPath && (
