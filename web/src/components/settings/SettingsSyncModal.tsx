@@ -86,6 +86,14 @@ export default function SettingsSyncModal() {
   const changes = useAppStore((s) => s.changes);
   const openSourceControl = useAppStore((s) => s.openSourceControl);
 
+  // ── 远端感知状态与动作 ──
+  const remoteCheckStatus = useAppStore((s) => s.remoteCheckStatus);
+  const hasRemoteUpdate = useAppStore((s) => s.hasRemoteUpdate);
+  const latestRemoteCommit = useAppStore((s) => s.latestRemoteCommit);
+  const checkRemoteUpdates = useAppStore((s) => s.checkRemoteUpdates);
+  const pullRemoteUpdates = useAppStore((s) => s.pullRemoteUpdates);
+  const [isPullingRemote, setIsPullingRemote] = useState(false);
+
   // ── Tab 导航与同步状态 ──
   const [activeTab, setActiveTab] = useState<TabKey>('git');
   const [isSyncing, setIsSyncing] = useState(false);
@@ -723,6 +731,128 @@ export default function SettingsSyncModal() {
                         >
                           立即全量同步
                         </Button>
+                      </div>
+
+                      {/* ── 远端最新提交轻量感知看板 (Remote Commit Probe Card) ── */}
+                      <div className="mt-3.5">
+                        {remoteCheckStatus === 'CHECKING' ? (
+                          <div className="flex items-center gap-2.5 p-3 rounded-xl bg-blue-500/5 border border-blue-500/20 text-xs text-blue-600 dark:text-blue-400">
+                            <RefreshCw className="h-3.5 w-3.5 animate-spin shrink-0 text-blue-500" />
+                            <span className="font-medium">正在探查云端仓库最新提交（If-None-Match 0 流量低耗校验）...</span>
+                          </div>
+                        ) : (hasRemoteUpdate || remoteCheckStatus === 'BEHIND') && latestRemoteCommit ? (
+                          <div className="p-3.5 rounded-2xl bg-gradient-to-r from-blue-500/10 via-cyan-500/5 to-transparent border border-blue-500/30 text-xs shadow-sm">
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-2">
+                                <span className="relative flex h-2.5 w-2.5">
+                                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75" />
+                                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-blue-500" />
+                                </span>
+                                <span className="font-bold text-blue-600 dark:text-blue-400 text-xs tracking-tight">
+                                  云端发现新提交 · 待拉取
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => checkRemoteUpdates(false)}
+                                disabled={isSyncing || isPullingRemote}
+                                className="flex items-center gap-1 text-[0.7rem] text-slate-400 hover:text-blue-500 dark:hover:text-blue-400 transition-colors cursor-pointer disabled:opacity-50"
+                                title="重新检测"
+                              >
+                                <RefreshCw className="h-3 w-3" />
+                                <span>重新感知</span>
+                              </button>
+                            </div>
+
+                            <div className="mt-2 text-slate-800 dark:text-slate-200 font-semibold line-clamp-2">
+                              {latestRemoteCommit.message}
+                            </div>
+
+                            <div className="mt-1.5 flex items-center justify-between text-[0.72rem] text-slate-400 dark:text-slate-500">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-slate-600 dark:text-slate-300 font-medium">{latestRemoteCommit.authorName}</span>
+                                <span>·</span>
+                                <span>{latestRemoteCommit.relativeTime}</span>
+                              </div>
+                              <span className="px-1.5 py-0.5 rounded font-mono font-bold bg-slate-200 dark:bg-white/10 text-slate-600 dark:text-slate-300 text-[0.68rem]">
+                                {latestRemoteCommit.shaShort}
+                              </span>
+                            </div>
+
+                            <div className="mt-3">
+                              <Button
+                                size="sm"
+                                variant="primary"
+                                color="primary"
+                                className="w-full font-bold shadow-md shadow-blue-500/15 rounded-xl cursor-pointer"
+                                startContent={<Download className={`h-3.5 w-3.5 ${isPullingRemote ? 'animate-bounce' : ''}`} />}
+                                isLoading={isPullingRemote}
+                                onPress={async () => {
+                                  setIsPullingRemote(true);
+                                  try {
+                                    await pullRemoteUpdates();
+                                    setSyncSuccessMsg('已成功拉取云端最新提交并完成合并');
+                                    setTimeout(() => setSyncSuccessMsg(null), 3000);
+                                  } catch (e) {
+                                    console.error('拉取失败:', e);
+                                  } finally {
+                                    setIsPullingRemote(false);
+                                  }
+                                }}
+                              >
+                                立即拉取云端最新提交
+                              </Button>
+                            </div>
+                          </div>
+                        ) : remoteCheckStatus === 'UP_TO_DATE' ? (
+                          <div className="flex items-center justify-between p-2.5 rounded-xl bg-emerald-500/5 border border-emerald-500/20 text-xs text-emerald-600 dark:text-emerald-400">
+                            <div className="flex items-center gap-2">
+                              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                              <span>已与云端最新提交保持一致</span>
+                              {latestRemoteCommit && (
+                                <span className="font-mono text-[0.68rem] px-1 py-0.2 rounded bg-emerald-500/10 text-emerald-500">
+                                  {latestRemoteCommit.shaShort}
+                                </span>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => checkRemoteUpdates(false)}
+                              disabled={isSyncing}
+                              className="text-[0.7rem] text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors p-1 cursor-pointer"
+                              title="重新检查云端最新提交"
+                            >
+                              <RefreshCw className="h-3 w-3" />
+                            </button>
+                          </div>
+                        ) : remoteCheckStatus === 'EMPTY_REPO' ? (
+                          <div className="flex items-center justify-between p-2.5 rounded-xl bg-amber-500/5 border border-amber-500/20 text-xs text-amber-600 dark:text-amber-400">
+                            <div className="flex items-center gap-2">
+                              <span className="h-2 w-2 rounded-full bg-amber-500" />
+                              <span>云端为空仓库（尚未初始化提交）</span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => checkRemoteUpdates(false)}
+                              className="text-[0.7rem] text-slate-400 hover:text-amber-600 transition-colors p-1 cursor-pointer"
+                            >
+                              <RefreshCw className="h-3 w-3" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200/60 dark:border-white/10 text-xs text-slate-500 dark:text-slate-400">
+                            <span>轻量感知探针就绪，点击刷新快速检测云端是否有新代码</span>
+                            <button
+                              type="button"
+                              onClick={() => checkRemoteUpdates(false)}
+                              disabled={isSyncing}
+                              className="flex items-center gap-1 text-[0.72rem] text-blue-500 hover:underline cursor-pointer"
+                            >
+                              <RefreshCw className="h-3 w-3" />
+                              <span>检测更新</span>
+                            </button>
+                          </div>
+                        )}
                       </div>
 
                       {syncSuccessMsg && (

@@ -98,3 +98,36 @@ export interface AppState {
   /** 是否为创建新片段模式 */
   isCreating: boolean;
 }
+
+/** 远端提交摘要实体（与 Android 端 RemoteCommitSummary 对齐） */
+export interface RemoteCommitSummary {
+  /** 7 位短 SHA */
+  shaShort: string;
+  /** 40 位完整 SHA */
+  fullSha: string;
+  /** 提交说明日志（第一行标题） */
+  message: string;
+  /** 提交者姓名 */
+  authorName: string;
+  /** 原始 ISO 时间戳 */
+  dateRaw: string;
+  /** 友好的相对时间（如 "10分钟前", "刚刚"） */
+  relativeTime: string;
+}
+
+/** 远端状态感知枚举（与 Android 端 RemoteCheckStatus 对齐） */
+export type RemoteCheckStatus =
+  | 'IDLE'
+  | 'CHECKING'
+  | 'UP_TO_DATE'
+  | 'BEHIND'
+  | 'EMPTY_REPO'
+  | 'ERROR';
+
+/** 远端探针检查结果载荷（与 Android 端 RemoteCommitCheckResult 对齐） */
+export type RemoteCommitCheckResult =
+  | { type: 'UP_TO_DATE' }
+  | { type: 'HAS_UPDATE'; commitSummary: RemoteCommitSummary; etag?: string }
+  | { type: 'EMPTY_REPO' }
+  | { type: 'FAILURE'; message: string };
+

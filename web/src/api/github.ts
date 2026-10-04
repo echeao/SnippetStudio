@@ -8,7 +8,14 @@
  */
 
 import { Octokit } from 'octokit';
-import type { RepoConfig, Snippet, SnippetMeta, SnippetMetaIndex } from '@/types/snippet';
+import type {
+  RepoConfig,
+  Snippet,
+  SnippetMeta,
+  SnippetMetaIndex,
+  RemoteCommitCheckResult,
+  RemoteCommitSummary,
+} from '@/types/snippet';
 import { getLanguageFromFilename } from '@/utils/language';
 
 /** 元数据索引文件在仓库中的固定路径 */
@@ -597,3 +604,134 @@ export async function saveMetaIndex(
     ...(existingSha ? { sha: existingSha } : {}),
   });
 }
+
+/**
+ * 格式化 ISO 8601 时间戳为人类友好的相对时间
+ * @param dateStr ISO 时间字符串
+ */
+export function formatRelativeTime(dateStr: string): string {
+  if (!dateStr) return '刚刚';
+  try {
+    const time = new Date(dateStr).getTime();
+    if (isNaN(time)) return '刚刚';
+    const diff = Math.max(0, Date.now() - time);
+    const seconds = Math.floor(diff / 1000);
+    if (seconds < 60) return '刚刚';
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return `${minutes} 分钟前`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours} 小时前`;
+    const days = Math.floor(hours / 24);
+    if (days < 30) return `${days} 天前`;
+    const months = Math.floor(days / 30);
+    if (months < 12) return `${months} 个月前`;
+    return `${Math.floor(months / 12)} 年前`;
+  } catch {
+    return '刚刚';
+  }
+}
+
+/**
+ * 轻量探查 GitHub 远端 HEAD 提交状态 (Remote Commit Probe)
+ *
+ * 【设计哲学与工程指标】：
+ * 1. 0 流量消耗：基于 HTTP 304 ETag (If-None-Match) 机制，未发生变更时 GitHub API 返回 304，不消耗速率限制；
+ * 2. 状态平滑降级：拦截 409（空仓库）与 404，平滑判定为 EMPTY_REPO，不抛出异常；
+ * 3. 极速响应：轻量获取单个 Commit 摘要（包含 sha、message、author、date），避免直接全量拉取 contents 树。
+ *
+ * @param config 仓库配置
+ * @param lastEtag 上次请求返回的 ETag
+ * @param lastCommitSha 本地已记录的最新已同步 Commit SHA
+ */
+export async function checkRemoteHeadCommit(
+  config: RepoConfig,
+  lastEtag?: string,
+  lastCommitSha?: string
+): Promise<RemoteCommitCheckResult> {
+  const branch = config.branch || 'main';
+  const url = `https://api.github.com/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}/commits/${encodeURIComponent(branch)}`;
+
+  const headers: Record<string, string> = {
+    Accept: 'application/vnd.github.v3+json',
+    'User-Agent': 'SnippetStudio-Web',
+  };
+
+  if (config.token) {
+    headers['Authorization'] = `token ${config.token.trim()}`;
+  }
+
+  if (lastEtag && lastEtag.trim()) {
+    headers['If-None-Match'] = lastEtag.trim();
+  }
+
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+
+    const response = await fetch(url, {
+      method: 'GET',
+      headers,
+      signal: controller.signal,
+    }).finally(() => clearTimeout(timeoutId));
+
+    // 1. 命中 304 缓存：远端未变动，本地完全最新
+    if (response.status === 304) {
+      return { type: 'UP_TO_DATE' };
+    }
+
+    // 2. 409 或 404：空仓库或分支尚未生成
+    if (response.status === 409 || response.status === 404) {
+      return { type: 'EMPTY_REPO' };
+    }
+
+    // 3. 状态码异常
+    if (!response.ok) {
+      const errText = await response.text().catch(() => '');
+      return {
+        type: 'FAILURE',
+        message: `HTTP ${response.status}: ${response.statusText || errText || '请求远端提交异常'}`,
+      };
+    }
+
+    // 4. 解析 Commit 响应实体
+    const data = await response.json();
+    const commitSha = (data.sha as string) || '';
+    const newEtag = response.headers.get('etag') || undefined;
+
+    // 若本地记录的 SHA 与远端一致，也是最新
+    if (lastCommitSha && commitSha && lastCommitSha.trim() === commitSha.trim()) {
+      return { type: 'UP_TO_DATE' };
+    }
+
+    const message = (data.commit?.message || '更新代码资产').split('\n')[0];
+    const authorName = data.commit?.author?.name || data.author?.login || 'GitHub 用户';
+    const dateRaw = data.commit?.author?.date || '';
+    const relativeTime = formatRelativeTime(dateRaw);
+
+    const summary: RemoteCommitSummary = {
+      shaShort: commitSha.slice(0, 7),
+      fullSha: commitSha,
+      message,
+      authorName,
+      dateRaw,
+      relativeTime,
+    };
+
+    return {
+      type: 'HAS_UPDATE',
+      commitSummary: summary,
+      etag: newEtag,
+    };
+  } catch (error: unknown) {
+    const errObj = error as Record<string, unknown> | null;
+    const msg =
+      errObj?.name === 'AbortError'
+        ? '网络连接超时（10秒）'
+        : (errObj?.message as string) || '网络连接异常';
+    return {
+      type: 'FAILURE',
+      message: msg,
+    };
+  }
+}
+

@@ -10,13 +10,20 @@
  */
 
 import { create } from 'zustand';
-import type { Snippet, RepoConfig, SnippetMetaIndex } from '@/types/snippet';
+import type {
+  Snippet,
+  RepoConfig,
+  SnippetMetaIndex,
+  RemoteCheckStatus,
+  RemoteCommitSummary,
+} from '@/types/snippet';
 import {
   fetchAllSnippets,
   validateToken, verifyRepo,
   isRealGitSha,
   saveSnippet,
   saveMetaIndex,
+  checkRemoteHeadCommit,
 } from '@/api/github';
 import {
   writeSnippetToLocalVault,
@@ -59,6 +66,8 @@ const STORAGE_KEY_LAST_SYNC = 'snippet-studio-last-sync';
 const STORAGE_KEY_VAULT_NAME = 'snippet-studio-vault-name';
 const STORAGE_KEY_VAULT_AUTO = 'snippet-studio-vault-auto';
 const STORAGE_KEY_VIEW_MODE = 'snippet-studio-view-mode';
+const STORAGE_KEY_LAST_COMMIT_SHA = 'snippet-studio-last-commit-sha';
+const STORAGE_KEY_LAST_ETAG = 'snippet-studio-last-remote-etag';
 
 /** 从本地存储恢复已保存的视图模式（网格 / 三栏分屏） */
 function loadSavedViewMode(): 'grid' | 'split' {
@@ -211,6 +220,14 @@ export interface AppStore {
   pendingMutationCount: number;
   activeConflict: ConflictEvent | null;
 
+  // ── 远端轻量感知探针状态 ──
+  remoteCheckStatus: RemoteCheckStatus;
+  hasRemoteUpdate: boolean;
+  latestRemoteCommit: RemoteCommitSummary | null;
+  lastRemoteCheckTime: number;
+  lastSyncedCommitSha: string;
+  lastRemoteEtag: string;
+
   // ── VSCode 源码管理 (Source Control) 状态体系 ──
   syncMode: 'manual' | 'auto';
   remoteBaselines: Record<string, Snippet>;
@@ -290,6 +307,10 @@ export interface AppStore {
   dismissConflict: () => void;
   /** 手动立即触发双向网络同步 */
   triggerManualSync: () => Promise<void>;
+  /** 触发轻量感知远端提交变更探针 (ETag 304 缓存机制) */
+  checkRemoteUpdates: (silent?: boolean) => Promise<void>;
+  /** 立即拉取并合并远端最新代码 */
+  pullRemoteUpdates: () => Promise<void>;
   initialize: () => Promise<void>;
 }
 
@@ -349,6 +370,18 @@ export const useAppStore = create<AppStore>((set, get) => ({
   syncStatus: 'idle',
   pendingMutationCount: 0,
   activeConflict: null,
+
+  // ── 远端轻量感知探针初始状态 ──
+  remoteCheckStatus: 'IDLE',
+  hasRemoteUpdate: false,
+  latestRemoteCommit: null,
+  lastRemoteCheckTime: 0,
+  lastSyncedCommitSha: (() => {
+    try { return localStorage.getItem(STORAGE_KEY_LAST_COMMIT_SHA) || ''; } catch { return ''; }
+  })(),
+  lastRemoteEtag: (() => {
+    try { return localStorage.getItem(STORAGE_KEY_LAST_ETAG) || ''; } catch { return ''; }
+  })(),
 
   // ── VSCode 源码管理初始状态 ──
   syncMode: (() => {
@@ -436,6 +469,10 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   logout: () => {
     persistConfig(null);
+    try {
+      localStorage.removeItem(STORAGE_KEY_LAST_COMMIT_SHA);
+      localStorage.removeItem(STORAGE_KEY_LAST_ETAG);
+    } catch {}
     set({
       isAuthenticated: false,
       repoConfig: null,
@@ -450,6 +487,12 @@ export const useAppStore = create<AppStore>((set, get) => ({
       remoteBaselines: {},
       isSourceControlOpen: false,
       activeDiffChange: null,
+      remoteCheckStatus: 'IDLE',
+      hasRemoteUpdate: false,
+      latestRemoteCommit: null,
+      lastRemoteCheckTime: 0,
+      lastSyncedCommitSha: '',
+      lastRemoteEtag: '',
     });
   },
 
@@ -584,6 +627,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
         isLoading: false,
         remoteBaselines: baselineMap,
         changes: latestChanges,
+        remoteCheckStatus: 'UP_TO_DATE',
+        hasRemoteUpdate: false,
       });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : '拉取远程片段失败';
@@ -1315,6 +1360,80 @@ export const useAppStore = create<AppStore>((set, get) => ({
     await get().loadSnippets({ silent: false });
   },
 
+  checkRemoteUpdates: async (silent = false) => {
+    const { repoConfig, lastRemoteEtag, lastSyncedCommitSha, lastRemoteCheckTime, remoteCheckStatus } = get();
+    if (!repoConfig || !repoConfig.token) return;
+
+    // 冷却防抖：30 秒内不重复发起（除非当前正处于 CHECKING 互斥保护）
+    if (remoteCheckStatus === 'CHECKING') return;
+    const now = Date.now();
+    if (now - lastRemoteCheckTime < 30_000 && silent) {
+      return;
+    }
+
+    set({ remoteCheckStatus: 'CHECKING' });
+
+    try {
+      const result = await checkRemoteHeadCommit(repoConfig, lastRemoteEtag, lastSyncedCommitSha);
+      if (result.type === 'UP_TO_DATE') {
+        set({
+          remoteCheckStatus: 'UP_TO_DATE',
+          hasRemoteUpdate: false,
+          lastRemoteCheckTime: Date.now(),
+        });
+      } else if (result.type === 'HAS_UPDATE') {
+        if (result.etag) {
+          try { localStorage.setItem(STORAGE_KEY_LAST_ETAG, result.etag); } catch {}
+        }
+        set({
+          remoteCheckStatus: 'BEHIND',
+          hasRemoteUpdate: true,
+          latestRemoteCommit: result.commitSummary,
+          lastRemoteEtag: result.etag || lastRemoteEtag,
+          lastRemoteCheckTime: Date.now(),
+        });
+      } else if (result.type === 'EMPTY_REPO') {
+        set({
+          remoteCheckStatus: 'EMPTY_REPO',
+          hasRemoteUpdate: false,
+          lastRemoteCheckTime: Date.now(),
+        });
+      } else {
+        set({
+          remoteCheckStatus: 'ERROR',
+          lastRemoteCheckTime: Date.now(),
+        });
+      }
+    } catch {
+      set({
+        remoteCheckStatus: 'ERROR',
+        lastRemoteCheckTime: Date.now(),
+      });
+    }
+  },
+
+  pullRemoteUpdates: async () => {
+    const { latestRemoteCommit, loadSnippets } = get();
+    await loadSnippets({ silent: false });
+
+    // 同步成功后闭环落盘 Commit SHA
+    if (latestRemoteCommit) {
+      try {
+        localStorage.setItem(STORAGE_KEY_LAST_COMMIT_SHA, latestRemoteCommit.fullSha);
+      } catch {}
+      set({
+        lastSyncedCommitSha: latestRemoteCommit.fullSha,
+        hasRemoteUpdate: false,
+        remoteCheckStatus: 'UP_TO_DATE',
+      });
+    } else {
+      set({
+        hasRemoteUpdate: false,
+        remoteCheckStatus: 'UP_TO_DATE',
+      });
+    }
+  },
+
   initialize: async () => {
     // 1. 平滑迁移旧版 localStorage 数据到 IndexedDB
     await migrateFromLocalStorage();
@@ -1478,10 +1597,12 @@ export const useAppStore = create<AppStore>((set, get) => ({
         avatarUrl,
       });
 
-      // 鉴权成功后，后台静默调度增量对账，绝不闪烁阻塞 Spinner
-      get().loadSnippets({ silent: true }).catch((loadErr) => {
-        console.warn('后台静默拉取远端片段暂缓，继续使用本地 IndexedDB 缓存数据:', loadErr);
-      });
+      // 鉴权成功后，延迟 1.2s 静默调度轻量远端提交感知探针，0 消耗知晓是否有新提交
+      setTimeout(() => {
+        get().checkRemoteUpdates(true).catch((checkErr) => {
+          console.warn('启动轻量感知远端提交暂缓:', checkErr);
+        });
+      }, 1200);
     } catch (tokenErr) {
       console.warn('云端连通性校验提示: Token 鉴权失败或已失效，平滑降级为本地离线模式', tokenErr);
       set({ isAuthenticated: false });

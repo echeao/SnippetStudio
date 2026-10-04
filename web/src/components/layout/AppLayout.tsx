@@ -68,6 +68,7 @@ export default function AppLayout() {
   const localVaultFolderName = useAppStore((s) => s.localVaultFolderName);
   const changes = useAppStore((s) => s.changes);
   const openSourceControl = useAppStore((s) => s.openSourceControl);
+  const hasRemoteUpdate = useAppStore((s) => s.hasRemoteUpdate);
 
   // 统计当前未同步上远端的本地草稿数量
   const unsyncedCount = useMemo(() => {
@@ -502,12 +503,26 @@ export default function AppLayout() {
                   }`}
                   title={isAuthenticated ? '云端 Git 仓库在线' : '本地离线模式 (点击配置 GitHub 令牌)'}
                 />
+                {hasRemoteUpdate && (
+                  <span
+                    className="absolute -top-0.5 -right-0.5 flex h-2.5 w-2.5"
+                    title="云端有新提交变更，点击进入同步中心拉取"
+                  >
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-blue-500 ring-2 ring-white dark:ring-[#161b22]" />
+                  </span>
+                )}
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
                   <p className="text-xs font-semibold truncate group-hover:text-blue-500 dark:group-hover:text-[#58a6ff] transition-colors">
                     {isAuthenticated ? username : '本地离线工作区'}
                   </p>
+                  {hasRemoteUpdate && (
+                    <span className="px-1.5 py-0.2 rounded-full bg-blue-500/15 text-blue-500 text-[0.6rem] font-bold border border-blue-500/30 shrink-0">
+                      有新提交
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center gap-1 text-[0.68rem] text-slate-400 dark:text-[#656d76] truncate">
                   <span className="truncate">
@@ -821,16 +836,22 @@ export default function AppLayout() {
               </Button>
             </Tooltip>
 
-            <Tooltip placement="bottom-end" content="设置与同步中心 (Git & 本地总线)">
+            <Tooltip placement="bottom-end" content={hasRemoteUpdate ? '设置与同步中心 (云端有新提交待拉取)' : '设置与同步中心 (Git & 本地总线)'}>
               <Button
                 id="btn-top-settings"
                 isIconOnly
                 variant="light"
                 size="sm"
-                className="crystal-press rounded-xl"
+                className="crystal-press rounded-xl relative"
                 onPress={openSettingsModal}
               >
                 <Settings className="h-4 w-4 text-slate-400 hover:text-slate-700 dark:hover:text-[#e6edf3]" />
+                {hasRemoteUpdate && (
+                  <span className="absolute top-1 right-1 flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500 ring-1 ring-white dark:ring-[#161b22]" />
+                  </span>
+                )}
               </Button>
             </Tooltip>
 
