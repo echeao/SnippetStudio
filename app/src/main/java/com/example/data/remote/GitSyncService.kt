@@ -1044,5 +1044,125 @@ class GitSyncService {
             Result.failure(e)
         }
     }
+
+    /**
+     * 轻量级感知远端最新提交 (Fetch 探针)
+     *
+     * 【核心特性与防御机制】：
+     * 1. 结合 If-None-Match 请求头：若远端无任何新提交，GitHub 直接返回 HTTP 304，
+     *    完全不消耗任何 API 配额 (0 Rate Limit Cost)，网络下行仅数十字节；
+     * 2. 拦截 HTTP 409 (Git Repository is empty) 与 404，平滑判定为 EmptyRepo 状态，绝不崩溃报红；
+     * 3. 仅返回远端最新 1 次提交的摘要信息 (SHA-1、提交说明、作者、相对时间)，为 UI 提供清晰反馈。
+     *
+     * @param config Git 仓库配置
+     * @param cachedSha 本地先前保存的最新 Commit SHA
+     * @param cachedEtag 本地先前缓存的 HTTP ETag
+     * @return [RemoteCommitCheckResult] 状态密封类
+     */
+    suspend fun checkRemoteHeadCommit(
+        config: GitConfig,
+        cachedSha: String?,
+        cachedEtag: String?
+    ): Result<RemoteCommitCheckResult> {
+        if (config.token.isBlank()) {
+            return Result.failure(Exception("请先在设置中配置 GitHub Token"))
+        }
+        val owner = if (config.repoOwner.isNotBlank()) config.repoOwner else config.username
+        if (owner.isBlank()) {
+            return Result.failure(Exception("请配置仓库拥有者 (Owner)"))
+        }
+        if (config.repoName.isBlank()) {
+            return Result.failure(Exception("请配置仓库名称 (Repo)"))
+        }
+
+        return try {
+            val authHeader = formatAuthHeader(config.token)
+            val resp = api.getLatestCommit(
+                authHeader = authHeader,
+                ifNoneMatch = cachedEtag,
+                owner = owner,
+                repo = config.repoName,
+                branch = config.branch
+            )
+
+            val code = resp.code()
+            val newEtag = resp.headers()["ETag"]
+
+            when {
+                // 场景 1：命中 ETag 304 Not Modified
+                code == 304 -> {
+                    Result.success(RemoteCommitCheckResult.UpToDate)
+                }
+                // 场景 2：空仓库或分支不存在 (409 或 404)
+                code == 409 || code == 404 -> {
+                    Result.success(RemoteCommitCheckResult.EmptyRepo)
+                }
+                // 场景 3：获取到最新提交详情 (200 OK)
+                resp.isSuccessful && resp.body() != null -> {
+                    val body = resp.body()!!
+                    val remoteSha = body.sha
+                    val commitInfo = body.commit
+                    val authorInfo = body.author ?: GitHubUserSimple(login = commitInfo.author?.name ?: "Git User")
+
+                    // 比对 SHA 是否与本地已记录一致
+                    if (!cachedSha.isNullOrBlank() && cachedSha.equals(remoteSha, ignoreCase = true)) {
+                        Result.success(RemoteCommitCheckResult.UpToDate)
+                    } else {
+                        val messageTitle = commitInfo.message.lines().firstOrNull()?.trim() ?: "远端更新"
+                        val authorName = authorInfo.login ?: commitInfo.author?.name ?: "Git User"
+                        val commitDateRaw = commitInfo.author?.date ?: commitInfo.committer?.date ?: ""
+                        val relativeTime = formatRelativeTimeFromIso(commitDateRaw)
+
+                        val summary = RemoteCommitSummary(
+                            shaShort = remoteSha.take(7),
+                            fullSha = remoteSha,
+                            message = messageTitle,
+                            authorName = authorName,
+                            avatarUrl = authorInfo.avatarUrl,
+                            dateRaw = commitDateRaw,
+                            relativeTime = relativeTime
+                        )
+                        Result.success(RemoteCommitCheckResult.HasUpdate(summary, newEtag))
+                    }
+                }
+                code == 401 || code == 403 -> {
+                    Result.failure(IllegalAccessException("Token 鉴权失败或权限不足 (HTTP $code)"))
+                }
+                else -> {
+                    Result.failure(Exception("检查远端更新失败: HTTP $code ${resp.message()}"))
+                }
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * 将 ISO 8601 UTC 字符串转换为对用户友好的相对时间文本
+     */
+    private fun formatRelativeTimeFromIso(isoString: String): String {
+        if (isoString.isBlank()) return "刚刚"
+        return try {
+            val clean = isoString.replace("Z", "+0000").replace(Regex("([+-]\\d{2}):(\\d{2})$"), "$1$2")
+            val format = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", java.util.Locale.US)
+            val date = format.parse(clean) ?: return "刚刚"
+            val diffMs = System.currentTimeMillis() - date.time
+            val diffSec = diffMs / 1000
+            val diffMin = diffSec / 60
+            val diffHour = diffMin / 60
+            val diffDay = diffHour / 24
+
+            when {
+                diffSec < 60 -> "刚刚"
+                diffMin < 60 -> "${diffMin} 分钟前"
+                diffHour < 24 -> "${diffHour} 小时前"
+                diffDay < 30 -> "${diffDay} 天前"
+                else -> "${diffDay / 30} 个月前"
+            }
+        } catch (e: Exception) {
+            "刚刚"
+        }
+    }
 }
+
 

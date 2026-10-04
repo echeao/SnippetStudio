@@ -274,3 +274,128 @@ data class SnippetStudioMetaItem(
     @param:Json(name = "updatedAt")
     val updatedAt: Long = System.currentTimeMillis()
 )
+
+/**
+ * =========================================================================
+ * 3. GitHub Commit 提交探针响应模型 (Commits API)
+ * 用于轻量 Fetch 探针获取分支最新提交 SHA 与提交信息
+ * =========================================================================
+ */
+
+/**
+ * GitHub 分支最新提交详情响应实体 (GET /repos/{owner}/{repo}/commits/{branch})
+ *
+ * @property sha 该次提交的 40 位十六进制 Git Commit SHA 指纹
+ * @property commit 提交的核心元信息（提交说明、作者、时间等）
+ * @property author 提交者 GitHub 关联用户简要资料（可为空）
+ * @property htmlUrl 网页端查看该 Commit 的直达链接
+ */
+@JsonClass(generateAdapter = true)
+data class GitHubCommitDetailResponse(
+    val sha: String,
+    val commit: GitHubCommitInfo,
+    val author: GitHubUserSimple? = null,
+    @param:Json(name = "html_url")
+    val htmlUrl: String? = null
+)
+
+/**
+ * Commit 核心元数据模型
+ *
+ * @property message 提交说明文案（如 "feat: 新增算法模板"）
+ * @property author Git 提交者信息
+ * @property committer Git 确认者信息
+ */
+@JsonClass(generateAdapter = true)
+data class GitHubCommitInfo(
+    val message: String,
+    val author: GitHubCommitGitUser? = null,
+    val committer: GitHubCommitGitUser? = null
+)
+
+/**
+ * Git 提交人员实体（姓名、邮箱、ISO 8601 时间戳）
+ *
+ * @property name 提交者姓名
+ * @property email 提交者邮箱
+ * @property date ISO 8601 UTC 时间字符串（如 "2026-10-04T12:00:00Z"）
+ */
+@JsonClass(generateAdapter = true)
+data class GitHubCommitGitUser(
+    val name: String? = null,
+    val email: String? = null,
+    val date: String? = null
+)
+
+/**
+ * GitHub 用户简要实体（用于展示提交者头像与用户名）
+ *
+ * @property login GitHub 用户名
+ * @property avatarUrl 用户头像 CDN 地址
+ */
+@JsonClass(generateAdapter = true)
+data class GitHubUserSimple(
+    val login: String? = null,
+    @param:Json(name = "avatar_url")
+    val avatarUrl: String? = null
+)
+
+/**
+ * 远端提交精简摘要（专门供 ViewModel 和 UI 层展示）
+ *
+ * @property shaShort 7 位短 SHA 指纹
+ * @property fullSha 40 位完整 SHA
+ * @property message 提交说明日志（第一行标题）
+ * @property authorName 提交人名称
+ * @property avatarUrl 提交人头像
+ * @property dateRaw 原始时间戳
+ * @property relativeTime 友好的相对时间（如 "10 分钟前", "刚刚"）
+ */
+data class RemoteCommitSummary(
+    val shaShort: String,
+    val fullSha: String,
+    val message: String,
+    val authorName: String,
+    val avatarUrl: String? = null,
+    val dateRaw: String = "",
+    val relativeTime: String = "刚刚"
+)
+
+/**
+ * 远端检查状态枚举
+ */
+enum class RemoteCheckStatus {
+    /** 初始闲置状态 */
+    IDLE,
+    /** 正在连接 GitHub 发起 Fetch 探针 */
+    CHECKING,
+    /** 本地已与远端最新版本完全一致 (Up-to-date) */
+    UP_TO_DATE,
+    /** 远端发现新提交，本地落后于云端，等待拉取同步 (Behind) */
+    BEHIND,
+    /** 远端仓库为空或分支尚未创建 */
+    EMPTY_REPO,
+    /** 网络连接或凭据鉴权异常 */
+    ERROR
+}
+
+/**
+ * 远端探针检查结果载荷
+ */
+sealed class RemoteCommitCheckResult {
+    /** 命中 ETag 304 或 SHA 完全一致：最新状态 */
+    object UpToDate : RemoteCommitCheckResult()
+
+    /** 远端发现新提交 */
+    data class HasUpdate(
+        val commitSummary: RemoteCommitSummary,
+        val etag: String? = null
+    ) : RemoteCommitCheckResult()
+
+    /** 目标仓库为空或分支不存在 */
+    object EmptyRepo : RemoteCommitCheckResult()
+
+    /** 网络不可用或请求失败 */
+    data class Failure(val message: String) : RemoteCommitCheckResult()
+}
+

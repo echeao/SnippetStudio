@@ -1435,6 +1435,20 @@ class SnippetRepository(
                     val conflictSnippets = snippetDao.getAllSnippetsList().filter { it.gitSyncStatus == "CONFLICT" }
                     SyncResult.Conflict(summaryMsg, conflictSnippets)
                 } else {
+                    // 🌟 同步成功闭环：异步记录最新 Commit SHA 为当前基准
+                    if (config.targetType != GitTargetType.GITHUB_GIST) {
+                        try {
+                            val probeRes = gitSyncService.checkRemoteHeadCommit(config, null, null)
+                            probeRes.onSuccess { chk ->
+                                if (chk is com.example.data.remote.RemoteCommitCheckResult.HasUpdate) {
+                                    gitPreferences.saveLastSyncedCommitSha(chk.commitSummary.fullSha)
+                                    chk.etag?.let { gitPreferences.saveLastRemoteEtag(it) }
+                                }
+                            }
+                        } catch (e: Exception) {
+                            // 静默容错
+                        }
+                    }
                     SyncResult.Success(summaryMsg, pushSuccessCount + pulledCount)
                 }
             } catch (e: Exception) {
@@ -1451,8 +1465,34 @@ class SnippetRepository(
         }
     }
 
+    /**
+     * 执行轻量 Fetch 探针，检查云端是否有新提交 (零全量扫描开销)
+     */
+    suspend fun checkRemoteUpdates(): Result<com.example.data.remote.RemoteCommitCheckResult> = withContext(Dispatchers.IO) {
+        val config = gitPreferences.gitConfigFlow.value
+        val cachedSha = gitPreferences.getLastSyncedCommitSha()
+        val cachedEtag = gitPreferences.getLastRemoteEtag()
+        gitSyncService.checkRemoteHeadCommit(config, cachedSha, cachedEtag)
+    }
+
+    /**
+     * 获取本地已持久化的基准 Commit SHA
+     */
+    fun getLastSyncedCommitSha(): String? = gitPreferences.getLastSyncedCommitSha()
+
+    /**
+     * 保存本地已持久化的基准 Commit SHA 与 ETag
+     */
+    fun saveLastSyncedCommitSha(sha: String?, etag: String? = null) {
+        gitPreferences.saveLastSyncedCommitSha(sha)
+        if (etag != null) {
+            gitPreferences.saveLastRemoteEtag(etag)
+        }
+    }
+
     suspend fun clearAllData() = withContext(Dispatchers.IO) {
         snippetDao.deleteAllSnippets()
         syncHistoryDao.clearHistory()
     }
 }
+

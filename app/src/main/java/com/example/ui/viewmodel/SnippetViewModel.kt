@@ -24,6 +24,9 @@ import com.example.data.model.SnippetSnapshotEntity
 import com.example.data.model.SyncHistoryEntity
 import com.example.data.remote.GitConflictException
 import com.example.data.remote.SyncResult
+import com.example.data.remote.RemoteCheckStatus
+import com.example.data.remote.RemoteCommitSummary
+import com.example.data.remote.RemoteCommitCheckResult
 import com.example.data.local.AiPreferences
 import com.example.data.model.AiConfig
 import com.example.data.model.AiProvider
@@ -36,6 +39,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -192,8 +196,17 @@ data class SnippetUiState(
     /** 代码查看器与编辑器的空格渲染显示模式 (对标 VS Code) */
     val whitespaceMode: CodeWhitespaceMode = CodeWhitespaceMode.NONE,
     /** AI 智能伴写配置实体 */
-    val aiConfig: AiConfig = AiConfig()
+    val aiConfig: AiConfig = AiConfig(),
+    /** 远端 Git Commit 轻量检查状态 (IDLE, CHECKING, UP_TO_DATE, BEHIND, EMPTY_REPO, ERROR) */
+    val remoteCheckStatus: RemoteCheckStatus = RemoteCheckStatus.IDLE,
+    /** 是否感知到远端存在新提交 (用于在导航栏与同步中心呈现小蓝点与提示) */
+    val hasRemoteUpdate: Boolean = false,
+    /** 远端最新 Commit 摘要信息 */
+    val latestRemoteCommit: RemoteCommitSummary? = null,
+    /** 上次执行远端检查的时间戳 */
+    val lastRemoteCheckTime: Long = 0L
 )
+
 
 /**
  * 核心数据管道输出包装类，实现重排序与过滤计算结果的完全隔离与缓存
@@ -228,7 +241,12 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
     private val _sortOption = MutableStateFlow(SortOption.RECENT)
     private val _isSyncing = MutableStateFlow(false)
     private val _isTestingAuth = MutableStateFlow(false)
+    private val _remoteCheckStatus = MutableStateFlow(RemoteCheckStatus.IDLE)
+    private val _hasRemoteUpdate = MutableStateFlow(false)
+    private val _latestRemoteCommit = MutableStateFlow<RemoteCommitSummary?>(null)
+    private val _lastRemoteCheckTime = MutableStateFlow(0L)
     private val _isEditorOpen = MutableStateFlow(false)
+
     private val _editingSnippet = MutableStateFlow<SnippetEntity?>(null)
     private val _isViewerOpen = MutableStateFlow(false)
     private val _viewingSnippet = MutableStateFlow<SnippetEntity?>(null)
@@ -247,6 +265,17 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
     private val _currentSnapshots = MutableStateFlow<List<com.example.data.model.SnippetSnapshotEntity>>(emptyList())
     private val _expandedFolders = MutableStateFlow<Set<String>>(setOf(""))
     private val _galleryCurrentPath = MutableStateFlow<String?>(null)
+
+    init {
+        // 应用启动后后台非阻塞静默调度轻量 Fetch 探针
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(1200L) // 避开 Compose 首帧密集测量与绘制
+            val config = repository.gitConfigFlow.first()
+            if (config.isAuthenticated && config.token.isNotBlank() && config.isRepoVerified) {
+                checkRemoteUpdates(silent = true)
+            }
+        }
+    }
 
     // 搜索查询防抖流：隔离高频按键输入，打字即时响应而后台计算不掉帧
     @OptIn(kotlinx.coroutines.FlowPreview::class)
@@ -478,37 +507,66 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         initialValue = FolderNavState()
     )
 
+    private data class SyncOperationState(
+        val isSyncing: Boolean = false,
+        val isTestingAuth: Boolean = false,
+        val remoteCheckStatus: RemoteCheckStatus = RemoteCheckStatus.IDLE,
+        val hasRemoteUpdate: Boolean = false,
+        val latestRemoteCommit: RemoteCommitSummary? = null,
+        val lastRemoteCheckTime: Long = 0L
+    )
+
+    private val syncOperationStateFlow: StateFlow<SyncOperationState> = combine(
+        _isSyncing,
+        _isTestingAuth,
+        _remoteCheckStatus,
+        _hasRemoteUpdate,
+        _latestRemoteCommit,
+        _lastRemoteCheckTime
+    ) { args: Array<Any?> ->
+        SyncOperationState(
+            isSyncing = args[0] as Boolean,
+            isTestingAuth = args[1] as Boolean,
+            remoteCheckStatus = args[2] as RemoteCheckStatus,
+            hasRemoteUpdate = args[3] as Boolean,
+            latestRemoteCommit = args[4] as? RemoteCommitSummary,
+            lastRemoteCheckTime = args[5] as Long
+        )
+    }.distinctUntilChanged().stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = SyncOperationState()
+    )
+
     val uiState: StateFlow<SnippetUiState> = combine(
         filteredDataFlow,
         preferencesStateFlow,
         modalStateFlow,
         folderNavStateFlow,
+        syncOperationStateFlow,
         repository.syncHistory,
         repository.allTemplates,
         repository.allFolders,
         _activeTab,
         _selectedFilterTag,
         _sortOption,
-        _isSyncing,
-        _isTestingAuth,
         colorThemeStateFlow
     ) { args: Array<Any?> ->
         val filteredData = args[0] as FilteredData
         val prefs = args[1] as PreferencesState
         val modals = args[2] as ModalState
         val folderNav = args[3] as FolderNavState
+        val syncOp = args[4] as SyncOperationState
         @Suppress("UNCHECKED_CAST")
-        val syncHistory = args[4] as List<SyncHistoryEntity>
+        val syncHistory = args[5] as List<SyncHistoryEntity>
         @Suppress("UNCHECKED_CAST")
-        val allTemplates = args[5] as List<SnippetTemplateEntity>
+        val allTemplates = args[6] as List<SnippetTemplateEntity>
         @Suppress("UNCHECKED_CAST")
-        val allFolders = args[6] as List<String>
-        val activeTab = args[7] as Int
-        val filterTag = args[8] as String
-        val sort = args[9] as SortOption
-        val isSyncing = args[10] as Boolean
-        val isTestingAuth = args[11] as Boolean
-        val colorTheme = args[12] as AppColorTheme
+        val allFolders = args[7] as List<String>
+        val activeTab = args[8] as Int
+        val filterTag = args[9] as String
+        val sort = args[10] as SortOption
+        val colorTheme = args[11] as AppColorTheme
 
         SnippetUiState(
             snippets = filteredData.allSnippets,
@@ -531,8 +589,12 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             selectedFolder = folderNav.selectedFolder,
             allFolders = allFolders,
             sortOption = sort,
-            isSyncing = isSyncing,
-            isTestingAuth = isTestingAuth,
+            isSyncing = syncOp.isSyncing,
+            isTestingAuth = syncOp.isTestingAuth,
+            remoteCheckStatus = syncOp.remoteCheckStatus,
+            hasRemoteUpdate = syncOp.hasRemoteUpdate,
+            latestRemoteCommit = syncOp.latestRemoteCommit,
+            lastRemoteCheckTime = syncOp.lastRemoteCheckTime,
             isEditorOpen = modals.isEditorOpen,
             editingSnippet = modals.editingSnippet,
             isViewerOpen = modals.isViewerOpen,
@@ -565,6 +627,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
+
         initialValue = SnippetUiState()
     )
 
@@ -1275,7 +1338,11 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
 
             // 步骤 3：根据密封类结果 (SyncResult) 进行模式匹配与状态分发
             when (result) {
-                is SyncResult.Success -> showToast(result.message)
+                is SyncResult.Success -> {
+                    _hasRemoteUpdate.value = false
+                    _remoteCheckStatus.value = RemoteCheckStatus.UP_TO_DATE
+                    showToast(result.message)
+                }
                 is SyncResult.Conflict -> {
                     // 若检测到远端已被他人或多端修改，弹出冲突警告并自动调起冲突裁决弹窗
                     showToast(result.message)
@@ -1287,6 +1354,81 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             }
         }
     }
+
+    private var lastProbeCallTime = 0L
+
+    /**
+     * 轻量级感知远端最新提交 (Fetch 探针)
+     *
+     * 【Xiaomi 17 能耗与交互特性】：
+     * 1. 30 秒冷却防抖：静默探针在 30 秒内仅执行一次网络 I/O，杜绝高频唤醒射频芯片；
+     * 2. 完全非阻塞：网络请求走 Dispatchers.IO，绝不阻塞 Compose 120Hz 渲染；
+     * 3. 弱网/断网 100% 静默兜底，不弹窗破坏用户心流。
+     *
+     * @param silent true: 后台静默执行，不弹 Toast 提示；false: 用户手动点击刷新，提供即时 Toast 与触感
+     */
+    fun checkRemoteUpdates(silent: Boolean = true) {
+        val now = System.currentTimeMillis()
+        if (silent && (now - lastProbeCallTime < 30_000L)) {
+            return
+        }
+        lastProbeCallTime = now
+
+        viewModelScope.launch {
+            _remoteCheckStatus.value = RemoteCheckStatus.CHECKING
+            val res = repository.checkRemoteUpdates()
+            res.fold(
+                onSuccess = { checkResult ->
+                    _lastRemoteCheckTime.value = System.currentTimeMillis()
+                    when (checkResult) {
+                        is RemoteCommitCheckResult.UpToDate -> {
+                            _remoteCheckStatus.value = RemoteCheckStatus.UP_TO_DATE
+                            _hasRemoteUpdate.value = false
+                            if (!silent) {
+                                showToast("已与云端最新提交保持一致")
+                            }
+                        }
+                        is RemoteCommitCheckResult.HasUpdate -> {
+                            _remoteCheckStatus.value = RemoteCheckStatus.BEHIND
+                            _hasRemoteUpdate.value = true
+                            _latestRemoteCommit.value = checkResult.commitSummary
+                            if (!silent) {
+                                showToast("发现远端新提交: ${checkResult.commitSummary.message}")
+                            }
+                        }
+                        is RemoteCommitCheckResult.EmptyRepo -> {
+                            _remoteCheckStatus.value = RemoteCheckStatus.EMPTY_REPO
+                            _hasRemoteUpdate.value = false
+                            if (!silent) {
+                                showToast("远端仓库为空或分支尚未创建")
+                            }
+                        }
+                        is RemoteCommitCheckResult.Failure -> {
+                            _remoteCheckStatus.value = RemoteCheckStatus.ERROR
+                            if (!silent) {
+                                showToast("检查更新失败: ${checkResult.message}")
+                            }
+                        }
+                    }
+                },
+                onFailure = { err ->
+                    _lastRemoteCheckTime.value = System.currentTimeMillis()
+                    _remoteCheckStatus.value = RemoteCheckStatus.ERROR
+                    if (!silent) {
+                        showToast("检查更新异常: ${err.message ?: "网络超时"}")
+                    }
+                }
+            )
+        }
+    }
+
+    /**
+     * 一键拉取远端更新 (Pull)
+     */
+    fun pullRemoteUpdates() {
+        syncAll()
+    }
+
 
     fun syncSingleSnippet(snippet: SnippetEntity) {
         viewModelScope.launch {

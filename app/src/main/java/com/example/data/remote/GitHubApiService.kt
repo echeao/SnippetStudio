@@ -218,4 +218,32 @@ interface GitHubApiService {
         @Path("owner") owner: String,
         @Path("repo") repo: String
     ): Response<RepoDetailResponse>
+
+    // =========================================================================
+    // 3. GitHub 提交记录探针 API (Commits API)
+    // =========================================================================
+
+    /**
+     * 获取仓库指定分支的最新单次提交信息 (用于轻量 Fetch 探针)
+     *
+     * 【性能与架构亮点】：
+     * 1. 支持传入 If-None-Match 请求头。若远端无任何新提交，服务端直接返回 HTTP 304，
+     *    完全不消耗任何 GitHub 速率限制额度 (Rate Limit)，且耗费网络流量仅数十字节；
+     * 2. 仅请求最新 1 条提交记录，毫秒级响应，彻底消灭全量文件树遍历的沉重开销。
+     *
+     * @param authHeader Bearer 认证头
+     * @param ifNoneMatch 可选的本地已缓存 ETag 指纹
+     * @param owner 仓库拥有者
+     * @param repo 目标仓库名
+     * @param branch 分支名称，默认 "main"
+     */
+    @GET("repos/{owner}/{repo}/commits/{branch}")
+    suspend fun getLatestCommit(
+        @Header("Authorization") authHeader: String,
+        @Header("If-None-Match") ifNoneMatch: String? = null,
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("branch") branch: String = "main"
+    ): Response<GitHubCommitDetailResponse>
 }
+

@@ -435,6 +435,14 @@ fun MainAppScreen(
                             haptics.confirm()
                             viewModel.syncAll()
                         },
+                        onCheckRemoteUpdates = {
+                            haptics.tick()
+                            viewModel.checkRemoteUpdates(silent = false)
+                        },
+                        onPullRemoteUpdates = {
+                            haptics.confirm()
+                            viewModel.pullRemoteUpdates()
+                        },
                         onDisconnect = {
                             haptics.heavy()
                             viewModel.disconnectGit()
@@ -602,9 +610,11 @@ fun MainAppScreen(
                 haptics.quickRise()
                 viewModel.openQuickCreateFromClipboard(context)
             },
+            hasSyncUpdate = uiState.hasRemoteUpdate,
             isDarkTheme = isDarkTheme,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
+
 
         // =======================================================================
         // 全局浮动胶囊通知通知器 (Global App Toast)

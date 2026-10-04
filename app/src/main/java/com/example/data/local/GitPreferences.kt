@@ -392,6 +392,8 @@ class GitPreferences(context: Context) {
             .remove("git_avatar_url")
             .remove("git_is_authenticated")
             .remove("git_is_repo_verified")
+            .remove("git_last_synced_commit_sha")
+            .remove("git_last_remote_etag")
             .apply()
         _gitConfigFlow.value = loadConfig()
     }
@@ -423,4 +425,37 @@ class GitPreferences(context: Context) {
             prefs.edit().putStringSet("pending_remote_deletions", updated).apply()
         }
     }
+
+    // =========================================================================
+    // 轻量 Fetch 探针基准信息持久化 (Commit SHA & ETag)
+    // =========================================================================
+
+    /**
+     * 读取本地最后一次成功对账或拉取的远端 Commit SHA
+     */
+    fun getLastSyncedCommitSha(): String? {
+        return prefs.getString("git_last_synced_commit_sha", null)
+    }
+
+    /**
+     * 保存本地最后一次成功对账或拉取的远端 Commit SHA
+     */
+    fun saveLastSyncedCommitSha(sha: String?) {
+        prefs.edit().putString("git_last_synced_commit_sha", sha).apply()
+    }
+
+    /**
+     * 读取本地最后一次探测的 ETag
+     */
+    fun getLastRemoteEtag(): String? {
+        return prefs.getString("git_last_remote_etag", null)
+    }
+
+    /**
+     * 保存本地最后一次探测的 ETag
+     */
+    fun saveLastRemoteEtag(etag: String?) {
+        prefs.edit().putString("git_last_remote_etag", etag).apply()
+    }
 }
+

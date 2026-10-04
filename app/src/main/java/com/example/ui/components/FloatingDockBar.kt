@@ -71,6 +71,7 @@ import com.example.ui.util.bouncyClickable
  * @param onTabSelected 选中目标 Tab 触发回调
  * @param onAddClick 单击快速新建按钮回调
  * @param onAddLongClick 长按新建按钮回调
+ * @param hasSyncUpdate 是否存在未同步的远端新提交（在 Git 同步 Tab 显示小蓝点 Badge）
  * @param modifier 外部布局修饰符
  * @param isDarkTheme 是否处于深色模式
  */
@@ -80,6 +81,7 @@ fun FloatingDockBar(
     onTabSelected: (Int) -> Unit,
     onAddClick: () -> Unit,
     onAddLongClick: (() -> Unit)? = null,
+    hasSyncUpdate: Boolean = false,
     modifier: Modifier = Modifier,
     isDarkTheme: Boolean? = null
 ) {
@@ -332,6 +334,7 @@ fun FloatingDockBar(
                                 inactiveIcon = AppIcons.Nav.GitSync.outlined,
                                 contentDescription = "Git 同步",
                                 testTag = "nav_tab_git_sync",
+                                showBadge = hasSyncUpdate,
                                 onClick = { onTabSelected(2) }
                             )
                         }
@@ -386,6 +389,7 @@ private fun DockSlot(
  * @param inactiveIcon 未激活时呈现的线框型矢量图标
  * @param contentDescription 无障碍屏幕朗读描述
  * @param testTag UI 自动化测试定位标识
+ * @param showBadge 是否在右上角显示微晶提示小蓝点
  * @param onClick 单击切换导航回调
  */
 @Composable
@@ -395,6 +399,7 @@ private fun DockItem(
     inactiveIcon: ImageVector,
     contentDescription: String,
     testTag: String,
+    showBadge: Boolean = false,
     onClick: () -> Unit
 ) {
     val tintColor by animateColorAsState(
@@ -432,5 +437,23 @@ private fun DockItem(
                     scaleY = iconScale
                 }
         )
+
+        // 🌟 Xiaomi 17 纯净微晶呼吸小蓝点（指示远端存在新提交）
+        if (showBadge && !selected) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = (-6).dp, y = 6.dp)
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(BrandCyan)
+                    .border(
+                        width = 1.2.dp,
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = CircleShape
+                    )
+            )
+        }
     }
 }
+
