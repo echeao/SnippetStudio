@@ -325,12 +325,12 @@ export default function AppLayout() {
         style={{ width: `${sidebarWidth}px` }}
         className="flex shrink-0 flex-col crystal-panel border-r border-slate-200/80 dark:border-[#30363d] select-none z-10"
       >
-        {/* 品牌区域 */}
-        <div className="flex items-center gap-3 border-b border-slate-200/60 dark:border-[#30363d]/60 px-4 py-4">
-          <div className="flex h-9 w-9 3xl:h-10 3xl:w-10 items-center justify-center rounded-2xl bg-blue-500/10 ring-1 ring-blue-500/25 shadow-xs">
+        {/* 品牌区域 (桌面独立视窗支持拖拽移动窗口) */}
+        <div className="window-drag-region flex items-center gap-3 border-b border-slate-200/60 dark:border-[#30363d]/60 px-4 py-4">
+          <div className="window-no-drag flex h-9 w-9 3xl:h-10 3xl:w-10 items-center justify-center rounded-2xl bg-blue-500/10 ring-1 ring-blue-500/25 shadow-xs">
             <Code2 className="h-5 w-5 3xl:h-6 3xl:w-6 text-blue-500 dark:text-[#58a6ff]" />
           </div>
-          <div>
+          <div className="window-no-drag">
             <h1 className="text-sm 3xl:text-base font-bold tracking-display">Snippet Studio</h1>
             <p className="text-[0.7rem] text-slate-400 dark:text-[#8b949e] font-medium tracking-micro">Web 伴侣端 · 120Hz</p>
           </div>
@@ -599,8 +599,8 @@ export default function AppLayout() {
 
       {/* ── 右侧主工作区 ── */}
       <main className={`flex flex-1 flex-col overflow-hidden ${isDraggingSidebar ? 'pointer-events-none' : ''}`}>
-        {/* 顶部搜索与多态操作栏：采用深冷防眩光面板体系，严格保证单行不折行 */}
-        <header className="crystal-panel sticky top-0 z-20 flex items-center justify-between border-b border-slate-200/80 px-6 py-2.5 dark:border-[#30363d] shrink-0 gap-4">
+        {/* 顶部搜索与多态操作栏：采用深冷防眩光面板体系，严格保证单行不折行，支持桌面 WCO 视窗拖拽与按钮避让 */}
+        <header className="crystal-panel sticky top-0 z-20 flex items-center justify-between border-b border-slate-200/80 px-6 py-2.5 dark:border-[#30363d] shrink-0 gap-4 window-drag-region wco-header-safe-padding">
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <Input
               id="search-input"

@@ -20,7 +20,7 @@ import {
   FolderOpen, Download, LogOut, Eye, EyeOff,
   AlertCircle, ShieldCheck, X, Check, GitBranch,
   ChevronDown, ChevronUp, Lock, Terminal,
-  ExternalLink, Keyboard, Key, Trash2, Zap,
+  ExternalLink, Keyboard, Key, Trash2, Zap, Pencil,
 } from 'lucide-react';
 import {
   CODE_FONTS,
@@ -64,6 +64,7 @@ export default function SettingsSyncModal() {
   const isNativeVault = useAppStore((s) => s.isNativeVault);
   const nativeVaultPath = useAppStore((s) => s.nativeVaultPath);
   const pickNativeVaultFolder = useAppStore((s) => s.pickNativeVaultFolder);
+  const setNativeVaultPath = useAppStore((s) => s.setNativeVaultPath);
   const localVaultFolderName = useAppStore((s) => s.localVaultFolderName);
   const localVaultHandle = useAppStore((s) => s.localVaultHandle);
   const isAutoLocalVaultEnabled = useAppStore((s) => s.isAutoLocalVaultEnabled);
@@ -91,6 +92,11 @@ export default function SettingsSyncModal() {
   const [syncSuccessMsg, setSyncSuccessMsg] = useState<string | null>(null);
   const [isExportingVault, setIsExportingVault] = useState(false);
   const [vaultNotice, setVaultNotice] = useState<string | null>(null);
+
+  // ── 本地原生微核路径手动编辑状态 ──
+  const [isEditingNativePath, setIsEditingNativePath] = useState(false);
+  const [customNativePathInput, setCustomNativePathInput] = useState('');
+  const [isSavingCustomPath, setIsSavingCustomPath] = useState(false);
 
   // ── 失败任务精细化诊断列表 ──
   const [failedTasks, setFailedTasks] = useState<MutationTask[]>([]);
@@ -358,6 +364,36 @@ export default function SettingsSyncModal() {
       if (e instanceof Error && e.name !== 'AbortError') {
         setVaultNotice(`关联失败: ${e.message}`);
       }
+    }
+  };
+
+  /** 开启手动输入原生微核物理路径模式 */
+  const handleStartEditNativePath = () => {
+    setCustomNativePathInput(nativeVaultPath || '');
+    setIsEditingNativePath(true);
+  };
+
+  /** 保存手动输入的本地物理路径 */
+  const handleSaveCustomNativePath = async () => {
+    const trimmed = customNativePathInput.trim();
+    if (!trimmed) {
+      setVaultNotice('⚠️ 路径不能为空');
+      return;
+    }
+    setIsSavingCustomPath(true);
+    try {
+      const ok = await setNativeVaultPath(trimmed);
+      if (ok) {
+        setIsEditingNativePath(false);
+        setVaultNotice('🎉 已成功配置本地代码库落盘路径');
+        setTimeout(() => setVaultNotice(null), 3500);
+      } else {
+        setVaultNotice('⚠️ 配置路径失败，请检查路径格式');
+      }
+    } catch (e: unknown) {
+      setVaultNotice(`保存路径异常: ${e instanceof Error ? e.message : '未知错误'}`);
+    } finally {
+      setIsSavingCustomPath(false);
     }
   };
 
@@ -1011,36 +1047,91 @@ export default function SettingsSyncModal() {
 
                   {isNativeVault ? (
                     <div className="space-y-3.5 pt-1">
-                      <div className="flex items-center justify-between rounded-xl bg-slate-100/70 dark:bg-white/5 px-3.5 py-2.5 border border-slate-200/60 dark:border-white/6">
-                        <div className="flex items-center gap-2.5 min-w-0" title={nativeVaultPath || ''}>
-                          <FolderOpen className="h-4 w-4 text-emerald-500 shrink-0" />
-                          <span className="text-xs font-mono font-bold text-slate-800 dark:text-slate-100 truncate">
-                            {nativeVaultPath || localVaultFolderName || 'snippets'}
-                          </span>
+                      {isEditingNativePath ? (
+                        <div className="rounded-xl bg-slate-100/70 dark:bg-white/5 p-3 border border-emerald-500/40 dark:border-emerald-500/40 space-y-2">
+                          <div className="flex items-center gap-2">
+                            <Input
+                              size="sm"
+                              value={customNativePathInput}
+                              onChange={(e) => setCustomNativePathInput(e.target.value)}
+                              placeholder="请输入本地物理文件夹绝对路径，如 D:\snippets"
+                              className="font-mono text-xs flex-1"
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') handleSaveCustomNativePath();
+                                if (e.key === 'Escape') setIsEditingNativePath(false);
+                              }}
+                              autoFocus
+                            />
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              color="primary"
+                              className="rounded-xl text-xs font-semibold cursor-pointer shrink-0"
+                              onPress={handleSaveCustomNativePath}
+                              isLoading={isSavingCustomPath}
+                            >
+                              保存路径
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="flat"
+                              className="rounded-xl text-xs cursor-pointer shrink-0"
+                              onPress={() => setIsEditingNativePath(false)}
+                            >
+                              取消
+                            </Button>
+                          </div>
+                          <p className="text-[11px] text-slate-400">
+                            支持直接粘贴本地物理绝对路径（自动创建目录，支持包含中文路径）。按 Enter 保存。
+                          </p>
                         </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <Button
-                            size="sm"
-                            variant="flat"
-                            className="rounded-xl text-xs font-semibold cursor-pointer"
-                            startContent={<FolderOpen className="h-3.5 w-3.5" />}
-                            onPress={handleMountDirectory}
-                          >
-                            更换目录
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="primary"
-                            color="primary"
-                            className="rounded-xl text-xs font-semibold shadow-xs cursor-pointer"
-                            startContent={<Download className="h-3.5 w-3.5" />}
-                            onPress={handleExportToVault}
-                            isLoading={isExportingVault}
-                          >
-                            立即全量落盘
-                          </Button>
+                      ) : (
+                        <div className="flex items-center justify-between rounded-xl bg-slate-100/70 dark:bg-white/5 px-3.5 py-2.5 border border-slate-200/60 dark:border-white/6">
+                          <div className="flex items-center gap-2 min-w-0" title={nativeVaultPath || ''}>
+                            <FolderOpen className="h-4 w-4 text-emerald-500 shrink-0" />
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="text-xs font-mono font-bold text-slate-800 dark:text-slate-100 truncate">
+                                {nativeVaultPath || localVaultFolderName || 'snippets'}
+                              </span>
+                              {nativeVaultPath?.includes('\ufffd') && (
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-500 border border-amber-500/20 shrink-0">
+                                  ⚠️ 路径异常
+                                </span>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={handleStartEditNativePath}
+                              title="手动输入或粘贴物理路径"
+                              className="p-1 rounded-md text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+                            >
+                              <Pencil className="h-3 w-3" />
+                            </button>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <Button
+                              size="sm"
+                              variant="flat"
+                              className="rounded-xl text-xs font-semibold cursor-pointer"
+                              startContent={<FolderOpen className="h-3.5 w-3.5" />}
+                              onPress={handleMountDirectory}
+                            >
+                              更换目录
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              color="primary"
+                              className="rounded-xl text-xs font-semibold shadow-xs cursor-pointer"
+                              startContent={<Download className="h-3.5 w-3.5" />}
+                              onPress={handleExportToVault}
+                              isLoading={isExportingVault}
+                            >
+                              立即全量落盘
+                            </Button>
+                          </div>
                         </div>
-                      </div>
+                      )}
 
                       <div className="flex items-center justify-between pt-1 border-t border-slate-200/50 dark:border-white/5">
                         <div className="space-y-0.5">

@@ -8,11 +8,30 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <meta name="description" content="Snippet Studio Web 伴侣端 — 在电脑上快速记录、查看、管理代码片段，与手机端双向同步" />
-    <meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)" />
-    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <!-- 动态主题色声明：供 Chromium/Edge App 独立窗口标题栏与 PWA 实时染色，消除黑框 -->
+    <meta name="theme-color" id="app-theme-color" content="#ffffff" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Snippet Studio Web</title>
+    <!-- 首屏极速主题与标题栏底色注入脚本：0ms 杜绝白闪与黑条 -->
+    <script>
+      (function() {
+        try {
+          var saved = localStorage.getItem('snippet-studio-theme');
+          var isDark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var themeColor = isDark ? '#0d1117' : '#ffffff';
+          var meta = document.getElementById('app-theme-color');
+          if (meta) meta.setAttribute('content', themeColor);
+          if (isDark) {
+            document.documentElement.classList.add('dark');
+            document.documentElement.classList.remove('light');
+          } else {
+            document.documentElement.classList.add('light');
+            document.documentElement.classList.remove('dark');
+          }
+        } catch (_) {}
+      })();
+    </script>
     <!-- 预加载本地核心代码字体（首屏秒开，杜绝文字跳动） -->
     <link rel="preload" href="/fonts/jetbrains-mono-regular.ttf" as="font" type="font/ttf" crossorigin />
     <link rel="preload" href="/fonts/maple-mono-regular.ttf" as="font" type="font/ttf" crossorigin />

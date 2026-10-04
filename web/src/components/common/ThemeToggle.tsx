@@ -24,10 +24,11 @@ function getInitialTheme(): ThemeMode {
 export default function ThemeToggle() {
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
 
-  /** 应用主题到 DOM */
+  /** 应用主题到 DOM 并联动窗口系统标题栏 theme-color */
   useEffect(() => {
     const root = document.documentElement;
-    if (theme === 'dark') {
+    const isDark = theme === 'dark';
+    if (isDark) {
       root.classList.add('dark');
       root.classList.remove('light');
     } else {
@@ -35,6 +36,17 @@ export default function ThemeToggle() {
       root.classList.remove('dark');
     }
     localStorage.setItem('snippet-studio-theme', theme);
+
+    // 联动更新 meta theme-color，驱动 Chromium App 窗口标题栏与 PWA 边框即时同步变色
+    try {
+      const themeColor = isDark ? '#0d1117' : '#ffffff';
+      const meta = document.getElementById('app-theme-color') || document.querySelector('meta[name="theme-color"]');
+      if (meta) {
+        meta.setAttribute('content', themeColor);
+      }
+    } catch {
+      // 容错处理
+    }
   }, [theme]);
 
   const toggle = () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'));

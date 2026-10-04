@@ -45,10 +45,16 @@ function getVaultConfig() {
       const content = fs.readFileSync(CONFIG_FILE, 'utf8');
       const parsed = JSON.parse(content);
       if (parsed && typeof parsed.vaultPath === 'string' && parsed.vaultPath.trim()) {
-        return {
-          vaultPath: path.resolve(parsed.vaultPath.trim()),
-          autoSync: parsed.autoSync !== false,
-        };
+        const candidatePath = parsed.vaultPath.trim();
+        // 乱码与损坏自愈检测：若路径包含 Unicode 替换符 (\ufffd)，且物理磁盘上不存在该路径，则视为已损坏路径进行自愈回退
+        if (candidatePath.includes('\ufffd') && !fs.existsSync(candidatePath)) {
+          console.warn('[VaultService] 检测到历史配置中的路径存在损坏乱码符，自动回退默认路径:', candidatePath);
+        } else {
+          return {
+            vaultPath: path.resolve(candidatePath),
+            autoSync: parsed.autoSync !== false,
+          };
+        }
       }
     }
   } catch (err) {
@@ -146,19 +152,36 @@ function sendJsonResponse(res, statusCode, data) {
 }
 
 /**
- * 调起 Windows 系统原生文件夹选取对话框 (0 黑框静默调起)
+ * 调起 Windows 系统原生文件夹选取对话框 (0 黑框静默调起，UTF-8 Base64 免疫乱码)
+ * 核心机制：
+ * 1. 采用 Base64 编码从 PowerShell 传输目录路径，彻底免疫 Windows 默认代码页 (GBK/CP936/CP437) 对管道标准输出的乱码破坏
+ * 2. 自动带入当前有效目录作为弹窗初始定位，优化连续操作体验
  * @returns {Promise<string | null>} 用户选择的绝对路径，若取消则返回 null
  */
 function pickFolderNative() {
   return new Promise((resolve) => {
-    // 采用 PowerShell 调用 WinForms 文件夹选择器，通过 windowsHide 彻底隐藏控制台
+    // 获取当前配置的有效路径作为初始选中目录
+    const currentConfig = getVaultConfig();
+    let initialPath = '';
+    try {
+      if (currentConfig && currentConfig.vaultPath && fs.existsSync(currentConfig.vaultPath)) {
+        initialPath = currentConfig.vaultPath;
+      }
+    } catch {}
+
+    // 采用 PowerShell 调用 WinForms 文件夹选择器，并将选中的绝对路径以 UTF-8 字节转为纯 ASCII 的 Base64 输出
     const psScript = `
+      [Console]::OutputEncoding = [System.Text.Encoding]::UTF8;
       Add-Type -AssemblyName System.Windows.Forms;
       $dialog = New-Object System.Windows.Forms.FolderBrowserDialog;
       $dialog.Description = '请选择 SnippetStudio 代码片段物理落盘文件夹';
       $dialog.ShowNewFolderButton = $true;
+      if ('${initialPath.replace(/'/g, "''")}' -ne '') {
+        $dialog.SelectedPath = '${initialPath.replace(/'/g, "''")}';
+      }
       if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
-        Write-Output $dialog.SelectedPath
+        $bytes = [System.Text.Encoding]::UTF8.GetBytes($dialog.SelectedPath);
+        [Console]::WriteLine([Convert]::ToBase64String($bytes));
       }
     `.replace(/\r?\n\s*/g, ' ');
 
@@ -170,7 +193,26 @@ function pickFolderNative() {
         resolve(null);
         return;
       }
-      const selected = stdout ? stdout.trim() : '';
+      const raw = stdout ? stdout.trim() : '';
+      if (!raw) {
+        resolve(null);
+        return;
+      }
+
+      let selected = '';
+      try {
+        // Base64 解码获取无损的 UTF-8 真实物理路径
+        selected = Buffer.from(raw, 'base64').toString('utf8').trim();
+      } catch (decodeErr) {
+        console.warn('[VaultService] Base64 解码异常，回退原始文本:', decodeErr.message);
+        selected = raw;
+      }
+
+      // 安全校验：若解码结果依然包含 Unicode 替换字符，记录警告
+      if (selected.includes('\ufffd')) {
+        console.warn('[VaultService] 选中的路径仍包含非法字符:', selected);
+      }
+
       resolve(selected || null);
     });
   });

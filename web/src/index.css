@@ -637,3 +637,39 @@ body {
 .dark .markdown-body hr {
   background-color: var(--border-default);
 }
+
+/* ============================================================================
+ * Window Controls Overlay (WCO) 现代桌面一体化沉浸顶栏与拖拽避让支持
+ * 核心目标：
+ * 1. 彻底消灭系统独立黑框标题栏，内容无缝直达窗口顶部
+ * 2. 顶部空白与品牌区域支持原生拖拽移动窗口 (-webkit-app-region: drag)
+ * 3. 严格排除所有交互元素 (-webkit-app-region: no-drag)，保证按钮与输入框 100% 灵敏可点
+ * 4. 自动计算右侧 Windows 窗口控制按钮 (最小化/最大化/关闭) 的安全避让距离
+ * ============================================================================ */
+
+/* 可拖拽移动窗口区域 */
+.window-drag-region {
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+
+/* 强制不可拖拽（保留所有原生鼠标指针与点击交互） */
+.window-no-drag,
+.window-drag-region button,
+.window-drag-region input,
+.window-drag-region a,
+.window-drag-region select,
+.window-drag-region textarea,
+.window-drag-region [role="button"],
+.window-drag-region kbd {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+/* 当激活 Window Controls Overlay (WCO) 独立沉浸视窗时的顶栏动态避让 */
+@media (display-mode: window-controls-overlay) {
+  .wco-header-safe-padding {
+    /* 优先使用标准 CSS titlebar-area-width 环境变量动态计算，回退为 148px 安全避让 */
+    padding-right: max(1.5rem, calc(100vw - env(titlebar-area-width, calc(100vw - 148px)) + 1rem)) !important;
+  }
+}
