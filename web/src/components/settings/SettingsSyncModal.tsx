@@ -783,9 +783,8 @@ export default function SettingsSyncModal() {
                               <Button
                                 size="sm"
                                 variant="primary"
-                                color="primary"
-                                className="w-full font-bold shadow-md shadow-blue-500/15 rounded-xl cursor-pointer"
-                                startContent={<Download className={`h-3.5 w-3.5 ${isPullingRemote ? 'animate-bounce' : ''}`} />}
+                                className="w-full font-bold shadow-sm rounded-xl cursor-pointer py-2 text-xs"
+                                startContent={<Download className={`h-3.5 w-3.5 shrink-0 ${isPullingRemote ? 'animate-bounce' : ''}`} />}
                                 isLoading={isPullingRemote}
                                 onPress={async () => {
                                   setIsPullingRemote(true);

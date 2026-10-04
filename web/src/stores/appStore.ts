@@ -255,7 +255,7 @@ export interface AppStore {
   login: (token: string, owner: string, repo: string, branch?: string) => Promise<void>;
   logout: () => void;
   updateRepoConfig: (config: RepoConfig) => Promise<void>;
-  loadSnippets: (options?: { silent?: boolean }) => Promise<void>;
+  loadSnippets: (options?: { silent?: boolean }) => Promise<boolean>;
   saveSnippet: (snippet: Snippet, oldPath?: string) => Promise<void>;
   deleteSnippet: (snippet: Snippet) => Promise<void>;
   toggleStar: (snippet: Snippet) => Promise<void>;
@@ -311,6 +311,8 @@ export interface AppStore {
   checkRemoteUpdates: (silent?: boolean) => Promise<void>;
   /** 立即拉取并合并远端最新代码 */
   pullRemoteUpdates: () => Promise<void>;
+  /** 记录本地已推送到远端的 Commit SHA，完成闭环，避免误报为远端新提交 */
+  recordPushedCommitSha: (sha: string) => void;
   initialize: () => Promise<void>;
 }
 
@@ -426,12 +428,22 @@ export const useAppStore = create<AppStore>((set, get) => ({
       }
 
       persistConfig(config);
+      try {
+        localStorage.removeItem(STORAGE_KEY_LAST_COMMIT_SHA);
+        localStorage.removeItem(STORAGE_KEY_LAST_ETAG);
+      } catch {}
       set({
         isAuthenticated: true,
         repoConfig: config,
         username,
         avatarUrl,
         isLoading: false,
+        lastSyncedCommitSha: '',
+        lastRemoteEtag: '',
+        remoteCheckStatus: 'IDLE',
+        hasRemoteUpdate: false,
+        latestRemoteCommit: null,
+        lastRemoteCheckTime: 0,
       });
 
       await get().loadSnippets();
@@ -445,6 +457,13 @@ export const useAppStore = create<AppStore>((set, get) => ({
   updateRepoConfig: async (config) => {
     set({ isLoading: true, error: null });
     try {
+      const prevConfig = get().repoConfig;
+      const isTargetChanged =
+        !prevConfig ||
+        prevConfig.owner !== config.owner ||
+        prevConfig.repo !== config.repo ||
+        prevConfig.branch !== config.branch;
+
       const repoExists = await verifyRepo(config);
       if (!repoExists) {
         throw new Error(`仓库 ${config.owner}/${config.repo}（分支: ${config.branch}）无法访问`);
@@ -452,11 +471,30 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
       const { username, avatarUrl } = await validateToken(config.token);
       persistConfig(config);
+
+      // 目标仓库或分支发生切换，原子清除旧仓库的 Commit SHA 与 ETag 缓存
+      if (isTargetChanged) {
+        try {
+          localStorage.removeItem(STORAGE_KEY_LAST_COMMIT_SHA);
+          localStorage.removeItem(STORAGE_KEY_LAST_ETAG);
+        } catch {}
+      }
+
       set({
         repoConfig: config,
         username,
         avatarUrl,
         isLoading: false,
+        ...(isTargetChanged
+          ? {
+              lastSyncedCommitSha: '',
+              lastRemoteEtag: '',
+              remoteCheckStatus: 'IDLE',
+              hasRemoteUpdate: false,
+              latestRemoteCommit: null,
+              lastRemoteCheckTime: 0,
+            }
+          : {}),
       });
 
       await get().loadSnippets();
@@ -498,7 +536,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   loadSnippets: async (options) => {
     const { repoConfig } = get();
-    if (!repoConfig) return;
+    if (!repoConfig) return false;
 
     const silent = options?.silent ?? false;
     if (!silent) {
@@ -630,6 +668,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
         remoteCheckStatus: 'UP_TO_DATE',
         hasRemoteUpdate: false,
       });
+      return true;
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : '拉取远程片段失败';
       if (!silent) {
@@ -637,6 +676,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
       } else {
         console.warn('[Sync] 后台静默拉取远端暂缓，继续使用本地 IndexedDB 缓存数据:', message);
       }
+      return false;
     }
   },
 
@@ -1066,7 +1106,11 @@ export const useAppStore = create<AppStore>((set, get) => ({
         },
       };
       await setMetaToDB('metaIndex', newMeta);
-      saveMetaIndex(repoConfig, newMeta).catch(console.warn);
+      saveMetaIndex(repoConfig, newMeta)
+        .then((pushedSha) => {
+          if (pushedSha) get().recordPushedCommitSha(pushedSha);
+        })
+        .catch(console.warn);
 
       set((state) => ({
         snippets: state.snippets.map((s) => (s.path === snippet.path ? updated : s)),
@@ -1414,9 +1458,13 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   pullRemoteUpdates: async () => {
     const { latestRemoteCommit, loadSnippets } = get();
-    await loadSnippets({ silent: false });
+    const success = await loadSnippets({ silent: false });
+    if (!success) {
+      console.warn('[Sync] 远端拉取执行失败，保持未同步提示以便用户重试');
+      return;
+    }
 
-    // 同步成功后闭环落盘 Commit SHA
+    // 仅在真实拉取落盘成功后，才闭环更新 Commit SHA 与复位小蓝点
     if (latestRemoteCommit) {
       try {
         localStorage.setItem(STORAGE_KEY_LAST_COMMIT_SHA, latestRemoteCommit.fullSha);
@@ -1432,6 +1480,20 @@ export const useAppStore = create<AppStore>((set, get) => ({
         remoteCheckStatus: 'UP_TO_DATE',
       });
     }
+  },
+
+  recordPushedCommitSha: (sha: string) => {
+    if (!sha || !sha.trim()) return;
+    const cleanSha = sha.trim();
+    try {
+      localStorage.setItem(STORAGE_KEY_LAST_COMMIT_SHA, cleanSha);
+    } catch {}
+    set({
+      lastSyncedCommitSha: cleanSha,
+      remoteCheckStatus: 'UP_TO_DATE',
+      hasRemoteUpdate: false,
+      latestRemoteCommit: null,
+    });
   },
 
   initialize: async () => {
@@ -1556,6 +1618,9 @@ export const useAppStore = create<AppStore>((set, get) => ({
             changes: newChanges,
           };
         });
+      },
+      (pushedCommitSha) => {
+        get().recordPushedCommitSha(pushedCommitSha);
       }
     );
 

@@ -574,7 +574,7 @@ export async function deleteSnippet(
 export async function saveMetaIndex(
   config: RepoConfig,
   metaIndex: SnippetMetaIndex
-): Promise<void> {
+): Promise<string | undefined> {
   const octokit = createOctokit(config.token);
 
   // 先尝试获取现有文件的 SHA
@@ -594,7 +594,7 @@ export async function saveMetaIndex(
   }
 
   const content = JSON.stringify(metaIndex, null, 2);
-  await octokit.rest.repos.createOrUpdateFileContents({
+  const resp = await octokit.rest.repos.createOrUpdateFileContents({
     owner: config.owner,
     repo: config.repo,
     path: META_INDEX_PATH,
@@ -603,6 +603,8 @@ export async function saveMetaIndex(
     branch: config.branch,
     ...(existingSha ? { sha: existingSha } : {}),
   });
+
+  return resp.data.commit?.sha;
 }
 
 /**
@@ -648,8 +650,9 @@ export async function checkRemoteHeadCommit(
   lastEtag?: string,
   lastCommitSha?: string
 ): Promise<RemoteCommitCheckResult> {
-  const branch = config.branch || 'main';
-  const url = `https://api.github.com/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}/commits/${encodeURIComponent(branch)}`;
+  const rawBranch = (config.branch || 'main').trim();
+  const branchPath = rawBranch.split('/').map(encodeURIComponent).join('/');
+  const url = `https://api.github.com/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}/commits/${branchPath}`;
 
   const headers: Record<string, string> = {
     Accept: 'application/vnd.github.v3+json',

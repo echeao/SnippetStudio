@@ -1368,6 +1368,14 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
      * @param silent true: 后台静默执行，不弹 Toast 提示；false: 用户手动点击刷新，提供即时 Toast 与触感
      */
     fun checkRemoteUpdates(silent: Boolean = true) {
+        val config = uiState.value.gitConfig
+        if (!config.isAuthenticated || config.targetType != com.example.data.model.GitTargetType.GITHUB_REPO || config.repoName.isBlank()) {
+            if (!silent) {
+                showToast("仅在关联 GitHub 代码仓库模式下支持感知云端最新提交")
+            }
+            return
+        }
+
         val now = System.currentTimeMillis()
         if (silent && (now - lastProbeCallTime < 30_000L)) {
             return

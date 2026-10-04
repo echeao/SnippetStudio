@@ -1146,7 +1146,7 @@ class GitSyncService {
             val clean = isoString.replace("Z", "+0000").replace(Regex("([+-]\\d{2}):(\\d{2})$"), "$1$2")
             val format = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", java.util.Locale.US)
             val date = format.parse(clean) ?: return "刚刚"
-            val diffMs = System.currentTimeMillis() - date.time
+            val diffMs = kotlin.math.max(0L, System.currentTimeMillis() - date.time)
             val diffSec = diffMs / 1000
             val diffMin = diffSec / 60
             val diffHour = diffMin / 60

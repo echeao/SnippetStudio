@@ -243,7 +243,7 @@ interface GitHubApiService {
         @Header("If-None-Match") ifNoneMatch: String? = null,
         @Path("owner") owner: String,
         @Path("repo") repo: String,
-        @Path("branch") branch: String = "main"
+        @Path(value = "branch", encoded = true) branch: String = "main"
     ): Response<GitHubCommitDetailResponse>
 }
 

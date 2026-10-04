@@ -60,6 +60,7 @@ class SyncQueueEngine {
   private getMetaIndex: (() => SnippetMetaIndex | null) | null = null;
   private onSnippetUpdatedLocally: ((snippet: Snippet) => void) | null = null;
   private onSnippetDeletedLocally: ((path: string) => void) | null = null;
+  private onCommitPushed: ((sha: string) => void) | null = null;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -93,12 +94,14 @@ class SyncQueueEngine {
     getRepoConfig: () => RepoConfig | null,
     getMetaIndex: () => SnippetMetaIndex | null,
     onSnippetUpdatedLocally: (snippet: Snippet) => void,
-    onSnippetDeletedLocally?: (path: string) => void
+    onSnippetDeletedLocally?: (path: string) => void,
+    onCommitPushed?: (sha: string) => void
   ) {
     this.getRepoConfig = getRepoConfig;
     this.getMetaIndex = getMetaIndex;
     this.onSnippetUpdatedLocally = onSnippetUpdatedLocally;
     this.onSnippetDeletedLocally = onSnippetDeletedLocally || null;
+    this.onCommitPushed = onCommitPushed || null;
   }
 
   /**
@@ -433,7 +436,10 @@ class SyncQueueEngine {
         const metaIndex = this.getMetaIndex ? this.getMetaIndex() : null;
         if (metaIndex) {
           try {
-            await saveMetaIndex(repoConfig, metaIndex);
+            const newCommitSha = await saveMetaIndex(repoConfig, metaIndex);
+            if (newCommitSha && this.onCommitPushed) {
+              this.onCommitPushed(newCommitSha);
+            }
           } catch (metaErr) {
             console.warn('[SyncEngine] 元数据索引同步稍后重试:', metaErr);
           }

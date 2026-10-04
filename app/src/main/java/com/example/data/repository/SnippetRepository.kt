@@ -989,6 +989,15 @@ class SnippetRepository(
     }
 
     suspend fun updateGitConfig(config: GitConfig) = withContext(Dispatchers.IO) {
+        val prev = gitPreferences.gitConfigFlow.value
+        val isTargetChanged = prev.targetType != config.targetType ||
+                prev.repoOwner != config.repoOwner ||
+                prev.repoName != config.repoName ||
+                prev.branch != config.branch
+        if (isTargetChanged) {
+            gitPreferences.saveLastSyncedCommitSha(null)
+            gitPreferences.saveLastRemoteEtag(null)
+        }
         gitPreferences.saveConfig(config)
     }
 
@@ -1470,6 +1479,10 @@ class SnippetRepository(
      */
     suspend fun checkRemoteUpdates(): Result<com.example.data.remote.RemoteCommitCheckResult> = withContext(Dispatchers.IO) {
         val config = gitPreferences.gitConfigFlow.value
+        // 前置安全门禁：仅在已鉴权、目标为结构化代码仓库且仓库名不为空时才发起云端 HEAD Commit 探针
+        if (!config.isAuthenticated || config.targetType != GitTargetType.GITHUB_REPO || config.repoName.isBlank()) {
+            return@withContext Result.success(com.example.data.remote.RemoteCommitCheckResult.UpToDate)
+        }
         val cachedSha = gitPreferences.getLastSyncedCommitSha()
         val cachedEtag = gitPreferences.getLastRemoteEtag()
         gitSyncService.checkRemoteHeadCommit(config, cachedSha, cachedEtag)
