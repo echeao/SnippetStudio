@@ -16,9 +16,11 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -51,7 +53,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -393,6 +398,7 @@ fun AiCopilotSheet(
 /**
  * AI 智能伴写中枢核心展示与交互面板（支持抽屉与全屏沉浸自适应）
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AiCopilotSheetContent(
     isFullscreen: Boolean,
@@ -416,6 +422,9 @@ private fun AiCopilotSheetContent(
     val aiConfig by viewModel.aiConfigFlow.collectAsState()
     val streamState by viewModel.streamState.collectAsState()
     val chatMessages by viewModel.chatMessages.collectAsState()
+
+    // 🌟 会话级多操作下拉菜单展开状态
+    var isSessionMenuExpanded by remember { mutableStateOf(false) }
 
     // 判断当前主题深浅色
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
@@ -554,29 +563,114 @@ private fun AiCopilotSheetContent(
                 }
             }
 
-            // 右侧动作按钮组：清空对话、全屏切换与退出关闭
+            // 右侧动作按钮组：会话操作菜单、收起悬浮、全屏切换与退出关闭
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                // 清空当前多轮对话记录
+                // 🌟 会话级高级操作菜单 (复制整场多轮对话 / 插入整场对话到文件 / 清空会话)
                 if (chatMessages.isNotEmpty()) {
-                    IconButton(
-                        onClick = {
-                            haptics.tick()
-                            viewModel.clearConversation()
-                            Toast.makeText(context, "已清空会话记录", Toast.LENGTH_SHORT).show()
-                        },
-                        modifier = Modifier
-                            .size(30.dp)
-                            .bouncyPress(scaleDown = 0.88f)
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.Action.DeleteSweep.outlined,
-                            contentDescription = "清空对话",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(17.dp)
-                        )
+                    Box {
+                        IconButton(
+                            onClick = {
+                                haptics.tick()
+                                isSessionMenuExpanded = true
+                            },
+                            modifier = Modifier
+                                .size(30.dp)
+                                .bouncyPress(scaleDown = 0.88f)
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Action.More.outlined,
+                                contentDescription = "会话操作",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+
+                        DropdownMenu(
+                            expanded = isSessionMenuExpanded,
+                            onDismissRequest = { isSessionMenuExpanded = false },
+                            shape = RoundedCornerShape(16.dp),
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 6.dp,
+                            shadowElevation = 8.dp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .border(
+                                    0.8.dp,
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                    RoundedCornerShape(16.dp)
+                                )
+                        ) {
+                            // 1. 复制整场对话 (Markdown)
+                            DropdownMenuItem(
+                                text = { Text("复制整场对话 (Markdown)", fontSize = 13.sp) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = AppIcons.Action.Copy.outlined,
+                                        contentDescription = null,
+                                        tint = BrandCyan,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                onClick = {
+                                    haptics.confirm()
+                                    isSessionMenuExpanded = false
+                                    val fullMarkdown = formatChatHistoryToMarkdown(chatMessages, fileName)
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    val clip = ClipData.newPlainText("AI Chat", fullMarkdown)
+                                    clipboard.setPrimaryClip(clip)
+                                    Toast.makeText(context, "已复制整场多轮对话记录", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+
+                            // 2. 插入整场对话至当前文件
+                            DropdownMenuItem(
+                                text = { Text("插入整场对话到文件", fontSize = 13.sp) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = AppIcons.Action.ArrowDown,
+                                        contentDescription = null,
+                                        tint = BrandBlue,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                onClick = {
+                                    haptics.confirm()
+                                    isSessionMenuExpanded = false
+                                    val fullMarkdown = formatChatHistoryToMarkdown(chatMessages, fileName)
+                                    onInsertCode(fullMarkdown)
+                                    Toast.makeText(context, "已插入整场对话记录", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+
+                            // 导出动作与危险清空动作之间的视觉隔离
+                            HorizontalDivider(
+                                thickness = 0.5.dp,
+                                color = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f),
+                                modifier = Modifier.padding(vertical = 3.dp)
+                            )
+
+                            // 3. 清空会话
+                            DropdownMenuItem(
+                                text = { Text("清空对话记录", fontSize = 13.sp, color = BrandRose) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = AppIcons.Action.DeleteSweep.outlined,
+                                        contentDescription = null,
+                                        tint = BrandRose,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                onClick = {
+                                    haptics.tick()
+                                    isSessionMenuExpanded = false
+                                    viewModel.clearConversation()
+                                    Toast.makeText(context, "已清空会话记录", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                        }
                     }
                 }
 
@@ -891,7 +985,18 @@ private fun AiCopilotSheetContent(
                                             width = 0.8.dp,
                                             color = BrandBlue.copy(alpha = 0.35f)
                                         ),
-                                        modifier = Modifier.widthIn(max = 300.dp)
+                                        modifier = Modifier
+                                            .widthIn(max = 300.dp)
+                                            .combinedClickable(
+                                                onLongClick = {
+                                                    haptics.confirm()
+                                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                    val clip = ClipData.newPlainText("User Prompt", message.text)
+                                                    clipboard.setPrimaryClip(clip)
+                                                    Toast.makeText(context, "已复制提问文本", Toast.LENGTH_SHORT).show()
+                                                },
+                                                onClick = {}
+                                            )
                                     ) {
                                         Column(modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)) {
                                             if (message.action != null && message.action != AiActionType.CUSTOM_PROMPT) {
@@ -994,13 +1099,109 @@ private fun AiCopilotSheetContent(
                                                     onInsertCode = { code -> onInsertCode(code) },
                                                     onReviewCode = { code -> onRequestDiffReview(code) }
                                                 )
-                                                message.durationSeconds?.let { dur ->
-                                                    Spacer(modifier = Modifier.height(6.dp))
+
+                                                // 🌟 底部精致元数据与整篇回复操作栏 (支持一键复制整篇 / 插入整篇回复)
+                                                Spacer(modifier = Modifier.height(8.dp))
+                                                HorizontalDivider(
+                                                    thickness = 0.6.dp,
+                                                    color = if (isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.05f)
+                                                )
+                                                Spacer(modifier = Modifier.height(6.dp))
+
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    // 左侧：耗时与字符数精简统计
+                                                    val durText = message.durationSeconds?.let { "耗时 ${it}s · " } ?: ""
                                                     Text(
-                                                        text = "生成完毕 · 耗时 ${dur}s · 共 ${message.content.length} 字符",
+                                                        text = "生成完毕 · $durText${message.content.length} 字符",
                                                         fontSize = 9.5.sp,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                                                     )
+
+                                                    // 右侧：全文级操作胶囊 (插入全文 + 复制全文)
+                                                    Row(
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        // 1. 插入整篇回复到当前编辑器 (原生交互 Surface，保障事件直接捕获与触控面积)
+                                                        Surface(
+                                                            onClick = {
+                                                                haptics.confirm()
+                                                                onInsertCode(message.content)
+                                                                Toast.makeText(context, "已插入整篇回复内容", Toast.LENGTH_SHORT).show()
+                                                            },
+                                                            shape = RoundedCornerShape(7.dp),
+                                                            color = if (isDark) Color.White.copy(alpha = 0.07f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                                            border = BorderStroke(
+                                                                width = 0.8.dp,
+                                                                color = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
+                                                            ),
+                                                            modifier = Modifier
+                                                                .bouncyPress(scaleDown = 0.92f)
+                                                                .heightIn(min = 28.dp)
+                                                        ) {
+                                                            Row(
+                                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = AppIcons.Action.ArrowDown,
+                                                                    contentDescription = "插入整篇内容",
+                                                                    tint = BrandBlue,
+                                                                    modifier = Modifier.size(12.dp)
+                                                                )
+                                                                Text(
+                                                                    text = "插入全文",
+                                                                    fontSize = 10.5.sp,
+                                                                    fontWeight = FontWeight.Medium,
+                                                                    color = MaterialTheme.colorScheme.onSurface
+                                                                )
+                                                            }
+                                                        }
+
+                                                        // 2. 复制整篇回复至系统剪贴板 (原生交互 Surface，保障事件直接捕获与触控面积)
+                                                        Surface(
+                                                            onClick = {
+                                                                haptics.confirm()
+                                                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                                val clip = ClipData.newPlainText("AI Reply", message.content)
+                                                                clipboard.setPrimaryClip(clip)
+                                                                Toast.makeText(context, "已复制整篇回复至剪贴板", Toast.LENGTH_SHORT).show()
+                                                            },
+                                                            shape = RoundedCornerShape(7.dp),
+                                                            color = if (isDark) Color.White.copy(alpha = 0.07f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                                            border = BorderStroke(
+                                                                width = 0.8.dp,
+                                                                color = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
+                                                            ),
+                                                            modifier = Modifier
+                                                                .bouncyPress(scaleDown = 0.92f)
+                                                                .heightIn(min = 28.dp)
+                                                        ) {
+                                                            Row(
+                                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = AppIcons.Action.Copy.outlined,
+                                                                    contentDescription = "复制整篇内容",
+                                                                    tint = BrandCyan,
+                                                                    modifier = Modifier.size(12.dp)
+                                                                )
+                                                                Text(
+                                                                    text = "复制全文",
+                                                                    fontSize = 10.5.sp,
+                                                                    fontWeight = FontWeight.Medium,
+                                                                    color = MaterialTheme.colorScheme.onSurface
+                                                                )
+                                                            }
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
@@ -1301,3 +1502,61 @@ private fun findDialogWindow(view: View): android.view.Window? {
     }
     return null
 }
+
+/**
+ * 将多轮 AI 对话记录格式化为高可读性的结构化 Markdown 文本
+ *
+ * 采用惰性按需生成设计，仅在用户触发复制/插入交互时即时序列化，避免 Compose 渲染重组产生无谓的 GC 对象。
+ *
+ * @param messages 多轮对话时间线列表
+ * @param fileName 绑定的代码片段或文件名
+ * @return 规范化的全量 Markdown 文本
+ */
+fun formatChatHistoryToMarkdown(
+    messages: List<AiMessage>,
+    fileName: String = ""
+): String {
+    if (messages.isEmpty()) return ""
+    val sb = StringBuilder()
+    sb.appendLine("# AI 伴写对话记录")
+    if (fileName.isNotBlank()) {
+        sb.appendLine("> 目标文件：$fileName")
+    }
+    sb.appendLine()
+
+    var round = 1
+    for (message in messages) {
+        when (message) {
+            is AiMessage.User -> {
+                sb.appendLine("## 轮次 $round：用户提问")
+                if (message.action != null && message.action != AiActionType.CUSTOM_PROMPT) {
+                    sb.appendLine("**动作指令**：${message.action.title}")
+                    sb.appendLine()
+                }
+                sb.appendLine(message.text.trim())
+                if (!message.codeSnippet.isNullOrBlank()) {
+                    sb.appendLine()
+                    sb.appendLine("```")
+                    sb.appendLine(message.codeSnippet.trim())
+                    sb.appendLine("```")
+                }
+                sb.appendLine()
+            }
+            is AiMessage.Assistant -> {
+                if (message.errorMessage != null) {
+                    sb.appendLine("### AI 伴写回复 (异常)")
+                    sb.appendLine("> ⚠️ ${message.errorMessage}")
+                } else {
+                    sb.appendLine("### AI 伴写回复")
+                    sb.appendLine(message.content.trim())
+                }
+                sb.appendLine()
+                sb.appendLine("---")
+                sb.appendLine()
+                round++
+            }
+        }
+    }
+    return sb.toString().trimEnd()
+}
+
