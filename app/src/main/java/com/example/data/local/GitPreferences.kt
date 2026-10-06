@@ -398,6 +398,10 @@ class GitPreferences(context: Context) {
         _gitConfigFlow.value = loadConfig()
     }
 
+    // 待清理远端删除墓碑响应式流 (Tombstone Flow)
+    private val _pendingDeletionsFlow = MutableStateFlow(getPendingRemoteDeletions())
+    val pendingDeletionsFlow: StateFlow<Set<String>> = _pendingDeletionsFlow.asStateFlow()
+
     /**
      * 添加待删除远端对象的墓碑记录 (Tombstone)，防御离线删除导致的死而复生
      * @param tombstoneKey 标识格式："gist:GIST_ID" 或 "repo:FILE_NAME"
@@ -406,6 +410,7 @@ class GitPreferences(context: Context) {
         val current = prefs.getStringSet("pending_remote_deletions", emptySet()) ?: emptySet()
         val updated = HashSet(current).apply { add(tombstoneKey) }
         prefs.edit().putStringSet("pending_remote_deletions", updated).apply()
+        _pendingDeletionsFlow.value = updated
     }
 
     /**
@@ -423,6 +428,7 @@ class GitPreferences(context: Context) {
         if (current.contains(tombstoneKey)) {
             val updated = HashSet(current).apply { remove(tombstoneKey) }
             prefs.edit().putStringSet("pending_remote_deletions", updated).apply()
+            _pendingDeletionsFlow.value = updated
         }
     }
 

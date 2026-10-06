@@ -651,6 +651,22 @@ export const useAppStore = create<AppStore>((set, get) => ({
         }
       }
 
+      // ── 步骤 E-2：核心闭环：远端基准对齐与幽灵清理 (Prune Stale Baselines) ──
+      // 1. 顺应云端意图删除的文件，必须同步从基准快照中移除，消除“已删除待提交”假象与幽灵复活隐患
+      if (pathsToDeleteLocally.length > 0) {
+        for (const delPath of pathsToDeleteLocally) {
+          delete baselineMap[delPath];
+        }
+      }
+      // 2. 彻底清理在远端已不存在且本地工作区亦不存在的历史残留基准条目
+      const finalLocalPaths = new Set(finalSnippets.map((s) => s.path));
+      for (const baselinePath of Object.keys(baselineMap)) {
+        if (!remoteMap.has(baselinePath) && !finalLocalPaths.has(baselinePath)) {
+          delete baselineMap[baselinePath];
+        }
+      }
+      await setMetaToDB('remoteBaselines', baselineMap);
+
       const isSelectedDeleted = activeSelected && pathsToDeleteLocally.includes(activeSelected.path);
 
       // 重新推导当前工作区相对于最新远端基准的变更列表

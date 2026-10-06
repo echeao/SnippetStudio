@@ -28,6 +28,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -107,6 +108,9 @@ class SnippetRepository(
 
     /** Material You 动态壁纸取色开关 Flow */
     val isDynamicColorFlow: Flow<Boolean> = gitPreferences.isDynamicColorFlow
+
+    /** 待清理远端删除墓碑响应式 Flow */
+    val pendingDeletionsFlow: StateFlow<Set<String>> = gitPreferences.pendingDeletionsFlow
 
     /** 设置 Material You 动态取色开关并持久化 */
     fun setDynamicColor(enabled: Boolean) {

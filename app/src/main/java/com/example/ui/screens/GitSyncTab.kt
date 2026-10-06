@@ -1216,9 +1216,10 @@ fun GitSyncTab(
                                 // - remoteGistDisplay: 聚合本地已绑定 Gist ID 与远端 API 返回的公开 Gist 数量。
                                 val syncedCount = uiState.snippets.count { it.gitSyncStatus == "SYNCED" }
                                 val errorCount = uiState.snippets.count { it.gitSyncStatus == "ERROR" }
+                                val pendingDeletionsCount = uiState.pendingDeletions.size
                                 val pendingCount = uiState.snippets.count {
                                     it.gitSyncStatus == "MODIFIED" || it.gitSyncStatus == "LOCAL_ONLY" || it.gitSyncStatus == "ERROR"
-                                }
+                                } + pendingDeletionsCount
                                 val gistCount = uiState.snippets.count { !it.gitGistId.isNullOrBlank() }
                                 val remoteGistDisplay =
                                     if (gistCount > 0) gistCount.toString() else uiState.gitConfig.publicGistsCount.toString()
@@ -2266,6 +2267,7 @@ fun GitSyncTab(
         SyncInspectModalBottomSheet(
             initialTab = initialTab,
             snippets = uiState.snippets,
+            pendingDeletions = uiState.pendingDeletions,
             isDarkTheme = isDark,
             onDismissRequest = { inspectTab = null },
             onSnippetClick = { snippet ->
@@ -2546,6 +2548,7 @@ private enum class PendingFilterCategory(val label: String) {
     ALL("全部"),
     LOCAL_ONLY("新增"),
     MODIFIED("修改"),
+    DELETED("删除"),
     ERROR("失败")
 }
 
@@ -2583,7 +2586,7 @@ private fun formatInspectSnippetByteSize(bytes: Int): String {
  * 【架构设计与 Xiaomi 17 调校要点】：
  * 1. 采用 Material 3 标准 ModalBottomSheet 架构，支持全手势下拉关闭与跳过半展开模式；
  * 2. 内部集成 AppSegmentedControl 实现“待推送变更”与“已同步远端”双模态无缝切换；
- * 3. 针对待推送列表，支持多维状态细分过滤器（全部 / 本地新增 / 本地修改 / 同步异常）；
+ * 3. 针对待推送列表，支持多维状态细分过滤器（全部 / 本地新增 / 本地修改 / 待删除 / 同步异常）；
  * 4. 列表滚动采用原生 LazyColumn 深度优化，item 绑定稳定 key，严禁多余重绘，确保 120Hz 顺滑滚动；
  * 5. 点击任意代码片段条目，通过触感震动反馈并触发 onSnippetClick 直接调起代码查看器；
  * 6. 暗夜模式下适配 PureOledBlack 与高对比度边框，防误触自适应内边距与 NavigationBars 避让。
@@ -2593,6 +2596,7 @@ private fun formatInspectSnippetByteSize(bytes: Int): String {
 private fun SyncInspectModalBottomSheet(
     initialTab: SyncInspectTab,
     snippets: List<SnippetEntity>,
+    pendingDeletions: Set<String> = emptySet(),
     isDarkTheme: Boolean,
     onDismissRequest: () -> Unit,
     onSnippetClick: (SnippetEntity) -> Unit,
@@ -2625,6 +2629,8 @@ private fun SyncInspectModalBottomSheet(
     val syncedSnippets = remember(snippets) {
         snippets.filter { it.gitSyncStatus == "SYNCED" }
     }
+    val pendingDeletionsList = remember(pendingDeletions) { pendingDeletions.toList() }
+    val totalPendingCount = pendingSnippets.size + pendingDeletionsList.size
 
     val localOnlyCount = remember(pendingSnippets) { pendingSnippets.count { it.gitSyncStatus == "LOCAL_ONLY" } }
     val modifiedCount = remember(pendingSnippets) { pendingSnippets.count { it.gitSyncStatus == "MODIFIED" } }
@@ -2635,6 +2641,7 @@ private fun SyncInspectModalBottomSheet(
             PendingFilterCategory.LOCAL_ONLY -> pendingSnippets.filter { it.gitSyncStatus == "LOCAL_ONLY" }
             PendingFilterCategory.MODIFIED -> pendingSnippets.filter { it.gitSyncStatus == "MODIFIED" }
             PendingFilterCategory.ERROR -> pendingSnippets.filter { it.gitSyncStatus == "ERROR" }
+            PendingFilterCategory.DELETED -> emptyList()
             PendingFilterCategory.ALL -> pendingSnippets
         }
     }
@@ -2688,7 +2695,7 @@ private fun SyncInspectModalBottomSheet(
                     )
                     Text(
                         text = if (pagerState.currentPage == 0) {
-                            "共 ${pendingSnippets.size} 项本地待推送或需重试变更"
+                            "共 $totalPendingCount 项本地待推送或需处理变更"
                         } else {
                             "共 ${syncedSnippets.size} 项已与云端版本完全对齐"
                         },
@@ -2717,7 +2724,7 @@ private fun SyncInspectModalBottomSheet(
 
             // 2. 双 Tab 切换器 (与 HorizontalPager 双向平滑联动)
             val tabItems = listOf(
-                SyncInspectTab.PENDING to "待推送变更 (${pendingSnippets.size})",
+                SyncInspectTab.PENDING to "待推送变更 ($totalPendingCount)",
                 SyncInspectTab.SYNCED to "已同步远端 (${syncedSnippets.size})"
             )
             AppSegmentedControl(
@@ -2745,7 +2752,7 @@ private fun SyncInspectModalBottomSheet(
                 if (page == 0) {
                     // Page 0: 待推送变更页面 (含二级分类微晶胶囊与列表/居中空状态)
                     Column(modifier = Modifier.fillMaxSize()) {
-                        if (pendingSnippets.isNotEmpty()) {
+                        if (totalPendingCount > 0) {
                             Spacer(modifier = Modifier.height(6.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -2753,7 +2760,7 @@ private fun SyncInspectModalBottomSheet(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 PendingFilterChip(
-                                    label = "全部 (${pendingSnippets.size})",
+                                    label = "全部 ($totalPendingCount)",
                                     selected = pendingFilter == PendingFilterCategory.ALL,
                                     accentColor = MaterialTheme.colorScheme.primary,
                                     onClick = {
@@ -2783,6 +2790,17 @@ private fun SyncInspectModalBottomSheet(
                                         }
                                     )
                                 }
+                                if (pendingDeletionsList.isNotEmpty()) {
+                                    PendingFilterChip(
+                                        label = "删除 (${pendingDeletionsList.size})",
+                                        selected = pendingFilter == PendingFilterCategory.DELETED,
+                                        accentColor = BrandRose,
+                                        onClick = {
+                                            haptics.tick()
+                                            pendingFilter = PendingFilterCategory.DELETED
+                                        }
+                                    )
+                                }
                                 if (errorCount > 0) {
                                     PendingFilterChip(
                                         label = "异常 ($errorCount)",
@@ -2800,12 +2818,16 @@ private fun SyncInspectModalBottomSheet(
                             Spacer(modifier = Modifier.height(6.dp))
                         }
 
+                        val showDeletions = (pendingFilter == PendingFilterCategory.ALL || pendingFilter == PendingFilterCategory.DELETED) && pendingDeletionsList.isNotEmpty()
+                        val showSnippets = pendingFilter != PendingFilterCategory.DELETED && displayedPendingSnippets.isNotEmpty()
+                        val isPendingEmpty = !showDeletions && !showSnippets
+
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
                         ) {
-                            if (displayedPendingSnippets.isEmpty()) {
+                            if (isPendingEmpty) {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -2836,7 +2858,7 @@ private fun SyncInspectModalBottomSheet(
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        text = "本地暂无待推送的代码修改或新增草稿",
+                                        text = "本地暂无待推送的代码修改、删除或新增草稿",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                                         textAlign = TextAlign.Center
@@ -2848,14 +2870,24 @@ private fun SyncInspectModalBottomSheet(
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                     contentPadding = PaddingValues(vertical = 4.dp)
                                 ) {
-                                    items(displayedPendingSnippets, key = { it.id }) { snippet ->
-                                        SyncSnippetInspectItem(
-                                            snippet = snippet,
-                                            isDarkTheme = isDarkTheme,
-                                            onClick = {
-                                                onSnippetClick(snippet)
-                                            }
-                                        )
+                                    if (pendingFilter != PendingFilterCategory.DELETED) {
+                                        items(displayedPendingSnippets, key = { it.id }) { snippet ->
+                                            SyncSnippetInspectItem(
+                                                snippet = snippet,
+                                                isDarkTheme = isDarkTheme,
+                                                onClick = {
+                                                    onSnippetClick(snippet)
+                                                }
+                                            )
+                                        }
+                                    }
+                                    if (showDeletions) {
+                                        items(pendingDeletionsList, key = { "del_$it" }) { tombstoneKey ->
+                                            SyncDeletedInspectItem(
+                                                tombstoneKey = tombstoneKey,
+                                                isDarkTheme = isDarkTheme
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -2938,7 +2970,7 @@ private fun SyncInspectModalBottomSheet(
                     .fillMaxWidth()
                     .height(48.dp)
             ) {
-                if (pagerState.currentPage == 0 && pendingSnippets.isNotEmpty()) {
+                if (pagerState.currentPage == 0 && totalPendingCount > 0) {
                     Button(
                         onClick = {
                             haptics.confirm()
@@ -2967,7 +2999,7 @@ private fun SyncInspectModalBottomSheet(
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("立即同步待推送变更 (${pendingSnippets.size})", fontWeight = FontWeight.Bold)
+                            Text("立即同步待推送变更 ($totalPendingCount)", fontWeight = FontWeight.Bold)
                         }
                     }
                 } else {
@@ -3117,6 +3149,85 @@ private fun SyncSnippetInspectItem(
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * 待清理删除墓碑条目卡片 (SyncDeletedInspectItem)
+ * 专为呈现已在本地删除、等待推送到云端清理的远端墓碑设计
+ *
+ * @param tombstoneKey 墓碑唯一标识，格式如 "repo:snippets/my_file.ts" 或 "gist:GIST_ID"
+ * @param isDarkTheme 是否深色外观模式
+ */
+@Composable
+private fun SyncDeletedInspectItem(
+    tombstoneKey: String,
+    isDarkTheme: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val displayPath = when {
+        tombstoneKey.startsWith("repo:") -> tombstoneKey.removePrefix("repo:")
+        tombstoneKey.startsWith("gist:") -> "Gist: " + tombstoneKey.removePrefix("gist:")
+        else -> tombstoneKey
+    }
+    val itemBg = if (isDarkTheme) Color(0xFF1B1316) else Color(0xFFFFF1F2)
+    val itemBorder = if (isDarkTheme) BrandRose.copy(alpha = 0.22f) else Color(0xFFFECDD3)
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = itemBg,
+        border = androidx.compose.foundation.BorderStroke(1.dp, itemBorder),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            // 第一行：已删除胶囊 + 文件名 + 待远端清剿 Badge
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f, fill = false),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SettingChipBadge(
+                        text = "已删除",
+                        tint = BrandRose,
+                        containerColor = BrandRose.copy(alpha = 0.15f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = displayPath,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                SettingChipBadge(
+                    text = "待远端清剿",
+                    tint = BrandRose,
+                    containerColor = BrandRose.copy(alpha = 0.12f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            // 第二行：详细提示说明
+            Text(
+                text = "本地已物理移除 · 同步时将通过云端协议彻底清理远端资产",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+            )
         }
     }
 }

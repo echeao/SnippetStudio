@@ -123,6 +123,8 @@ data class SnippetUiState(
     val appColorTheme: AppColorTheme = AppColorTheme.NEON_GEEK,
     /** 最近的同步与备份审计日志列表 */
     val syncHistory: List<SyncHistoryEntity> = emptyList(),
+    /** 离线积压或待清剿的远端删除墓碑标识集合 (格式如 repo:FILE_PATH 或 gist:GIST_ID) */
+    val pendingDeletions: Set<String> = emptySet(),
     /** 当前激活的主导航 Tab 索引 (0:仪表盘, 1:文件库, 2:Git同步, 3:设置) */
     val activeTab: Int = 0,
     /** 当前搜索栏输入的关键词 */
@@ -513,7 +515,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         val remoteCheckStatus: RemoteCheckStatus = RemoteCheckStatus.IDLE,
         val hasRemoteUpdate: Boolean = false,
         val latestRemoteCommit: RemoteCommitSummary? = null,
-        val lastRemoteCheckTime: Long = 0L
+        val lastRemoteCheckTime: Long = 0L,
+        val pendingDeletions: Set<String> = emptySet()
     )
 
     private val syncOperationStateFlow: StateFlow<SyncOperationState> = combine(
@@ -522,15 +525,18 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         _remoteCheckStatus,
         _hasRemoteUpdate,
         _latestRemoteCommit,
-        _lastRemoteCheckTime
+        _lastRemoteCheckTime,
+        repository.pendingDeletionsFlow
     ) { args: Array<Any?> ->
+        @Suppress("UNCHECKED_CAST")
         SyncOperationState(
             isSyncing = args[0] as Boolean,
             isTestingAuth = args[1] as Boolean,
             remoteCheckStatus = args[2] as RemoteCheckStatus,
             hasRemoteUpdate = args[3] as Boolean,
             latestRemoteCommit = args[4] as? RemoteCommitSummary,
-            lastRemoteCheckTime = args[5] as Long
+            lastRemoteCheckTime = args[5] as Long,
+            pendingDeletions = (args[6] as? Set<*>)?.filterIsInstance<String>()?.toSet() ?: emptySet()
         )
     }.distinctUntilChanged().stateIn(
         scope = viewModelScope,
@@ -583,6 +589,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             isDynamicColor = prefs.isDynamicColor,
             appColorTheme = colorTheme,
             syncHistory = syncHistory,
+            pendingDeletions = syncOp.pendingDeletions,
             activeTab = activeTab,
             searchQuery = _searchQuery.value,
             selectedFilterTag = filterTag,
