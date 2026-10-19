@@ -21,6 +21,7 @@ import {
   AlertCircle, ShieldCheck, X, Check, GitBranch,
   ChevronDown, ChevronUp, Lock, Terminal,
   ExternalLink, Keyboard, Key, Trash2, Zap, Pencil,
+  Copy,
 } from 'lucide-react';
 import {
   CODE_FONTS,
@@ -153,6 +154,44 @@ export default function SettingsSyncModal() {
   const [configError, setConfigError] = useState<string | null>(null);
   const [configSuccess, setConfigSuccess] = useState(false);
   const [isConfirmingLogout, setIsConfirmingLogout] = useState(false);
+
+  // ── 已配置凭据看板查看与复制状态（本地运行专属直观查验） ──
+  const [isConfigTokenRevealed, setIsConfigTokenRevealed] = useState(true);
+  const [copiedField, setCopiedField] = useState<'token' | 'repoUrl' | null>(null);
+
+  /** 复制指定文本到剪贴板并附带防抖反馈 */
+  const handleCopyText = async (text: string, field: 'token' | 'repoUrl') => {
+    if (!text) return;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const textArea = document.createElement('textarea');
+        textArea.value = text;
+        textArea.style.position = 'fixed';
+        textArea.style.left = '-9999px';
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textArea);
+      }
+      setCopiedField(field);
+      setTimeout(() => setCopiedField(null), 2000);
+    } catch (err) {
+      console.error('复制失败:', err);
+    }
+  };
+
+  // ── 监听 store 中的 repoConfig 变化，确保弹窗打开或异步鉴权完成时表单与展示实时同步 ──
+  React.useEffect(() => {
+    if (repoConfig) {
+      const targetBranch = repoConfig.branch || 'main';
+      const targetToken = repoConfig.token || '';
+      setBranchInput((prev) => (prev !== targetBranch ? targetBranch : prev));
+      setTokenInput((prev) => (prev !== targetToken ? targetToken : prev));
+    }
+  }, [repoConfig, isSettingsModalOpen]);
 
   // ── 真实编辑器偏好设置（持久化至 localStorage） ──
   const [editorMinimap, setEditorMinimap] = useState<boolean>(() => {
@@ -707,6 +746,17 @@ export default function SettingsSyncModal() {
                               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[0.65rem] font-bold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                                 已连接
                               </span>
+                              {repoConfig && (
+                                <a
+                                  href={`https://github.com/${repoConfig.owner}/${repoConfig.repo}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-slate-400 hover:text-blue-500 dark:hover:text-blue-400 transition-colors p-0.5"
+                                  title="在 GitHub 中打开目标仓库页面"
+                                >
+                                  <ExternalLink className="h-3.5 w-3.5" />
+                                </a>
+                              )}
                             </div>
                             <div className="mt-1 flex items-center gap-2 text-xs text-slate-400">
                               <span className="flex items-center gap-1 font-mono text-[0.72rem] bg-slate-100 dark:bg-white/5 px-2 py-0.5 rounded-md text-slate-600 dark:text-slate-300">
@@ -922,6 +972,121 @@ export default function SettingsSyncModal() {
                         </div>
                       )}
                     </div>
+
+                    {/* ── 已经配置的 GitHub 凭据与仓库资产看板（本地运行专属无阻碍查看） ── */}
+                    {repoConfig && (
+                      <div className="rounded-2xl border border-slate-200/80 dark:border-white/8 bg-white dark:bg-[#0d1117]/60 p-4.5 shadow-xs space-y-3.5">
+                        <div className="flex items-center justify-between border-b border-slate-100 dark:border-white/5 pb-2.5">
+                          <div className="flex items-center gap-2">
+                            <ShieldCheck className="h-4 w-4 text-emerald-500" />
+                            <h4 className="text-xs font-bold text-slate-800 dark:text-[#e6edf3]">
+                              已配置的 GitHub 凭据与仓库资产
+                            </h4>
+                          </div>
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[0.62rem] font-medium text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                            本地沙盒存储 · 无需过度保密
+                          </span>
+                        </div>
+
+                        {/* 1. 目标仓库与 Git Clone 地址 */}
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-white/[0.02] border border-slate-200/60 dark:border-white/5">
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+                              <GithubIcon className="h-3.5 w-3.5 text-slate-700 dark:text-slate-300" />
+                              <span>目标仓库与分支</span>
+                            </div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-mono text-xs font-bold text-slate-900 dark:text-slate-100">
+                                {repoConfig.owner} / {repoConfig.repo}
+                              </span>
+                              <span className="flex items-center gap-1 font-mono text-[0.68rem] px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
+                                <GitBranch className="h-3 w-3" />
+                                {repoConfig.branch}
+                              </span>
+                            </div>
+                            <div className="text-[0.68rem] text-slate-400 font-mono truncate max-w-sm sm:max-w-md select-all">
+                              https://github.com/{repoConfig.owner}/{repoConfig.repo}.git
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            {/* 复制 Git 克隆链接 */}
+                            <button
+                              type="button"
+                              onClick={() => handleCopyText(`https://github.com/${repoConfig.owner}/${repoConfig.repo}.git`, 'repoUrl')}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+                              title="复制 Git Clone URL"
+                            >
+                              {copiedField === 'repoUrl' ? (
+                                <>
+                                  <Check className="h-3.5 w-3.5 text-emerald-500" />
+                                  <span className="text-emerald-600 dark:text-emerald-400 font-bold">已复制</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="h-3.5 w-3.5 text-slate-400" />
+                                  <span>复制 Git 地址</span>
+                                </>
+                              )}
+                            </button>
+
+                            {/* 浏览器新标签直达仓库 */}
+                            <a
+                              href={`https://github.com/${repoConfig.owner}/${repoConfig.repo}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 transition-colors cursor-pointer"
+                              title="在 GitHub 中打开目标仓库"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" />
+                              <span>访问远端</span>
+                            </a>
+                          </div>
+                        </div>
+
+                        {/* 2. 访问令牌 (PAT) 查看与一键复制 */}
+                        <div className="space-y-2 p-3 rounded-xl bg-slate-50 dark:bg-white/[0.02] border border-slate-200/60 dark:border-white/5">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+                              <Key className="h-3.5 w-3.5 text-amber-500" />
+                              <span>已配置访问令牌 (Personal Access Token)</span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setIsConfigTokenRevealed(!isConfigTokenRevealed)}
+                              className="inline-flex items-center gap-1 text-[0.7rem] text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors px-1.5 py-0.5 rounded cursor-pointer"
+                              title={isConfigTokenRevealed ? '遮蔽令牌' : '明文显示令牌'}
+                            >
+                              {isConfigTokenRevealed ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                              <span>{isConfigTokenRevealed ? '隐藏' : '明文显示'}</span>
+                            </button>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <div className="flex-1 font-mono text-xs px-3 py-2 rounded-xl bg-white dark:bg-[#161b22] border border-slate-200/80 dark:border-[#30363d] text-slate-800 dark:text-slate-200 select-all overflow-x-auto break-all tracking-tight shadow-2xs">
+                              {isConfigTokenRevealed
+                                ? repoConfig.token
+                                : repoConfig.token.length > 8
+                                  ? `${repoConfig.token.slice(0, 4)}••••••••••••••••••••••••${repoConfig.token.slice(-4)}`
+                                  : '••••••••••••••••'}
+                            </div>
+                            <Button
+                              size="sm"
+                              variant="flat"
+                              onPress={() => handleCopyText(repoConfig.token, 'token')}
+                              className="shrink-0 h-9 font-semibold text-xs rounded-xl cursor-pointer"
+                              startContent={copiedField === 'token' ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+                            >
+                              {copiedField === 'token' ? '已复制令牌' : '复制令牌'}
+                            </Button>
+                          </div>
+
+                          <p className="text-[0.68rem] text-slate-400 dark:text-slate-500 flex items-center gap-1">
+                            <span>💡 贴心提示：本地运行无需保密。可一键复制该 Token，直接粘贴至 Android 手机端（Xiaomi 17）完成双向漫游配对。</span>
+                          </p>
+                        </div>
+                      </div>
+                    )}
 
                     {/* 云端同步策略分段控制器 (手动提交 vs 即时自动漫游) */}
                     <div className="rounded-2xl border border-slate-200/80 dark:border-white/6 p-4.5 bg-slate-50/50 dark:bg-white/[0.02] flex flex-col gap-3">
