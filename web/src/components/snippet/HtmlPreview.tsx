@@ -19,6 +19,8 @@ import {
   Copy,
   Check,
   CodeXml,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 
 interface HtmlPreviewProps {
@@ -31,15 +33,35 @@ interface HtmlPreviewProps {
 }
 
 export default function HtmlPreview({ content, className = '', isDark = false }: HtmlPreviewProps) {
-  // 视口模式：'responsive' (自适应撑满) 或 'mobile' (模拟移动端全面屏 392px)
+  // 视口模式：'responsive' (自适应撑满) 或 'mobile' (模拟 392 × 852 小米17 旗舰紧凑标准全面屏)
   const [viewportMode, setViewportMode] = useState<'responsive' | 'mobile'>('responsive');
+  // 移动端缩放模式：'fit' (自适应窗口完整呈现) 或 '100%' (原生像素点对点精准排版)
+  const [zoomMode, setZoomMode] = useState<'fit' | '100%'>('fit');
+  // 动态等比缩放因子 (对标 Chrome / Edge DevTools 设备仿真器)
+  const [scale, setScale] = useState(1);
+  // 是否处于沉浸式全景最大化模式
+  const [isFullscreen, setIsFullscreen] = useState(false);
   // 防抖后的渲染内容
   const [debouncedContent, setDebouncedContent] = useState(content);
   // 强制刷新触发器计数
   const [reloadKey, setReloadKey] = useState(0);
   // 复制源码反馈状态
   const [copied, setCopied] = useState(false);
+
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+
+  /** 键盘 Esc 监听：全屏沉浸预览下一键退出 */
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsFullscreen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isFullscreen]);
 
   // 由内容是否正在等待防抖自动衍生加载状态，彻底杜绝 cascading renders
   const isDebouncing = content !== debouncedContent;
@@ -52,6 +74,33 @@ export default function HtmlPreview({ content, className = '', isDark = false }:
 
     return () => clearTimeout(timer);
   }, [content]);
+
+  /** 对标 Chrome / Edge DevTools：动态测算并保持真实 392 × 852 (19.5:9) 逻辑视口自适应等比缩放 */
+  useEffect(() => {
+    if (viewportMode !== 'mobile') return;
+    const el = scrollContainerRef.current;
+    if (!el) return;
+
+    const calculateScale = () => {
+      if (zoomMode === '100%') {
+        setScale(1);
+        return;
+      }
+      // 小米 17 极窄边框机身物理占用外框基准为 400 × 860 px
+      const availableH = el.clientHeight - 32;
+      const availableW = el.clientWidth - 32;
+      if (availableH <= 0 || availableW <= 0) return;
+      const scaleY = availableH / 860;
+      const scaleX = availableW / 400;
+      const target = Math.min(1, scaleY, scaleX);
+      setScale(Math.max(0.35, Math.round(target * 100) / 100));
+    };
+
+    calculateScale();
+    const ro = new ResizeObserver(calculateScale);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [viewportMode, zoomMode]);
 
   /** 构造注入环境的完整 HTML 文档 */
   const preparedDoc = useMemo(() => {
@@ -108,12 +157,12 @@ export default function HtmlPreview({ content, className = '', isDark = false }:
       return `${scrollbarStyle}\n${raw}`;
     }
 
-    // 片段级代码包裹标准 HTML 骨架
+    // 片段级代码包裹标准 HTML 骨架（注入现代移动端 Viewport 标头）
     return `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   ${scrollbarStyle}
   <style>
     body {
@@ -145,7 +194,13 @@ ${raw}
   };
 
   return (
-    <div className={`flex flex-col h-full overflow-hidden bg-slate-100/60 dark:bg-[#0d1117] ${className}`}>
+    <div
+      className={`flex flex-col overflow-hidden transition-all duration-150 ${
+        isFullscreen
+          ? 'fixed inset-0 z-50 w-screen h-screen bg-slate-100 dark:bg-[#0d1117] shadow-2xl'
+          : `h-full bg-slate-100/60 dark:bg-[#0d1117] ${className}`
+      }`}
+    >
       {/* 顶部现代化预览操作浮动工具条 */}
       <div className="flex items-center justify-between px-3.5 py-2 border-b border-slate-200/80 dark:border-[#30363d] bg-white/70 dark:bg-[#161b22]/90 backdrop-blur-md shrink-0 select-none z-10">
         <div className="flex items-center gap-2">
@@ -186,12 +241,29 @@ ${raw}
                   ? 'bg-white dark:bg-[#21262d] text-blue-600 dark:text-[#58a6ff] dark:border dark:border-[#30363d]/80 shadow-xs'
                   : 'text-slate-500 dark:text-[#8b949e] hover:text-slate-900 dark:hover:text-[#e6edf3]'
               }`}
-              title="模拟 392px 移动端全面屏视口 (小米17 / 移动设备排版)"
+              title="模拟 392 × 852 移动端全面屏真实视口 (小米17 / HyperOS 旗舰 19.5:9 标准)"
             >
               <Smartphone className="h-3.5 w-3.5" />
-              <span className="text-[0.7rem]">移动端 (392px)</span>
+              <span className="text-[0.7rem]">移动端 (392×852)</span>
             </button>
           </div>
+
+          {/* 移动端模式专属：分辨率规格与缩放切换胶囊 */}
+          {viewportMode === 'mobile' && (
+            <div className="hidden sm:flex items-center gap-1.5 pl-1 text-[0.68rem] text-slate-400 dark:text-slate-500">
+              <span className="font-mono text-slate-500 dark:text-slate-400" title="小米 17 / HyperOS 旗舰黄金视口比例">
+                392×852 · 19.5:9
+              </span>
+              <button
+                type="button"
+                onClick={() => setZoomMode((m) => (m === 'fit' ? '100%' : 'fit'))}
+                className="px-1.5 py-0.5 rounded font-mono text-[0.65rem] bg-slate-200/80 hover:bg-slate-300 dark:bg-white/10 dark:hover:bg-white/15 text-slate-700 dark:text-slate-300 transition-colors cursor-pointer"
+                title={zoomMode === 'fit' ? '当前为自适应视窗缩放，点击切换为 100% 原生尺寸' : '当前为 100% 原生尺寸，点击切换为自适应窗口缩放'}
+              >
+                {zoomMode === 'fit' ? `适合窗口 (${Math.round(scale * 100)}%)` : '100% 原生'}
+              </button>
+            </div>
+          )}
 
           <div className="h-3.5 w-px bg-slate-300/60 dark:bg-[#30363d]" />
 
@@ -203,6 +275,17 @@ ${raw}
             title="重新渲染沙箱"
           >
             <RotateCw className="h-3.5 w-3.5" />
+          </button>
+
+          {/* 沉浸式全屏最大化 / 还原切换 */}
+          <button
+            type="button"
+            onClick={() => setIsFullscreen(!isFullscreen)}
+            className="p-1 rounded-md text-slate-500 hover:text-slate-800 dark:text-[#8b949e] dark:hover:text-[#e6edf3] hover:bg-slate-200/50 dark:hover:bg-[#21262d] transition-colors cursor-pointer"
+            title={isFullscreen ? '退出全屏 (Esc)' : '沉浸全屏预览'}
+            aria-label={isFullscreen ? '退出全屏' : '全屏预览'}
+          >
+            {isFullscreen ? <Minimize2 className="h-3.5 w-3.5 text-blue-500" /> : <Maximize2 className="h-3.5 w-3.5" />}
           </button>
 
           {/* 新标签页打开 */}
@@ -228,8 +311,11 @@ ${raw}
         </div>
       </div>
 
-      {/* 核心视口容器：支持全景或手机边框排版，彻底消除 Windows 原生粗白滚动条破坏沉浸感 */}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden flex items-center justify-center p-2 md:p-3 [scrollbar-width:thin] [scrollbar-color:hsl(0_0%_50%_/_0.2)_transparent]">
+      {/* 核心视口容器：支持全景自适应或对标 DevTools 的精确 392×852 手机微晶机身 */}
+      <div
+        ref={scrollContainerRef}
+        className="flex-1 overflow-auto flex items-center justify-center p-3 md:p-4 [scrollbar-width:thin] [scrollbar-color:hsl(0_0%_50%_/_0.2)_transparent]"
+      >
         {viewportMode === 'responsive' ? (
           /* 1. 响应式撑满视口 */
           <div className="w-full h-full rounded-xl overflow-hidden border border-slate-200/80 dark:border-[#30363d] bg-white dark:bg-[#000000] shadow-sm relative">
@@ -243,27 +329,46 @@ ${raw}
             />
           </div>
         ) : (
-          /* 2. 模拟 392px 移动端全面屏视口 (小米17 / HyperOS 超窄微弧边框机身) */
-          <div className="w-[392px] max-w-full h-full max-h-[760px] aspect-[392/780] rounded-[2.5rem] border-[5px] border-slate-800/90 dark:border-[#21262d] bg-white dark:bg-[#000000] shadow-2xl overflow-hidden flex flex-col relative shrink-0 ring-1 ring-slate-900/10 dark:ring-white/10">
-            {/* 顶部居中极窄挖孔灵动区 */}
-            <div className="h-6 w-full bg-slate-900 dark:bg-[#0a0c10] flex items-center justify-center shrink-0 select-none">
-              <div className="h-3 w-16 bg-slate-800 dark:bg-[#161b22] rounded-full flex items-center justify-center">
-                <span className="h-1.5 w-1.5 rounded-full bg-slate-950 dark:bg-[#000000]" />
+          /* 2. 小米 17 / HyperOS 旗舰拟态真实机身：屏幕纯正 392 × 852 px (19.5:9)，外扩极窄微弧边框 */
+          <div
+            className="flex items-center justify-center shrink-0 transition-all duration-200 select-none"
+            style={{
+              width: `${Math.round(400 * scale)}px`,
+              height: `${Math.round(860 * scale)}px`,
+            }}
+          >
+            <div
+              style={{
+                transform: `scale(${scale})`,
+                transformOrigin: 'center center',
+              }}
+              className="w-[400px] h-[860px] p-[4px] rounded-[2.75rem] bg-gradient-to-b from-slate-700 via-slate-800 to-slate-950 dark:from-[#2d333b] dark:via-[#1c2128] dark:to-[#0d1117] shadow-2xl relative shrink-0 ring-1 ring-slate-900/20 dark:ring-white/10"
+            >
+              {/* 微晶金属中框高光反射边 */}
+              <div className="w-full h-full rounded-[2.55rem] overflow-hidden bg-black relative flex flex-col ring-1 ring-black/40">
+                {/* 顶部超小居中微型挖孔前摄（绝对定位浮层，绝不侵占网页可视视口） */}
+                <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-20 pointer-events-none select-none">
+                  <div className="w-3.5 h-3.5 rounded-full bg-black ring-1 ring-white/15 flex items-center justify-center">
+                    <div className="w-1.5 h-1.5 rounded-full bg-[#0d1829]" />
+                  </div>
+                </div>
+
+                {/* 真正的 392 × 852 网页逻辑渲染视口 (纯正 19.5:9 黄金分辨率) */}
+                <iframe
+                  key={`mobile-${reloadKey}`}
+                  ref={iframeRef}
+                  title="HTML Mobile Preview (392x852)"
+                  srcDoc={preparedDoc}
+                  sandbox="allow-scripts allow-modals allow-forms"
+                  style={{ width: '392px', height: '852px' }}
+                  className="w-[392px] h-[852px] border-none block bg-white dark:bg-[#000000]"
+                />
+
+                {/* 底部全面屏悬浮手势白条微拟态（绝对定位浮层，绝不压缩网页纵向高度） */}
+                <div className="absolute bottom-2 left-1/2 -translate-x-1/2 z-20 pointer-events-none select-none">
+                  <div className="w-28 h-1 rounded-full bg-slate-900/30 dark:bg-white/25 backdrop-blur-xs" />
+                </div>
               </div>
-            </div>
-
-            <iframe
-              key={`mobile-${reloadKey}`}
-              ref={iframeRef}
-              title="HTML Mobile Preview"
-              srcDoc={preparedDoc}
-              sandbox="allow-scripts allow-modals allow-forms"
-              className="w-full flex-1 border-none block"
-            />
-
-            {/* 底部全面屏手势白条微拟态 */}
-            <div className="h-4 w-full bg-slate-900 dark:bg-[#0a0c10] flex items-center justify-center shrink-0 select-none">
-              <div className="h-1 w-28 bg-white/30 dark:bg-white/20 rounded-full" />
             </div>
           </div>
         )}
@@ -271,3 +376,4 @@ ${raw}
     </div>
   );
 }
+

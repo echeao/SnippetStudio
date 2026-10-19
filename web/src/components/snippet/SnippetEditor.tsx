@@ -15,7 +15,7 @@ import {
   Tooltip,
 } from '@/components/ui';
 import {
-  Save, X, Trash2, ArrowLeft, Loader2, ChevronDown, Check, Copy,
+  Save, X, Trash2, ArrowLeft, Loader2, ChevronDown, ChevronUp, Check, Copy,
   Code2, Columns2, Eye, Folder, FolderPlus, FolderTree, CloudOff, UploadCloud,
   MoreHorizontal, GitCompare,
 } from 'lucide-react';
@@ -269,6 +269,12 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
     } catch { /* 忽略 */ }
     return 'split';
   });
+
+  // 标头与属性栏手动折叠控制（进入极客纯净视野）
+  const [isHeaderCollapsed, setIsHeaderCollapsed] = useState(false);
+
+  // 综合判定是否应该收起大标题与属性栏（在全屏预览模式下默认自动沉浸收起，或由用户手动折叠）
+  const shouldCollapseHeader = (isPreviewable && editorViewMode === 'preview') || isHeaderCollapsed;
 
   const handleViewModeChange = (mode: 'code' | 'split' | 'preview') => {
     setEditorViewMode(mode);
@@ -560,14 +566,33 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
             </Button>
           )}
 
-          {/* 路径与实时状态指示器 (去重：不在此处重复大标题) */}
+          {/* 路径与实时状态指示器 (收起大标头时联动呈现片段标题与折叠切换微按钮) */}
           <div className="flex items-center gap-2 min-w-0">
             <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-[#8b949e] min-w-0 select-none">
-              <span className="flex items-center gap-1 text-slate-600 dark:text-[#8b949e] font-medium truncate max-w-[140px]">
+              <span className="flex items-center gap-1 text-slate-600 dark:text-[#8b949e] font-medium truncate max-w-[120px]">
                 <Folder className="h-3.5 w-3.5 text-amber-500/80 shrink-0" />
                 <span className="truncate">{folderPath ? folderPath : '根目录'}</span>
               </span>
+              {shouldCollapseHeader && (
+                <>
+                  <span className="text-slate-300 dark:text-[#30363d] select-none">/</span>
+                  <span className="font-semibold text-slate-800 dark:text-[#f0f6fc] truncate max-w-[160px] sm:max-w-[220px]" title={title}>
+                    {title || '未命名代码片段'}
+                  </span>
+                </>
+              )}
             </div>
+
+            {/* 标头折叠/展开微交互按键 */}
+            <button
+              type="button"
+              onClick={() => setIsHeaderCollapsed(!shouldCollapseHeader)}
+              className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#21262d] transition-colors cursor-pointer shrink-0"
+              title={shouldCollapseHeader ? '展开代码片段标题与标签属性栏' : '收起标题与属性栏，进入沉浸纯净视野'}
+              aria-label={shouldCollapseHeader ? '展开标头' : '收起标头'}
+            >
+              {shouldCollapseHeader ? <ChevronDown className="h-3.5 w-3.5 text-blue-500" /> : <ChevronUp className="h-3.5 w-3.5" />}
+            </button>
 
             <div className="h-3 w-px bg-slate-200 dark:bg-[#30363d] shrink-0" />
 
@@ -788,8 +813,9 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
         </div>
       </div>
 
-      {/* Notion 式大标题与单行极简内联属性栏 */}
-      <div className="px-6 pt-3.5 pb-2.5 flex flex-col gap-2 border-b border-slate-200/60 dark:border-[#30363d]/60 bg-white/40 dark:bg-transparent">
+      {/* Notion 式大标题与单行极简内联属性栏（在收起或全屏纯预览状态下隐藏以释放巨大纵向视野） */}
+      {!shouldCollapseHeader && (
+        <div className="px-6 pt-3.5 pb-2.5 flex flex-col gap-2 border-b border-slate-200/60 dark:border-[#30363d]/60 bg-white/40 dark:bg-transparent">
         {/* 1. 大标题输入：带精致的 Hover 微底色与 Focus 专注引导 */}
         <div className="group/title relative -mx-2 px-2 py-1 rounded-xl transition-all duration-200 hover:bg-slate-100/60 dark:hover:bg-[#161b22]/50 focus-within:bg-slate-100/80 dark:focus-within:bg-[#161b22]/80 focus-within:ring-1 focus-within:ring-blue-500/30">
           <input
@@ -1060,6 +1086,7 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
           />
         </div>
       </div>
+      )}
 
       {/* 核心工作区：根据模式自适应调度代码编辑、双栏对照与全屏预览 */}
       <div className="flex-1 overflow-hidden relative">
@@ -1139,35 +1166,37 @@ export default function SnippetEditor({ isInline = false }: SnippetEditorProps) 
         )}
       </div>
 
-      {/* ── 底部专业工效学状态栏 (Status Bar) ── */}
-      <div className="h-7 border-t border-slate-200/80 dark:border-[#30363d] bg-slate-50/90 dark:bg-[#161b22] px-4 flex items-center justify-between text-[11px] font-mono text-slate-500 dark:text-[#8b949e] select-none shrink-0">
-        {/* 左侧：语言 + 编码 + 规模统计 + Prompt 专属 Token 指示 */}
-        <div className="flex items-center gap-2.5">
-          <span className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300">
-            <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: langColor }} />
-            <span>{language}</span>
-          </span>
-          <span className="text-slate-300 dark:text-[#30363d]">·</span>
-          <span>UTF-8</span>
-          <span className="text-slate-300 dark:text-[#30363d]">·</span>
-          <span>{lineCount} 行 · {charCount} 字符</span>
-          {language === 'Prompt' && (
-            <>
-              <span className="text-slate-300 dark:text-[#30363d]">·</span>
-              <span className="text-blue-600 dark:text-[#58a6ff] font-semibold" title="预估大模型消耗 Token 数量">
-                ~{estimatedTokens} Tokens
-              </span>
-            </>
-          )}
-        </div>
+      {/* ── 底部专业工效学状态栏 (Status Bar，沉浸收起或全屏纯预览时自动隐藏以释放宝贵高度) ── */}
+      {!shouldCollapseHeader && (
+        <div className="h-7 border-t border-slate-200/80 dark:border-[#30363d] bg-slate-50/90 dark:bg-[#161b22] px-4 flex items-center justify-between text-[11px] font-mono text-slate-500 dark:text-[#8b949e] select-none shrink-0">
+          {/* 左侧：语言 + 编码 + 规模统计 + Prompt 专属 Token 指示 */}
+          <div className="flex items-center gap-2.5">
+            <span className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300">
+              <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: langColor }} />
+              <span>{language}</span>
+            </span>
+            <span className="text-slate-300 dark:text-[#30363d]">·</span>
+            <span>UTF-8</span>
+            <span className="text-slate-300 dark:text-[#30363d]">·</span>
+            <span>{lineCount} 行 · {charCount} 字符</span>
+            {language === 'Prompt' && (
+              <>
+                <span className="text-slate-300 dark:text-[#30363d]">·</span>
+                <span className="text-blue-600 dark:text-[#58a6ff] font-semibold" title="预估大模型消耗 Token 数量">
+                  ~{estimatedTokens} Tokens
+                </span>
+              </>
+            )}
+          </div>
 
-        {/* 右侧：实时光标位置与缩进 */}
-        <div className="flex items-center gap-3">
-          <span>第 {cursorPos.line} 行, 第 {cursorPos.col} 列</span>
-          <span className="text-slate-300 dark:text-[#30363d]">·</span>
-          <span>Spaces: {editorPrefs.tabSize}</span>
+          {/* 右侧：实时光标位置与缩进 */}
+          <div className="flex items-center gap-3">
+            <span>第 {cursorPos.line} 行, 第 {cursorPos.col} 列</span>
+            <span className="text-slate-300 dark:text-[#30363d]">·</span>
+            <span>Spaces: {editorPrefs.tabSize}</span>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* 删除确认弹窗 */}
       <Modal isOpen={showDeleteConfirm} onOpenChange={setShowDeleteConfirm} size="sm">
