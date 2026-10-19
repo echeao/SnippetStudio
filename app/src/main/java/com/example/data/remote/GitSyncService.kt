@@ -527,7 +527,7 @@ class GitSyncService {
                         category = detectedLang.displayName,
                         content = content.ifBlank { "// Empty Gist content" },
                         isStarred = existing?.isStarred ?: false,
-                        tags = existing?.tags?.ifBlank { "Git,Gist,${detectedLang.displayName}" } ?: "Git,Gist,${detectedLang.displayName}",
+                        tags = existing?.tags ?: "",
                         gitSyncStatus = "SYNCED",
                         gitGistId = gist.id,
                         gitFileName = fileName,
@@ -765,8 +765,8 @@ class GitSyncService {
                     ?: remoteMeta?.snippets?.get(fullPath.removePrefix("snippets/"))
                 val isStarred = metaItem?.starred ?: existing?.isStarred ?: false
                 val tags = metaItem?.tags?.ifBlank { null }
-                    ?: existing?.tags?.ifBlank { "Git,Repo,${detectedLang.displayName}" }
-                    ?: "Git,Repo,${detectedLang.displayName}"
+                    ?: existing?.tags?.ifBlank { null }
+                    ?: ""
                 val createdAt = metaItem?.createdAt ?: existing?.createdAt ?: System.currentTimeMillis()
                 val updatedAt = metaItem?.updatedAt ?: existing?.updatedAt ?: System.currentTimeMillis()
 

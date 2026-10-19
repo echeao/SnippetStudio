@@ -351,10 +351,10 @@ object CodeSnippetSniffer {
     }
 
     /**
-     * 生成默认建议标签
+     * 生成默认建议标签（默认保持纯净为空，不擅自向用户数据注入默认标签）
      */
     fun generateDefaultTags(language: CodeLanguage): String {
-        return language.displayName
+        return ""
     }
 
     private fun countMatches(text: String, regexPatterns: List<String>): Int {

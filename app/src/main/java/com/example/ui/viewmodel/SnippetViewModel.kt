@@ -847,7 +847,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             category = lang.displayName,
             content = initialContent ?: "", // 🌟 空白开局，输入纯净无负担，绝不强行插入模板代码干扰创作
             isStarred = false,
-            tags = lang.displayName
+            tags = "" // 🌟 保持纯净无标签，绝不擅自将编程语言作为标签隐式注入
         )
         _editingSnippet.value = snippet
         _isEditorOpen.value = true

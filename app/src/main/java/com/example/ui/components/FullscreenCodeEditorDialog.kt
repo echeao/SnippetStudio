@@ -66,6 +66,9 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -183,6 +186,9 @@ fun FullscreenCodeEditorDialog(
     var content by remember(snippet) { mutableStateOf(snippet?.content ?: "") }
     var isStarred by remember(snippet) { mutableStateOf(snippet?.isStarred ?: false) }
     var tags by remember(snippet) { mutableStateOf(snippet?.tags ?: "") }
+    // 🌟 标签编辑管理弹窗显隐与临时编辑缓冲区
+    var isTagEditDialogOpen by remember { mutableStateOf(false) }
+    var tempTagsInput by remember { mutableStateOf("") }
 
     // 记录初始标题，用于判断新建时用户是否主动改写过标题
     val initialTitle = remember(snippet) { snippet?.title ?: "" }
@@ -601,6 +607,41 @@ fun FullscreenCodeEditorDialog(
                                         isFullscreenPreviewOpen = true
                                     }
                                 )
+
+                                // 标签管理选项
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text("片段标签", fontSize = 13.sp)
+                                            Spacer(modifier = Modifier.width(16.dp))
+                                            Text(
+                                                text = if (tags.isNotBlank()) tags else "未设置",
+                                                fontSize = 11.5.sp,
+                                                color = if (tags.isNotBlank()) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = AppIcons.Action.Edit.outlined,
+                                            contentDescription = null,
+                                            tint = if (tags.isNotBlank()) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        isMoreMenuExpanded = false
+                                        haptics.tick()
+                                        tempTagsInput = tags
+                                        isTagEditDialogOpen = true
+                                    }
+                                )
                             }
                         }
 
@@ -770,14 +811,42 @@ fun FullscreenCodeEditorDialog(
                                                 else -> System.currentTimeMillis().toString().takeLast(4)
                                             }
                                             title = "${newCategory}_$suffix"
-                                            if (tags.isBlank() || tags.equals(oldCategory, ignoreCase = true)) {
-                                                tags = newCategory
-                                            }
                                         }
                                     },
                                     modifier = Modifier.testTag("menu_lang_${lang.displayName.lowercase()}")
                                 )
                             }
+                        }
+                    }
+
+                    // 🌟 标签微晶胶囊（若存在标签则优雅展示，点击可直接调起标签管理弹窗进行清空或修改）
+                    if (tags.isNotBlank()) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = BrandBlue.copy(alpha = 0.12f),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .bouncyClickable(
+                                    scaleDown = 0.94f,
+                                    hapticStyle = HapticStyle.TICK,
+                                    onClick = {
+                                        haptics.tick()
+                                        tempTagsInput = tags
+                                        isTagEditDialogOpen = true
+                                    }
+                                )
+                                .testTag("btn_tag_chip")
+                        ) {
+                            Text(
+                                text = "#$tags",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = BrandBlue,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.5.dp)
+                            )
                         }
                     }
 
@@ -1219,6 +1288,61 @@ fun FullscreenCodeEditorDialog(
                 .padding(end = 16.dp, bottom = 86.dp)
                 .navigationBarsPadding()
                 .imePadding()
+        )
+    }
+
+    // 🌟 片段标签管理弹窗（所见即所得，支持自由编辑与一键清空）
+    if (isTagEditDialogOpen) {
+        AlertDialog(
+            onDismissRequest = { isTagEditDialogOpen = false },
+            title = {
+                Text("片段标签管理", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "多个标签请使用逗号分隔；若需移除标签，清空输入框并保存即可。",
+                        fontSize = 12.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        lineHeight = 17.sp
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = tempTagsInput,
+                        onValueChange = { tempTagsInput = it },
+                        placeholder = { Text("例如：CSS, 动画, 工具函数", fontSize = 13.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                }
+            },
+            confirmButton = {
+                FilledTonalButton(
+                    onClick = {
+                        haptics.confirm()
+                        tags = tempTagsInput.trim()
+                        isTagEditDialogOpen = false
+                        Toast.makeText(context, if (tags.isNotBlank()) "标签已更新" else "标签已清空", Toast.LENGTH_SHORT).show()
+                    },
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = BrandBlue, contentColor = Color.White),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text("保存", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        haptics.tick()
+                        tempTagsInput = ""
+                    }
+                ) {
+                    Text("清空", fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(20.dp)
         )
     }
     } // 关闭 Box
