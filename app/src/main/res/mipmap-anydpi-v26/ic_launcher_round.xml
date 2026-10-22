@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 
+<!--
     Xiaomi HyperOS 3 & Android 圆形自适应图标定义 (Round Adaptive Icon)
+    前景为满幅鹅卵石玻璃质感 S，由 HyperOS 超椭圆遮罩裁切中央 72dp 安全视域。
 -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@drawable/ic_launcher_background" />
     <foreground android:drawable="@mipmap/ic_launcher_foreground" />
-    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
 </adaptive-icon>
