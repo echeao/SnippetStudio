@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -60,6 +61,7 @@ import com.example.ui.util.bouncyPress
 import com.example.ui.util.rememberAppHaptics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.min
 
 /**
  * 🌟 极客微动效套件 1：多巴胺级收藏爆发按钮 (BurstStarButton)
@@ -122,6 +124,9 @@ fun BurstStarButton(
     }
 
     // 步骤五：外层交互图标按钮（附加 0.85x 弹性按压反馈）
+    // 🌟 Draw 阶段零分配：描边参数在组合阶段一次性预构造并缓存，动画帧内不再 new Stroke 临时对象
+    val density = LocalDensity.current
+    val burstStroke = remember(density) { with(density) { Stroke(width = 1.8.dp.toPx()) } }
     IconButton(
         onClick = {
             // 小米 17 非对称触感：点亮发送坚实机械卡扣，取消发送柔和轻触
@@ -144,11 +149,12 @@ fun BurstStarButton(
             // 步骤六：Canvas 脉冲波纹环渲染（仅在透明度 > 0.01 时执行绘制，规避静止时 GPU 负载）
             if (ringAlpha.value > 0.01f) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val maxRadius = size.toPx() / 2f
+                    // 显式 DrawScope receiver：外层 Dp 参数 size 会遮蔽作用域名称
+                    val maxRadius = min(this.size.width, this.size.height) / 2f
                     drawCircle(
                         color = BrandAmber.copy(alpha = ringAlpha.value),
                         radius = maxRadius * ringScale.value,
-                        style = Stroke(width = 1.8.dp.toPx())
+                        style = burstStroke
                     )
                 }
             }

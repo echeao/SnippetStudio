@@ -9,6 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.activity.viewModels
 import com.example.data.model.AppColorTheme
@@ -16,8 +17,12 @@ import com.example.data.model.AppThemeMode
 import com.example.ui.screens.MainAppScreen
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.util.QuickSnippetSource
+import com.example.ui.util.ParsedShareData
 import com.example.ui.util.ShareIntentParser
 import com.example.ui.viewmodel.SnippetViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * =========================================================================================
@@ -104,10 +109,39 @@ class MainActivity : ComponentActivity() {
    * 统一解析来自外部应用的系统分享数据 (ACTION_SEND / ACTION_SEND_MULTIPLE)，
    * 并调起悬浮极速归档抽屉 (QuickCreateSheet)
    *
+   * 【冷启动首帧保护铁律】：ContentResolver.query 与最长 2MB 的流式读取属于潜在耗时 IO，
+   * 严禁阻塞主线程导致首帧白屏。纯文本 (EXTRA_TEXT) 快路径在主线程同步完成，
+   * 附件文件流 (EXTRA_STREAM) 必须调度至 Dispatchers.IO 解析后再回主线程注入状态。
+   *
    * @param incomingIntent 待解析的 Android 系统级 Intent
    */
   private fun handleIncomingShareIntent(incomingIntent: android.content.Intent?) {
-    val parsed = ShareIntentParser.parseIntent(this, incomingIntent) ?: return
+    if (incomingIntent == null || incomingIntent.action != android.content.Intent.ACTION_SEND) return
+
+    // 1. 🚀 快路径：纯文本分享解析成本极低（仅读 Intent Extra），同步完成以保证零延迟响应
+    val extraText = incomingIntent.getStringExtra(android.content.Intent.EXTRA_TEXT)
+    if (!extraText.isNullOrBlank()) {
+      val parsed = ShareIntentParser.parseIntent(this, incomingIntent)
+      if (parsed != null) {
+        dispatchShareToViewModel(parsed)
+      }
+      return
+    }
+
+    // 2. 慢路径：EXTRA_STREAM 文件流读取（ContentResolver 跨进程查询 + 2MB 缓冲读取）必须异步化，
+    //    在 IO 线程池解析，仅将最终结果回抛主线程，杜绝冷启动 / onNewIntent 主线程 IO 阻塞
+    lifecycleScope.launch {
+      val parsed = withContext(Dispatchers.IO) {
+        ShareIntentParser.parseIntent(applicationContext, incomingIntent)
+      } ?: return@launch
+      dispatchShareToViewModel(parsed)
+    }
+  }
+
+  /**
+   * 将解析完成的分享数据投递至 ViewModel 并调起极速归档抽屉
+   */
+  private fun dispatchShareToViewModel(parsed: ParsedShareData) {
     viewModel.openQuickCreate(
       rawText = parsed.content,
       source = QuickSnippetSource.EXTERNAL_SHARE,

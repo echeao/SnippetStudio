@@ -13,6 +13,7 @@ plugins {
   alias(libs.plugins.roborazzi)
   alias(libs.plugins.secrets)
   alias(libs.plugins.google.services)
+  alias(libs.plugins.androidx.baselineprofile)
 }
 
 // 自动版本管理规则：读取/回写根目录 version.properties
@@ -53,7 +54,7 @@ val computedVersionName = "$major.$minor.$patch (build $buildNumber · $timeStam
 
 android {
   namespace = "com.example"
-  compileSdk { version = release(36) { minorApiLevel = 1 } }
+  compileSdk { version = release(37) { minorApiLevel = 0 } }
 
   defaultConfig {
     applicationId = "com.aistudio.snippetstudio.cdev"
@@ -64,6 +65,11 @@ android {
 
     buildConfigField("String", "APP_VERSION_NAME", "\"$computedVersionName\"")
     buildConfigField("int", "APP_BUILD_NUMBER", "$buildNumber")
+
+    // 🌟 资源体积收敛：仅保留中文简体与英文，剔除其余全部区域性资源（APK 体积与冷启动类加载提速）
+    androidResources {
+      localeFilters += listOf("zh-rCN", "en")
+    }
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -90,7 +96,8 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.getByName("release")
     }
@@ -132,6 +139,10 @@ dependencies {
   coreLibraryDesugaring(libs.desugar.jdk.libs)
   implementation(platform(libs.androidx.compose.bom))
   implementation(platform(libs.firebase.bom))
+  // 🌟 Baseline Profile 运行时安装器：保证云端/手动 profile 能在本机安装生效
+  implementation(libs.androidx.profileinstaller)
+  // 🌟 Baseline Profile 生产模块（手持小米 17 连接后执行 :app:generateReleaseBaselineProfile）
+  baselineProfile(project(":baselineprofile"))
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
   // implementation(libs.androidx.camera.camera2)

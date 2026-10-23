@@ -64,10 +64,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
@@ -979,7 +979,8 @@ private fun TreeFolderRow(
     val haptics = rememberAppHaptics()
     var isMenuOpen by remember { mutableStateOf(false) }
 
-    val chevronRotation by animateFloatAsState(
+    // 🌟 动画值以 State 形式持有，仅在 Draw 阶段读取，彻底杜绝弹簧动画期间的逐帧重组
+    val chevronRotationState = animateFloatAsState(
         targetValue = if (folderNode.isExpanded) 90f else 0f,
         animationSpec = spring(
             dampingRatio = 0.82f,
@@ -993,6 +994,11 @@ private fun TreeFolderRow(
         BrandBlue.copy(alpha = if (isDark) 0.08f else 0.035f)
     } else {
         Color.Transparent
+    }
+
+    // 🌟 导轨颜色预缓存（remember 缓存，避免每一帧 Draw 阶段重复构造 Color 对象）
+    val guideColor = remember(isDark) {
+        if (isDark) Color.White.copy(alpha = 0.22f) else Color(0xFF64748B).copy(alpha = 0.48f)
     }
 
     Surface(
@@ -1034,7 +1040,6 @@ private fun TreeFolderRow(
                         val strokeWidthPx = 1.2.dp.toPx()
                         val centerX = size.width / 2f
                         val centerY = size.height / 2f
-                        val guideColor = if (isDark) Color.White.copy(alpha = 0.22f) else Color(0xFF64748B).copy(alpha = 0.48f)
 
                         // 🌟 子文件夹层级：绘制来自左侧上一级导轨的向右水平连接线 (0f -> centerX)
                         if (folderNode.depth > 0) {
@@ -1067,7 +1072,10 @@ private fun TreeFolderRow(
                     ),
                     modifier = Modifier
                         .size(15.dp)
-                        .rotate(chevronRotation)
+                        .graphicsLayer {
+                            // 🌟 旋转走 graphicsLayer 变换层，动画帧不触发组合阶段读取，规避 TreeFolderRow 逐帧重组
+                            rotationZ = chevronRotationState.value
+                        }
                 )
             }
 

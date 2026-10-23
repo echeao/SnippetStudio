@@ -25,3 +25,4 @@ dependencyResolutionManagement {
 rootProject.name = "Snippet Studio"
 
 include(":app")
+include(":baselineprofile")
