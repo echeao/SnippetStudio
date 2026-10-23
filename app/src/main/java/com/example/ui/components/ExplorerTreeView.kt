@@ -101,6 +101,8 @@ import com.example.ui.util.rememberAppHaptics
 import com.example.ui.viewmodel.SnippetUiState
 import com.example.ui.viewmodel.SortOption
 
+import androidx.compose.runtime.Immutable
+
 /**
  * 极客资源管理器扁平化树形节点模型 (ExplorerTreeNode)
  *
@@ -118,7 +120,12 @@ sealed interface ExplorerTreeNode {
 
     /**
      * 文件夹树节点（支持递归展开/折叠）
+     *
+     * 🚀 @Immutable 注解：向 Compose 编译器承诺该节点属性永不变异、实例仅可整体替换，
+     * 使 [LazyColumn] 的每一行可在父级重组时被判定为完全可跳过（Skippable），
+     * 长树滚动期间避免无效重组，保障 120Hz 满帧。
      */
+    @Immutable
     data class Folder(
         val fullPath: String,
         val displayName: String,
@@ -131,6 +138,7 @@ sealed interface ExplorerTreeNode {
     /**
      * 代码片段叶子节点（可直接点击查看/长按移动）
      */
+    @Immutable
     data class Snippet(
         val snippet: SnippetEntity,
         override val depth: Int,
@@ -140,6 +148,7 @@ sealed interface ExplorerTreeNode {
     /**
      * 空文件夹展开轻量占位节点（正向视觉反馈，杜绝折叠感知空洞）
      */
+    @Immutable
     data class EmptyFolderPlaceholder(
         val parentPath: String,
         override val depth: Int,

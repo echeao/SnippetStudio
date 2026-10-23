@@ -38,7 +38,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -106,6 +110,21 @@ fun AiCopilotMinimizedPill(
     // 🌟 仅在流式生成中时启动微晶外边框渐变呼吸，避免闲置时占用 GPU/LTPO 刷新率
     val isStreaming = streamState is AiStreamState.Streaming
     val breathAnim = remember { Animatable(0.4f) }
+
+    // 🚀 流畅度优化：流式期间的字符计数文本以 180ms 节流采样驱动，
+    // 快速吐出的网络 chunk（可达数十次/秒）不再逐次重组悬浮胶囊，
+    // 状态图标/色彩等低频形态仍由 streamState 精确驱动
+    var streamingCharCount by remember { mutableIntStateOf(0) }
+    LaunchedEffect(isStreaming) {
+        if (!isStreaming) return@LaunchedEffect
+        while (isActive) {
+            val current = viewModel.streamState.value
+            if (current is AiStreamState.Streaming) {
+                streamingCharCount = current.fullText.length
+            }
+            delay(180)
+        }
+    }
 
     LaunchedEffect(isStreaming) {
         if (isStreaming) {
@@ -230,7 +249,7 @@ fun AiCopilotMinimizedPill(
 
                 // 中间信息文本描述
                 val statusTitle = when (val state = streamState) {
-                    is AiStreamState.Streaming -> "生成中 · ${state.fullText.length}字"
+                    is AiStreamState.Streaming -> "生成中 · ${streamingCharCount}字"
                     is AiStreamState.Success -> "已生成完毕"
                     is AiStreamState.Error -> "生成中断"
                     is AiStreamState.Idle -> "AI 伴写"

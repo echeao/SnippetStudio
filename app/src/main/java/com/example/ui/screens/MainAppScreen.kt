@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -183,7 +184,9 @@ fun MainAppScreen(
         }
 
         // 遵循 Xiaomi 17 屏幕 120Hz LTPO 临界阻尼规范，手势回弹与滑动皆如丝般平滑
-        val animatedScrimAlpha by animateFloatAsState(
+        // 🚀 流畅度优化：保持 State 引用（非 by 委托），仅在子组件 [TopAdaptiveScrim] 的私有
+        // 重组作用域内读取，杜绝滚动首屏 100px 期间逐帧触发整个 MainAppScreen 根脚手架重组
+        val animatedScrimAlphaState = animateFloatAsState(
             targetValue = topScrimProgress,
             animationSpec = spring(
                 dampingRatio = 1.0f,
@@ -579,18 +582,12 @@ fun MainAppScreen(
             )
         }
 
-        if (animatedScrimAlpha > 0.005f) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .height(statusBarTop + 14.dp)
-                    .graphicsLayer {
-                        alpha = animatedScrimAlpha
-                    }
-                    .background(topScrimBrush)
-            )
-        }
+        TopAdaptiveScrim(
+            animatedAlphaState = animatedScrimAlphaState,
+            statusBarTop = statusBarTop,
+            topScrimBrush = topScrimBrush,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
 
         // =======================================================================
         // 底部沉浸式微水晶磨砂悬浮底栏 (FloatingDockBar)
@@ -856,5 +853,37 @@ fun MainAppScreen(
                 }
             )
         }
+    }
+}
+
+/**
+ * 顶部状态栏自适应流光微晕 Scrim（私有隔离重组作用域）
+ *
+ * 🚀 流畅度优化要点：
+ * 1. 将 `animatedAlphaState` 的读取收拢在本组件自身的重组作用域内；
+ *    滚动 0~100px 过程中 alpha 每帧变化时，**仅本组件重组**，
+ *    不会逐帧触发 [MainAppScreen] 根脚手架（含全部 Tab 槽位与弹窗路由）的整层重组；
+ * 2. alpha 的实际应用仍通过 `graphicsLayer` 在 GPU 变换阶段完成，
+ *    未发生任何 Measure/Layout 阶段重排，保障 120Hz 满帧渲染。
+ */
+@Composable
+private fun TopAdaptiveScrim(
+    animatedAlphaState: State<Float>,
+    statusBarTop: androidx.compose.ui.unit.Dp,
+    topScrimBrush: Brush,
+    modifier: Modifier = Modifier
+) {
+    // 状态读取落在子作用域：值每帧变化只令本函数重组，父级零重组
+    val scrimAlpha = animatedAlphaState.value
+    if (scrimAlpha > 0.005f) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(statusBarTop + 14.dp)
+                .graphicsLayer {
+                    alpha = scrimAlpha
+                }
+                .background(topScrimBrush)
+        )
     }
 }

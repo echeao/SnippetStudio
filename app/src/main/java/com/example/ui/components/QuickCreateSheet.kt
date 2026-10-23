@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -269,15 +270,18 @@ fun QuickCreateSheet(
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val floatingBottomPadding = maxOf(navBarBottom + 12.dp, 16.dp)
 
-    // 动态计算下拉拖拽衰减进度
-    val currentDragY = dragOffsetY.value.coerceAtLeast(0f)
-    val dragAlphaFactor = (1f - (currentDragY / 700f)).coerceIn(0f, 1f)
-    val effectiveMaskAlpha = (0.55f * animProgress.value * dragAlphaFactor).coerceIn(0f, 0.55f)
-
+    // 🚀 零重组遮罩：遮罩透明度完全在绘制阶段（drawBehind）消费 Animatable 状态，
+    // 拖拽/入场每一帧不再触发整个 Sheet 的组合阶段重执行（120Hz 满帧零 GC）
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = effectiveMaskAlpha))
+            .drawBehind {
+                val progress = animProgress.value
+                val dragY = dragOffsetY.value.coerceAtLeast(0f)
+                val dragFactor = (1f - (dragY / 700f)).coerceIn(0f, 1f)
+                val maskAlpha = (0.55f * progress * dragFactor).coerceIn(0f, 0.55f)
+                drawRect(Color.Black.copy(alpha = maskAlpha))
+            }
             .clickable(enabled = !isDismissing) {
                 dismissWithAnimation(onDismiss)
             },
@@ -294,16 +298,18 @@ fun QuickCreateSheet(
                     .graphicsLayer {
                         // 🚀 120Hz 满帧零 GC：纯 GPU 阶段位移、缩放与透明度变换，不触发 Compose Measure/Layout
                         val progress = animProgress.value
-                        val totalTranslationY = (1f - progress) * 180.dp.toPx() + dragOffsetY.value
+                        val dragY = dragOffsetY.value
+                        val totalTranslationY = (1f - progress) * 180.dp.toPx() + dragY
                         translationY = totalTranslationY
                         val baseScale = 0.93f + 0.07f * progress
-                        val dragScaleMod = if (dragOffsetY.value > 0f) {
-                            (1f - (dragOffsetY.value / 1400f)).coerceIn(0.92f, 1f)
+                        val dragScaleMod = if (dragY > 0f) {
+                            (1f - (dragY / 1400f)).coerceIn(0.92f, 1f)
                         } else {
-                            (1f + (-dragOffsetY.value / 1800f)).coerceIn(1f, 1.03f)
+                            (1f + (-dragY / 1800f)).coerceIn(1f, 1.03f)
                         }
                         scaleX = baseScale * dragScaleMod
                         scaleY = baseScale * dragScaleMod
+                        val dragAlphaFactor = (1f - (dragY.coerceAtLeast(0f) / 700f)).coerceIn(0f, 1f)
                         alpha = progress.coerceIn(0f, 1f) * dragAlphaFactor
                     }
                     .clickable(enabled = false) {} // 拦截内部点击冒泡

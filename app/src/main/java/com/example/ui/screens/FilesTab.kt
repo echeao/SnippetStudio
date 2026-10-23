@@ -80,6 +80,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.CodeLanguage
+import com.example.data.model.CodeThemeType
+import com.example.data.model.CodeFontType
 import com.example.data.model.FolderLayoutMode
 import com.example.data.model.ModernFolderStyle
 import com.example.data.model.SnippetEntity
@@ -314,6 +316,10 @@ fun FilesTab(
             it.normalizedFolderPath.startsWith("$active/", ignoreCase = true)
         }
     }
+    // 🌟 视觉降噪：画廊下钻进入具体文件夹时（且非跨目录搜索），卡片已具备明确的目录归属上下文，无需在每张卡片上重复打标
+    // 🚀 派生最小布尔量，供各 SnippetCardItem 直接消费，避免卡片收到整体 uiState 引用而无法跳过重组
+    val cardShowFolderTag = !(uiState.folderLayoutMode == FolderLayoutMode.MODERN &&
+        uiState.galleryCurrentPath != null && uiState.searchQuery.isBlank())
 
     val subtleLineStart = remember(isDarkTheme) {
         androidx.compose.ui.graphics.Brush.horizontalGradient(
@@ -1071,7 +1077,10 @@ fun FilesTab(
                     )
                     SnippetCardItem(
                         snippet = snippet,
-                        uiState = uiState,
+                        isCompactView = uiState.isCompactView,
+                        currentTheme = uiState.currentTheme,
+                        codeFont = uiState.codeFont,
+                        shouldShowFolderTag = cardShowFolderTag,
                         isRevealed = revealedSnippetId == snippet.id,
                         onRevealChange = { isRevealed ->
                             revealedSnippetId = if (isRevealed) snippet.id else null
@@ -1148,7 +1157,10 @@ fun FilesTab(
                             )
                             SnippetCardItem(
                                 snippet = snippet,
-                                uiState = uiState,
+                                isCompactView = uiState.isCompactView,
+                                currentTheme = uiState.currentTheme,
+                                codeFont = uiState.codeFont,
+                                shouldShowFolderTag = cardShowFolderTag,
                                 isRevealed = revealedSnippetId == snippet.id,
                                 onRevealChange = { isRevealed ->
                                     revealedSnippetId = if (isRevealed) snippet.id else null
@@ -1227,12 +1239,20 @@ fun FilesTab(
 
 /**
  * 代码卡片通用渲染适配器
- * 自动根据 uiState.isCompactView 在紧凑极速视图与卡片详细视图间派发
+ * 自动根据 isCompactView 在紧凑极速视图与卡片详细视图间派发
+ *
+ * 🚀 流畅度优化：只接收从 [SnippetUiState] 派生出的 6 个最小原始值，
+ * 而非整个大状态对象。任何与卡片无关的全局状态变化（如同步历史、弹窗布尔量、
+ * toast 消息）不再使视口内全部可见卡片进入重组作用域，列表滚动期间
+ * Compose 可对未变化项执行完整跳过（Skippable），120Hz 满帧更稳。
  */
 @Composable
 private fun SnippetCardItem(
     snippet: SnippetEntity,
-    uiState: SnippetUiState,
+    isCompactView: Boolean,
+    currentTheme: CodeThemeType,
+    codeFont: CodeFontType,
+    shouldShowFolderTag: Boolean,
     isRevealed: Boolean,
     onRevealChange: (Boolean) -> Unit,
     onSnippetClick: (SnippetEntity) -> Unit,
@@ -1244,11 +1264,7 @@ private fun SnippetCardItem(
     onMoveSnippetToFolder: (SnippetEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isGalleryDrillDown = uiState.folderLayoutMode == FolderLayoutMode.MODERN && uiState.galleryCurrentPath != null
-    // 🌟 视觉降噪：画廊下钻进入具体文件夹时（且非跨目录搜索），卡片已具备明确的目录归属上下文，无需在每张卡片上重复打标
-    val shouldShowFolderTag = !(isGalleryDrillDown && uiState.searchQuery.isBlank())
-
-    if (uiState.isCompactView) {
+    if (isCompactView) {
         CompactSnippetCard(
             snippet = snippet,
             onClick = { onSnippetClick(snippet) },
@@ -1266,8 +1282,8 @@ private fun SnippetCardItem(
     } else {
         SnippetCard(
             snippet = snippet,
-            themeType = uiState.currentTheme,
-            codeFont = uiState.codeFont,
+            themeType = currentTheme,
+            codeFont = codeFont,
             onClick = { onSnippetClick(snippet) },
             onToggleStar = { onToggleStar(snippet.id) },
             onDelete = { onDeleteSnippet(snippet) },

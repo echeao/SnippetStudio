@@ -67,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -1092,21 +1093,25 @@ fun GitSyncTab(
                     ) {
                         Box(modifier = Modifier.fillMaxWidth()) {
                             // 弥散微光背景
+                            // 🚀 零 GC：渐变着色器经 drawWithCache 缓存复用，杜绝每帧重绘分配 Brush 与 List
                             Canvas(
                                 modifier = Modifier
                                     .matchParentSize()
                                     .align(Alignment.TopEnd)
+                                    .drawWithCache {
+                                        val glowBrush = Brush.radialGradient(
+                                            colors = listOf(
+                                                BrandEmerald.copy(alpha = 0.12f),
+                                                Color.Transparent
+                                            ),
+                                            center = Offset(size.width * 0.95f, size.height * 0.15f),
+                                            radius = size.width * 0.75f
+                                        )
+                                        onDrawBehind {
+                                            drawCircle(brush = glowBrush)
+                                        }
+                                    }
                             ) {
-                                drawCircle(
-                                    brush = Brush.radialGradient(
-                                        colors = listOf(
-                                            BrandEmerald.copy(alpha = 0.12f),
-                                            Color.Transparent
-                                        ),
-                                        center = Offset(size.width * 0.95f, size.height * 0.15f),
-                                        radius = size.width * 0.75f
-                                    )
-                                )
                             }
 
                             // 垂直线性内容层：确保用户信息与三联卡片上下分离，绝不重叠
@@ -1957,21 +1962,25 @@ fun GitSyncTab(
                 ) {
                     Box(modifier = Modifier.fillMaxWidth()) {
                         // 弥散微光背景 (BrandCyan 广色域流光)
+                        // 🚀 零 GC：渐变着色器经 drawWithCache 缓存复用，杜绝每帧重绘分配 Brush 与 List
                         Canvas(
                             modifier = Modifier
                                 .matchParentSize()
                                 .align(Alignment.TopEnd)
+                                .drawWithCache {
+                                    val glowBrush = Brush.radialGradient(
+                                        colors = listOf(
+                                            BrandCyan.copy(alpha = 0.14f),
+                                            Color.Transparent
+                                        ),
+                                        center = Offset(size.width * 0.95f, size.height * 0.15f),
+                                        radius = size.width * 0.75f
+                                    )
+                                    onDrawBehind {
+                                        drawCircle(brush = glowBrush)
+                                    }
+                                }
                         ) {
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        BrandCyan.copy(alpha = 0.14f),
-                                        Color.Transparent
-                                    ),
-                                    center = Offset(size.width * 0.95f, size.height * 0.15f),
-                                    radius = size.width * 0.75f
-                                )
-                            )
                         }
 
                         Column(

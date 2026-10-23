@@ -195,8 +195,16 @@ fun FullscreenCodeEditorDialog(
     // 记录用户是否主动修改过标题（用于新建代码时，切换语言自动联动同步默认占位标题）
     var hasUserEditedTitle by remember(snippet) { mutableStateOf(false) }
 
+    // 🌟 原生 Sora 编辑器句柄（提前至自动保存逻辑之前声明，供退出时防抖兜底最终正文）
+    var editorRef by remember { mutableStateOf<CodeEditor?>(null) }
+
     // 🌟 退出自动保存函数：若存在变动或新建有效内容则自动落盘并排队触发静默推送备份，绝不丢数据
     val handleExitWithAutoSave: () -> Unit = {
+        // 🚀 防抖兜底：用户可能在 250ms 防抖静默窗口内完成击键后立即退出，
+        // 退出前必须直接从原生 Sora 编辑器取最终正文，确保最后击键零丢失
+        editorRef?.let { editor ->
+            content = editor.text.toString()
+        }
         // 步骤 1：判断当前是否属于已存在的历史代码片段（id > 0）
         val isExistingSnippet = snippet != null && snippet.id > 0L
         // 步骤 2：对已存在代码实体进行脏数据差分检验（内容、标题、语言或标签是否发生任何变动）
@@ -246,8 +254,7 @@ fun FullscreenCodeEditorDialog(
         val aiRepo = com.example.data.repository.AiAssistantRepository(aiPrefs)
         com.example.ui.viewmodel.AiAssistantViewModel(aiRepo)
     }
-    // 底层 Sora CodeEditor 控件弱引用缓存，用于执行撤销/重做与特定位置文本插入
-    var editorRef by remember { mutableStateOf<CodeEditor?>(null) }
+    // 底层 Sora CodeEditor 控件句柄上方已在自动保存逻辑前声明（editorRef）
     // 语言下拉选单展开状态
     var isLanguageMenuExpanded by remember { mutableStateOf(false) }
 
@@ -649,6 +656,8 @@ fun FullscreenCodeEditorDialog(
                         FilledTonalButton(
                             onClick = {
                                 haptics.success()
+                                // 🚀 防抖兜底：立即从原生编辑器同步最终正文，杜绝 250ms 静默窗口内最后击键丢失
+                                editorRef?.let { editor -> content = editor.text.toString() }
                                 dismissWithAnimation {
                                     onSave(
                                         snippet?.id ?: 0L,

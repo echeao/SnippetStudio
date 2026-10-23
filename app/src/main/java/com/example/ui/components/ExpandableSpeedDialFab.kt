@@ -38,7 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -163,7 +163,10 @@ fun ExpandableSpeedDialFab(
                     contentDescription = if (isExpanded) "收起菜单" else "展开功能菜单",
                     modifier = Modifier
                         .size(24.dp)
-                        .rotate(rotation)
+                        .graphicsLayer {
+                            // 🚀 零重组：旋转角在 GPU 变换阶段消费，动画期间不重建 Modifier 链
+                            rotationZ = rotation
+                        }
                 )
             }
         }
