@@ -1,6 +1,8 @@
-# Snippet Studio Web & Desktop 伴侣端设计与工程规范
+# Snippet Studio Web 端设计与工程规范
 
-本项目 Web & Desktop 伴侣端基于 **React 19 + TypeScript + Vite 8 + HeroUI + TailwindCSS v4 + Monaco Editor** 构建，深度贯彻 **Local-First（本地优先）** 架构，并配套基于 Windows Script Host 与 Chromium `--app` 模式的 **0 黑框原生桌面运行时**。后续所有前端组件开发、状态管理与桌面端重构必须严格遵守以下规范。
+本项目 Web 端基于 **React 19 + TypeScript + Vite 8 + HeroUI + TailwindCSS v4 + Monaco Editor** 构建，深度贯彻 **Local-First（本地优先）** 架构。后续所有前端组件开发与状态管理必须严格遵守以下规范。
+
+> **运行形态红线**：Web 端**只作为浏览器项目存在**，按需 `npm run dev` 手动启动，用完即停。禁止再引入任何桌面化外挂：VBS/BAT 启动脚本、自建静态微核（如 `desktop_server.cjs`）、窗口尺寸预处理脚本、独立浏览器沙盒目录（如 `.desktop_profile`）、以及指向它们的桌面/任务栏快捷方式。需要独立窗口时，一律使用浏览器自带的「安装为应用」（PWA）。
 
 ---
 
@@ -27,7 +29,7 @@
 
 ## 3. HeroUI 与 TailwindCSS v4 视觉与布局规范 (Design System & Layout)
 - **三态视图自由流转**：
-  必须保障 **网格模式（Grid View）**、**密集列表（Dense List）** 与 **三栏分屏（Split View）** 之间的平滑切换，窗口尺寸自适应必须通过 [windowSize.ts](file:///web/src/utils/windowSize.ts) 智能计算。
+  必须保障 **网格模式（Grid View）**、**密集列表（Dense List）** 与 **三栏分屏（Split View）** 之间的平滑切换，窗口尺寸自适应通过响应式布局与 [windowSize.ts](file:///web/src/utils/windowSize.ts)（仅用于 PWA standalone 窗口）配合完成。
 - **暗黑沉浸质感与主题规范**：
   界面默认采用科技感深邃暗色体系，与 Android 端 `PureOledBlack` 调性相呼应；统一使用 TailwindCSS v4 与 HeroUI 组件库提供的语义化 tokens（如 `bg-content1`, `border-divider`, `text-default-500`），禁止硬编码孤立的 RGB 色值。
 - **目录树与结构化资产**：
@@ -35,19 +37,21 @@
 
 ---
 
-## 4. Windows 原生桌面极速体验规范 (Desktop & Sandbox)
-- **0 黑框静默拉起铁律**：
-  桌面启动器必须基于 `SnippetStudio.vbs` 隐式启动，严格通过 WScript 对象隐藏所有命令行窗口闪烁（参见 [SnippetStudio.vbs](file:///web/SnippetStudio.vbs)）。
-- **独立沙盒数据隔离 (`.desktop_profile`)**：
-  调用 Chromium `--app` 模式时，必须强制指定独立沙盒用户目录 `--user-data-dir=.desktop_profile`，杜绝与宿主系统中日常使用的 Edge/Chrome 浏览器发生会话污染、插件干扰或进程抢占。
-- **2K 黄金比例视窗居中**：
-  启动视窗必须经过视窗预处理，保证首次开启即处于屏幕居中的 1720×980 黄金比例（宽屏分栏最佳视野），并支持一键最大化。
+## 4. 浏览器运行形态规范 (Browser Runtime)
+
+- **单一入口**：唯一正式入口是 `cd web && npm run dev`（固定端口 `9527`），浏览器打开 `http://localhost:9527`。生产构建用 `npm run build` + `npm run preview` 或任意静态托管。
+- **禁止重建桌面壳**：不得新增桌面启动脚本、常驻后台服务、开机自启项、桌面/任务栏快捷方式生成逻辑；也不得为"更像个桌面软件"而引入 Electron / Tauri 依赖。
+- **不落沙盒目录**：项目内不得再出现 `--user-data-dir` 指向的自建浏览器配置目录。需要独立窗口时引导用户使用浏览器 PWA 安装能力，配置由浏览器托管。
+- **端口约定**：`9527` 是 Vite 开发端口约定，保证既有书签与 `/api/vault` 中间件一致，不要随意改动。
 
 ---
 
 ## 5. 本地文件系统直通规范 (Local Vault)
-- **W3C File System Access API 规范**：
-  本地物理目录挂载与文件镜像逻辑统一收敛于 [localVault.ts](file:///web/src/utils/localVault.ts)。
+
+- **本地中间件实现**：
+  本地物理目录挂载与文件镜像逻辑统一收敛于 [localVault.ts](file:///web/src/utils/localVault.ts) 与 [vault_service.cjs](file:///web/scripts/vault_service.cjs)，由 Vite 开发服务器挂载为 `/api/vault` 中间件，仅在 `npm run dev` 下生效。
+- **配置落点**：
+  Vault 路径与开关保存在 `web/.vault_config.json`（本机路径，已 gitignore），不得写入任何浏览器沙盒或系统目录。
 - **物理源码实时无损落盘**：
   当用户启用 Local Vault 时，代码片段的新增或修改应同步落盘为规范的物理源文件（根据语言自动派生 `.ts`, `.kt`, `.py`, `.md` 等标准扩展名），且目录名与文件名必须严格清洗非法字符。
 

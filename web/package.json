@@ -7,8 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "preview": "vite preview",
-    "desktop": "cscript //nologo SnippetStudio.vbs"
+    "preview": "vite preview"
   },
   "dependencies": {
     "@heroui/react": "^3.2.6",

@@ -1,11 +1,11 @@
-# Snippet Studio Web & Desktop 伴侣端 💻
+# Snippet Studio Web 端 💻
 
 <div align="center">
 
-![Snippet Studio Banner](https://img.shields.io/badge/Snippet%20Studio-Web%20%26%20Desktop%20Companion-6366f1?style=for-the-badge&logo=react&logoColor=white)
+![Snippet Studio Banner](https://img.shields.io/badge/Snippet%20Studio-Web%20Companion-6366f1?style=for-the-badge&logo=react&logoColor=white)
 
 **基于 React 19 + TypeScript + Vite 8 构建的现代化代码片段资产管理工作台**  
-**Local-First 毫秒级离线写入 • GitHub 云端双向漫游 • 0黑框原生桌面 App • Local Vault 本地文件直通**
+**Local-First 毫秒级离线写入 • GitHub 云端双向漫游 • Local Vault 本地文件直通**
 
 [![React](https://img.shields.io/badge/React-19.2.8-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6.0.2-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -24,23 +24,25 @@
 
 ## 📖 项目简介
 
-**Snippet Studio Web** 是 Snippet Studio 资产管理生态中的核心桌面与网页伴侣端。与 Android 移动端（针对 Xiaomi 17 HyperOS 全链路调优）形成完美的多端协同矩阵，它为开发者在大屏桌面环境下提供极速、专注、无缝的代码片段收集、编辑、检索与组织能力。
+**Snippet Studio Web** 是 Snippet Studio 资产管理生态中的网页端。与 Android 移动端（针对 Xiaomi 17 HyperOS 全链路调优）形成完美的多端协同矩阵，它为开发者在大屏环境下提供极速、专注、无缝的代码片段收集、编辑、检索与组织能力。
+
+> **当前定位**：Windows 桌面场景由原生 WinUI 客户端承担，本目录**只保留 Web 项目源码本身**，按需用 `npm run dev` 手动启动。此前为「桌面快捷方式 + Chromium `--app` 窗口」而存在的外挂物（VBS 启动器、静态微核、窗口预处理、独立浏览器沙盒）已全部移除。
 
 ### 🌟 核心设计理念
 1. **Local-First（本地优先）**：免登录即开即用！代码片段直接持久化于浏览器 IndexedDB 高性能事务型存储中，彻底终结传统 Web 应用因网络断连导致的不可用，提供毫秒级冷启动与零延迟保存。
-2. **轻量无黑框桌面原生化**：内置基于 Windows Script Host + Chromium `--app` 模式的独立客户端启动器，无需依赖庞大笨重的 Electron 运行时（0 额外内存包袱，启动仅需 10MB 内存微核），随时双击秒开。
-3. **零中转安全漫游**：无需任何第三方中间件服务器。通过 GitHub 官方 REST API (Octokit) 直接实现 Web 端与移动端的代码片段双向增量同步，API Token 仅保存在本地沙盒，隐私绝对安全。
-4. **双向文件镜像（Local Vault）**：基于现代浏览器 File System Access API，可直接挂载本地物理代码目录，片段变动实时镜像落盘，无缝契合 VS Code、JetBrains 等主流 IDE 本地开发工作流。
+2. **纯浏览器运行，零桌面套壳**：不依赖 Electron / Tauri / 自建静态微核，一个 `npm run dev` 起服务，用任意 Chromium 内核浏览器打开即可；需要独立窗口时直接用浏览器自带的「安装为应用」（PWA）能力。
+3. **零中转安全漫游**：无需任何第三方中间件服务器。通过 GitHub 官方 REST API (Octokit) 直接实现 Web 端与移动端的代码片段双向增量同步，API Token 仅保存在本地浏览器存储，隐私绝对安全。
+4. **双向文件镜像（Local Vault）**：基于本地 Node 中间件（`/api/vault`），可直接挂载本地物理代码目录，片段变动实时镜像落盘，无缝契合 VS Code、JetBrains 等主流 IDE 本地开发工作流。
 
 ---
 
 ## ✨ 核心功能亮点
 
-### 🖥️ 1. Windows 原生桌面极速体验
-- **0 黑框静默调起**：提供原生 `SnippetStudio.vbs` 启动脚本，完全隐藏任何命令行黑框闪烁，双击即启动。
-- **独立 Chromium `--app` 模式**：自动识别系统中安装的 Microsoft Edge 或 Google Chrome，以无地址栏、无多余标签页的原生沉浸窗口形态呈现。
-- **黄金比例 2K 浮窗**：内置 `prepare_desktop_window.cjs` 视窗预处理，自适应定位 1720×980 物理 2K 黄金比例居中浮窗，支持最大化与全屏自由切换。
-- **独立配置隔离**：自动挂载独立沙盒数据目录（`.desktop_profile`），绝不干扰或污染用户的日常浏览器浏览进程与历史记录。
+### 🌐 1. 即开即用的浏览器工作台
+- **一条命令启动**：`npm run dev` 起本地 Vite 服务（固定端口 `9527`），浏览器打开即用，无需安装任何桌面运行时。
+- **零套壳包袱**：不使用 Electron / Tauri / 自建静态微核，省掉几百 MB 运行时与额外的窗口进程。
+- **可选独立窗口**：需要无地址栏窗口时，用浏览器自带的「安装此站点为应用」（PWA，依据 `public/manifest.webmanifest`）即可获得系统级独立窗口，卸载也只是删掉一个快捷方式。
+- **不污染日常浏览器**：不使用任何独立浏览器配置目录，数据落在当前浏览器的 IndexedDB 中。
 
 ### ⚡ 2. IndexedDB 驱动的 Local-First 架构
 - **跨越 5MB 枷锁**：彻底摆脱传统 `localStorage` 的 5MB 容量上限与主线程同步序列化卡顿，支持存储数万条复杂代码片段。
@@ -155,13 +157,10 @@ sequenceDiagram
 
 ```
 web/
-├── .desktop_profile/        # 桌面独立应用 Chromium 用户隔离配置目录
-├── dist/                    # 生产构建静态输出目录
-├── public/                  # 静态公共资源与 WebManifest
-├── scripts/                 # 桌面化微核服务与窗口预处理脚本
-│   ├── desktop_server.cjs   # 纯原生 Node.js 极速静态微核托管服务 (端口 9527)
-│   ├── prepare_desktop_window.cjs # 视窗重置与 2K 分辨率自适应配置
-│   ├── generate_ico.cjs     # 桌面应用图标生成器
+├── dist/                    # 生产构建静态输出目录（npm run build 生成，不入库）
+├── public/                  # 静态公共资源与 WebManifest（PWA 图标 / favicon / sw.js）
+├── scripts/                 # 本地开发辅助脚本
+│   ├── vault_service.cjs    # Local Vault 的 /api/vault 中间件（被 vite.config.ts 挂载）
 │   └── generate_pwa_icons.cjs # PWA 图标生成脚本
 ├── src/
 │   ├── api/                 # 外部网络接口通信
@@ -181,11 +180,10 @@ web/
 │   │   ├── syncQueue.ts     # 离线变更队列调度器与冲突防护状态机
 │   │   ├── localVault.ts    # File System Access API 本地物理文件夹直通
 │   │   ├── language.ts      # 编程语言判定与后缀名映射
-│   │   └── windowSize.ts    # 桌面独立窗口尺寸与屏幕适配
+│   │   └── windowSize.ts    # 独立窗口（PWA standalone）尺寸与屏幕适配
 │   ├── App.tsx              # 应用顶层根组件
 │   ├── main.tsx             # React 渲染入口
 │   └── index.css            # TailwindCSS v4 与 HeroUI 基础样式体系
-├── SnippetStudio.vbs        # Windows 0 黑框独立桌面原生一键启动器
 ├── index.html               # SPA 入口 HTML 模板
 ├── package.json             # 依赖声明与运行脚本定义
 ├── tsconfig.json            # TypeScript 编译器配置
@@ -233,26 +231,18 @@ npm run dev
 ```
 启动成功后，浏览器访问：[http://localhost:9527](http://localhost:9527)
 
+> **提示**：`npm run dev` 同时会挂载 `/api/vault` 中间件，这是 Local Vault（本地文件保险箱）**唯一可用**的运行方式。`npm run preview` 与纯静态部署只提供页面，不含 Vault 接口。
+
 ---
 
-### 🖥️ 4. Windows 桌面客户端运行方式
+### 🪟 4. 需要独立窗口时（可选，走浏览器原生能力）
 
-Snippet Studio 提供了专为 Windows 开发者打造的原生极速桌面体验：
+本目录**不再提供**任何桌面启动器 / 快捷方式 / 独立浏览器沙盒。想要一个无地址栏的窗口，用浏览器自带能力即可：
 
-#### 方式 A：双击桌面启动脚本（推荐，免命令行）
-1. 在项目目录中执行一次项目构建：
-   ```bash
-   npm run build
-   ```
-2. 直接**双击**运行项目根目录下的 [`SnippetStudio.vbs`](file:///d:/code/SnippetStudio/web/SnippetStudio.vbs)。
-3. **效果**：系统将静默在后台启动 `desktop_server.cjs` 轻量微核，并直接调起 1720×980 居中的无边框独立桌面视窗，**全程 0 黑框闪烁，无地址栏干扰**！
+- **Edge**：地址栏右侧「…」→ 应用 → 将此站点作为应用安装
+- **Chrome**：地址栏右侧安装图标 → 安装
 
-#### 方式 B：通过 npm 命令启动
-```bash
-npm run desktop
-```
-
-> **提示**：若想在电脑桌面拥有独立快捷方式，可右键 `SnippetStudio.vbs` → 发送到桌面快捷方式，并为其更换一个精致的应用图标（可用 `scripts/generate_ico.cjs` 生成的 `.ico` 图标）。
+安装后由浏览器自己维护窗口与配置，项目侧零额外文件；不想要了直接卸载该应用并删除快捷方式。
 
 ---
 
@@ -279,7 +269,7 @@ Snippet Studio Web 端与 Android 手机端完全共享相同的数据格式与�
 
 > **云端目录规范说明**：
 > - 所有代码片段均存放于仓库的 `snippets/` 路径下，保持分类子文件夹层级。
-> - 根目录下自动维护 `snippets_meta.json` 索引清单，记录标签、描述、时间戳及 Git Blob SHA，保证移动端与桌面端双向一致。
+> - 根目录下自动维护 `snippets_meta.json` 索引清单，记录标签、描述、时间戳及 Git Blob SHA，保证移动端与 Web 端双向一致。
 
 ---
 
@@ -287,10 +277,11 @@ Snippet Studio Web 端与 Android 手机端完全共享相同的数据格式与�
 
 想要在本地代码编辑器（如 VS Code）中也能直接查看和修改这些片段？
 1. 在 Web 端点击 **“设置 → 本地保险箱 (Local Vault)”**。
-2. 点击 **“选择本地文件夹”**，选择您电脑硬盘中的任意代码目录（例如 `D:\MySnippetsVault`）。
-3. 浏览器将弹出目录访问安全授权提示，点击 **“允许查看和保存更改”**。
-4. 开启 **“自动落盘镜像”** 开关。
-5. 今后无论是云端拉取还是界面新建的代码片段，都将自动在您的本地磁盘以对应的文件格式（`.md`、`.js`、`.py` 等）真实保存。
+2. 点击 **“选择本地文件夹”**，会调起系统原生目录选择框（由本地 Node 中间件弹出，不是浏览器授权弹窗），选择您电脑硬盘中的任意代码目录（例如 `D:\MySnippetsVault`）。
+3. 开启 **“自动落盘镜像”** 开关。
+4. 今后无论是云端拉取还是界面新建的代码片段，都将自动在您的本地磁盘以对应的文件格式（`.md`、`.js`、`.py` 等）真实保存。
+
+> **依赖说明**：Vault 能力由 `scripts/vault_service.cjs` 提供，只在 `npm run dev`（Vite 中间件）下生效。选中的目录与开关会记录在 `web/.vault_config.json`（本机路径，已 gitignore），不再写入任何浏览器沙盒目录。
 
 ---
 

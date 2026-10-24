@@ -47,7 +47,7 @@ export default defineConfig({
     },
   },
   server: {
-    // 固定端口 9527 与本地开机自启常驻服务一致
+    // 固定端口 9527：本地 Vault 中间件与既有浏览器书签保持一致
     port: 9527,
   },
 })

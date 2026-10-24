@@ -42,20 +42,18 @@ jobs:
           cd web
           npm run build
 
-      - name: 打包桌面伴侣端运行包 (Package Desktop Distribution)
+      - name: 打包 Web 静态产物 (Package Web Distribution)
         run: |
           mkdir -p dist-package
-          cp -r web/dist dist-package/
-          cp -r web/scripts dist-package/
-          cp web/SnippetStudio.vbs dist-package/
+          cp -r web/dist/. dist-package/
           cd dist-package
-          zip -r ../SnippetStudio-Web-Desktop-${{ github.ref_name }}.zip .
+          zip -r ../SnippetStudio-Web-${{ github.ref_name }}.zip .
           cd ..
 
       - name: 自动发布或追加 GitHub Release (Publish Release on Tag)
         uses: softprops/action-gh-release@v2
         with:
-          files: SnippetStudio-Web-Desktop-*.zip
+          files: SnippetStudio-Web-*.zip
           generate_release_notes: true
           draft: false
           prerelease: false

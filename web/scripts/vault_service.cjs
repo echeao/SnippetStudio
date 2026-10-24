@@ -17,20 +17,20 @@ const { exec } = require('child_process');
 const PROJECT_ROOT = path.resolve(__dirname, '../../');
 const DEFAULT_VAULT_PATH = path.resolve(PROJECT_ROOT, 'snippets');
 
-// 配置文件持久化路径 (优先置于桌面 Profile 沙盒内部)
-const PROFILE_DIR = path.resolve(__dirname, '../.desktop_profile');
-const CONFIG_FILE = path.join(PROFILE_DIR, 'vault_config.json');
+// 配置文件持久化路径 (放在 web 目录下，与 npm run dev 的生命周期解耦，不再依赖任何浏览器沙盒)
+const CONFIG_DIR = path.resolve(__dirname, '..');
+const CONFIG_FILE = path.join(CONFIG_DIR, '.vault_config.json');
 
 /**
  * 确保配置目录与默认仓库物理文件夹存在
  */
 function ensureDirectories() {
   try {
-    if (!fs.existsSync(PROFILE_DIR)) {
-      fs.mkdirSync(PROFILE_DIR, { recursive: true });
+    if (!fs.existsSync(CONFIG_DIR)) {
+      fs.mkdirSync(CONFIG_DIR, { recursive: true });
     }
   } catch (e) {
-    console.warn('[VaultService] 创建 Profile 目录警告:', e.message);
+    console.warn('[VaultService] 创建配置目录警告:', e.message);
   }
 }
 

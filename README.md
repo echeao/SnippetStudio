@@ -5,7 +5,7 @@
 ![Snippet Studio Banner](https://img.shields.io/badge/Snippet%20Studio-Multiplatform%20Code%20Ecosystem-blue?style=for-the-badge&logo=android&logoColor=white)
 
 **专为开发者打造的现代化跨端代码片段资产管理生态**  
-**Xiaomi 17 HyperOS 旗舰移动端 × React 19 + Monaco 极速桌面伴侣端**
+**Xiaomi 17 HyperOS 旗舰移动端 × React 19 + Monaco 极速 Web 工作台**
 
 <!-- 移动端矩阵 -->
 [![Android](https://img.shields.io/badge/Platform-Android-3DDC84?style=flat-square&logo=android&logoColor=white)](https://developer.android.com/)
@@ -26,7 +26,7 @@
 [![Build Status](https://img.shields.io/badge/CI%2FCD-GitHub%20Actions-2088FF?style=flat-square&logo=githubactions&logoColor=white)](.github/workflows/build-apk.yml)
 [![License](https://img.shields.io/badge/License-Apache%202.0-orange?style=flat-square)](LICENSE)
 
-[📖 项目简介](#-项目简介) • [🌐 跨端协同架构](#-跨端双子星协同体系) • [📱 移动端特性](#-移动端核心亮点-xiaomi-17-hyperos) • [💻 桌面伴侣端特性](#-桌面伴侣端核心亮点-web--desktop) • [🏗️ 技术架构一览](#-技术架构与项目目录) • [🚀 快速开始](#-快速开始双通道指引) • [📦 自动构建 CI/CD](#-自动构建与-cicd) • [🤝 参与贡献](#-参与贡献)
+[📖 项目简介](#-项目简介) • [🌐 跨端协同架构](#-跨端双子星协同体系) • [📱 移动端特性](#-移动端核心亮点-xiaomi-17-hyperos) • [💻 Web 端特性](#-web-端核心亮点) • [🏗️ 技术架构一览](#-技术架构与项目目录) • [🚀 快速开始](#-快速开始双通道指引) • [📦 自动构建 CI/CD](#-自动构建与-cicd) • [🤝 参与贡献](#-参与贡献)
 
 </div>
 
@@ -34,10 +34,10 @@
 
 ## 📖 项目简介
 
-**Snippet Studio** 是一套专为极客开发者量身定制的现代化、跨平台代码片段与技术资产管理生态。项目由 **Android 原生移动端** 与 **Web & Desktop 桌面伴侣端** 组成跨端双子星矩阵：
+**Snippet Studio** 是一套专为极客开发者量身定制的现代化、跨平台代码片段与技术资产管理生态。项目由 **Android 原生移动端** 与 **Web 端** 组成跨端双子星矩阵（Windows 桌面场景由独立仓库的 WinUI 原生客户端承担）：
 
 - **📱 移动端（Pocket Hub）**：基于 **Jetpack Compose + Material 3** 构建，针对 **Xiaomi 17（高通骁龙旗舰芯片、小米澎湃 OS HyperOS、全等深 120Hz LTPO 屏幕、CyberEngine 线性马达）** 进行软硬件协同调优。随时随地极速捕捉代码灵感、查阅算法配置，并享受 AI Copilot 掌心伴写。
-- **💻 桌面伴侣端（Powerhouse Desktop）**：基于 **React 19 + TypeScript + Vite 8 + Monaco Editor** 构建，深度贯彻 **Local-First（本地优先）** 架构。免去 Electron 庞大体积包袱，提供 0 黑框 Windows 原生独立浮窗，支持物理代码直通（Local Vault）与离线事务同步。
+- **💻 Web 端（Browser Workbench）**：基于 **React 19 + TypeScript + Vite 8 + Monaco Editor** 构建，深度贯彻 **Local-First（本地优先）** 架构。纯浏览器运行、零 Electron 套壳，`npm run dev` 起步即用，支持物理代码直通（Local Vault）与离线事务同步。
 - **☁️ 零中转安全漫游**：双端均采用标准 **Git 远程仓库（GitHub / GitLab / Gitee 等）** 作为资产云桥，全程由用户自主掌管 Personal Access Token (PAT)，绝无任何第三方中转服务器，隐私资产绝对安全。
 
 ---
@@ -64,13 +64,11 @@ graph LR
         G_Repo[("snippets/ 纯文本与元数据<br/>snippets_meta.json")]
     end
 
-    subgraph Desktop["💻 Web & Desktop 伴侣端 (React 19 + Vite 8)"]
-        D_Launcher["Windows 原生 0 黑框浮窗 (SnippetStudio.vbs)"]
+    subgraph Web["💻 Web 端 (React 19 + Vite 8)"]
         D_UI["HeroUI + Monaco Editor 工业级编辑器"]
         D_IDB[("IndexedDB Local-First 存储<br/>(事务型离线数据库)")]
         D_Queue["SyncQueueEngine (离线变更调度器)"]
         D_Vault["Local Vault (物理硬盘源码直通)"]
-        D_Launcher --> D_UI
         D_UI <--> D_IDB
         D_IDB <--> D_Queue
         D_IDB <--> D_Vault
@@ -82,16 +80,16 @@ graph LR
 
 ### 2. 双端全景能力矩阵
 
-| 核心维度 | 📱 Android 移动端 | 💻 Web & Desktop 桌面伴侣端 |
+| 核心维度 | 📱 Android 移动端 | 💻 Web 端 |
 | :--- | :--- | :--- |
 | **首要定位** | 掌心便携查阅、会议灵感记录、移动代码审查 | 大屏高密度管理、批量整理、工程源码直连落盘 |
-| **系统调优** | Xiaomi 17 HyperOS（120Hz LTPO、CyberEngine 触感） | Windows 原生 0 黑框浮窗（自适应物理 2K 居中、独立配置隔离） |
+| **运行形态** | 原生 APK（Min SDK 24） | 浏览器直开；可选浏览器自带 PWA 独立窗口 |
 | **编辑核心** | **Sora Editor** + TextMate 移动语法定义 | **Monaco Editor**（VS Code 同款工业级引擎） |
 | **存储体系** | **Room (SQLite)** 嵌入式数据库 + Flow 响应管道 | **IndexedDB** 事务存储（Local-First，突破 5MB 容量上限） |
 | **Git 云端同步** | 标准 REST API 增量拉取/推送，支持可视化冲突裁决 | Octokit 驱动，内置 SyncQueueEngine 离线队列与冲突分叉保护 |
 | **AI 智能伴写** | **AI Copilot**（DeepSeek/OpenAI/Kimi/通义千问，流式对话与 Diff） | 代码标签中心（TagPicker）、Prompt 一键复用与智能分类 |
-| **本地源码直通** | 外部分享接收（`ShareIntentParser`） | **Local Vault**（W3C File System Access API 物理硬盘实时镜像） |
-| **启动运行消耗** | 深度优化 GC 内存与帧率，支持 Android 7.0+ (Min SDK 24) | 无 Electron 庞大包袱，冷启动仅需 ~10MB 内存微核 |
+| **本地源码直通** | 外部分享接收（`ShareIntentParser`） | **Local Vault**（`npm run dev` 的 `/api/vault` 中间件，物理硬盘实时镜像） |
+| **启动运行消耗** | 深度优化 GC 内存与帧率，支持 Android 7.0+ (Min SDK 24) | 复用你已有的浏览器，项目侧零运行时、零后台常驻进程 |
 
 ---
 
@@ -121,15 +119,15 @@ graph LR
 
 ---
 
-## 💻 桌面伴侣端核心亮点 (Web & Desktop)
+## 💻 Web 端核心亮点
 
-> 💡 伴侣端源码位于 [`web/`](web/) 目录。详细的技术架构、运行机制与快捷键速查请参阅：👉 [web/README.md](file:///d:/code/SnippetStudio/web/README.md)
+> 💡 Web 端源码位于 [`web/`](web/) 目录，**只保留项目源码本身**，按需 `npm run dev` 手动启动。详细的技术架构、运行机制与快捷键速查请参阅：👉 [web/README.md](file:///d:/code/SnippetStudio/web/README.md)
 
-### 🖥️ 1. Windows 原生 0 黑框桌面浮窗
-- **无黑框秒开**：提供原生 `SnippetStudio.vbs` 脚本，彻底消除命令行黑框闪烁，双击即启动。
-- **独立 Chromium `--app` 模式**：调用 Microsoft Edge 或 Google Chrome 核心，以无地址栏、无多余标签页的原生独立窗体呈现。
-- **物理 2K 居中浮窗**：结合 4K 150% DPI 换算逻辑，自适应呈现 1720×980 黄金比例居中浮窗，支持最大化与全屏自由切换。
-- **环境安全隔离**：独立沙盒数据目录（`.desktop_profile`），绝不污染用户主浏览器的历史与配置。
+### 🌐 1. 纯浏览器工作台，零桌面套壳
+- **一条命令起动**：`npm run dev` 起本地服务（固定端口 `9527`），浏览器打开即用，用完 `Ctrl+C` 收工，不留后台常驻进程。
+- **零运行时包袱**：不使用 Electron / Tauri / 自建静态微核，也不创建独立浏览器沙盒目录，不污染日常浏览器的历史与配置。
+- **可选独立窗口**：需要无地址栏窗口时，用浏览器自带的「安装此站点为应用」（PWA）即可，配置由浏览器自己管理。
+- **依赖可随时重装**：`node_modules` 删掉重装即可，没有与系统绑定的快捷方式或开机自启残留。
 
 ### ⚡ 2. IndexedDB Local-First 本地优先架构
 - **彻底摆脱 5MB 瓶颈**：跨越传统 `localStorage` 容量上限与主线程阻塞，轻松承载数万条大型代码片段。
@@ -170,13 +168,12 @@ SnippetStudio/
 │   │   └── MainActivity.kt              # 单 Activity 挂载入口
 │   └── build.gradle.kts                 # 移动端构建配置
 │
-├── web/                                 # 💻 Web & Desktop 桌面伴侣端 (React 19 + TypeScript + Vite 8)
+├── web/                                 # 💻 Web 端 (React 19 + TypeScript + Vite 8)
 │   ├── src/                             # 前端核心源码 (components, hooks, services, types)
-│   ├── SnippetStudio.vbs                # Windows 0 黑框独立桌面启动脚本
-│   ├── run_desktop.bat                  # 桌面环境启动批处理
-│   ├── prepare_desktop_window.cjs       # 2K 物理居中浮窗视窗校准预处理脚本
+│   ├── scripts/                         # 本地开发辅助 (vault_service.cjs 提供 /api/vault)
+│   ├── public/                          # 静态资源与 PWA manifest
 │   ├── package.json                     # 前端工程依赖与命令配置
-│   └── README.md                        # 👉 桌面伴侣端专属架构文档 (详见 web/README.md)
+│   └── README.md                        # 👉 Web 端专属架构文档 (详见 web/README.md)
 │
 ├── docs/                                # 📦 APK 编译自动归档目录 (带精确时间戳，用于历史版本追溯)
 ├── .github/workflows/                   # ⚙️ CI/CD 自动化流水线
@@ -197,7 +194,7 @@ SnippetStudio/
 | **Retrofit 2 & OkHttp 3** | — | RESTful 网络客户端，支持 SSE 流式 AI 对话与 Git 通信 |
 | **Secrets Gradle Plugin** | — | 安全注入环境变量，防止 API 凭据泄露 |
 
-#### 💻 Web & Desktop 伴侣端技术栈
+#### 💻 Web 端技术栈
 | 组件 / 依赖 | 版本 / 规范 | 职责说明 |
 | :--- | :---: | :--- |
 | **React** | 19.2.8 | 现代组件化 UI 渲染框架 |
@@ -214,32 +211,26 @@ SnippetStudio/
 
 根据您的使用场景，选择最适合的体验通道：
 
-### 💻 通道一：Web & 桌面伴侣端（零门槛极速体验）
+### 💻 通道一：Web 端（零门槛极速体验）
 
-无需配置庞大的 Android SDK 或 Java 开发环境，仅需几秒即可体验！
+无需配置庞大的 Android SDK 或 Java 开发环境，装好 Node.js 即可。
 
-#### 1. Windows 原生桌面独立客户端（推荐）
-直接进入项目 `web/` 目录，双击执行：
-```
-web/SnippetStudio.vbs
-```
-- **特性**：无命令行黑框闪烁，自动呼出 1720×980 物理 2K 黄金比例居中浮窗，独立沙盒进程。
-
-#### 2. 浏览器本地开发运行
 确保您的设备已安装 [Node.js](https://nodejs.org/) (建议 Node 20+)：
 ```bash
-# 1. 进入 Web 伴侣端目录
+# 1. 进入 Web 端目录
 cd web
 
-# 2. 安装依赖
+# 2. 安装依赖（首次）
 npm install
 
 # 3. 启动开发服务器
 npm run dev
 ```
-启动后在浏览器中访问控制台输出的地址（如 `http://localhost:5173/`）。
+启动后在浏览器访问 `http://localhost:9527`。`Ctrl+C` 即停止，不留后台进程。
 
-#### 3. 静态生产构建与部署
+> **说明**：`npm run dev` 同时挂载 `/api/vault` 中间件，Local Vault（本地文件保险箱）只在此模式下可用。本目录不提供桌面启动器或快捷方式；需要无地址栏窗口请用浏览器自带的「安装为应用」（PWA）。
+
+#### 静态生产构建与部署
 ```bash
 cd web
 npm run build
