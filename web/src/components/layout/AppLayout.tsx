@@ -29,6 +29,7 @@ import SourceControlDrawer from '@/components/sourcecontrol/SourceControlDrawer'
 import SnippetDiffModal from '@/components/sourcecontrol/SnippetDiffModal';
 import { resizeWindowTo2K } from '@/utils/windowSize';
 import FileTreeView from './FileTreeView';
+import DeprecationBanner from './DeprecationBanner';
 
 export default function AppLayout() {
   const isAuthenticated = useAppStore((s) => s.isAuthenticated);
@@ -617,6 +618,9 @@ export default function AppLayout() {
 
       {/* ── 右侧主工作区 ── */}
       <main className={`flex flex-1 flex-col overflow-hidden ${isDraggingSidebar ? 'pointer-events-none' : ''}`}>
+        {/* Web 冻结横幅（M10）：只提示不改行为，关掉后写入 localStorage 不再出现 */}
+        <DeprecationBanner />
+
         {/* 顶部搜索与多态操作栏：采用深冷防眩光面板体系，严格保证单行不折行，支持桌面 WCO 视窗拖拽与按钮避让 */}
         <header className="crystal-panel sticky top-0 z-20 flex items-center justify-between border-b border-slate-200/80 px-6 py-2.5 dark:border-[#30363d] shrink-0 gap-4 window-drag-region wco-header-safe-padding">
           <div className="flex items-center gap-3 min-w-0 flex-1">
