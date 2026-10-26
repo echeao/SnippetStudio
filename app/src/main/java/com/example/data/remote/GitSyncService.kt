@@ -358,7 +358,8 @@ class GitSyncService {
     suspend fun pushSnippetToRepo(
         snippet: SnippetEntity,
         config: GitConfig,
-        syncMetaIndex: Boolean = true
+        syncMetaIndex: Boolean = true,
+        forceOverwrite: Boolean = false
     ): Result<SnippetEntity> {
         // 步骤 1：入参前置校验（Token 与 Owner 必填性）
         if (config.token.isBlank()) {
@@ -398,15 +399,15 @@ class GitSyncService {
                 val baseSha = snippet.baseSha
 
                 // 🌟 三方指纹防覆盖拦截网 (OCC 核心状态机)：
-                // 判定标准：
-                // 1. 若本地记录有 baseSha（即此前曾同步过）：
-                //    当远端已变动 (remoteSha != baseSha) 且本地也有新改动 (localSha != remoteSha)，
-                //    代表在两端各自独立发生了不同的提交，判定为【并发冲突】；
-                // 2. 若本地未记录 baseSha（新导入片段或从外部导入）：
-                //    若状态不是 SYNCED 且远端已有非空正文且指纹不一致，同样严禁覆盖！
-                val isConflict = remoteSha != null && (
-                    (baseSha != null && remoteSha != baseSha && localSha != remoteSha) ||
-                    (baseSha == null && snippet.gitSyncStatus != "SYNCED" && localSha != remoteSha && remoteContentDecoded.isNotBlank())
+                // 判定标准见 PushConflictPolicy：本地基准与远端已分叉且本地另有改动时判冲突；
+                // 用户显式裁决「保留本地」时携带 forceOverwrite，代表覆盖已获授权，不再拦截。
+                val isConflict = PushConflictPolicy.isConflict(
+                    remoteSha = remoteSha,
+                    baseSha = baseSha,
+                    localSha = localSha,
+                    localStatus = snippet.gitSyncStatus,
+                    remoteContentBlank = remoteContentDecoded.isBlank(),
+                    forceOverwrite = forceOverwrite
                 )
 
                 if (isConflict) {

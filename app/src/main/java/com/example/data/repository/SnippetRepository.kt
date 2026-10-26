@@ -557,17 +557,17 @@ class SnippetRepository(
         val resolved = snippet.copy(
             gitSyncStatus = "MODIFIED",
             conflictContent = null,
-            baseSha = null, // 清空基准指纹，允许强制覆盖远端
             updatedAt = System.currentTimeMillis()
         )
         snippetDao.updateSnippet(resolved)
 
-        // 触发推送覆盖
+        // 触发推送覆盖：显式携带强制覆盖意图，基准指纹保持原值（不再置空），
+        // 置空反而会命中「基准未知的脏推送」守卫而被拦截，导致冲突永不清算。
         val config = gitPreferences.gitConfigFlow.value
         val pushRes = if (config.targetType == GitTargetType.GITHUB_GIST) {
             gitSyncService.pushSnippetToGist(resolved, config)
         } else {
-            gitSyncService.pushSnippetToRepo(resolved, config)
+            gitSyncService.pushSnippetToRepo(resolved, config, forceOverwrite = true)
         }
 
         pushRes.onSuccess { updated ->
@@ -581,11 +581,14 @@ class SnippetRepository(
                 )
             )
         }.onFailure { err ->
+            val remoteSha = (err as? GitConflictException)?.conflictSnippet
+                ?.conflictContent?.let { SnippetEntity.computeGitBlobSha(it) }?.take(7)
             syncHistoryDao.insert(
                 SyncHistoryEntity(
                     action = "CONFLICT_RESOLVED",
                     status = "FAILED",
-                    message = "裁决推送失败: ${err.message}",
+                    message = "裁决推送失败: ${err.message}" +
+                        " [本地 ${resolved.currentLocalGitSha.take(7)} / 云端 ${remoteSha ?: "未知"}]",
                     syncedCount = 0
                 )
             )
@@ -1275,6 +1278,17 @@ class SnippetRepository(
                             if (localExisting != null) {
                                 recordLocalSnapshot(localExisting.id, localExisting.title, localExisting.content, "冲突保护本地快照")
                             }
+                            // 取证：三方指纹逐一记录，用于判定冲突究竟来自哪一侧的分叉
+                            syncHistoryDao.insert(
+                                SyncHistoryEntity(
+                                    action = "CONFLICT_DETECTED",
+                                    status = "CONFLICT",
+                                    message = "冲突「${toSave.title}」: 基准 ${toSave.baseSha?.take(7) ?: "无"} / " +
+                                        "本地 ${toSave.currentLocalGitSha.take(7)} / " +
+                                        "云端 ${toSave.conflictContent?.let { SnippetEntity.computeGitBlobSha(it).take(7) } ?: "无"}",
+                                    syncedCount = 0
+                                )
+                            )
                             val conflictInsertedId = snippetDao.insertSnippet(toSave)
                             val finalConflictId = if (toSave.id > 0) toSave.id else conflictInsertedId
                             conflictItemNames.add(toSave.title)
