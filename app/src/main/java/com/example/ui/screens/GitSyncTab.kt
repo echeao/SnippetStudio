@@ -2880,7 +2880,11 @@ private fun SyncInspectModalBottomSheet(
                                     contentPadding = PaddingValues(vertical = 4.dp)
                                 ) {
                                     if (pendingFilter != PendingFilterCategory.DELETED) {
-                                        items(displayedPendingSnippets, key = { it.id }) { snippet ->
+                                        items(
+                                            displayedPendingSnippets,
+                                            key = { it.id },
+                                            contentType = { "sync_snippet_item" }
+                                        ) { snippet ->
                                             SyncSnippetInspectItem(
                                                 snippet = snippet,
                                                 isDarkTheme = isDarkTheme,
@@ -2891,7 +2895,11 @@ private fun SyncInspectModalBottomSheet(
                                         }
                                     }
                                     if (showDeletions) {
-                                        items(pendingDeletionsList, key = { "del_$it" }) { tombstoneKey ->
+                                        items(
+                                            pendingDeletionsList,
+                                            key = { "del_$it" },
+                                            contentType = { "sync_deleted_item" }
+                                        ) { tombstoneKey ->
                                             SyncDeletedInspectItem(
                                                 tombstoneKey = tombstoneKey,
                                                 isDarkTheme = isDarkTheme
@@ -2955,7 +2963,11 @@ private fun SyncInspectModalBottomSheet(
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                     contentPadding = PaddingValues(vertical = 4.dp)
                                 ) {
-                                    items(syncedSnippets, key = { it.id }) { snippet ->
+                                    items(
+                                        syncedSnippets,
+                                        key = { it.id },
+                                        contentType = { "sync_snippet_item" }
+                                    ) { snippet ->
                                         SyncSnippetInspectItem(
                                             snippet = snippet,
                                             isDarkTheme = isDarkTheme,

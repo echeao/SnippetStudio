@@ -9,6 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.activity.viewModels
@@ -58,6 +59,10 @@ class MainActivity : ComponentActivity() {
   private val viewModel: SnippetViewModel by viewModels()
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    // 🌟 系统 SplashScreen 接管冷启动第一帧：必须在 super.onCreate 之前安装，
+    //    首帧组合完成后由 postSplashScreenTheme 无缝切换至正式主题
+    installSplashScreen()
+
     super.onCreate(savedInstanceState)
     
     // 开启现代 Android Edge-to-Edge 全面屏无边界视窗沉浸

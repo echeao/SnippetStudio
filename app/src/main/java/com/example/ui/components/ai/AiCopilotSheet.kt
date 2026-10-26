@@ -965,7 +965,11 @@ private fun AiCopilotSheetContent(
                         }
                     }
 
-                    items(chatMessages, key = { it.id }) { message ->
+                    items(
+                        chatMessages,
+                        key = { it.id },
+                        contentType = { if (it is AiMessage.User) "ai_message_user" else "ai_message_assistant" }
+                    ) { message ->
                         when (message) {
                             is AiMessage.User -> {
                                 // 用户消息：靠右排列

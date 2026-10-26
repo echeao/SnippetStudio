@@ -141,6 +141,8 @@ dependencies {
   implementation(platform(libs.firebase.bom))
   // 🌟 Baseline Profile 运行时安装器：保证云端/手动 profile 能在本机安装生效
   implementation(libs.androidx.profileinstaller)
+  // 🌟 系统 SplashScreen API：由系统接管冷启动第一帧，消除 Compose 应用启动白屏断崖感
+  implementation(libs.androidx.core.splashscreen)
   // 🌟 Baseline Profile 生产模块（手持小米 17 连接后执行 :app:generateReleaseBaselineProfile）
   baselineProfile(project(":baselineprofile"))
   // implementation(libs.accompanist.permissions)

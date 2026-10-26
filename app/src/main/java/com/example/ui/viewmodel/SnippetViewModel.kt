@@ -413,7 +413,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         )
     }.distinctUntilChanged().stateIn(
         scope = viewModelScope,
-        started = SharingStarted.Eagerly,
+        // 🌟 WhileSubscribed(5000)：按订阅驱动启动，杜绝无消费者时空转的 combine 链（首帧延迟 5s 保留态）
+        started = SharingStarted.WhileSubscribed(5000),
         initialValue = PreferencesState()
     )
 
@@ -422,7 +423,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         .distinctUntilChanged()
         .stateIn(
             scope = viewModelScope,
-            started = SharingStarted.Eagerly,
+            started = SharingStarted.WhileSubscribed(5000),
             initialValue = AppColorTheme.NEON_GEEK
         )
 
@@ -483,7 +484,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         )
     }.distinctUntilChanged().stateIn(
         scope = viewModelScope,
-        started = SharingStarted.Eagerly,
+        started = SharingStarted.WhileSubscribed(5000),
         initialValue = ModalState()
     )
 
@@ -505,7 +506,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         )
     }.distinctUntilChanged().stateIn(
         scope = viewModelScope,
-        started = SharingStarted.Eagerly,
+        started = SharingStarted.WhileSubscribed(5000),
         initialValue = FolderNavState()
     )
 
@@ -540,7 +541,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         )
     }.distinctUntilChanged().stateIn(
         scope = viewModelScope,
-        started = SharingStarted.Eagerly,
+        started = SharingStarted.WhileSubscribed(5000),
         initialValue = SyncOperationState()
     )
 

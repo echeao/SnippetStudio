@@ -1024,7 +1024,11 @@ fun FilesTab(
             if (uiState.galleryCurrentPath == null) {
                 // 顶层画廊大卡片网格（2列自适应排布）
                 if (folderChunks.isNotEmpty()) {
-                    items(folderChunks, key = { chunk -> "gallery_chunk_${chunk.joinToString()}" }) { chunk ->
+                    items(
+                        folderChunks,
+                        key = { chunk -> "gallery_chunk_${chunk.joinToString()}" },
+                        contentType = { "gallery_folder_chunk" }
+                    ) { chunk ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)

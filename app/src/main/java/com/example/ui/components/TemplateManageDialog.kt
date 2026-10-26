@@ -542,7 +542,8 @@ private fun TemplateListView(
         ) {
             items(
                 items = templates,
-                key = { it.id }
+                key = { it.id },
+                contentType = { "template_manage_row" }
             ) { template ->
                 TemplateItemRow(
                     template = template,

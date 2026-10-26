@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 系统启动屏背景（暗夜模式）：完全贴合 PureOledBlack (#000000)，OLED 像素全关断 -->
+    <color name="splash_background">#000000</color>
+</resources>

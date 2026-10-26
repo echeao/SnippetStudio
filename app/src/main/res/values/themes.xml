@@ -7,4 +7,16 @@
         <!-- 保护应用内置 TokyoNight, Monokai, OneDark 等专业语法主题，防止系统强行反色 -->
         <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
     </style>
+
+    <!-- ============================================================================
+         系统 SplashScreen 启动主题 (Theme.MyApplication.Splash)
+         1. 由系统接管冷启动第一帧：抹平 Compose 应用与 HyperOS 原生应用之间的启动视觉断层；
+         2. 动画图标自动继承应用启动器图标 (ic_launcher)，无需额外资源；
+         3. postSplashScreenTheme 在首帧渲染完成后无缝切换回正式暗夜/明亮主题。
+         ============================================================================ -->
+    <style name="Theme.MyApplication.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
+        <item name="windowSplashScreenAnimationDuration">300</item>
+        <item name="postSplashScreenTheme">@style/Theme.MyApplication</item>
+    </style>
 </resources>
