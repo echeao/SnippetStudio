@@ -75,6 +75,28 @@ class GitConflictException(
 ) : Exception(message)
 
 /**
+ * 元数据索引读取结果的三态表达。
+ * 必须区分「文件不存在」与「读取/解析失败」，否则一次网络抖动或格式异常就会让后续写入清空其他端的元数据。
+ */
+sealed interface MetaIndexFetch {
+    data class Found(val index: SnippetStudioMetaIndex, val sha: String) : MetaIndexFetch
+    data object NotFound : MetaIndexFetch
+    data class Failed(val cause: Exception) : MetaIndexFetch
+}
+
+/**
+ * 仓库拉取的完整结果，携带元数据可用性与远端列表完整性，
+ * 供上层决定是否执行删除对账与元数据回写。
+ */
+data class RepoPullOutcome(
+    val snippets: List<SnippetEntity>,
+    val metaIndex: SnippetStudioMetaIndex?,
+    val metaAvailable: Boolean,
+    val listedPaths: Set<String>,
+    val listingComplete: Boolean
+)
+
+/**
  * GitHub 双向同步服务核心驱动类
  */
 class GitSyncService {
@@ -109,20 +131,31 @@ class GitSyncService {
         owner: String,
         repo: String,
         branch: String
-    ): Pair<SnippetStudioMetaIndex?, String?> {
+    ): MetaIndexFetch {
         return try {
             val resp = api.getRepoFile(authHeader, owner, repo, ".snippet-studio.json", branch)
-            if (resp.isSuccessful && resp.body() != null) {
+            if (resp.code() == 404) {
+                MetaIndexFetch.NotFound
+            } else if (resp.isSuccessful && resp.body() != null) {
                 val body = resp.body()!!
                 val raw = body.content?.replace("\n", "")?.replace("\r", "") ?: ""
-                val json = String(Base64.decode(raw, Base64.DEFAULT), Charsets.UTF_8)
-                val parsed = metaIndexAdapter.fromJson(json)
-                Pair(parsed, body.sha)
+                if (raw.isBlank()) {
+                    MetaIndexFetch.Failed(Exception("元数据索引正文为空"))
+                } else {
+                    val json = String(Base64.decode(raw, Base64.DEFAULT), Charsets.UTF_8)
+                    val parsed = metaIndexAdapter.fromJson(json)
+                    val sha = body.sha
+                    if (parsed != null && sha != null) {
+                        MetaIndexFetch.Found(parsed, sha)
+                    } else {
+                        MetaIndexFetch.Failed(Exception("元数据索引解析结果为空"))
+                    }
+                }
             } else {
-                Pair(null, null)
+                MetaIndexFetch.Failed(Exception("读取元数据索引失败: HTTP ${resp.code()}"))
             }
         } catch (e: Exception) {
-            Pair(null, null)
+            MetaIndexFetch.Failed(e)
         }
     }
 
@@ -168,23 +201,33 @@ class GitSyncService {
         branch: String,
         patchAction: (SnippetStudioMetaIndex) -> SnippetStudioMetaIndex
     ): Result<Boolean> {
+        var lastError: Exception? = null
         for (attempt in 1..3) {
-            try {
-                val (currentMeta, sha) = fetchMetaIndex(authHeader, owner, repo, branch)
-                val base = currentMeta ?: SnippetStudioMetaIndex()
-                val updated = patchAction(base)
-                val saveRes = saveMetaIndex(authHeader, owner, repo, branch, updated, sha)
-                if (saveRes.isSuccess) {
-                    return Result.success(true)
+            when (val fetched = fetchMetaIndex(authHeader, owner, repo, branch)) {
+                is MetaIndexFetch.Failed -> {
+                    // 读取失败时直接中止：拿空索引覆盖远端会清空其他设备写入的条目。
+                    return Result.failure(fetched.cause)
                 }
-                // 若失败且可能为并发写入，退避重试
-                kotlinx.coroutines.delay(120L * attempt)
-            } catch (e: Exception) {
-                if (attempt == 3) return Result.failure(e)
-                kotlinx.coroutines.delay(120L * attempt)
+                is MetaIndexFetch.NotFound -> {
+                    val updated = patchAction(SnippetStudioMetaIndex())
+                    val saveRes = saveMetaIndex(authHeader, owner, repo, branch, updated, null)
+                    if (saveRes.isSuccess) return Result.success(true)
+                    lastError = saveRes.exceptionOrNull() as? Exception
+                        ?: Exception("保存元数据索引失败")
+                }
+                is MetaIndexFetch.Found -> {
+                    val updated = patchAction(fetched.index)
+                    // 补丁没有产生任何变化时不浪费一次写请求。
+                    if (updated == fetched.index) return Result.success(true)
+                    val saveRes = saveMetaIndex(authHeader, owner, repo, branch, updated, fetched.sha)
+                    if (saveRes.isSuccess) return Result.success(true)
+                    lastError = saveRes.exceptionOrNull() as? Exception
+                        ?: Exception("保存元数据索引失败")
+                }
             }
+            kotlinx.coroutines.delay(120L * attempt)
         }
-        return Result.success(false)
+        return Result.failure(lastError ?: Exception("元数据索引写入失败"))
     }
 
     private fun formatAuthHeader(token: String): String {
@@ -314,7 +357,8 @@ class GitSyncService {
 
     suspend fun pushSnippetToRepo(
         snippet: SnippetEntity,
-        config: GitConfig
+        config: GitConfig,
+        syncMetaIndex: Boolean = true
     ): Result<SnippetEntity> {
         // 步骤 1：入参前置校验（Token 与 Owner 必填性）
         if (config.token.isBlank()) {
@@ -327,10 +371,9 @@ class GitSyncService {
 
         return try {
             val authHeader = formatAuthHeader(config.token)
-            val newFileName = snippet.safeGitFileName
-            // 步骤 2：多层相对目录计算 - 支持子文件夹如 "algorithms/quicksort.py"
-            val newFilePath = snippet.safeGitFilePath // 动态计算含文件夹的完整远端路径，如 "snippets/algorithms/quicksort.py"
-            val newRelativePath = snippet.currentGitRelativePath // 包含相对目录与安全文件名的精准路径，如 "algorithms/quicksort.py"
+            val newFilePath = SyncTagPolicy.resolvePushFilePath(snippet)
+            val newRelativePath = newFilePath.removePrefix("snippets/")
+            val newFileName = newRelativePath.substringAfterLast('/')
             val oldGitRecorded = snippet.gitFileName
 
             // 步骤 3：计算旧文件的远端绝对映射路径（用于后续判定是否发生了重命名或跨目录移动）
@@ -437,7 +480,8 @@ class GitSyncService {
             )
 
             // 步骤 10：协同增量写回 .snippet-studio.json 元数据索引（支持单条同步时跨端星标与标签同频）
-            try {
+            // 全量同步场景由批次末尾统一提交，避免逐条 GET/PUT 触发 GitHub 限流。
+            if (syncMetaIndex) try {
                 updateMetaIndexPatch(authHeader, owner, config.repoName, config.branch) { current ->
                     val map = current.snippets.toMutableMap()
                     if (isPathChanged && !oldFilePath.isNullOrBlank()) {
@@ -446,7 +490,7 @@ class GitSyncService {
                     }
                     map[newFilePath] = SnippetStudioMetaItem(
                         starred = updated.isStarred,
-                        tags = updated.tags,
+                        tags = SyncTagPolicy.sanitizeTags(updated.tags, updated.category),
                         createdAt = updated.createdAt,
                         updatedAt = updated.updatedAt
                     )
@@ -485,17 +529,17 @@ class GitSyncService {
             while (true) {
                 val response = api.getGists(authHeader, page = currentPage, perPage = perPage)
                 if (!response.isSuccessful || response.body() == null) {
-                    if (currentPage == 1) {
-                        return Result.failure(Exception("获取远程 Gist 失败: HTTP ${response.code()}"))
-                    }
-                    break
+                    // 任意一页失败都不能当作「剩余 Gist 已被删除」，否则会触发本地误删。
+                    return Result.failure(Exception("获取远程 Gist 失败: HTTP ${response.code()}"))
                 }
                 val pageList = response.body()!!
                 if (pageList.isEmpty()) break
                 remoteGists.addAll(pageList)
                 if (pageList.size < perPage) break
                 currentPage++
-                if (currentPage > 20) break // 安全上限（最大拉取 1000 个 Gist），防止死循环
+                if (currentPage > 20) {
+                    return Result.failure(Exception("Gist 数量超过安全上限，已中止同步以保护本地数据"))
+                }
             }
 
             val pulledSnippets = mutableListOf<SnippetEntity>()
@@ -551,6 +595,15 @@ class GitSyncService {
     /**
      * 递归遍历获取 GitHub 仓库指定路径下的所有代码文件及相对文件夹归属
      */
+    private data class RepoListing(
+        val files: List<Pair<RepoContentResponse, String>>,
+        val complete: Boolean
+    )
+
+    /**
+     * 递归遍历获取 GitHub 仓库指定路径下的所有代码文件及相对文件夹归属。
+     * 返回完整性标记：任何一层目录读取异常或触及 API 上限都不能被当作「远端文件已全部删除」。
+     */
     private suspend fun fetchRepoFilesRecursive(
         authHeader: String,
         owner: String,
@@ -559,28 +612,35 @@ class GitSyncService {
         branch: String,
         currentDepth: Int = 0,
         maxDepth: Int = 4
-    ): List<Pair<RepoContentResponse, String>> {
-        // 步骤 1：深度防护熔断器 - 限制最大下钻 4 层，防止复杂仓库遭遇软连接循环引用导致爆栈
-        if (currentDepth > maxDepth) return emptyList()
-        // 步骤 2：调用 GitHub GET /repos/{owner}/{repo}/contents/{path} 获取当前目录文件元数据列表
+    ): RepoListing {
+        if (currentDepth > maxDepth) {
+            return RepoListing(emptyList(), complete = false)
+        }
         val response = api.getRepoDirectoryContents(authHeader, owner, repo, path, branch)
-        if (!response.isSuccessful || response.body() == null) return emptyList()
+        if (response.code() == 404) {
+            // 根目录不存在代表仓库尚未初始化 snippets/，属于合法的空状态；
+            // 子目录在遍历途中消失则视为不完整，禁止据此执行删除对账。
+            return RepoListing(emptyList(), complete = currentDepth == 0)
+        }
+        if (!response.isSuccessful || response.body() == null) {
+            throw Exception("读取远端目录失败: HTTP ${response.code()} ${response.message()}")
+        }
 
         val items = response.body()!!
+        // GitHub Contents API 单目录最多返回 1000 条，达到上限意味着列表可能被截断。
+        var complete = items.size < 1000
         val filePairs = mutableListOf<Pair<RepoContentResponse, String>>()
 
-        // 步骤 3：遍历当前目录节点，区分文件与子目录
         for (item in items) {
             val itemName = item.name ?: continue
             val itemPath = item.path ?: "$path/$itemName"
             if (item.type == "dir") {
-                // 步骤 3A：如果是目录节点，递归深入下一层级拉取
-                val subFiles = fetchRepoFilesRecursive(authHeader, owner, repo, itemPath, branch, currentDepth + 1, maxDepth)
-                filePairs.addAll(subFiles)
+                val subListing = fetchRepoFilesRecursive(
+                    authHeader, owner, repo, itemPath, branch, currentDepth + 1, maxDepth
+                )
+                if (!subListing.complete) complete = false
+                filePairs.addAll(subListing.files)
             } else {
-                // 步骤 3B：如果是文件节点，剥离 "snippets/" 根前缀，精准计算所属相对子目录路径
-                // 例如: "snippets/algorithms/quicksort.py" -> 子文件夹归属为 "algorithms"
-                // 例如: "snippets/quicksort.py" -> 子文件夹归属为 "" (根目录)
                 val cleanPath = itemPath.removePrefix("snippets/").removePrefix("snippets")
                 val folder = if (cleanPath.contains('/')) {
                     cleanPath.substringBeforeLast('/').trim('/')
@@ -590,7 +650,7 @@ class GitSyncService {
                 filePairs.add(Pair(item, folder))
             }
         }
-        return filePairs
+        return RepoListing(filePairs, complete)
     }
 
     /**
@@ -599,7 +659,7 @@ class GitSyncService {
     suspend fun pullRemoteRepoSnippets(
         config: GitConfig,
         existingSnippets: List<SnippetEntity>
-    ): Result<List<SnippetEntity>> {
+    ): Result<RepoPullOutcome> {
         if (config.token.isBlank()) {
             return Result.failure(Exception("请先在设置中配置 GitHub Token"))
         }
@@ -611,10 +671,13 @@ class GitSyncService {
         return try {
             val authHeader = formatAuthHeader(config.token)
             // 步骤 0：先尝试拉取仓库根目录的 .snippet-studio.json 元数据索引，打通跨端星标与标签
-            val (remoteMeta, _) = fetchMetaIndex(authHeader, owner, config.repoName, config.branch)
+            val metaFetch = fetchMetaIndex(authHeader, owner, config.repoName, config.branch)
+            val remoteMeta = (metaFetch as? MetaIndexFetch.Found)?.index
+            val metaAvailable = metaFetch !is MetaIndexFetch.Failed
 
             // 步骤 1：递归扫描 GitHub 仓库 snippets/ 及其各级子目录，返回全量文件元数据与相对路径对
-            val filePairs = fetchRepoFilesRecursive(authHeader, owner, config.repoName, "snippets", config.branch)
+            val listing = fetchRepoFilesRecursive(authHeader, owner, config.repoName, "snippets", config.branch)
+            val filePairs = listing.files
             val pulledSnippets = mutableListOf<SnippetEntity>()
 
             // 建立远端物理路径索引集合（用于反向比对本地实体的原路径是否在远端已消失）
@@ -657,7 +720,7 @@ class GitSyncService {
                 if (existing == null) {
                     existing = existingSnippets.firstOrNull { local ->
                         if (matchedLocalIds.contains(local.id)) return@firstOrNull false
-                        val oldRemotePath = local.safeGitFilePath
+                        val oldRemotePath = SyncTagPolicy.metaKey(local) ?: local.safeGitFilePath
                         val isOldPathGone = !remotePathSet.contains(oldRemotePath)
                         val isSameFileName = local.safeGitFileName.equals(fileName, ignoreCase = true) ||
                                               local.gitFileName?.substringAfterLast('/')?.equals(fileName, ignoreCase = true) == true
@@ -670,7 +733,7 @@ class GitSyncService {
                 if (existing == null && !remoteItemSha.isNullOrBlank()) {
                     val candidatePool = existingSnippets.filter { local ->
                         if (matchedLocalIds.contains(local.id)) return@filter false
-                        val oldRemotePath = local.safeGitFilePath
+                        val oldRemotePath = SyncTagPolicy.metaKey(local) ?: local.safeGitFilePath
                         val isOldPathGone = !remotePathSet.contains(oldRemotePath)
                         val isSameLang = CodeLanguage.fromDisplayName(local.category) == detectedLang
                         val isSynced = local.gitSyncStatus == "SYNCED"
@@ -722,7 +785,7 @@ class GitSyncService {
 
                 if (existing == null) {
                     // 分支 A：本地无此条目 -> 纯新增拉取，直接吸收远端内容并置为 SYNCED
-                    finalContent = remoteContent.ifBlank { "// Empty Repo file content" }
+                    finalContent = remoteContent
                     finalSyncStatus = "SYNCED"
                     finalConflictContent = null
                     finalBaseSha = actualRemoteSha
@@ -753,7 +816,7 @@ class GitSyncService {
                         finalBaseSha = baseSha ?: actualRemoteSha
                     } else {
                         // 分支 B3：本地未修改 (未产生脏数据) -> 安全吸收远端更新
-                        finalContent = remoteContent.ifBlank { "// Empty Repo file content" }
+                        finalContent = remoteContent
                         finalSyncStatus = "SYNCED"
                         finalConflictContent = null
                         finalBaseSha = actualRemoteSha
@@ -761,14 +824,27 @@ class GitSyncService {
                 }
 
                 // 步骤 2.5：融合 .snippet-studio.json 中的元数据（星标与标签互通）
-                val metaItem = remoteMeta?.snippets?.get(fullPath)
-                    ?: remoteMeta?.snippets?.get(fullPath.removePrefix("snippets/"))
-                val isStarred = metaItem?.starred ?: existing?.isStarred ?: false
-                val tags = metaItem?.tags?.ifBlank { null }
-                    ?: existing?.tags?.ifBlank { null }
-                    ?: ""
-                val createdAt = metaItem?.createdAt ?: existing?.createdAt ?: System.currentTimeMillis()
-                val updatedAt = metaItem?.updatedAt ?: existing?.updatedAt ?: System.currentTimeMillis()
+                val metaLookupKeys = listOfNotNull(
+                    fullPath,
+                    fullPath.removePrefix("snippets/"),
+                    existing?.let { SyncTagPolicy.metaKey(it) }
+                ).distinct()
+                val metaItem = if (metaAvailable) {
+                    metaLookupKeys.firstNotNullOfOrNull { remoteMeta?.snippets?.get(it) }
+                } else null
+                val isStarred = if (metaAvailable && metaItem != null) {
+                    metaItem.starred
+                } else {
+                    existing?.isStarred ?: false
+                }
+                val tags = SyncTagPolicy.resolveTags(metaItem, existing?.tags, detectedLang.displayName)
+                val createdAt = existing?.createdAt
+                    ?: metaItem?.createdAt?.takeIf { it > 0 }
+                    ?: System.currentTimeMillis()
+                val updatedAt = maxOf(
+                    existing?.updatedAt ?: 0L,
+                    metaItem?.updatedAt?.takeIf { it > 0 } ?: 0L
+                ).takeIf { it > 0 } ?: System.currentTimeMillis()
 
                 // 步骤 2.6：组装融合实体，继承本地物理磁盘 SAF 属性，并强制刷新目标文件夹归属
                 val snippet = SnippetEntity(
@@ -799,7 +875,15 @@ class GitSyncService {
                 )
                 pulledSnippets.add(snippet)
             }
-            Result.success(pulledSnippets)
+            Result.success(
+                RepoPullOutcome(
+                    snippets = pulledSnippets,
+                    metaIndex = remoteMeta,
+                    metaAvailable = metaAvailable,
+                    listedPaths = remotePathSet,
+                    listingComplete = listing.complete
+                )
+            )
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -882,33 +966,27 @@ class GitSyncService {
      */
     suspend fun batchUpdateMetaIndex(
         config: GitConfig,
-        activeSnippets: List<SnippetEntity>,
-        deletedPaths: Set<String> = emptySet()
+        changedSnippets: List<SnippetEntity>,
+        deletedPaths: Set<String> = emptySet(),
+        livePaths: Set<String>? = null
     ): Result<Boolean> {
         if (config.token.isBlank() || config.targetType == GitTargetType.GITHUB_GIST) {
             return Result.success(false)
+        }
+        if (changedSnippets.isEmpty() && deletedPaths.isEmpty() && livePaths == null) {
+            return Result.success(true)
         }
         val owner = if (config.repoOwner.isNotBlank()) config.repoOwner else config.username
         if (owner.isBlank()) return Result.success(false)
         val authHeader = formatAuthHeader(config.token)
 
         return updateMetaIndexPatch(authHeader, owner, config.repoName, config.branch) { current ->
-            val map = current.snippets.toMutableMap()
-            for (del in deletedPaths) {
-                val p = if (del.startsWith("snippets/")) del else "snippets/$del"
-                map.remove(p)
-                map.remove(p.removePrefix("snippets/"))
-            }
-            for (snip in activeSnippets) {
-                val fullPath = snip.safeGitFilePath
-                map[fullPath] = SnippetStudioMetaItem(
-                    starred = snip.isStarred,
-                    tags = snip.tags,
-                    createdAt = snip.createdAt,
-                    updatedAt = snip.updatedAt
-                )
-            }
-            current.copy(snippets = map)
+            MetaIndexPatch.apply(
+                base = current,
+                changedSnippets = changedSnippets,
+                deletedPaths = deletedPaths,
+                livePaths = livePaths
+            )
         }
     }
 
@@ -944,7 +1022,8 @@ class GitSyncService {
                 val owner = if (config.repoOwner.isNotBlank()) config.repoOwner else config.username
                 if (owner.isBlank()) return Result.success(false)
 
-                val filePath = "snippets/${snippet.safeGitFileName}"
+                val filePath = SyncTagPolicy.metaKey(snippet)
+                    ?: "snippets/${snippet.safeGitFileName}"
                 val getResp = api.getRepoFile(authHeader, owner, config.repoName, filePath, config.branch)
                 val sha = getResp.body()?.sha
                 if (!sha.isNullOrBlank()) {

@@ -34,11 +34,19 @@ type StatusListener = (status: SyncEngineStatus, pendingCount: number) => void;
 type ConflictListener = (event: ConflictEvent) => void;
 
 export const STORAGE_KEY_SYNC_MODE = 'snippet-studio-sync-mode';
+const STORAGE_KEY_META_DIRTY = 'snippet-studio-meta-index-dirty';
 
 class SyncQueueEngine {
   private currentStatus: SyncEngineStatus = 'idle';
   private debounceTimer: number | null = null;
   private isProcessing = false;
+  private metaIndexDirty: boolean = (() => {
+    try {
+      return typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEY_META_DIRTY) === '1';
+    } catch {
+      return false;
+    }
+  })();
   private statusListeners: Set<StatusListener> = new Set();
   private conflictListeners: Set<ConflictListener> = new Set();
 
@@ -346,6 +354,7 @@ class SyncQueueEngine {
     this.updateStatus('syncing');
 
     let hasFatalOfflineError = false;
+    let pushedAnyTask = false;
 
     try {
       for (const task of tasks) {
@@ -389,6 +398,7 @@ class SyncQueueEngine {
           }
 
           // 本条任务执行成功，从 IndexedDB 安全移除，并自愈清理同路径历史残留任务
+          pushedAnyTask = true;
           await deleteMutationFromDB(task.id);
           await deleteMutationsByPath(task.path);
         } catch (taskError: unknown) {
@@ -431,8 +441,9 @@ class SyncQueueEngine {
         }
       }
 
-      // 仅在未严重断网时尝试自动刷新元数据索引
-      if (!hasFatalOfflineError) {
+      // 元数据索引仅在未严重断网时刷新；本轮有实际推送或上一轮遗留脏标记才写入，
+      // 写失败必须保留脏标记，交由下次 drain 重试，否则标签/星标变更会被静默丢弃。
+      if (!hasFatalOfflineError && (pushedAnyTask || this.metaIndexDirty)) {
         const metaIndex = this.getMetaIndex ? this.getMetaIndex() : null;
         if (metaIndex) {
           try {
@@ -440,8 +451,10 @@ class SyncQueueEngine {
             if (newCommitSha && this.onCommitPushed) {
               this.onCommitPushed(newCommitSha);
             }
+            this.setMetaIndexDirty(false);
           } catch (metaErr) {
-            console.warn('[SyncEngine] 元数据索引同步稍后重试:', metaErr);
+            this.setMetaIndexDirty(true);
+            console.warn('[SyncEngine] 元数据索引写入失败，已标记待重试:', metaErr);
           }
         }
       }
@@ -501,6 +514,15 @@ class SyncQueueEngine {
         console.error('[SyncEngine] 广播冲突事件异常:', err);
       }
     }
+  }
+
+  private setMetaIndexDirty(dirty: boolean): void {
+    this.metaIndexDirty = dirty;
+    try {
+      if (typeof localStorage === 'undefined') return;
+      if (dirty) localStorage.setItem(STORAGE_KEY_META_DIRTY, '1');
+      else localStorage.removeItem(STORAGE_KEY_META_DIRTY);
+    } catch {}
   }
 
   private updateStatus(newStatus: SyncEngineStatus): void {

@@ -268,11 +268,12 @@ data class SnippetStudioMetaIndex(
 @JsonClass(generateAdapter = true)
 data class SnippetStudioMetaItem(
     val starred: Boolean = false,
-    val tags: String = "",
+    /** null 表示字段缺失（未知）；空串表示用户显式清空了标签 */
+    val tags: String? = null,
     @param:Json(name = "createdAt")
-    val createdAt: Long = System.currentTimeMillis(),
+    val createdAt: Long = 0L,
     @param:Json(name = "updatedAt")
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = 0L
 )
 
 /**

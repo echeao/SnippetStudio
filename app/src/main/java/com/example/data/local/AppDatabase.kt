@@ -37,7 +37,7 @@ import kotlinx.coroutines.launch
  */
 @Database(
     entities = [SnippetEntity::class, SyncHistoryEntity::class, SnippetTemplateEntity::class, SnippetSnapshotEntity::class],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -113,6 +113,25 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         /**
+         * 数据库版本 6 -> 7 升级迁移脚本：
+         * 清理旧版同步逻辑隐式注入的自动标签（Git,Repo,<语言> / Git,Gist,<语言>）。
+         * 仅做整串精确匹配，且只处理已同步、有远端路径的记录，避免误伤用户自定义标签。
+         */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    UPDATE snippets SET tags = ''
+                    WHERE git_sync_status = 'SYNCED'
+                      AND git_file_name IS NOT NULL
+                      AND (tags = 'Git,Repo,' || category
+                        OR tags = 'Git,Gist,' || category)
+                    """.trimIndent()
+                )
+            }
+        }
+
+        /**
          * 获取全局唯一的 AppDatabase 单例实例
          *
          * @param context Android 上下文对象（内部会自动转为 applicationContext 防内存泄漏）
@@ -126,7 +145,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "snippet_studio_database"
                 )
-                .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .addCallback(AppDatabaseCallback(scope))
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()

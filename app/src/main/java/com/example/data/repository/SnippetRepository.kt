@@ -21,7 +21,9 @@ import com.example.data.model.SnippetEntity
 import com.example.data.model.SnippetTemplateEntity
 import com.example.data.model.SyncHistoryEntity
 import com.example.data.remote.GitSyncService
+import com.example.data.remote.RepoPullOutcome
 import com.example.data.remote.SyncResult
+import com.example.data.remote.SyncTagPolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -1193,13 +1195,27 @@ class SnippetRepository(
                 var pulledCount = 0
                 val pulledItemNames = mutableListOf<String>()
                 val conflictItemNames = mutableListOf<String>()
-                val pullRes = if (config.targetType == GitTargetType.GITHUB_GIST) {
+                var repoPullOutcome: RepoPullOutcome? = null
+                val pullRes: Result<List<SnippetEntity>> = if (config.targetType == GitTargetType.GITHUB_GIST) {
                     gitSyncService.pullRemoteGists(config, initialLocalList)
                 } else {
-                    gitSyncService.pullRemoteRepoSnippets(config, initialLocalList)
+                    gitSyncService.pullRemoteRepoSnippets(config, initialLocalList).map { outcome ->
+                        repoPullOutcome = outcome
+                        outcome.snippets
+                    }
                 }
 
-                pullRes.onSuccess { remoteList ->
+                // 🛡️ 拉取失败必须中止本次同步：否则后续推送会把本地旧数据覆盖到云端，
+                // 删除对账也可能把「未成功列出」误判为「远端已删除」。
+                val remoteList = pullRes.getOrElse { err ->
+                    val msg = "拉取远端变更失败，已中止同步以保护本地数据: ${err.message ?: "网络异常"}"
+                    syncHistoryDao.insert(
+                        SyncHistoryEntity(action = "SYNC_ALL", status = "FAILED", message = msg)
+                    )
+                    return@withLock SyncResult.Error(msg)
+                }
+
+                run {
                     // 1. 建立远端资产相对路径与 Gist 标识哈希索引集
                     val isRepoTarget = config.targetType != GitTargetType.GITHUB_GIST
                     val remoteRelativePaths = HashSet<String>()
@@ -1218,6 +1234,14 @@ class SnippetRepository(
                         remoteRelativePaths.add("snippets/${safeRel.lowercase()}")
                         remote.gitGistId?.let { remoteGistIds.add(it) }
                     }
+                    repoPullOutcome?.listedPaths?.forEach { path ->
+                        remoteRelativePaths.add(path)
+                        remoteRelativePaths.add(path.lowercase())
+                        remoteRelativePaths.add(path.removePrefix("snippets/"))
+                        remoteRelativePaths.add(path.removePrefix("snippets/").lowercase())
+                    }
+                    // 只有远端列表被确认完整时才允许执行删除对账。
+                    val allowRemoteDeletion = repoPullOutcome?.listingComplete ?: true
 
                     // 追踪在拉取合流阶段已被消费（更新/继承/迁移）的本地实体 ID，防止被后续自愈删除误伤
                     val consumedLocalIds = mutableSetOf<Long>()
@@ -1337,7 +1361,8 @@ class SnippetRepository(
 
                     // 🌟 3. 远端删除协同同步 (Remote Deletion Reconciliation)
                     // 彻底终结幽灵复活倒灌：对于在远端已被删除且本地未做修改 (SYNCED) 的记录，执行本地安全清除
-                    for (local in initialLocalList) {
+                    // 列表不完整时绝对不执行清除，防止一次 403/截断把本地资产全部误删。
+                    if (allowRemoteDeletion) for (local in initialLocalList) {
                         if (consumedLocalIds.contains(local.id)) continue
                         if (local.gitSyncStatus == "SYNCED") {
                             val existsOnRemote = if (isRepoTarget) {
@@ -1380,7 +1405,8 @@ class SnippetRepository(
                     val pushRes = if (config.targetType == GitTargetType.GITHUB_GIST) {
                         gitSyncService.pushSnippetToGist(snippet, config)
                     } else {
-                        gitSyncService.pushSnippetToRepo(snippet, config)
+                        // 全量同步结束时会统一批量提交元数据，避免逐条 GET/PUT 触发限流。
+                        gitSyncService.pushSnippetToRepo(snippet, config, syncMetaIndex = false)
                     }
                     pushRes.onSuccess { updated ->
                         snippetDao.updateSnippet(updated)
@@ -1403,12 +1429,35 @@ class SnippetRepository(
                 gitPreferences.saveConfig(updatedConfig)
 
                 // 🌟 步骤 4：批处理提交元数据索引 (Batch Finalization)
-                // 单次事务刷新 .snippet-studio.json，杜绝多端并发 409 与 GitHub 403 API 限流
-                if (config.targetType != GitTargetType.GITHUB_GIST) {
+                // 仅提交本次真正发生差异的条目，并复用拉取阶段的远端快照；
+                // 元数据读取失败时直接跳过，绝不用空索引覆盖其他设备写入的内容。
+                var metaSyncFailed = false
+                val pullOutcome = repoPullOutcome
+                if (config.targetType != GitTargetType.GITHUB_GIST && pullOutcome != null && pullOutcome.metaAvailable) {
                     try {
-                        val allCurrentSnippets = snippetDao.getAllSnippetsList()
-                        gitSyncService.batchUpdateMetaIndex(config, allCurrentSnippets)
+                        val remoteMetaSnapshot = pullOutcome.metaIndex?.snippets ?: emptyMap()
+                        val changedMetaSnippets = snippetDao.getAllSnippetsList().filter { row ->
+                            if (row.gitSyncStatus != "SYNCED") return@filter false
+                            val key = SyncTagPolicy.metaKey(row) ?: return@filter false
+                            val remoteItem = remoteMetaSnapshot[key]
+                            remoteItem == null ||
+                                remoteItem.starred != row.isStarred ||
+                                (remoteItem.tags ?: "") != SyncTagPolicy.sanitizeTags(row.tags, row.category)
+                        }
+                        val livePaths = if (pullOutcome.listingComplete) pullOutcome.listedPaths else null
+                        if (changedMetaSnippets.isNotEmpty() || livePaths != null) {
+                            val metaResult = gitSyncService.batchUpdateMetaIndex(
+                                config = config,
+                                changedSnippets = changedMetaSnippets,
+                                livePaths = livePaths
+                            )
+                            if (metaResult.isFailure) {
+                                metaSyncFailed = true
+                                metaResult.exceptionOrNull()?.printStackTrace()
+                            }
+                        }
                     } catch (e: Exception) {
+                        metaSyncFailed = true
                         e.printStackTrace()
                     }
                 }
@@ -1427,6 +1476,9 @@ class SnippetRepository(
                     val conflictListStr = if (conflictItemNames.size <= 3) conflictItemNames.joinToString(", ") else "${conflictItemNames.take(3).joinToString(", ")}等${conflictItemNames.size}个"
                     detailParts.add("⚠️ 存在冲突: $conflictListStr (已安全拦截)")
                 }
+                if (metaSyncFailed) {
+                    detailParts.add("⚠️ 元数据索引未写入，将在下次同步重试")
+                }
 
                 val summaryMsg = if (detailParts.isNotEmpty()) {
                     "同步完成 (${detailParts.joinToString(" | ")})"
@@ -1434,7 +1486,7 @@ class SnippetRepository(
                     "同步完成: 本地与云端已保持最新一致"
                 }
 
-                val finalStatus = if (conflictItemNames.isNotEmpty()) "WARNING" else "SUCCESS"
+                val finalStatus = if (conflictItemNames.isNotEmpty() || metaSyncFailed) "WARNING" else "SUCCESS"
                 syncHistoryDao.insert(
                     SyncHistoryEntity(
                         action = "SYNC_ALL",

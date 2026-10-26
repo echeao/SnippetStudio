@@ -222,6 +222,10 @@ async function fetchSnippetFiles(
     });
 
     if (treeData && Array.isArray(treeData.tree)) {
+      // 截断的文件树会把「未列出」误判成「已删除」，必须降级走完整递归列表。
+      if (treeData.truncated) {
+        return fetchFilesRecursiveFallback(octokit, config, SNIPPETS_DIR);
+      }
       const result: Array<{ path: string; sha: string; name: string }> = [];
       const prefix = `${SNIPPETS_DIR}/`;
 
@@ -295,7 +299,11 @@ async function fetchFilesRecursiveFallback(
 async function fetchMetaIndex(
   octokit: Octokit,
   config: RepoConfig
-): Promise<{ meta: SnippetMetaIndex; sha: string | null }> {
+): Promise<
+  | { status: 'ok'; meta: SnippetMetaIndex; sha: string }
+  | { status: 'missing' }
+  | { status: 'error'; error: unknown }
+> {
   try {
     const { data } = await octokit.rest.repos.getContent({
       owner: config.owner,
@@ -307,15 +315,19 @@ async function fetchMetaIndex(
     if (!Array.isArray(data) && data.type === 'file' && data.content) {
       const content = base64ToUtf8(data.content);
       const meta = JSON.parse(content) as SnippetMetaIndex;
-      return { meta, sha: data.sha };
+      if (!meta || typeof meta !== 'object' || typeof meta.snippets !== 'object' || meta.snippets === null) {
+        return { status: 'error', error: new Error('元数据索引格式不合法') };
+      }
+      return { status: 'ok', meta, sha: data.sha };
     }
-  } catch {
-    // 文件不存在或解析失败，安全返回初始空索引
+    return { status: 'missing' };
+  } catch (error: unknown) {
+    if (isNotFoundError(error)) {
+      return { status: 'missing' };
+    }
+    // 网络或解析失败绝不能伪装成「文件不存在」，否则后续会用空索引覆盖其他设备的元数据。
+    return { status: 'error', error };
   }
-  return {
-    meta: { version: 1, snippets: {} },
-    sha: null,
-  };
 }
 
 /**
@@ -329,14 +341,21 @@ async function fetchMetaIndex(
  */
 export async function fetchAllSnippets(
   config: RepoConfig
-): Promise<{ snippets: Snippet[]; metaIndex: SnippetMetaIndex }> {
+): Promise<{ snippets: Snippet[]; metaIndex: SnippetMetaIndex; metaStatus: 'ok' | 'missing' }> {
   const octokit = createOctokit(config.token);
 
   // 并行拉取全量文件树与元数据索引文件
-  const [files, { meta }] = await Promise.all([
+  const [files, metaFetch] = await Promise.all([
     fetchSnippetFiles(octokit, config),
     fetchMetaIndex(octokit, config),
   ]);
+
+  if (metaFetch.status === 'error') {
+    // 宁可本次拉取失败并保留本地数据，也不能把「读取失败」当成「所有片段都没有标签」。
+    throw new Error('元数据索引读取失败，已中止拉取以保护本地标签');
+  }
+  const metaIndex: SnippetMetaIndex =
+    metaFetch.status === 'ok' ? metaFetch.meta : { version: 1, snippets: {} };
 
   // 并发池控制（限制最大并发数为 5，平滑请求节奏，杜绝 Secondary Rate Limit 403 触发）
   const CONCURRENCY_LIMIT = 5;
@@ -359,23 +378,22 @@ export async function fetchAllSnippets(
         const title = filename.replace(/\.[^/.]+$/, ''); // 去除扩展名
 
         // 融合元数据索引中的补充信息（星标、标签、时间戳）
-        const fileMeta: SnippetMeta = meta.snippets[file.path] || {
-          starred: false,
-          tags: '',
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-        };
+        // 条目缺失或 tags 字段非法时保持「未知」，由上层沿用本地元数据；
+        // 绝不能在这里用 Date.now() 伪造远端时间，否则会无条件压过本地时间戳。
+        const rawMeta = metaIndex.snippets[file.path];
+        const fileMeta: SnippetMeta | undefined =
+          rawMeta && typeof rawMeta.tags === 'string' ? rawMeta : undefined;
 
         return {
           path: file.path,
           title,
           language: getLanguageFromFilename(filename),
           content,
-          starred: fileMeta.starred,
-          tags: fileMeta.tags,
+          starred: fileMeta?.starred ?? false,
+          tags: fileMeta?.tags ?? '',
           folderPath,
-          createdAt: fileMeta.createdAt,
-          updatedAt: fileMeta.updatedAt,
+          createdAt: fileMeta?.createdAt ?? 0,
+          updatedAt: fileMeta?.updatedAt ?? 0,
           sha: file.sha,
         } satisfies Snippet;
       })
@@ -390,7 +408,7 @@ export async function fetchAllSnippets(
     }
   }
 
-  return { snippets, metaIndex: meta };
+  return { snippets, metaIndex, metaStatus: metaFetch.status };
 }
 
 /**
@@ -573,38 +591,58 @@ export async function deleteSnippet(
  */
 export async function saveMetaIndex(
   config: RepoConfig,
-  metaIndex: SnippetMetaIndex
+  metaIndex: SnippetMetaIndex,
+  deletedPaths: Set<string> = new Set()
 ): Promise<string | undefined> {
   const octokit = createOctokit(config.token);
 
-  // 先尝试获取现有文件的 SHA
-  let existingSha: string | undefined;
-  try {
-    const { data } = await octokit.rest.repos.getContent({
-      owner: config.owner,
-      repo: config.repo,
-      path: META_INDEX_PATH,
-      ref: config.branch,
-    });
-    if (!Array.isArray(data) && data.type === 'file') {
-      existingSha = data.sha;
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const fetched = await fetchMetaIndex(octokit, config);
+    if (fetched.status === 'error') {
+      throw new Error('元数据索引读取失败，已中止写入以保护其他设备的数据');
     }
-  } catch {
-    // 文件不存在，将创建新文件
+
+    // 以远端最新文档为基底合并，避免整文件覆盖抹掉 Android 等端并发写入的条目。
+    const merged: Record<string, SnippetMeta> =
+      fetched.status === 'ok' ? { ...fetched.meta.snippets } : {};
+    for (const [path, item] of Object.entries(metaIndex.snippets)) {
+      const existing = merged[path];
+      // 时间戳较新者胜；相等时以本次写入为准，确保「清空标签」能够生效。
+      if (!existing || item.updatedAt >= existing.updatedAt) {
+        merged[path] = item;
+      }
+    }
+    for (const deletedPath of deletedPaths) {
+      const relative = deletedPath.replace(/^snippets\//, '');
+      delete merged[deletedPath];
+      delete merged[relative];
+      delete merged[`snippets/${relative}`];
+    }
+
+    const content = JSON.stringify({ version: 1, snippets: merged }, null, 2);
+    try {
+      const resp = await octokit.rest.repos.createOrUpdateFileContents({
+        owner: config.owner,
+        repo: config.repo,
+        path: META_INDEX_PATH,
+        message: '同步: 更新元数据索引',
+        content: utf8ToBase64(content),
+        branch: config.branch,
+        ...(fetched.status === 'ok' ? { sha: fetched.sha } : {}),
+      });
+      return resp.data.commit?.sha;
+    } catch (error: unknown) {
+      lastError = error;
+      const status = (error as { status?: number } | null)?.status;
+      if (attempt < 2 && (status === 409 || status === 422)) {
+        await new Promise((resolve) => setTimeout(resolve, 150 * (attempt + 1)));
+        continue;
+      }
+      throw error;
+    }
   }
-
-  const content = JSON.stringify(metaIndex, null, 2);
-  const resp = await octokit.rest.repos.createOrUpdateFileContents({
-    owner: config.owner,
-    repo: config.repo,
-    path: META_INDEX_PATH,
-    message: '同步: 更新元数据索引',
-    content: utf8ToBase64(content),
-    branch: config.branch,
-    ...(existingSha ? { sha: existingSha } : {}),
-  });
-
-  return resp.data.commit?.sha;
+  throw lastError instanceof Error ? lastError : new Error('元数据索引写入失败');
 }
 
 /**

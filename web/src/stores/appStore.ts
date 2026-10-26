@@ -13,6 +13,7 @@ import { create } from 'zustand';
 import type {
   Snippet,
   RepoConfig,
+  SnippetMeta,
   SnippetMetaIndex,
   RemoteCheckStatus,
   RemoteCommitSummary,
@@ -544,14 +545,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
     }
 
     try {
-      const { snippets: remoteSnippets, metaIndex } = await fetchAllSnippets(repoConfig);
-
-      // 建立远端基准快照字典（增量继承本地已确认同步的权威基准，杜绝 GitHub 分布式副本延迟清空基准）
-      const baselineMap: Record<string, Snippet> = { ...(get().remoteBaselines || {}) };
-      for (const rs of remoteSnippets) {
-        baselineMap[rs.path] = rs;
-      }
-      await setMetaToDB('remoteBaselines', baselineMap);
+      const { snippets: remoteSnippets, metaIndex, metaStatus } = await fetchAllSnippets(repoConfig);
 
       // 1. 读取本地当前全部存量代码片段与待处理任务队列
       const localSnippets = await getAllSnippetsFromDB();
@@ -559,9 +553,12 @@ export const useAppStore = create<AppStore>((set, get) => ({
       const pendingMutations = await getAllMutationsFromDB();
       const pendingMap = new Map(pendingMutations.map((m) => [m.path, m]));
 
-      // 2. 取出历史同步基准与历史远端元数据索引
+      // 2. 建立远端基准快照与元数据可用性索引
+      // 增量继承本地已确认同步的权威基准，杜绝 GitHub 分布式副本延迟清空基准。
+      const baselineMap: Record<string, Snippet> = { ...(get().remoteBaselines || {}) };
       const prevMetaIndex = get().metaIndex || (await getMetaFromDB<SnippetMetaIndex>('metaIndex'));
       const remoteMap = new Map(remoteSnippets.map((rs) => [rs.path, rs]));
+      const effectiveRemoteMap = new Map<string, Snippet>();
       const finalMap = new Map<string, Snippet>();
       const pathsToDeleteLocally: string[] = [];
 
@@ -569,25 +566,60 @@ export const useAppStore = create<AppStore>((set, get) => ({
       for (const rs of remoteSnippets) {
         const local = localMap.get(rs.path);
         const pending = pendingMap.get(rs.path);
+        // 只有远端确实存在该条目的 tags 字段时才承认远端元数据；
+        // 条目缺失代表「未知」，必须沿用本地标签，不能被空值或伪造时间戳抹掉。
+        const hasMetaEntry =
+          metaStatus === 'ok' &&
+          typeof metaIndex.snippets[rs.path]?.tags === 'string';
+
+        const effectiveRemote: Snippet = local
+          ? {
+              ...rs,
+              tags: hasMetaEntry ? rs.tags : local.tags,
+              starred: hasMetaEntry ? rs.starred : local.starred,
+              createdAt:
+                hasMetaEntry && rs.createdAt > 0 ? rs.createdAt : local.createdAt,
+              updatedAt:
+                hasMetaEntry && rs.updatedAt > 0
+                  ? rs.updatedAt
+                  : Math.max(local.updatedAt, rs.updatedAt),
+            }
+          : {
+              ...rs,
+              createdAt: rs.createdAt > 0 ? rs.createdAt : Date.now(),
+              updatedAt: rs.updatedAt > 0 ? rs.updatedAt : Date.now(),
+            };
+        effectiveRemoteMap.set(rs.path, effectiveRemote);
+
+        // 基准始终代表「远端已知状态」：元数据缺失时按空值处理，让本地标签体现为待提交变更。
+        baselineMap[rs.path] = {
+          ...rs,
+          tags: hasMetaEntry ? rs.tags : '',
+          starred: hasMetaEntry ? rs.starred : false,
+          createdAt: local?.createdAt ?? (rs.createdAt > 0 ? rs.createdAt : Date.now()),
+          updatedAt: local?.updatedAt ?? (rs.updatedAt > 0 ? rs.updatedAt : Date.now()),
+        };
 
         if (!local) {
           // 本地无此文件，采纳远端新文件
-          finalMap.set(rs.path, rs);
+          finalMap.set(rs.path, effectiveRemote);
         } else if (pending) {
           // 本地有未提交的待处理任务，坚决以本地版本为准
           finalMap.set(rs.path, pending.snippet || local);
+        } else if (rs.sha && rs.sha === local.sha) {
+          // 正文完全一致：保留本地元数据以外的远端正文
+          finalMap.set(rs.path, effectiveRemote);
+        } else if (!hasMetaEntry) {
+          // 远端没有元数据可依据：采用远端正文，但保留本地标签/星标/时间戳
+          finalMap.set(rs.path, effectiveRemote);
+        } else if (rs.updatedAt >= local.updatedAt) {
+          finalMap.set(rs.path, effectiveRemote);
         } else {
-          // 本地无排队任务，两端均存在：比对更新时间与 SHA
-          if (rs.sha && rs.sha === local.sha) {
-            finalMap.set(rs.path, { ...local, ...rs });
-          } else if (rs.updatedAt >= local.updatedAt) {
-            finalMap.set(rs.path, rs);
-          } else {
-            // 本地修改时间晚于远端，保留本地
-            finalMap.set(rs.path, local);
-          }
+          // 本地修改时间晚于远端，保留本地
+          finalMap.set(rs.path, local);
         }
       }
+      await setMetaToDB('remoteBaselines', baselineMap);
 
       // ── 步骤 B：处理本地有但远端本次缺失的文件（三态严格判定） ──
       for (const [path, local] of localMap.entries()) {
@@ -638,8 +670,37 @@ export const useAppStore = create<AppStore>((set, get) => ({
       const syncTime = Date.now();
       try { localStorage.setItem(STORAGE_KEY_LAST_SYNC, String(syncTime)); } catch {}
 
+      // ── 步骤 D-2：元数据索引按合并终态重建 ──
+      // 原样落盘远端文档会把本轮已被本地纠正的标签留在缓存里，下一次队列推送
+      // 随即把旧值刷回云端；因此以远端条目为基底，用最终片段逐条覆盖，
+      // 并剔除本次确认删除的路径与远端并不存在的本地草稿条目。
+      const resolvedMetaSnippets: Record<string, SnippetMeta> = { ...metaIndex.snippets };
+      const trackedPaths = new Set<string>();
+      for (const remotePath of remoteMap.keys()) {
+        trackedPaths.add(remotePath);
+        trackedPaths.add(remotePath.replace(/^snippets\//, ''));
+      }
+      const deletedPaths = new Set(pathsToDeleteLocally);
+      for (const key of Object.keys(resolvedMetaSnippets)) {
+        const normalizedKey = key.startsWith('snippets/') ? key : `snippets/${key}`;
+        if (deletedPaths.has(normalizedKey) || !trackedPaths.has(key)) {
+          delete resolvedMetaSnippets[key];
+        }
+      }
+      for (const merged of finalSnippets) {
+        if (trackedPaths.has(merged.path)) {
+          resolvedMetaSnippets[merged.path] = {
+            starred: merged.starred,
+            tags: merged.tags,
+            createdAt: merged.createdAt,
+            updatedAt: merged.updatedAt,
+          };
+        }
+      }
+      const resolvedMetaIndex: SnippetMetaIndex = { version: 1, snippets: resolvedMetaSnippets };
+
       await atomicSyncSnippetsToDB(finalSnippets, pathsToDeleteLocally);
-      await setMetaToDB('metaIndex', metaIndex);
+      await setMetaToDB('metaIndex', resolvedMetaIndex);
 
       // ── 步骤 E：物理目录联动清理远端已删除的文件 ──
       if (pathsToDeleteLocally.length > 0) {
@@ -676,7 +737,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
         snippets: finalSnippets,
         selectedSnippet: isSelectedDeleted ? null : get().selectedSnippet,
         isEditorOpen: isSelectedDeleted && get().viewMode !== 'split' ? false : get().isEditorOpen,
-        metaIndex,
+        metaIndex: resolvedMetaIndex,
         lastSyncTime: syncTime,
         isLoading: false,
         remoteBaselines: baselineMap,
