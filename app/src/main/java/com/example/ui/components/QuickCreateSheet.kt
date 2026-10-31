@@ -122,8 +122,8 @@ data class QuickCreateDraft(
  *
  * 【架构设计与现代 Android 教学定位】
  * 作为移动端最高频的资产碎片捕获入口，本组件实现了一站式的闪电归档交互：
- * 1. **系统级 Intent 分享与剪贴板双通道接入**：
- *    - 响应 Android 原生 `Intent.ACTION_SEND` 外部调用，以及前台 resume 时的智能剪贴板代码特征探测；
+ * 1. **系统级 Intent 分享、文件打开与剪贴板多通道接入**：
+ *    - 响应 Android 原生 `Intent.ACTION_SEND` 外部分享与 `Intent.ACTION_VIEW` 文件管理器打开调用，以及前台 resume 时的智能剪贴板代码特征探测；
  *    - 配合启发式嗅探引擎，自动提取首行多级标题或首行代码作为默认标题，识别语言类型；
  * 2. **3 秒极速归档流 (Fast Path vs Deep Path)**：
  *    - **极速入库 (Fast Path)**：一键「⚡ 极速保存」，无需打开笨重的编辑器，直接写入 Room 数据库并同步物理文件，
@@ -158,8 +158,8 @@ fun QuickCreateSheet(
     var currentCategory by remember(draft) { mutableStateOf(draft.category) }
     // 收藏星标状态
     var isStarred by remember(draft) { mutableStateOf(draft.isStarred) }
-    // 外部分享特有标志：是否在保存完成后自动 finish 宿主页面返回第三方前台应用
-    var returnToCaller by remember { mutableStateOf(draft.source == QuickSnippetSource.EXTERNAL_SHARE) }
+    // 外部唤起特有标志（分享 / 文件打开）：是否在保存完成后自动 finish 宿主页面返回第三方前台应用
+    var returnToCaller by remember { mutableStateOf(draft.source.isExternal) }
 
     // 代码文本度量指标：缓存行列表，避免在每次重组时重复分割大文本字符串
     val lines = remember(draft.content) { draft.content.lines() }
@@ -404,28 +404,26 @@ fun QuickCreateSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            val isClipboardSource = draft.source == QuickSnippetSource.CLIPBOARD
+                            val sourceAccent = if (isClipboardSource) P3NeonCyan else P3ElectricBlue
+                            val sourceIcon = when (draft.source) {
+                                QuickSnippetSource.CLIPBOARD -> AppIcons.Action.Paste.outlined
+                                QuickSnippetSource.FILE_OPEN -> AppIcons.Nav.Files.outlined
+                                QuickSnippetSource.EXTERNAL_SHARE -> AppIcons.Action.Share.outlined
+                            }
                             // 来源感知小药丸
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = if (draft.source == QuickSnippetSource.CLIPBOARD)
-                                    P3NeonCyan.copy(alpha = 0.15f)
-                                else
-                                    P3ElectricBlue.copy(alpha = 0.15f)
+                                color = sourceAccent.copy(alpha = 0.15f)
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 ) {
                                     Icon(
-                                        imageVector = if (draft.source == QuickSnippetSource.CLIPBOARD)
-                                            AppIcons.Action.Paste.outlined
-                                        else
-                                            AppIcons.Action.Share.outlined,
+                                        imageVector = sourceIcon,
                                         contentDescription = null,
-                                        tint = if (draft.source == QuickSnippetSource.CLIPBOARD)
-                                            P3NeonCyan
-                                        else
-                                            P3ElectricBlue,
+                                        tint = sourceAccent,
                                         modifier = Modifier.size(13.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
@@ -433,10 +431,7 @@ fun QuickCreateSheet(
                                         text = draft.source.displayName,
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (draft.source == QuickSnippetSource.CLIPBOARD)
-                                            P3NeonCyan
-                                        else
-                                            P3ElectricBlue
+                                        color = sourceAccent
                                     )
                                 }
                             }
@@ -739,8 +734,8 @@ fun QuickCreateSheet(
                         }
                     }
 
-                    // 🌟 6. 外部分享特有：保存后返回上一应用开关
-                    if (draft.source == QuickSnippetSource.EXTERNAL_SHARE) {
+                    // 🌟 6. 外部唤起特有：保存后返回上一应用开关
+                    if (draft.source.isExternal) {
                         Spacer(modifier = Modifier.height(8.dp))
                         Row(
                             modifier = Modifier

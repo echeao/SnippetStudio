@@ -49,7 +49,123 @@
                 <data android:mimeType="text/*" />
                 <data android:mimeType="application/json" />
                 <data android:mimeType="application/javascript" />
+                <data android:mimeType="application/typescript" />
+                <data android:mimeType="application/xml" />
                 <data android:mimeType="application/sql" />
+                <data android:mimeType="application/x-sh" />
+            </intent-filter>
+
+            <!-- 支持在文件管理器中点击代码文本文件，选择「用 SnippetStudio 打开」 -->
+            <!-- 第一组：按已知文本 MIME 类型匹配（部分文档提供方 Uri 路径不含扩展名） -->
+            <intent-filter android:label="用 SnippetStudio 打开代码文件">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="text/markdown" />
+                <data android:mimeType="text/x-markdown" />
+                <data android:mimeType="text/html" />
+                <data android:mimeType="text/css" />
+                <data android:mimeType="text/xml" />
+                <data android:mimeType="text/yaml" />
+                <data android:mimeType="text/x-python" />
+                <data android:mimeType="text/x-java-source" />
+                <data android:mimeType="text/x-kotlin" />
+                <data android:mimeType="text/javascript" />
+                <data android:mimeType="text/typescript" />
+                <data android:mimeType="text/x-sh" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="application/javascript" />
+                <data android:mimeType="application/typescript" />
+                <data android:mimeType="application/xml" />
+                <data android:mimeType="application/x-yaml" />
+                <data android:mimeType="application/sql" />
+                <data android:mimeType="application/x-sh" />
+            </intent-filter>
+
+            <!-- 第二组：按文件扩展名匹配（文件管理器对未知格式常上报 application/octet-stream 或 */*） -->
+            <!-- Android 仅在 filter 同时声明 authority 时才校验 pathPattern，故用 host="*" 开启路径匹配 -->
+            <intent-filter
+                android:label="用 SnippetStudio 打开代码文件"
+                tools:ignore="AppLinkUrlError">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <data android:pathPattern=".*\.kt" />
+                <data android:pathPattern=".*\.kts" />
+                <data android:pathPattern=".*\.java" />
+                <data android:pathPattern=".*\.py" />
+                <data android:pathPattern=".*\.js" />
+                <data android:pathPattern=".*\.mjs" />
+                <data android:pathPattern=".*\.cjs" />
+                <data android:pathPattern=".*\.jsx" />
+                <data android:pathPattern=".*\.ts" />
+                <data android:pathPattern=".*\.tsx" />
+                <data android:pathPattern=".*\.json" />
+                <data android:pathPattern=".*\.md" />
+                <data android:pathPattern=".*\.markdown" />
+                <data android:pathPattern=".*\.html" />
+                <data android:pathPattern=".*\.htm" />
+                <data android:pathPattern=".*\.css" />
+                <data android:pathPattern=".*\.sql" />
+                <data android:pathPattern=".*\.rs" />
+                <data android:pathPattern=".*\.go" />
+                <data android:pathPattern=".*\.sh" />
+                <data android:pathPattern=".*\.bash" />
+                <data android:pathPattern=".*\.txt" />
+                <data android:pathPattern=".*\.log" />
+                <data android:pathPattern=".*\.yml" />
+                <data android:pathPattern=".*\.yaml" />
+                <data android:pathPattern=".*\.xml" />
+                <data android:pathPattern=".*\.toml" />
+                <data android:pathPattern=".*\.ini" />
+                <data android:pathPattern=".*\.conf" />
+                <data android:pathPattern=".*\.gradle" />
+                <data android:pathPattern=".*\.properties" />
+            </intent-filter>
+
+            <!-- 第三组：接住未携带 MIME 类型（type 为 null）的 VIEW 意图，同样按扩展名收窄 -->
+            <intent-filter
+                android:label="用 SnippetStudio 打开代码文件"
+                tools:ignore="AppLinkUrlError">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:host="*" />
+                <data android:pathPattern=".*\.kt" />
+                <data android:pathPattern=".*\.kts" />
+                <data android:pathPattern=".*\.java" />
+                <data android:pathPattern=".*\.py" />
+                <data android:pathPattern=".*\.js" />
+                <data android:pathPattern=".*\.mjs" />
+                <data android:pathPattern=".*\.cjs" />
+                <data android:pathPattern=".*\.jsx" />
+                <data android:pathPattern=".*\.ts" />
+                <data android:pathPattern=".*\.tsx" />
+                <data android:pathPattern=".*\.json" />
+                <data android:pathPattern=".*\.md" />
+                <data android:pathPattern=".*\.markdown" />
+                <data android:pathPattern=".*\.html" />
+                <data android:pathPattern=".*\.htm" />
+                <data android:pathPattern=".*\.css" />
+                <data android:pathPattern=".*\.sql" />
+                <data android:pathPattern=".*\.rs" />
+                <data android:pathPattern=".*\.go" />
+                <data android:pathPattern=".*\.sh" />
+                <data android:pathPattern=".*\.bash" />
+                <data android:pathPattern=".*\.txt" />
+                <data android:pathPattern=".*\.log" />
+                <data android:pathPattern=".*\.yml" />
+                <data android:pathPattern=".*\.yaml" />
+                <data android:pathPattern=".*\.xml" />
+                <data android:pathPattern=".*\.toml" />
+                <data android:pathPattern=".*\.ini" />
+                <data android:pathPattern=".*\.conf" />
+                <data android:pathPattern=".*\.gradle" />
+                <data android:pathPattern=".*\.properties" />
             </intent-filter>
         </activity>
 

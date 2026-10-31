@@ -41,7 +41,8 @@ import kotlinx.coroutines.withContext
  *      内容区域延伸至物理屏幕的极限像素点，内部组件通过 `WindowInsets` 进行精准安全内边距避让。
  * 3. 意图共享与单顶启动模式 (`onNewIntent`)：
  *    - 当用户在浏览器、微信或其他 App 中选中文本点击「分享 -> SnippetStudio」时，
- *      系统派发 `android.intent.action.SEND` 意图；
+ *      系统派发 `android.intent.action.SEND` 意图；在文件管理器中点击代码文件并选择
+ *      SnippetStudio 打开时，系统派发 `android.intent.action.VIEW` 文档意图；
  *    - 若 Activity 已在后台运行，系统不会重新走 `onCreate()`，而是回调 [onNewIntent]；
  *      必须调用 `setIntent(intent)` 更新活动上下文中的意图对象，并立即触发外部代码极速归档解析。
  * 4. Xiaomi 17 专属顶级硬件调教 (Hardware Synergy)：
@@ -111,45 +112,56 @@ class MainActivity : ComponentActivity() {
   }
 
   /**
-   * 统一解析来自外部应用的系统分享数据 (ACTION_SEND / ACTION_SEND_MULTIPLE)，
+   * 统一解析来自外部应用的系统分享 (ACTION_SEND) 与文件打开 (ACTION_VIEW) 数据，
    * 并调起悬浮极速归档抽屉 (QuickCreateSheet)
    *
    * 【冷启动首帧保护铁律】：ContentResolver.query 与最长 2MB 的流式读取属于潜在耗时 IO，
-   * 严禁阻塞主线程导致首帧白屏。纯文本 (EXTRA_TEXT) 快路径在主线程同步完成，
-   * 附件文件流 (EXTRA_STREAM) 必须调度至 Dispatchers.IO 解析后再回主线程注入状态。
+   * 严禁阻塞主线程导致首帧白屏。ACTION_SEND 的纯文本 (EXTRA_TEXT) 快路径在主线程同步完成，
+   * 附件文件流 (EXTRA_STREAM) 与文件管理器打开的文档 Uri 必须调度至 Dispatchers.IO 解析后再回主线程注入状态。
    *
    * @param incomingIntent 待解析的 Android 系统级 Intent
    */
   private fun handleIncomingShareIntent(incomingIntent: android.content.Intent?) {
-    if (incomingIntent == null || incomingIntent.action != android.content.Intent.ACTION_SEND) return
+    val action = incomingIntent?.action
+    val isSend = action == android.content.Intent.ACTION_SEND
+    val isView = action == android.content.Intent.ACTION_VIEW
+    if (!isSend && !isView) return
 
     // 1. 🚀 快路径：纯文本分享解析成本极低（仅读 Intent Extra），同步完成以保证零延迟响应
-    val extraText = incomingIntent.getStringExtra(android.content.Intent.EXTRA_TEXT)
-    if (!extraText.isNullOrBlank()) {
-      val parsed = ShareIntentParser.parseIntent(this, incomingIntent)
-      if (parsed != null) {
-        dispatchShareToViewModel(parsed)
+    if (isSend) {
+      val extraText = incomingIntent.getStringExtra(android.content.Intent.EXTRA_TEXT)
+      if (!extraText.isNullOrBlank()) {
+        val parsed = ShareIntentParser.parseIntent(this, incomingIntent)
+        if (parsed != null) {
+          dispatchShareToViewModel(parsed, QuickSnippetSource.EXTERNAL_SHARE)
+        }
+        return
       }
-      return
     }
 
-    // 2. 慢路径：EXTRA_STREAM 文件流读取（ContentResolver 跨进程查询 + 2MB 缓冲读取）必须异步化，
+    // 2. 慢路径：EXTRA_STREAM 附件流 / ACTION_VIEW 文档 Uri 的跨进程读取必须异步化，
     //    在 IO 线程池解析，仅将最终结果回抛主线程，杜绝冷启动 / onNewIntent 主线程 IO 阻塞
     lifecycleScope.launch {
       val parsed = withContext(Dispatchers.IO) {
         ShareIntentParser.parseIntent(applicationContext, incomingIntent)
       } ?: return@launch
-      dispatchShareToViewModel(parsed)
+      dispatchShareToViewModel(
+        parsed,
+        if (isView) QuickSnippetSource.FILE_OPEN else QuickSnippetSource.EXTERNAL_SHARE
+      )
     }
   }
 
   /**
-   * 将解析完成的分享数据投递至 ViewModel 并调起极速归档抽屉
+   * 将解析完成的外部数据投递至 ViewModel 并调起极速归档抽屉
    */
-  private fun dispatchShareToViewModel(parsed: ParsedShareData) {
+  private fun dispatchShareToViewModel(
+    parsed: ParsedShareData,
+    source: QuickSnippetSource
+  ) {
     viewModel.openQuickCreate(
       rawText = parsed.content,
-      source = QuickSnippetSource.EXTERNAL_SHARE,
+      source = source,
       titleHint = parsed.titleHint,
       fileExtensionHint = parsed.fileExtensionHint
     )
