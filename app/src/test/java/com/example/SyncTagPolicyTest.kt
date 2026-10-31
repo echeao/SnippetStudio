@@ -47,6 +47,33 @@ class SyncTagPolicyTest {
     }
 
     @Test
+    fun bareLanguageTagIsRecognized() {
+        assertTrue(SyncTagPolicy.isBareLanguageTag("HTML"))
+        assertTrue(SyncTagPolicy.isBareLanguageTag(" markdown "))
+        assertTrue(SyncTagPolicy.isBareLanguageTag("Prompt"))
+        assertFalse(SyncTagPolicy.isBareLanguageTag("HTML,组件"))
+        assertFalse(SyncTagPolicy.isBareLanguageTag("Docs,Notes,Markdown"))
+        assertFalse(SyncTagPolicy.isBareLanguageTag(""))
+        assertFalse(SyncTagPolicy.isBareLanguageTag("not-a-language"))
+    }
+
+    @Test
+    fun bareLanguageTagIsStrippedOnWrite() {
+        assertEquals("", SyncTagPolicy.sanitizeTags("HTML", "HTML"))
+        assertEquals("", SyncTagPolicy.sanitizeTags(" Markdown ", "Markdown"))
+        // 语言名标签无论与当前分类是否一致都应被剥离
+        assertEquals("", SyncTagPolicy.sanitizeTags("Prompt", "HTML"))
+        assertEquals("组件", SyncTagPolicy.sanitizeTags("组件", "HTML"))
+    }
+
+    @Test
+    fun remoteBareLanguageTagClearsLocalTag() {
+        assertEquals("", SyncTagPolicy.resolveTags(meta("HTML"), "custom", "HTML"))
+        assertEquals("", SyncTagPolicy.resolveTags(meta("Markdown"), "Git,Repo,Markdown", "Markdown"))
+        assertEquals("mine", SyncTagPolicy.resolveTags(meta("mine"), "old", "Markdown"))
+    }
+
+    @Test
     fun metaKeyUsesRecordedRemotePath() {
         val row = SnippetEntity(
             id = 1L,

@@ -826,7 +826,7 @@ fun QuickCreateSheet(
                                         currentCategory,
                                         draft.content,
                                         isStarred,
-                                        currentCategory,
+                                        draft.tags,
                                         returnToCaller
                                     )
                                 }

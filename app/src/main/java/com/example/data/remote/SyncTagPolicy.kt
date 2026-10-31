@@ -11,6 +11,10 @@ object SyncTagPolicy {
 
     private val LEGACY_PREFIXES = listOf("Git,Repo,", "Git,Gist,")
 
+    /** 受支持语言的显示名集合，用于识别「语言名被当成标签」的自动注入。 */
+    private val SUPPORTED_LANGUAGE_NAMES: Set<String> =
+        CodeLanguage.entries.map { it.displayName.lowercase() }.toSet()
+
     /**
      * 旧版客户端自动生成的标签形如 Git,Repo,Markdown 或 Git,Gist,Python。
      * 仅做整串精确匹配，绝不拆分或删除用户自定义的混合标签。
@@ -22,10 +26,24 @@ object SyncTagPolicy {
     }
 
     /**
-     * 发布前归一化标签，避免旧自动标签通过任何一条写入路径重新流入远端。
+     * 极速保存等历史路径曾把语言分类直接写成标签（如 HTML / Markdown / Prompt）。
+     * 仅当标签整串恰好是受支持语言名（不含逗号）时判定为自动标签，保留用户的混合标签。
+     */
+    fun isBareLanguageTag(tags: String): Boolean {
+        val trimmed = tags.trim()
+        if (trimmed.isEmpty() || trimmed.contains(',')) return false
+        return trimmed.lowercase() in SUPPORTED_LANGUAGE_NAMES
+    }
+
+    /**
+     * 发布前归一化标签，避免旧自动标签与语言名注入通过任何一条写入路径重新流入远端。
      */
     fun sanitizeTags(tags: String, category: String): String {
-        return if (isLegacyAutoTag(tags, category)) "" else tags.trim()
+        val trimmed = tags.trim()
+        if (trimmed.isEmpty()) return ""
+        if (isLegacyAutoTag(trimmed, category)) return ""
+        if (isBareLanguageTag(trimmed)) return ""
+        return trimmed
     }
 
     /**

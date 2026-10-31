@@ -37,7 +37,7 @@ import kotlinx.coroutines.launch
  */
 @Database(
     entities = [SnippetEntity::class, SyncHistoryEntity::class, SnippetTemplateEntity::class, SnippetSnapshotEntity::class],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -132,6 +132,25 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         /**
+         * 数据库版本 7 -> 8 升级迁移脚本：
+         * 清理旧版极速保存把语言分类写成标签的存量数据（如 HTML / Markdown / Prompt）。
+         * 仅处理「整串恰好是受支持语言名且不含逗号」的记录，绝不误伤用户混合标签。
+         */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val languageNames = CodeLanguage.entries
+                    .map { it.displayName }
+                    .distinct()
+                    .joinToString(", ") { "'${it.replace("'", "''")}'" }
+                db.execSQL(
+                    "UPDATE snippets SET tags = '' " +
+                        "WHERE tags <> '' AND instr(tags, ',') = 0 " +
+                        "AND TRIM(tags) COLLATE NOCASE IN ($languageNames)"
+                )
+            }
+        }
+
+        /**
          * 获取全局唯一的 AppDatabase 单例实例
          *
          * @param context Android 上下文对象（内部会自动转为 applicationContext 防内存泄漏）
@@ -145,7 +164,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "snippet_studio_database"
                 )
-                .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 .addCallback(AppDatabaseCallback(scope))
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
