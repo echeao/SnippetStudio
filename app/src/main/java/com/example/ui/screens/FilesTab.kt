@@ -36,8 +36,14 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items as staggeredItems
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -102,10 +108,17 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.derivedStateOf
 import com.example.ui.theme.BrandBlue
+import com.example.ui.theme.BrandAmber
+import com.example.ui.theme.BrandCyan
 import com.example.ui.theme.BrandEmerald
 import com.example.ui.theme.BrandRose
 import com.example.ui.theme.CardShapeSmall
 import com.example.ui.theme.CardShapePill
+import com.example.ui.theme.HyperNoteBorderDark
+import com.example.ui.theme.HyperNoteSearchBgDark
+import com.example.ui.theme.HyperNoteSearchBgLight
+import com.example.ui.theme.HyperNoteSurfaceDark
+import com.example.ui.theme.HyperNoteSurfaceLight
 import com.example.ui.theme.tactileCardSurface
 import com.example.ui.theme.SoftAmbientShadowWarm
 import com.example.ui.theme.SoftSpotShadowWarm
@@ -182,6 +195,9 @@ fun FilesTab(
     isDarkTheme: Boolean,
     onToggleThemeMode: () -> Unit = {},
     onToggleViewMode: () -> Unit = {},
+    onSetNoteListMode: (isCompact: Boolean, isMasonry: Boolean) -> Unit = { compact, _ ->
+        onToggleViewMode()
+    },
     onToggleModernFolderStyle: () -> Unit = {},
     onToggleFolderExpansion: (String) -> Unit = {},
     onNavigateIntoGalleryFolder: (String) -> Unit = {},
@@ -195,6 +211,8 @@ fun FilesTab(
     onCopySnippet: () -> Unit,
     onNewSnippetClick: () -> Unit,
     onNavigateToGit: () -> Unit = {},
+    onNavigateToSettings: () -> Unit = {},
+    onOpenQuickCreateMenu: () -> Unit = {},
     onLoadSampleSnippets: () -> Unit = {},
     onExportSnippetToLocalFolder: (SnippetEntity) -> Unit = {},
     onRenameSnippet: (SnippetEntity) -> Unit = {},
@@ -213,10 +231,10 @@ fun FilesTab(
 ) {
     val haptics = rememberAppHaptics()
     var isDisplayOptionsMenuOpen by remember { mutableStateOf(false) }
+    // HyperOS 风格大标题下拉文件夹与视图选择器浮岛显隐态
+    var isFolderPickerOpen by remember { mutableStateOf(false) }
 
-    // 步骤 1：顶部工具栏折叠收纳状态机
-    // 默认折叠收纳搜索输入框与分类标签胶囊，首屏直接释放 100+dp 宝贵垂直空间给代码列表浏览
-    var isSearchExpanded by remember { mutableStateOf(false) }
+    // 筛选胶囊条默认收起；点击搜索条右侧筛选漏斗或已激活特定筛选标签时平滑展开
     var isFilterExpanded by remember { mutableStateOf(false) }
 
     // 步骤 2：Compose 异步防抖流光标抖动与丢焦优化方案 (Selection Preserved State)
@@ -264,8 +282,8 @@ fun FilesTab(
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
-    val effectiveTreeBottomPadding = maxOf(navBarBottom + 140.dp, imeBottom + 16.dp)
-    val effectiveListBottomPadding = maxOf(navBarBottom + 130.dp, imeBottom + 20.dp)
+    val effectiveTreeBottomPadding = maxOf(navBarBottom + 104.dp, imeBottom + 16.dp)
+    val effectiveListBottomPadding = maxOf(navBarBottom + 100.dp, imeBottom + 20.dp)
 
     val isScrolling = listState.isScrollInProgress
 
@@ -361,79 +379,250 @@ fun FilesTab(
             .padding(top = statusBarTop)
             .testTag("screen_files")
     ) {
-        // 🌟 1. 顶部 Header (大标题 + 4 黄金操作按钮 + 受控内嵌搜索输入岛 + 筛选标签)
+        // 🌟 1. HyperOS 4 笔记极简 2 行顶栏
+        // 第 1 行：可点击大标题下拉切换文件夹/星标/目录树 + 右上角 3 枚纯净操作图标（云同步/视图排序/设置）
+        // 第 2 行：常驻 42dp 极简圆角搜索条（右侧内嵌筛选漏斗，点击才平滑展开筛选胶囊）
+        val headerTitle = when {
+            uiState.folderLayoutMode == FolderLayoutMode.CLASSIC_TREE -> "目录树"
+            uiState.selectedFolder == "" -> "未归档"
+            uiState.selectedFolder != null -> uiState.selectedFolder.substringAfterLast('/')
+            uiState.selectedFilterTag.equals("favorite", ignoreCase = true) -> "星标收藏"
+            else -> "全部笔记"
+        }
+        val headerCount = if (uiState.folderLayoutMode == FolderLayoutMode.CLASSIC_TREE) {
+            uiState.snippets.size
+        } else {
+            uiState.filteredSnippets.size
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 6.dp)
+                .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                CollapsingRepoTitle(
-                    listState = listState,
-                    snippetCount = uiState.snippets.size,
-                    folderCount = uiState.allFolders.size,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 8.dp)
-                )
-
-                // 🌟 顶部 4 黄金操作按钮 (34dp 黄金比例，间距 5dp，高奢微晶圆角)
-                val defaultBtnBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                // 左侧：可点击大标题下拉切换器（全部笔记 / 星标 / 文件夹 / 目录树）
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .clip(RoundedCornerShape(12.dp))
+                        .bouncyClickable(
+                            scaleDown = 0.96f,
+                            hapticStyle = HapticStyle.TICK,
+                            onClick = { isFolderPickerOpen = true }
+                        )
+                        .padding(vertical = 4.dp, horizontal = 2.dp)
+                        .testTag("btn_folder_picker_title")
+                ) {
+                    Text(
+                        text = headerTitle,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        letterSpacing = (-0.5).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(
+                        imageVector = AppIcons.Action.ArrowDown,
+                        contentDescription = "切换目录或视图",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "$headerCount",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        style = TextStyle(fontFeatureSettings = "tnum")
+                    )
+                }
+
+                // 右侧：仅保留 3 枚极简纯净图标（云同步 + 视图/排序 + 设置）
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // 1. 搜索显隐切换按钮（按需平滑展开）
-                    val isSearchActive = isSearchExpanded || searchTextFieldValue.text.isNotEmpty()
-                    FilledIconButton(
+                    // 1. 云端同步中心入口（存在远端新提交时点亮极简青蓝微点）
+                    Box {
+                        IconButton(
+                            onClick = {
+                                haptics.tick()
+                                onNavigateToGit()
+                            },
+                            modifier = Modifier
+                                .size(38.dp)
+                                .bouncyPress(scaleDown = 0.88f)
+                                .testTag("btn_header_git_sync")
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Cloud.CloudSync.outlined,
+                                contentDescription = "云同步与存储",
+                                tint = if (uiState.hasRemoteUpdate) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        if (uiState.hasRemoteUpdate) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = (-6).dp, y = 7.dp)
+                                    .clip(CircleShape)
+                                    .background(BrandCyan)
+                            )
+                        }
+                    }
+
+                    // 2. 视图形态与排序偏好（单列 / 双列瀑布流 / 紧凑行表 / 目录树 + 排序）
+                    IconButton(
                         onClick = {
-                            haptics.tick()
-                            isSearchExpanded = !isSearchExpanded
+                            haptics.quickRise()
+                            isDisplayOptionsMenuOpen = true
                         },
-                        shape = CircleShape,
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = if (isSearchActive) BrandBlue.copy(alpha = 0.16f) else defaultBtnBg,
-                            contentColor = if (isSearchActive) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(38.dp)
                             .bouncyPress(scaleDown = 0.88f)
-                            .testTag("btn_toggle_search")
+                            .testTag("btn_display_options")
                     ) {
                         Icon(
-                            imageVector = AppIcons.Action.Search,
-                            contentDescription = "搜索",
-                            modifier = Modifier.size(16.5.dp)
+                            imageVector = AppIcons.Action.ViewAgenda.outlined,
+                            contentDescription = "视图与排序设置",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
 
-                    // 2. 筛选标签显隐切换按钮（带微晶绿激活指示点）
-                    val isFilterTagSelected = uiState.selectedFilterTag != "all"
-                    val isFilterActive = isFilterExpanded || isFilterTagSelected
+                    // 3. 全局设置入口
+                    IconButton(
+                        onClick = {
+                            haptics.tick()
+                            onNavigateToSettings()
+                        },
+                        modifier = Modifier
+                            .size(38.dp)
+                            .bouncyPress(scaleDown = 0.88f)
+                            .testTag("btn_header_settings")
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Nav.Settings.outlined,
+                            contentDescription = "设置",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // =======================================================================
+            // 第 2 行：HyperOS 4 笔记式常驻圆角胶囊搜索条 (42dp 极简净面)
+            // 右侧内嵌清空按钮与筛选漏斗开关，零描边、零重阴影
+            // =======================================================================
+            val searchCapsuleBg = if (isDarkTheme) HyperNoteSearchBgDark else HyperNoteSearchBgLight
+            val isFilterTagSelected = uiState.selectedFilterTag != "all"
+            val isFilterActive = isFilterExpanded || isFilterTagSelected
+
+            Surface(
+                shape = RoundedCornerShape(21.dp),
+                color = searchCapsuleBg,
+                shadowElevation = 0.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 42.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Action.Search,
+                        contentDescription = "搜索",
+                        tint = if (searchTextFieldValue.text.isNotEmpty()) BrandBlue
+                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                        modifier = Modifier.size(18.dp)
+                    )
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    BasicTextField(
+                        value = searchTextFieldValue,
+                        onValueChange = { newValue ->
+                            searchTextFieldValue = newValue
+                            if (newValue.text != uiState.searchQuery) {
+                                onSearchChange(newValue.text)
+                            }
+                        },
+                        textStyle = TextStyle(
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        ),
+                        singleLine = true,
+                        cursorBrush = SolidColor(BrandBlue),
+                        decorationBox = { innerTextField ->
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                if (searchTextFieldValue.text.isEmpty()) {
+                                    Text(
+                                        text = "搜索标题、代码或标签...",
+                                        fontSize = 13.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.52f)
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("input_main_search")
+                    )
+
+                    if (searchTextFieldValue.text.isNotEmpty()) {
+                        IconButton(
+                            onClick = {
+                                haptics.subtle()
+                                searchTextFieldValue = TextFieldValue("")
+                                onSearchChange("")
+                            },
+                            modifier = Modifier
+                                .size(28.dp)
+                                .testTag("btn_clear_search")
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Action.Clear,
+                                contentDescription = "清除搜索",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+
+                    // 内嵌筛选漏斗开关
                     Box {
-                        FilledIconButton(
+                        IconButton(
                             onClick = {
                                 haptics.tick()
                                 isFilterExpanded = !isFilterExpanded
                             },
-                            shape = CircleShape,
-                            colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = if (isFilterActive) BrandBlue.copy(alpha = 0.16f) else defaultBtnBg,
-                                contentColor = if (isFilterActive) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant
-                            ),
                             modifier = Modifier
-                                .size(34.dp)
-                                .bouncyPress(scaleDown = 0.88f)
+                                .size(28.dp)
                                 .testTag("btn_toggle_filter")
                         ) {
                             Icon(
                                 imageVector = AppIcons.Action.Filter.outlined,
-                                contentDescription = "筛选",
-                                modifier = Modifier.size(16.5.dp)
+                                contentDescription = "按语言或状态筛选",
+                                tint = if (isFilterActive) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                modifier = Modifier.size(17.dp)
                             )
                         }
                         if (isFilterTagSelected) {
@@ -441,162 +630,16 @@ fun FilesTab(
                                 modifier = Modifier
                                     .size(6.dp)
                                     .align(Alignment.TopEnd)
-                                    .offset(x = (-1.5).dp, y = 1.5.dp)
+                                    .offset(x = (-3).dp, y = 3.dp)
                                     .clip(CircleShape)
                                     .background(BrandEmerald)
                             )
                         }
                     }
-
-                    // 3. 新建文件夹快捷按钮
-                    FilledIconButton(
-                        onClick = {
-                            haptics.confirm()
-                            onCreateFolder()
-                        },
-                        shape = CircleShape,
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = defaultBtnBg,
-                            contentColor = BrandBlue
-                        ),
-                        modifier = Modifier
-                            .size(34.dp)
-                            .bouncyPress(scaleDown = 0.88f)
-                            .testTag("btn_create_folder_appbar")
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.Action.CreateFolder.outlined,
-                            contentDescription = "新建文件夹",
-                            modifier = Modifier.size(16.5.dp)
-                        )
-                    }
-
-                    // 4. 显示与排序综合菜单按钮 (专注卡片密度与排序方式)
-                    Box {
-                        FilledIconButton(
-                            onClick = {
-                                haptics.quickRise()
-                                isDisplayOptionsMenuOpen = true
-                            },
-                            shape = CircleShape,
-                            colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = defaultBtnBg,
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                            ),
-                            modifier = Modifier
-                                .size(34.dp)
-                                .bouncyPress(scaleDown = 0.88f)
-                                .testTag("btn_display_options")
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.Action.ViewAgenda.outlined,
-                                contentDescription = "显示与排序设置",
-                                modifier = Modifier.size(16.5.dp)
-                            )
-                        }
-                    }
                 }
             }
 
-            // =======================================================================
-            // 步骤 1.1：搜索输入岛 (Search Input Island)
-            // 采用 expandVertically + fadeIn 弹簧动效展开，避免突兀推挤布局
-            // 内嵌 BasicTextField 并结合本地 TextFieldValue 解决异步防抖流导致的光标抖动
-            // =======================================================================
-            AnimatedVisibility(
-                visible = isSearchExpanded || searchTextFieldValue.text.isNotEmpty(),
-                enter = expandVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
-                exit = shrinkVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + fadeOut(),
-                modifier = Modifier.padding(top = 10.dp)
-            ) {
-                Surface(
-                    shape = CardShapeSmall,
-                    color = Color.Transparent,
-                    shadowElevation = 0.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .tactileCardSurface(
-                            isDark = isDarkTheme,
-                            shape = CardShapeSmall,
-                            elevation = 3.dp
-                        )
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // 搜索图标状态着色联动
-                        Icon(
-                            imageVector = AppIcons.Action.Search,
-                            contentDescription = "搜索",
-                            tint = if (searchTextFieldValue.text.isNotEmpty()) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                alpha = 0.7f
-                            ),
-                            modifier = Modifier.size(20.dp)
-                        )
-
-                        Spacer(modifier = Modifier.width(10.dp))
-
-                        // 原生轻量无边框输入框，由本地状态与外部 ViewModel 双向防抖受控
-                        BasicTextField(
-                            value = searchTextFieldValue,
-                            onValueChange = { newValue ->
-                                searchTextFieldValue = newValue
-                                if (newValue.text != uiState.searchQuery) {
-                                    onSearchChange(newValue.text)
-                                }
-                            },
-                            textStyle = TextStyle(
-                                fontSize = 13.5.sp,
-                                color = MaterialTheme.colorScheme.onSurface
-                            ),
-                            singleLine = true,
-                            cursorBrush = SolidColor(BrandBlue),
-                            decorationBox = { innerTextField ->
-                                Box(modifier = Modifier.fillMaxWidth()) {
-                                    if (searchTextFieldValue.text.isEmpty()) {
-                                        Text(
-                                            text = "按标题、关键字或语法快速检索...",
-                                            fontSize = 13.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-                                        )
-                                    }
-                                    innerTextField()
-                                }
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("input_main_search")
-                        )
-
-                        // 一键清空搜索关键词按钮
-                        AnimatedVisibility(visible = searchTextFieldValue.text.isNotEmpty()) {
-                            IconButton(
-                                onClick = {
-                                    haptics.subtle()
-                                    searchTextFieldValue = TextFieldValue("")
-                                    onSearchChange("")
-                                },
-                                modifier = Modifier.size(24.dp).testTag("btn_clear_search")
-                            ) {
-                                Icon(
-                                    imageVector = AppIcons.Action.Clear,
-                                    contentDescription = "清除",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // =======================================================================
-            // 步骤 1.2：分类与语法快速过滤胶囊横向滑动栏 (Filter Chips Row)
-            // 支持全部、收藏、Git同步、按编程语言分类快速筛选，点击配合 haptics 细腻震感
-            // =======================================================================
+            // 按需平滑展开语言/收藏/同步筛选胶囊行
             AnimatedVisibility(
                 visible = isFilterExpanded || uiState.selectedFilterTag != "all",
                 enter = expandVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
@@ -607,59 +650,40 @@ fun FilesTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     filterOptions.forEach { (tagKey, tagLabel) ->
                         val isSelected = uiState.selectedFilterTag.equals(tagKey, ignoreCase = true)
                         val tagBgColor = if (isSelected) {
-                            if (isDarkTheme) Color(0xFF312E81).copy(alpha = 0.7f) else Color(0xFF4F46E5)
+                            BrandBlue
                         } else {
-                            if (isDarkTheme) Color(0x14FFFFFF) else Color.White
+                            if (isDarkTheme) HyperNoteSurfaceDark else HyperNoteSurfaceLight
                         }
                         val tagTextColor = if (isSelected) {
-                            if (isDarkTheme) Color(0xFFA5B4FC) else Color.White
+                            Color.White
                         } else {
-                            if (isDarkTheme) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF475569)
+                            MaterialTheme.colorScheme.onSurfaceVariant
                         }
-
-                        val chipModifier = Modifier
-                            .then(
-                                if (isSelected) {
-                                    Modifier.shadow(
-                                        elevation = if (isDarkTheme) 0.dp else 4.dp,
-                                        shape = CardShapePill,
-                                        ambientColor = Color(0x334F46E5),
-                                        spotColor = Color(0x204F46E5)
-                                    )
-                                } else {
-                                    Modifier.shadow(
-                                        elevation = if (isDarkTheme) 0.dp else 2.dp,
-                                        shape = CardShapePill,
-                                        ambientColor = SoftAmbientShadowWarm,
-                                        spotColor = SoftSpotShadowWarm
-                                    )
-                                }
-                            )
-                            .clip(CardShapePill)
-                            .bouncyClickable(
-                                scaleDown = 0.93f,
-                                hapticStyle = HapticStyle.TICK,
-                                onClick = { onFilterSelect(tagKey) }
-                            )
-                            .testTag("filter_pill_$tagKey")
 
                         Surface(
                             shape = CardShapePill,
                             color = tagBgColor,
                             shadowElevation = 0.dp,
-                            modifier = chipModifier
+                            modifier = Modifier
+                                .clip(CardShapePill)
+                                .bouncyClickable(
+                                    scaleDown = 0.94f,
+                                    hapticStyle = HapticStyle.TICK,
+                                    onClick = { onFilterSelect(tagKey) }
+                                )
+                                .testTag("filter_pill_$tagKey")
                         ) {
                             Text(
                                 text = tagLabel,
                                 fontSize = 12.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                                 color = tagTextColor,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp)
                             )
                         }
                     }
@@ -667,131 +691,60 @@ fun FilesTab(
             }
         }
 
-        // =======================================================================
-        // 步骤 2：仓库排版分段控制栏 (Segmented Control & Action Capsule)
-        // 支持画廊模式 (Gallery) 与极客树形视图 (Explorer Tree) 自由切换
-        // 右侧挂载上下文敏感动作胶囊：树形模式下一键全部展开/折叠，画廊模式下提供多级目录返回面包屑
-        // =======================================================================
+        // 目录树模式专属极简状态条（支持一键展开/收起全部或返回笔记流）
         val allFoldersList = remember(uiState.allFolders) { uiState.allFolders + "" }
         val isAllExpanded = remember(uiState.expandedFolders, allFoldersList) {
             allFoldersList.isNotEmpty() && allFoldersList.all { uiState.expandedFolders.contains(it) }
         }
-
-        Column(modifier = Modifier.fillMaxWidth()) {
+        if (uiState.folderLayoutMode == FolderLayoutMode.CLASSIC_TREE) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 7.dp),
+                    .padding(horizontal = 18.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // 左侧：外露式双态分段滑块（画廊 ⇋ 树形）
-                SegmentedControlBar(
-                    currentMode = currentSegmentMode,
-                    onModeSelected = handleSegmentSelect,
-                    isDark = isDarkTheme,
-                    modifier = Modifier.width(136.dp)
+                Text(
+                    text = "← 返回卡片流",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = BrandBlue,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .bouncyClickable(
+                            scaleDown = 0.94f,
+                            hapticStyle = HapticStyle.TICK,
+                            onClick = { onSetFolderLayoutMode(FolderLayoutMode.MODERN) }
+                        )
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
                 )
 
-                // 右侧：依据当前激活模式呈现匹配的操作胶囊
-                if (currentSegmentMode == RepositorySegmentMode.TREE) {
-                    // 树形模式操作胶囊：一键展开所有多级文件夹 / 一键全部折叠归纳
-                    Surface(
-                        shape = RoundedCornerShape(13.dp),
-                        color = if (isDarkTheme) Color(0xFF161E2E) else Color.White,
-                        border = androidx.compose.foundation.BorderStroke(
-                            0.8.dp,
-                            if (isDarkTheme) Color(0x22FFFFFF) else BrandBlue.copy(alpha = 0.14f)
-                        ),
-                        shadowElevation = if (isDarkTheme) 0.dp else 1.dp,
-                        modifier = Modifier
-                            .bouncyClickable(
-                                scaleDown = 0.92f,
-                                hapticStyle = HapticStyle.TICK,
-                                onClick = {
-                                    if (isAllExpanded) {
-                                        onCollapseAllFolders()
-                                    } else {
-                                        onExpandAllFolders(allFoldersList)
-                                    }
-                                }
-                            )
-                            .testTag("btn_tree_quick_expand_all")
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (isAllExpanded) AppIcons.Action.ArrowUp else AppIcons.Action.ArrowDown,
-                                contentDescription = null,
-                                tint = if (isAllExpanded) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(13.5.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = if (isAllExpanded) "收起全部" else "展开全部",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isAllExpanded) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                } else {
-                    // 画廊模式：若处于子目录下则显示返回上一级画廊胶囊，否则显示根目录文件夹计数
-                    if (uiState.galleryCurrentPath != null) {
-                        Surface(
-                            shape = RoundedCornerShape(13.dp),
-                            color = if (isDarkTheme) Color(0xFF161E2E) else Color.White,
-                            border = androidx.compose.foundation.BorderStroke(
-                                0.8.dp,
-                                if (isDarkTheme) Color(0x22FFFFFF) else BrandBlue.copy(alpha = 0.14f)
-                            ),
-                            shadowElevation = if (isDarkTheme) 0.dp else 1.dp,
-                            modifier = Modifier
-                                .bouncyClickable(
-                                    scaleDown = 0.92f,
-                                    hapticStyle = HapticStyle.TICK,
-                                    onClick = onNavigateUpGalleryFolder
-                                )
-                                .testTag("btn_gallery_navigate_up")
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = AppIcons.Action.ArrowUp,
-                                    contentDescription = null,
-                                    tint = BrandBlue,
-                                    modifier = Modifier.size(13.5.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "返回画廊",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = BrandBlue
-                                )
+                Text(
+                    text = if (isAllExpanded) "收起全部目录" else "展开全部目录",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .bouncyClickable(
+                            scaleDown = 0.94f,
+                            hapticStyle = HapticStyle.TICK,
+                            onClick = {
+                                if (isAllExpanded) onCollapseAllFolders()
+                                else onExpandAllFolders(allFoldersList)
                             }
-                        }
-                    } else {
-                        Text(
-                            text = "分类 (${uiState.allFolders.size})",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
                         )
-                    }
-                }
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                        .testTag("btn_tree_quick_expand_all")
+                )
             }
-
-            // 底沿 2dp 微光同步流指示器 (在后台 Git 同步或 IO 读取时柔和循环流动)
-            SyncGlowTrack(
-                isSyncing = uiState.isLoading,
-                modifier = Modifier.fillMaxWidth()
-            )
         }
+
+        // 底沿 2dp 同步流指示器（仅后台加载时显现）
+        SyncGlowTrack(
+            isSyncing = uiState.isLoading,
+            modifier = Modifier.fillMaxWidth()
+        )
 
         // =======================================================================
         // 步骤 3：核心内容呈现路由 (View Branching Pipeline)
@@ -831,6 +784,62 @@ fun FilesTab(
                 onCollapseAllFolders = onCollapseAllFolders,
                 modifier = Modifier.fillMaxSize()
             )
+        } else if (uiState.isMasonryView && !uiState.isCompactView && uiState.filteredSnippets.isNotEmpty() && !uiState.isLoading) {
+            // =======================================================================
+            // 分支 B1：HyperOS 笔记双列瀑布流网格 (2-Column Staggered Grid)
+            // =======================================================================
+            val staggeredGridState = rememberLazyStaggeredGridState()
+            LazyVerticalStaggeredGrid(
+                columns = StaggeredGridCells.Fixed(2),
+                state = staggeredGridState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("screen_files_masonry"),
+                contentPadding = PaddingValues(
+                    start = 18.dp,
+                    end = 18.dp,
+                    top = 6.dp,
+                    bottom = effectiveListBottomPadding
+                ),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalItemSpacing = 10.dp
+            ) {
+                staggeredItems(
+                    items = uiState.filteredSnippets,
+                    key = { it.id },
+                    contentType = { "masonry_snippet_card" }
+                ) { snippet ->
+                    SnippetCardItem(
+                        snippet = snippet,
+                        isCompactView = false,
+                        currentTheme = uiState.currentTheme,
+                        codeFont = uiState.codeFont,
+                        shouldShowFolderTag = uiState.selectedFolder == null,
+                        isRevealed = false,
+                        onRevealChange = {},
+                        onSnippetClick = onSnippetClick,
+                        onToggleStar = onToggleStar,
+                        onDeleteSnippet = onDeleteSnippet,
+                        onCopySnippet = onCopySnippet,
+                        onExportSnippetToLocalFolder = onExportSnippetToLocalFolder,
+                        onRenameSnippet = onRenameSnippet,
+                        onMoveSnippetToFolder = onMoveSnippetToFolder,
+                        modifier = Modifier.animateItem()
+                    )
+                }
+
+                item(span = StaggeredGridItemSpan.FullLine, key = "end_of_masonry_endcap") {
+                    Text(
+                        text = "• 共 ${uiState.filteredSnippets.size} 篇 •",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp, bottom = 4.dp)
+                    )
+                }
+            }
         } else {
             LazyColumn(
                 state = listState,
@@ -840,20 +849,17 @@ fun FilesTab(
                 contentPadding = PaddingValues(
                     start = 18.dp,
                     end = 18.dp,
-                    top = 8.dp,
+                    top = 6.dp,
                     bottom = effectiveListBottomPadding
                 ),
-                verticalArrangement = Arrangement.spacedBy(if (uiState.isCompactView) 8.dp else 14.dp)
+                verticalArrangement = Arrangement.spacedBy(if (uiState.isCompactView) 8.dp else 10.dp)
             ) {
 
                 // =======================================================================
                 // 步骤 3.1：异步加载微光骨架屏 (Shimmer Skeletons)
-                // 在数据库查询或远端网络同步期间，使用高性能微光骨架屏占位，
-                // 彻底消除由于列表尺寸突变引发的白屏跳动与布局重排 (Layout Jitter)
                 // =======================================================================
                 if (uiState.isLoading) {
                     if (uiState.isCompactView) {
-                        // 紧凑单行骨架屏
                         items(
                             count = 6,
                             key = { index -> "skeleton_compact_$index" },
@@ -865,7 +871,6 @@ fun FilesTab(
                             )
                         }
                     } else {
-                        // 卡片大图骨架屏
                         items(
                             count = 3,
                             key = { index -> "skeleton_card_$index" },
@@ -879,17 +884,12 @@ fun FilesTab(
                     }
                 } else if (uiState.snippets.isEmpty()) {
                     // =======================================================================
-                    // 步骤 3.2：新装应用或零资产纯净空状态引导 (Onboarding Hero Card)
-                    // 提供高质感微晶引导卡片，一键导航新建、Git 同步或载入演示数据
+                    // 步骤 3.2：新装应用或零资产纯净空状态引导
                     // =======================================================================
                     item {
                         Surface(
-                            shape = RoundedCornerShape(22.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                            border = androidx.compose.foundation.BorderStroke(
-                                1.dp,
-                                MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
-                            ),
+                            shape = RoundedCornerShape(20.dp),
+                            color = if (isDarkTheme) HyperNoteSurfaceDark else HyperNoteSurfaceLight,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 20.dp)
@@ -905,14 +905,14 @@ fun FilesTab(
                                 )
                                 Spacer(modifier = Modifier.height(16.dp))
                                 Text(
-                                    text = "开启您的代码片段库",
+                                    text = "开启您的代码与笔记库",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "代码库当前纯净为空。您可以从预设模板极速新建、连接 Git 仓库拉取已有资产，或按需导入演示示例体验。",
+                                    text = "点击右下角 + 立即记录灵感，或导入示例、连接 Git 仓库同步已有资产。",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
@@ -920,18 +920,17 @@ fun FilesTab(
                                 )
                                 Spacer(modifier = Modifier.height(20.dp))
 
-                                // 操作按钮 1：从模板极速新建
                                 Button(
                                     onClick = onNewSnippetClick,
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = MaterialTheme.colorScheme.primary
                                     ),
-                                    modifier = Modifier.fillMaxWidth().height(42.dp)
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp)
                                 ) {
                                     Icon(AppIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("从模板新建代码", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("新建第一篇笔记/代码", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                                 }
 
                                 Spacer(modifier = Modifier.height(10.dp))
@@ -940,11 +939,10 @@ fun FilesTab(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    // 操作按钮 2：前往 Git 同步
                                     OutlinedButton(
                                         onClick = onNavigateToGit,
                                         shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier.weight(1f).height(38.dp)
+                                        modifier = Modifier.weight(1f).heightIn(min = 38.dp)
                                     ) {
                                         Icon(
                                             AppIcons.Cloud.CloudSync.outlined,
@@ -955,11 +953,10 @@ fun FilesTab(
                                         Text("Git 同步", fontSize = 12.5.sp)
                                     }
 
-                                    // 操作按钮 3：按需载入示例
                                     TextButton(
                                         onClick = onLoadSampleSnippets,
                                         shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier.weight(1f).height(38.dp)
+                                        modifier = Modifier.weight(1f).heightIn(min = 38.dp)
                                     ) {
                                         Icon(
                                             AppIcons.Editor.FastBolt.outlined,
@@ -967,7 +964,7 @@ fun FilesTab(
                                             modifier = Modifier.size(15.dp)
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("体验演示示例", fontSize = 12.5.sp)
+                                        Text("载入示例", fontSize = 12.5.sp)
                                     }
                                 }
                             }
@@ -975,260 +972,158 @@ fun FilesTab(
                     }
                 } else if (uiState.filteredSnippets.isEmpty()) {
                     // =======================================================================
-                    // 步骤 3.3：关键字或标签筛选结果为空的友好提示 (Filter Empty Fallback)
+                    // 步骤 3.3：关键字或筛选结果为空提示
                     // =======================================================================
                     item {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                    border = androidx.compose.foundation.BorderStroke(
-                        1.dp,
-                        MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 24.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(32.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        AppIconBadge(
-                            icon = AppIcons.Action.Search,
-                            tint = MaterialTheme.colorScheme.primary,
-                            size = IconBadgeSize.HERO
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Text(
-                            text = "未检索到匹配的代码片段",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "可尝试切换上方分类标签，或点击右上方新建片段",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        } else {
-            // =========================================================================
-            // 步骤 3.5：画廊下钻大卡片网格模式 (Gallery Drill-down Mode)
-            // 1. 顶层视口：以 2 列微晶磨砂大卡片聚合文件夹资产，展示片段统计与快捷重命名/解散；
-            // 2. 根目录平铺：直接展示未分派文件夹的游离代码，支持快速滑动抽屉交互；
-            // 3. 子目录视口：通过 stickyHeader 挂载吸顶面包屑导航条，支持一键逐级回溯。
-            // =========================================================================
-            if (uiState.galleryCurrentPath == null) {
-                // 顶层画廊大卡片网格（2列自适应排布）
-                if (folderChunks.isNotEmpty()) {
-                    items(
-                        folderChunks,
-                        key = { chunk -> "gallery_chunk_${chunk.joinToString()}" },
-                        contentType = { "gallery_folder_chunk" }
-                    ) { chunk ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = if (isDarkTheme) HyperNoteSurfaceDark else HyperNoteSurfaceLight,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 24.dp)
                         ) {
-                            chunk.forEach { folder ->
-                                val norm = folder.trim().replace('\\', '/').trim('/')
-                                val count = folderCounts[norm] ?: 0
-                                // 文件夹大卡片：支持触控缩放反馈与轻量菜单
-                                FolderGalleryCard(
-                                    folderName = folder,
-                                    snippetCount = count,
-                                    isDark = isDarkTheme,
-                                    onClick = { onNavigateIntoGalleryFolder(folder) },
-                                    onRename = { onRenameFolder(folder) },
-                                    onDelete = { onDeleteFolder(folder) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            if (chunk.size == 1) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
-                        }
-                    }
-                }
-
-                // 根目录未归档代码资产分组标题
-                item(key = "gallery_unfiled_header") {
-                    Text(
-                        text = "根目录未归档代码 (${rootSnippets.size})",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)
-                    )
-                }
-
-                // 根目录未归档代码卡片列表（挂载物理阻尼动画）
-                items(
-                    items = rootSnippets,
-                    key = { it.id },
-                    contentType = { if (uiState.isCompactView) "compact_snippet_card" else "snippet_card" }
-                ) { snippet ->
-                    val itemAnimationModifier = Modifier.animateItem(
-                        fadeInSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                        fadeOutSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                        placementSpec = spring(
-                            dampingRatio = Spring.DampingRatioLowBouncy,
-                            stiffness = Spring.StiffnessMediumLow
-                        )
-                    )
-                    SnippetCardItem(
-                        snippet = snippet,
-                        isCompactView = uiState.isCompactView,
-                        currentTheme = uiState.currentTheme,
-                        codeFont = uiState.codeFont,
-                        shouldShowFolderTag = cardShowFolderTag,
-                        isRevealed = revealedSnippetId == snippet.id,
-                        onRevealChange = { isRevealed ->
-                            revealedSnippetId = if (isRevealed) snippet.id else null
-                        },
-                        onSnippetClick = onSnippetClick,
-                        onToggleStar = onToggleStar,
-                        onDeleteSnippet = onDeleteSnippet,
-                        onCopySnippet = onCopySnippet,
-                        onExportSnippetToLocalFolder = onExportSnippetToLocalFolder,
-                        onRenameSnippet = onRenameSnippet,
-                        onMoveSnippetToFolder = onMoveSnippetToFolder,
-                        modifier = itemAnimationModifier
-                    )
-                }
-            } else {
-                // 下钻进入指定子目录视图：提取当前所处的绝对相对路径
-                val activePath = uiState.galleryCurrentPath ?: ""
-
-                // 步骤 3.6：吸顶微晶面包屑导航条 (Sticky Breadcrumb Bar)
-                // 随列表向上滚动吸附于顶部工具栏下方，指示当前多级路径并提供快速向上回退
-                stickyHeader(key = "gallery_sub_breadcrumb", contentType = "gallery_sub_breadcrumb") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                    ) {
-                        FolderBreadcrumbBar(
-                            currentPath = activePath,
-                            isDark = isDarkTheme,
-                            onNavigateUp = onNavigateUpGalleryFolder
-                        )
-                    }
-                }
-
-                    if (subSnippets.isEmpty()) {
-                        item(key = "gallery_sub_empty") {
-                            Surface(
-                                shape = RoundedCornerShape(18.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp)
+                            Column(
+                                modifier = Modifier.padding(32.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(24.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Text(
-                                        text = "此文件夹暂无代码片段",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = "点击新建代码片段，或在其他卡片长按移动至此处",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                                AppIconBadge(
+                                    icon = AppIcons.Action.Search,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    size = IconBadgeSize.HERO
+                                )
+                                Spacer(modifier = Modifier.height(14.dp))
+                                Text(
+                                    text = "未检索到匹配的内容",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "可尝试更换筛选条件或切换顶部目录",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
-                    } else {
-                        items(
-                            items = subSnippets,
-                            key = { it.id },
-                            contentType = { if (uiState.isCompactView) "compact_snippet_card" else "snippet_card" }
-                        ) { snippet ->
-                            val itemAnimationModifier = Modifier.animateItem(
-                                fadeInSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                                fadeOutSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                                placementSpec = spring(
-                                    dampingRatio = Spring.DampingRatioLowBouncy,
-                                    stiffness = Spring.StiffnessMediumLow
-                                )
-                            )
-                            SnippetCardItem(
-                                snippet = snippet,
-                                isCompactView = uiState.isCompactView,
-                                currentTheme = uiState.currentTheme,
-                                codeFont = uiState.codeFont,
-                                shouldShowFolderTag = cardShowFolderTag,
-                                isRevealed = revealedSnippetId == snippet.id,
-                                onRevealChange = { isRevealed ->
-                                    revealedSnippetId = if (isRevealed) snippet.id else null
-                                },
-                                onSnippetClick = onSnippetClick,
-                                onToggleStar = onToggleStar,
-                                onDeleteSnippet = onDeleteSnippet,
-                                onCopySnippet = onCopySnippet,
-                                onExportSnippetToLocalFolder = onExportSnippetToLocalFolder,
-                                onRenameSnippet = onRenameSnippet,
-                                onMoveSnippetToFolder = onMoveSnippetToFolder,
-                                modifier = itemAnimationModifier
-                            )
-                        }
                     }
-                }
-            }
+                } else {
+                    // =========================================================================
+                    // 分支 B2：HyperOS 轻盈单列笔记 / 紧凑行表直出流 (0 阻隔直达内容)
+                    // =========================================================================
+                    items(
+                        items = uiState.filteredSnippets,
+                        key = { it.id },
+                        contentType = { if (uiState.isCompactView) "compact_snippet_card" else "snippet_card" }
+                    ) { snippet ->
+                        val itemAnimationModifier = Modifier.animateItem(
+                            fadeInSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            fadeOutSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            placementSpec = spring(
+                                dampingRatio = Spring.DampingRatioLowBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        )
+                        SnippetCardItem(
+                            snippet = snippet,
+                            isCompactView = uiState.isCompactView,
+                            currentTheme = uiState.currentTheme,
+                            codeFont = uiState.codeFont,
+                            shouldShowFolderTag = uiState.selectedFolder == null,
+                            isRevealed = revealedSnippetId == snippet.id,
+                            onRevealChange = { isRevealed ->
+                                revealedSnippetId = if (isRevealed) snippet.id else null
+                            },
+                            onSnippetClick = onSnippetClick,
+                            onToggleStar = onToggleStar,
+                            onDeleteSnippet = onDeleteSnippet,
+                            onCopySnippet = onCopySnippet,
+                            onExportSnippetToLocalFolder = onExportSnippetToLocalFolder,
+                            onRenameSnippet = onRenameSnippet,
+                            onMoveSnippetToFolder = onMoveSnippetToFolder,
+                            modifier = itemAnimationModifier
+                        )
+                    }
 
-            // 🌟 列表终点优雅微晶落款 (End of List Endcap)
-            item(key = "end_of_list_endcap") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 16.dp, bottom = 4.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(36.dp)
-                            .height(1.dp)
-                            .background(subtleLineStart)
-                    )
-                    val endcapLabel = if (uiState.galleryCurrentPath != null) "• 目录内容已全部加载 •" else "• ALL SNIPPETS LOADED •"
-                    Text(
-                        text = endcapLabel,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                            letterSpacing = 1.6.sp,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .width(36.dp)
-                            .height(1.dp)
-                            .background(subtleLineEnd)
-                    )
+                    // 极简列表尾注
+                    item(key = "end_of_list_endcap") {
+                        Text(
+                            text = "• 共 ${uiState.filteredSnippets.size} 篇 •",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 14.dp, bottom = 4.dp)
+                        )
+                    }
                 }
             }
         }
     }
-}
 
-    // 🌟 方案 1：视图密度与排序偏好专属高奢半屏底纸 (FilesDisplayOptionsSheet)
-    // 彻底告别原生 DropdownMenu 的粗糙直角与冗长堆叠，升维为 HyperOS & iOS 级别高奢浮岛抽屉
+    // HyperOS 风格大标题下拉文件夹与视图选择器浮岛
+    if (isFolderPickerOpen) {
+        FolderPickerIslandSheet(
+            uiState = uiState,
+            isDark = isDarkTheme,
+            onDismiss = { isFolderPickerOpen = false },
+            onSelectAll = {
+                isFolderPickerOpen = false
+                onSetFolderLayoutMode(FolderLayoutMode.MODERN)
+                onSelectFolder(null)
+                onFilterSelect("all")
+            },
+            onSelectFavorites = {
+                isFolderPickerOpen = false
+                onSetFolderLayoutMode(FolderLayoutMode.MODERN)
+                onSelectFolder(null)
+                onFilterSelect("favorite")
+            },
+            onSelectUnfiled = {
+                isFolderPickerOpen = false
+                onSetFolderLayoutMode(FolderLayoutMode.MODERN)
+                onFilterSelect("all")
+                onSelectFolder("")
+            },
+            onSelectFolder = { folder ->
+                isFolderPickerOpen = false
+                onSetFolderLayoutMode(FolderLayoutMode.MODERN)
+                onFilterSelect("all")
+                onSelectFolder(folder)
+            },
+            onSwitchToTree = {
+                isFolderPickerOpen = false
+                onSetFolderLayoutMode(FolderLayoutMode.CLASSIC_TREE)
+            },
+            onCreateFolder = {
+                isFolderPickerOpen = false
+                onCreateFolder()
+            },
+            onRenameFolder = { folder ->
+                isFolderPickerOpen = false
+                onRenameFolder(folder)
+            },
+            onDeleteFolder = { folder ->
+                isFolderPickerOpen = false
+                onDeleteFolder(folder)
+            }
+        )
+    }
+
+    // 视图形态、极客目录树与排序偏好悬浮浮岛
     if (isDisplayOptionsMenuOpen) {
         FilesDisplayOptionsSheet(
             isCompactView = uiState.isCompactView,
+            isMasonryView = uiState.isMasonryView,
+            isTreeMode = uiState.folderLayoutMode == FolderLayoutMode.CLASSIC_TREE,
             currentSort = uiState.sortOption,
-            onToggleViewMode = onToggleViewMode,
+            onSelectNoteListMode = { compact, masonry ->
+                onSetNoteListMode(compact, masonry)
+            },
+            onSelectTreeMode = {
+                onSetFolderLayoutMode(FolderLayoutMode.CLASSIC_TREE)
+            },
             onSortSelect = { option ->
                 onSortSelect(option)
                 isDisplayOptionsMenuOpen = false
@@ -1367,324 +1262,562 @@ private fun FolderFilterPill(
 }
 
 /**
- * 文件仓库视图与排序偏好高奢半屏底纸 (FilesDisplayOptionsSheet)
- * 严格遵循 Xiaomi 17 屏幕几何与 LTPO 触感规范：
- * 1. 28dp 超椭圆连续顶部大圆角，底部自然平整沉底对接系统手势安全区；
- * 2. 分组一【卡片呈现密度】：详细画廊卡片 vs 极速紧凑行表 双态大胶囊直观切换；
- * 3. 分组二【排序规则列表】：4 大语义化独立选项卡片（时钟、字母、代码、星标），配备精准选中高光打勾与确认震感。
+ * HyperOS 4 笔记化视图与排序偏好悬浮浮岛 (FilesDisplayOptionsSheet)
+ * 支持四态视图切换（轻盈单列 / 双列瀑布流 / 紧凑行表 / 极客目录树）与 4 种排序规则。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FilesDisplayOptionsSheet(
     isCompactView: Boolean,
+    isMasonryView: Boolean,
+    isTreeMode: Boolean,
     currentSort: SortOption,
-    onToggleViewMode: () -> Unit,
+    onSelectNoteListMode: (isCompact: Boolean, isMasonry: Boolean) -> Unit,
+    onSelectTreeMode: () -> Unit,
     onSortSelect: (SortOption) -> Unit,
     onDismissRequest: () -> Unit,
     isDarkTheme: Boolean
 ) {
-    val haptics = rememberAppHaptics()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val configuration = LocalConfiguration.current
     val screenHeight = configuration.screenHeightDp.dp
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val islandSurface = if (isDarkTheme) HyperNoteSurfaceDark else HyperNoteSurfaceLight
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp, bottom = 6.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 38.dp, height = 4.5.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-                )
-            }
-        },
-        scrimColor = if (isDarkTheme) Color.Black.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.35f)
+        containerColor = Color.Transparent,
+        tonalElevation = 0.dp,
+        dragHandle = null,
+        scrimColor = if (isDarkTheme) Color.Black.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.30f)
     ) {
-        Column(
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = islandSurface,
+            shadowElevation = if (isDarkTheme) 0.dp else 10.dp,
             modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .padding(bottom = navBarBottom + 14.dp)
+                .widthIn(max = 420.dp)
                 .fillMaxWidth()
                 .heightIn(max = screenHeight * 0.78f)
-                .padding(horizontal = 20.dp)
-                .padding(bottom = navBarBottom + 20.dp)
+                .then(
+                    if (isDarkTheme) Modifier.border(0.6.dp, HyperNoteBorderDark, RoundedCornerShape(28.dp))
+                    else Modifier
+                )
         ) {
-            // 标题栏
-            Text(
-                text = "视图与排序偏好",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                letterSpacing = (-0.3).sp
-            )
-            Spacer(modifier = Modifier.height(3.dp))
-            Text(
-                text = "自定义文件仓库卡片呈现形式与片段排序次序",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
-            )
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // ==========================================
-            // 分组一：卡片呈现密度 (View Density)
-            // ==========================================
-            Text(
-                text = "呈现密度",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-                letterSpacing = 0.5.sp
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // 1. 详细卡片视图 (Card Density)
-                val isDetailedSelected = !isCompactView
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (isDetailedSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
-                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                    border = androidx.compose.foundation.BorderStroke(
-                        width = if (isDetailedSelected) 1.5.dp else 1.dp,
-                        color = if (isDetailedSelected) BrandBlue else MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .bouncyClickable(
-                            scaleDown = 0.96f,
-                            hapticStyle = HapticStyle.TICK,
-                            onClick = {
-                                if (isCompactView) onToggleViewMode()
-                            }
-                        )
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.Action.ViewAgenda.outlined,
-                                contentDescription = null,
-                                tint = if (isDetailedSelected) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            if (isDetailedSelected) {
-                                Icon(
-                                    imageVector = AppIcons.Action.Check,
-                                    contentDescription = "已选择",
-                                    tint = BrandBlue,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "详细卡片",
-                            fontSize = 13.5.sp,
-                            fontWeight = if (isDetailedSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isDetailedSelected) BrandBlue else MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "语法高亮与多维信息",
-                            fontSize = 10.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-                        )
-                    }
-                }
-
-                // 2. 紧凑行表视图 (Compact Density)
-                val isCompactSelected = isCompactView
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (isCompactSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
-                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                    border = androidx.compose.foundation.BorderStroke(
-                        width = if (isCompactSelected) 1.5.dp else 1.dp,
-                        color = if (isCompactSelected) BrandBlue else MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .bouncyClickable(
-                            scaleDown = 0.96f,
-                            hapticStyle = HapticStyle.TICK,
-                            onClick = {
-                                if (!isCompactView) onToggleViewMode()
-                            }
-                        )
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.Action.TableRows.outlined,
-                                contentDescription = null,
-                                tint = if (isCompactSelected) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            if (isCompactSelected) {
-                                Icon(
-                                    imageVector = AppIcons.Action.Check,
-                                    contentDescription = "已选择",
-                                    tint = BrandBlue,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "紧凑行表",
-                            fontSize = 13.5.sp,
-                            fontWeight = if (isCompactSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isCompactSelected) BrandBlue else MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "纯净单行高效检索",
-                            fontSize = 10.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // ==========================================
-            // 分组二：排序规则列表 (Sorting Rules)
-            // ==========================================
-            Text(
-                text = "排序规则",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-                letterSpacing = 0.5.sp
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-
-            val sortItems = listOf(
-                Triple(SortOption.RECENT, AppIcons.State.History, "最新编辑或同步的代码片段优先置顶"),
-                Triple(SortOption.TITLE, AppIcons.Action.Sort, "按代码片段标题字母 A - Z 顺序排序"),
-                Triple(SortOption.LANGUAGE, AppIcons.Editor.Code.outlined, "按语法语言类型（Kotlin、Python等）聚类"),
-                Triple(SortOption.STARRED_FIRST, AppIcons.Action.Star.filled, "★ 已收藏星标的核心代码片段置顶")
-            )
-
             Column(
                 modifier = Modifier
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 18.dp)
             ) {
-                sortItems.forEach { (option, icon, desc) ->
-                    val isSelected = currentSort == option
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
-                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            if (isSelected) BrandBlue else MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .bouncyClickable(
-                                scaleDown = 0.98f,
-                                hapticStyle = HapticStyle.CONFIRM,
-                                onClick = { onSortSelect(option) }
-                            )
-                            .testTag("sort_option_${option.name.lowercase()}")
-                    ) {
-                        Row(
+                Text(
+                    text = "视图与排序",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    letterSpacing = (-0.3).sp
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // 分组一：呈现形态（四选一网格）
+                Text(
+                    text = "排布形态",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                val isSingleColumn = !isTreeMode && !isCompactView && !isMasonryView
+                val isMasonrySelected = !isTreeMode && !isCompactView && isMasonryView
+                val isCompactSelected = !isTreeMode && isCompactView
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DisplayModeOptionCard(
+                        icon = AppIcons.Action.ViewAgenda.outlined,
+                        title = "轻盈单列",
+                        selected = isSingleColumn,
+                        isDark = isDarkTheme,
+                        onClick = { onSelectNoteListMode(false, false) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    DisplayModeOptionCard(
+                        icon = AppIcons.Nav.Dashboard.outlined,
+                        title = "双列瀑布",
+                        selected = isMasonrySelected,
+                        isDark = isDarkTheme,
+                        onClick = { onSelectNoteListMode(false, true) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DisplayModeOptionCard(
+                        icon = AppIcons.Action.TableRows.outlined,
+                        title = "紧凑行表",
+                        selected = isCompactSelected,
+                        isDark = isDarkTheme,
+                        onClick = { onSelectNoteListMode(true, false) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    DisplayModeOptionCard(
+                        icon = AppIcons.Settings.Folder.outlined,
+                        title = "极客目录树",
+                        selected = isTreeMode,
+                        isDark = isDarkTheme,
+                        onClick = onSelectTreeMode,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // 分组二：排序规则
+                Text(
+                    text = "排序方式",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                val sortItems = listOf(
+                    Triple(SortOption.RECENT, AppIcons.State.History, "最近修改或同步优先"),
+                    Triple(SortOption.TITLE, AppIcons.Action.Sort, "标题字母 A - Z 排序"),
+                    Triple(SortOption.LANGUAGE, AppIcons.Editor.Code.outlined, "按语法语言分类聚类"),
+                    Triple(SortOption.STARRED_FIRST, AppIcons.Action.Star.filled, "星标收藏优先置顶")
+                )
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    sortItems.forEach { (option, icon, desc) ->
+                        val isSelected = currentSort == option
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isSelected) BrandBlue.copy(alpha = 0.10f)
+                            else if (isDarkTheme) Color(0xFF202227) else Color(0xFFF3F4F7),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 11.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                                .clip(RoundedCornerShape(14.dp))
+                                .bouncyClickable(
+                                    scaleDown = 0.98f,
+                                    hapticStyle = HapticStyle.CONFIRM,
+                                    onClick = { onSortSelect(option) }
+                                )
+                                .testTag("sort_option_${option.name.lowercase()}")
                         ) {
-                            // 选项图标与文字描述区域
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                // 选项圆形图标底座：选中态注入 BrandBlue 主题微透背底
-                                Box(
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (isSelected) BrandBlue.copy(alpha = 0.15f)
-                                            else MaterialTheme.colorScheme.surfaceVariant
-                                        ),
-                                    contentAlignment = Alignment.Center
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
                                 ) {
                                     Icon(
                                         imageVector = icon,
                                         contentDescription = null,
                                         tint = if (isSelected) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(17.dp)
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column {
+                                        Text(
+                                            text = option.displayName,
+                                            fontSize = 14.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) BrandBlue else MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = desc,
+                                            fontSize = 11.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                                        )
+                                    }
+                                }
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = AppIcons.Action.Check,
+                                        contentDescription = "已选择",
+                                        tint = BrandBlue,
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
-
-                                Spacer(modifier = Modifier.width(12.dp))
-
-                                // 标题与详细说明
-                                Column {
-                                    Text(
-                                        text = option.displayName,
-                                        fontSize = 14.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isSelected) BrandBlue else MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Spacer(modifier = Modifier.height(1.dp))
-                                    Text(
-                                        text = desc,
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-                                    )
-                                }
-                            }
-
-                            // 选中态对勾标记指示器
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = AppIcons.Action.Check,
-                                    contentDescription = "已选择",
-                                    tint = BrandBlue,
-                                    modifier = Modifier.size(18.dp)
-                                )
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DisplayModeOptionCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    selected: Boolean,
+    isDark: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val unselectedBg = if (isDark) Color(0xFF202227) else Color(0xFFF3F4F7)
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) BrandBlue.copy(alpha = 0.12f) else unselectedBg,
+        border = if (selected) androidx.compose.foundation.BorderStroke(1.2.dp, BrandBlue) else null,
+        modifier = modifier
+            .heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .bouncyClickable(
+                scaleDown = 0.96f,
+                hapticStyle = HapticStyle.TICK,
+                onClick = onClick
+            )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (selected) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = title,
+                    fontSize = 13.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (selected) BrandBlue else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (selected) {
+                Icon(
+                    imageVector = AppIcons.Action.Check,
+                    contentDescription = "已选择",
+                    tint = BrandBlue,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * HyperOS 4 笔记风格大标题下拉文件夹与视图选择器悬浮浮岛 (FolderPickerIslandSheet)
+ * 一站式完成「全部笔记 / ★ 星标收藏 / 未归档 / 各文件夹切换 / 重命名与解散 / 新建文件夹 / 切入极客目录树」
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FolderPickerIslandSheet(
+    uiState: SnippetUiState,
+    isDark: Boolean,
+    onDismiss: () -> Unit,
+    onSelectAll: () -> Unit,
+    onSelectFavorites: () -> Unit,
+    onSelectUnfiled: () -> Unit,
+    onSelectFolder: (String) -> Unit,
+    onSwitchToTree: () -> Unit,
+    onCreateFolder: () -> Unit,
+    onRenameFolder: (String) -> Unit,
+    onDeleteFolder: (String) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val configuration = LocalConfiguration.current
+    val screenHeight = configuration.screenHeightDp.dp
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val islandSurface = if (isDark) HyperNoteSurfaceDark else HyperNoteSurfaceLight
+    val itemBg = if (isDark) Color(0xFF202227) else Color(0xFFF3F4F7)
+
+    val folderCounts = remember(uiState.snippets, uiState.allFolders) {
+        uiState.allFolders.associateWith { folder ->
+            val norm = folder.trim().replace('\\', '/').trim('/')
+            uiState.snippets.count {
+                it.normalizedFolderPath.equals(norm, ignoreCase = true) ||
+                    it.normalizedFolderPath.startsWith("$norm/", ignoreCase = true)
+            }
+        }
+    }
+    val unfiledCount = remember(uiState.snippets) {
+        uiState.snippets.count { it.normalizedFolderPath.isBlank() }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color.Transparent,
+        tonalElevation = 0.dp,
+        dragHandle = null,
+        scrimColor = if (isDark) Color.Black.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.30f)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = islandSurface,
+            shadowElevation = if (isDark) 0.dp else 10.dp,
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .padding(bottom = navBarBottom + 14.dp)
+                .widthIn(max = 420.dp)
+                .fillMaxWidth()
+                .heightIn(max = screenHeight * 0.78f)
+                .then(
+                    if (isDark) Modifier.border(0.6.dp, HyperNoteBorderDark, RoundedCornerShape(28.dp))
+                    else Modifier
+                )
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 18.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "文件夹与视图",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "+ 新建文件夹",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = BrandBlue,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .bouncyClickable(
+                                scaleDown = 0.94f,
+                                hapticStyle = HapticStyle.CONFIRM,
+                                onClick = onCreateFolder
+                            )
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .testTag("btn_create_folder_appbar")
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val isAllActive = uiState.folderLayoutMode != FolderLayoutMode.CLASSIC_TREE &&
+                        uiState.selectedFolder == null &&
+                        uiState.selectedFilterTag == "all"
+                    val isFavActive = uiState.folderLayoutMode != FolderLayoutMode.CLASSIC_TREE &&
+                        uiState.selectedFolder == null &&
+                        uiState.selectedFilterTag.equals("favorite", ignoreCase = true)
+                    val isUnfiledActive = uiState.folderLayoutMode != FolderLayoutMode.CLASSIC_TREE &&
+                        uiState.selectedFolder == ""
+
+                    FolderPickerRow(
+                        icon = AppIcons.Action.ViewAgenda.outlined,
+                        title = "全部笔记",
+                        count = uiState.totalCount,
+                        selected = isAllActive,
+                        accentColor = BrandBlue,
+                        defaultBg = itemBg,
+                        onClick = onSelectAll
+                    )
+                    FolderPickerRow(
+                        icon = AppIcons.Action.Star.filled,
+                        title = "星标收藏",
+                        count = uiState.starredCount,
+                        selected = isFavActive,
+                        accentColor = BrandAmber,
+                        defaultBg = itemBg,
+                        onClick = onSelectFavorites
+                    )
+                    FolderPickerRow(
+                        icon = AppIcons.Settings.Storage.outlined,
+                        title = "未归档",
+                        count = unfiledCount,
+                        selected = isUnfiledActive,
+                        accentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        defaultBg = itemBg,
+                        onClick = onSelectUnfiled
+                    )
+
+                    if (uiState.allFolders.isNotEmpty()) {
+                        Text(
+                            text = "文件夹 (${uiState.allFolders.size})",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp, start = 4.dp)
+                        )
+                        uiState.allFolders.forEach { folder ->
+                            var menuExpanded by remember(folder) { mutableStateOf(false) }
+                            val isFolderSelected = uiState.folderLayoutMode != FolderLayoutMode.CLASSIC_TREE &&
+                                uiState.selectedFolder == folder
+                            FolderPickerRow(
+                                icon = AppIcons.Settings.Folder.outlined,
+                                title = folder,
+                                count = folderCounts[folder] ?: 0,
+                                selected = isFolderSelected,
+                                accentColor = BrandBlue,
+                                defaultBg = itemBg,
+                                onClick = { onSelectFolder(folder) },
+                                trailingContent = {
+                                    Box {
+                                        IconButton(
+                                            onClick = { menuExpanded = true },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = AppIcons.Action.More.outlined,
+                                                contentDescription = "文件夹操作",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                        DropdownMenu(
+                                            expanded = menuExpanded,
+                                            onDismissRequest = { menuExpanded = false }
+                                        ) {
+                                            DropdownMenuItem(
+                                                text = { Text("重命名", fontSize = 13.sp) },
+                                                leadingIcon = {
+                                                    Icon(AppIcons.Action.Rename.outlined, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                },
+                                                onClick = {
+                                                    menuExpanded = false
+                                                    onRenameFolder(folder)
+                                                }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("解散文件夹", color = BrandRose, fontSize = 13.sp) },
+                                                leadingIcon = {
+                                                    Icon(AppIcons.Action.Delete.outlined, contentDescription = null, tint = BrandRose, modifier = Modifier.size(16.dp))
+                                                },
+                                                onClick = {
+                                                    menuExpanded = false
+                                                    onDeleteFolder(folder)
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    FolderPickerRow(
+                        icon = AppIcons.Nav.Files.outlined,
+                        title = "极客目录树视图",
+                        count = uiState.totalCount,
+                        selected = uiState.folderLayoutMode == FolderLayoutMode.CLASSIC_TREE,
+                        accentColor = BrandCyan,
+                        defaultBg = itemBg,
+                        onClick = onSwitchToTree
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FolderPickerRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    count: Int,
+    selected: Boolean,
+    accentColor: Color,
+    defaultBg: Color,
+    onClick: () -> Unit,
+    trailingContent: (@Composable () -> Unit)? = null
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) BrandBlue.copy(alpha = 0.12f) else defaultBg,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .bouncyClickable(
+                scaleDown = 0.98f,
+                hapticStyle = HapticStyle.TICK,
+                onClick = onClick
+            )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 13.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (selected) BrandBlue else accentColor,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = title,
+                    fontSize = 14.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (selected) BrandBlue else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "$count",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    style = TextStyle(fontFeatureSettings = "tnum")
+                )
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (selected) {
+                    Icon(
+                        imageVector = AppIcons.Action.Check,
+                        contentDescription = "已选中",
+                        tint = BrandBlue,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+                if (trailingContent != null) {
+                    Spacer(modifier = Modifier.width(4.dp))
+                    trailingContent()
                 }
             }
         }

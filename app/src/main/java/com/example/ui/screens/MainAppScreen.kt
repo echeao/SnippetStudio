@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -13,27 +15,50 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -41,23 +66,33 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.model.SnippetTemplateEntity
 import com.example.ui.components.AppToast
 import com.example.ui.components.CodeEditorSheet
 import com.example.ui.components.CodeViewerModal
 import com.example.ui.components.ConflictResolutionDialog
 import com.example.ui.components.DeleteFolderConfirmDialog
-import com.example.ui.components.FloatingDockBar
 import com.example.ui.components.FolderEditDialog
 import com.example.ui.components.MoveToFolderDialog
 import com.example.ui.components.QuickCreateSheet
 import com.example.ui.components.RenameSnippetDialog
 import com.example.ui.components.SnapshotHistoryDialog
 import com.example.ui.components.TemplateManageDialog
-import com.example.ui.theme.LightBackgroundGradient
-import com.example.ui.theme.P3ElectricBlue
-import com.example.ui.theme.P3NeonCyan
+import com.example.ui.components.icon.AppIcons
+import com.example.ui.theme.BrandBlue
+import com.example.ui.theme.BrandCyan
+import com.example.ui.theme.BrandEmerald
+import com.example.ui.theme.HyperNoteBorderDark
+import com.example.ui.theme.HyperNoteSurfaceDark
+import com.example.ui.theme.HyperNoteSurfaceLight
+import com.example.ui.util.HapticStyle
+import com.example.ui.util.bouncyClickable
 import com.example.ui.util.rememberAppHaptics
 import com.example.ui.viewmodel.SnippetViewModel
 
@@ -93,6 +128,14 @@ fun MainAppScreen(
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
     val haptics = rememberAppHaptics()
+    // 右下角 FAB 长按呼出的快速创作悬浮浮岛（剪贴板归档 / 模板新建 / 新建文件夹）
+    var isQuickMenuOpen by remember { mutableStateOf(false) }
+
+    // 处于二级子页（Git 同步中心 / 设置页）时，系统返回手势平滑退回主笔记流
+    BackHandler(enabled = uiState.activeTab != 1 && !uiState.isEditorOpen && !uiState.isViewerOpen) {
+        haptics.tick()
+        viewModel.setActiveTab(1)
+    }
 
     // 🌟 Xiaomi 17 OLED 极致纯黑深度省电与环境流光氛围动态联动
     val currentAtmosphere = uiState.atmosphereTheme
@@ -157,18 +200,17 @@ fun MainAppScreen(
         )
 
         // 🌟 方案 C 核心：全应用主列表状态提升 (State Hoisting)
-        // 既用于保全切 Tab 时的滚动位置，又为顶部状态栏提供精准毫秒级的无误差滚动进度监听
+        // 既用于保全切页时的滚动位置，又为顶部状态栏提供精准毫秒级的无误差滚动进度监听
         val dashboardListState = rememberLazyListState()
         val filesListState = rememberLazyListState()
         val gitSyncListState = rememberLazyListState()
         val settingsListState = rememberLazyListState()
 
         val currentListState = when (uiState.activeTab) {
-            0 -> dashboardListState
             1 -> filesListState
             2 -> gitSyncListState
             3 -> settingsListState
-            else -> dashboardListState
+            else -> filesListState
         }
 
         // 🌟 顶部状态栏自适应流光微晕驱动器 (静止在顶部时 100% 纯净通透透明，随列表向上滚动平滑浮现)
@@ -304,7 +346,7 @@ fun MainAppScreen(
                             viewModel.openQuickCreateFromClipboard(context)
                         }
                     )
-                    // Tab 1：代码片段与文件夹管理器 (FilesTab)
+                    // 主屏：HyperOS 4 笔记化代码与文档列表 (默认落点)
                     1 -> FilesTab(
                         uiState = uiState,
                         isDarkTheme = isDarkTheme,
@@ -316,6 +358,10 @@ fun MainAppScreen(
                         onToggleViewMode = {
                             haptics.tick()
                             viewModel.toggleFilesViewMode()
+                        },
+                        onSetNoteListMode = { isCompact, isMasonry ->
+                            haptics.tick()
+                            viewModel.setNoteListMode(isCompact, isMasonry)
                         },
                         onToggleModernFolderStyle = {
                             haptics.tick()
@@ -389,6 +435,14 @@ fun MainAppScreen(
                         onNavigateToGit = {
                             haptics.tick()
                             viewModel.setActiveTab(2)
+                        },
+                        onNavigateToSettings = {
+                            haptics.tick()
+                            viewModel.setActiveTab(3)
+                        },
+                        onOpenQuickCreateMenu = {
+                            haptics.quickRise()
+                            isQuickMenuOpen = true
                         },
                         onLoadSampleSnippets = {
                             haptics.confirm()
@@ -590,27 +644,85 @@ fun MainAppScreen(
         )
 
         // =======================================================================
-        // 底部沉浸式微水晶磨砂悬浮底栏 (FloatingDockBar)
-        // 1. 集成 4 核心 Tab 槽位与居中悬浮极速新建按键；
-        // 2. 长按快速触发剪贴板内容识别与极速新建流；
-        // 3. 内部自动包裹全面屏手势小白条安全避让内边距，呈现自然悬浮层次。
+        // 右下角 HyperOS 4 笔记式单手热区悬浮「+」新建按钮
+        // - 彻底移除传统 5 槽位重型底栏，把整屏垂直视口释放给内容流；
+        // - 单击：0 延迟直达空白编辑器；
+        // - 长按：弹出「快速创作悬浮浮岛」，直达快捷模板、剪贴板归档与新建文件夹；
+        // - 避让 Xiaomi 17 物理大 R 角与全面屏手势横条（右边距 20dp，底边距 navBarBottom + 22dp）。
         // =======================================================================
-        FloatingDockBar(
-            activeTab = uiState.activeTab,
-            onTabSelected = { tab ->
-                viewModel.setActiveTab(tab)
-            },
-            onAddClick = {
-                viewModel.openNewEditor()
-            },
-            onAddLongClick = {
-                haptics.quickRise()
-                viewModel.openQuickCreateFromClipboard(context)
-            },
-            hasSyncUpdate = uiState.hasRemoteUpdate,
-            isDarkTheme = isDarkTheme,
-            modifier = Modifier.align(Alignment.BottomCenter)
-        )
+        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        AnimatedVisibility(
+            visible = uiState.activeTab == 1 && !isImmersiveOverlayActive,
+            enter = scaleIn(initialScale = 0.85f, animationSpec = spring(dampingRatio = 0.82f, stiffness = 460f)) + fadeIn(),
+            exit = scaleOut(targetScale = 0.85f, animationSpec = spring(dampingRatio = 1.0f, stiffness = 500f)) + fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 20.dp, bottom = navBarBottom + 22.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(54.dp)
+                    .shadow(
+                        elevation = if (isDarkTheme) 4.dp else 8.dp,
+                        shape = CircleShape,
+                        spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.32f),
+                        ambientColor = Color.Black.copy(alpha = 0.14f)
+                    )
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary)
+                    .bouncyClickable(
+                        scaleDown = 0.90f,
+                        hapticStyle = HapticStyle.CONFIRM,
+                        onLongClick = {
+                            haptics.quickRise()
+                            isQuickMenuOpen = true
+                        },
+                        onClick = {
+                            viewModel.openNewEditor()
+                        }
+                    )
+                    .testTag("fab_create_snippet"),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = AppIcons.Nav.Create,
+                    contentDescription = "新建代码或笔记（长按打开模板与剪贴板菜单）",
+                    tint = Color.White,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        }
+
+        // 长按右下角「+」呼出的快速创作悬浮微晶浮岛
+        if (isQuickMenuOpen) {
+            QuickCreateMenuIsland(
+                templates = uiState.templates,
+                totalCount = uiState.totalCount,
+                starredCount = uiState.starredCount,
+                isDark = isDarkTheme,
+                onDismiss = { isQuickMenuOpen = false },
+                onBlankCreate = {
+                    isQuickMenuOpen = false
+                    viewModel.openNewEditor()
+                },
+                onClipboardQuickCreate = {
+                    isQuickMenuOpen = false
+                    viewModel.openQuickCreateFromClipboard(context)
+                },
+                onCreateFolder = {
+                    isQuickMenuOpen = false
+                    viewModel.openCreateFolderDialog()
+                },
+                onSelectTemplate = { template ->
+                    isQuickMenuOpen = false
+                    viewModel.createSnippetFromTemplate(template)
+                },
+                onManageTemplates = {
+                    isQuickMenuOpen = false
+                    viewModel.openTemplateManager()
+                }
+            )
+        }
 
 
         // =======================================================================
@@ -885,5 +997,239 @@ private fun TopAdaptiveScrim(
                 }
                 .background(topScrimBrush)
         )
+    }
+}
+
+/**
+ * 长按悬浮「+」按钮呼出的 HyperOS 4 快速创作悬浮微晶浮岛 (QuickCreateMenuIsland)
+ *
+ * 严格遵循 Xiaomi 17 屏幕大 R 角安全法则：
+ * - 四周闭合连续大圆角 (`RoundedCornerShape(28.dp)`)，左右外边距 `16dp`，底部悬浮避让手势条；
+ * - 集中承载原仪表盘的「快捷模板创建」「模板管理」「剪贴板极速归档」「新建文件夹」与极简资产计数，
+ *   实现零功能损耗的轻量化按需唤出。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QuickCreateMenuIsland(
+    templates: List<SnippetTemplateEntity>,
+    totalCount: Int,
+    starredCount: Int,
+    isDark: Boolean,
+    onDismiss: () -> Unit,
+    onBlankCreate: () -> Unit,
+    onClipboardQuickCreate: () -> Unit,
+    onCreateFolder: () -> Unit,
+    onSelectTemplate: (SnippetTemplateEntity) -> Unit,
+    onManageTemplates: () -> Unit
+) {
+    val haptics = rememberAppHaptics()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val islandSurface = if (isDark) HyperNoteSurfaceDark else HyperNoteSurfaceLight
+    val itemBg = if (isDark) Color(0xFF202227) else Color(0xFFF3F4F7)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color.Transparent,
+        tonalElevation = 0.dp,
+        dragHandle = null,
+        scrimColor = if (isDark) Color.Black.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.28f)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = islandSurface,
+            shadowElevation = if (isDark) 0.dp else 10.dp,
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .padding(bottom = navBarBottom + 14.dp)
+                .widthIn(max = 420.dp)
+                .fillMaxWidth()
+                .then(
+                    if (isDark) Modifier.border(0.6.dp, HyperNoteBorderDark, RoundedCornerShape(28.dp))
+                    else Modifier
+                )
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 18.dp)
+            ) {
+                // 顶栏标题 + 极简资产统计摘要
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "快速创建",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "共 $totalCount 篇 · ★ $starredCount",
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // 核心快捷入口（新建 / 剪贴板归档 / 新建文件夹）
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    QuickActionTile(
+                        icon = AppIcons.Action.Edit.outlined,
+                        label = "空白新建",
+                        accent = BrandBlue,
+                        bgColor = itemBg,
+                        onClick = onBlankCreate,
+                        modifier = Modifier.weight(1f)
+                    )
+                    QuickActionTile(
+                        icon = AppIcons.Action.Paste.outlined,
+                        label = "剪贴板归档",
+                        accent = BrandEmerald,
+                        bgColor = itemBg,
+                        onClick = onClipboardQuickCreate,
+                        modifier = Modifier.weight(1f)
+                    )
+                    QuickActionTile(
+                        icon = AppIcons.Action.CreateFolder.outlined,
+                        label = "新建文件夹",
+                        accent = BrandCyan,
+                        bgColor = itemBg,
+                        onClick = onCreateFolder,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // 快捷模板横滑区
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "从模板创建 (${templates.size})",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "管理模板 ›",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = BrandBlue,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .bouncyClickable(
+                                scaleDown = 0.94f,
+                                hapticStyle = HapticStyle.TICK,
+                                onClick = onManageTemplates
+                            )
+                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                            .testTag("btn_manage_templates")
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    templates.forEach { template ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = itemBg,
+                            modifier = Modifier
+                                .widthIn(min = 108.dp, max = 152.dp)
+                                .heightIn(min = 56.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .bouncyClickable(
+                                    scaleDown = 0.95f,
+                                    hapticStyle = HapticStyle.TICK,
+                                    onClick = { onSelectTemplate(template) }
+                                )
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = template.title,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = template.languageName,
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickActionTile(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    accent: Color,
+    bgColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = bgColor,
+        modifier = modifier
+            .heightIn(min = 68.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .bouncyClickable(
+                scaleDown = 0.95f,
+                hapticStyle = HapticStyle.CONFIRM,
+                onClick = onClick
+            )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = accent,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = label,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }

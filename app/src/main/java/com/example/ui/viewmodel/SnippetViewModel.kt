@@ -125,8 +125,8 @@ data class SnippetUiState(
     val syncHistory: List<SyncHistoryEntity> = emptyList(),
     /** 离线积压或待清剿的远端删除墓碑标识集合 (格式如 repo:FILE_PATH 或 gist:GIST_ID) */
     val pendingDeletions: Set<String> = emptySet(),
-    /** 当前激活的主导航 Tab 索引 (0:仪表盘, 1:文件库, 2:Git同步, 3:设置) */
-    val activeTab: Int = 0,
+    /** 当前激活的主导航视图索引 (1:主屏笔记列表, 2:Git同步二级页, 3:设置二级页) */
+    val activeTab: Int = 1,
     /** 当前搜索栏输入的关键词 */
     val searchQuery: String = "",
     /** 当前选中的语法/状态过滤标签 ("all", "favorite", "synced" 或具体语言名) */
@@ -159,6 +159,8 @@ data class SnippetUiState(
     val editingTemplate: SnippetTemplateEntity? = null,
     /** 文件库是否启用紧凑视图模式 */
     val isCompactView: Boolean = false,
+    /** 文件库是否启用双列笔记瀑布流视图模式 */
+    val isMasonryView: Boolean = false,
     /** 文件夹主布局架构模式（现代化视图 / 极客资源管理器树） */
     val folderLayoutMode: FolderLayoutMode = FolderLayoutMode.MODERN,
     /** 现代化视图下的展示样式（手风琴折叠 / 画廊大卡片） */
@@ -237,7 +239,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         snippetSnapshotDao = database.snippetSnapshotDao()
     )
 
-    private val _activeTab = MutableStateFlow(0)
+    private val _activeTab = MutableStateFlow(1)
     private val _searchQuery = MutableStateFlow("")
     private val _selectedFilterTag = MutableStateFlow("all")
     private val _sortOption = MutableStateFlow(SortOption.RECENT)
@@ -418,6 +420,15 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         initialValue = PreferencesState()
     )
 
+    /** 双列瀑布流视图独立状态流（避免超过 combine 16 参数限制） */
+    val isMasonryViewStateFlow: StateFlow<Boolean> = repository.isMasonryViewFlow
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = false
+        )
+
     /** 品牌配色主题独立状态流（避免超过 combine 16 参数限制）*/
     val colorThemeStateFlow: StateFlow<AppColorTheme> = repository.appColorThemeFlow
         .distinctUntilChanged()
@@ -557,7 +568,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         _activeTab,
         _selectedFilterTag,
         _sortOption,
-        colorThemeStateFlow
+        colorThemeStateFlow,
+        isMasonryViewStateFlow
     ) { args: Array<Any?> ->
         val filteredData = args[0] as FilteredData
         val prefs = args[1] as PreferencesState
@@ -574,6 +586,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         val filterTag = args[9] as String
         val sort = args[10] as SortOption
         val colorTheme = args[11] as AppColorTheme
+        val isMasonryView = args[12] as Boolean
 
         SnippetUiState(
             snippets = filteredData.allSnippets,
@@ -611,6 +624,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             isTemplateManagerOpen = modals.isTemplateManagerOpen,
             editingTemplate = modals.editingTemplate,
             isCompactView = prefs.isCompactView,
+            isMasonryView = isMasonryView,
             folderLayoutMode = prefs.folderLayoutMode,
             modernFolderStyle = prefs.modernFolderStyle,
             expandedFolders = folderNav.expandedFolders,
@@ -680,6 +694,18 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
 
     fun setFilesViewMode(isCompact: Boolean) {
         repository.setCompactView(isCompact)
+    }
+
+    /**
+     * 统一切换主屏列表展示形态（轻盈单列 / 双列笔记瀑布流 / 紧凑行表）
+     * 并自动退出极客目录树回到笔记卡片流
+     */
+    fun setNoteListMode(isCompact: Boolean, isMasonry: Boolean) {
+        repository.setCompactView(isCompact)
+        repository.setMasonryView(isMasonry)
+        if (uiState.value.folderLayoutMode != FolderLayoutMode.MODERN) {
+            repository.setFolderLayoutMode(FolderLayoutMode.MODERN)
+        }
     }
 
     fun setFolderLayoutMode(mode: FolderLayoutMode) {

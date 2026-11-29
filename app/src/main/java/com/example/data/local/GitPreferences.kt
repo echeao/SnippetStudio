@@ -58,6 +58,9 @@ class GitPreferences(context: Context) {
     private val _isCompactViewFlow = MutableStateFlow(loadIsCompactView())
     val isCompactViewFlow: StateFlow<Boolean> = _isCompactViewFlow.asStateFlow()
 
+    private val _isMasonryViewFlow = MutableStateFlow(loadIsMasonryView())
+    val isMasonryViewFlow: StateFlow<Boolean> = _isMasonryViewFlow.asStateFlow()
+
     private val _folderLayoutModeFlow = MutableStateFlow(loadFolderLayoutMode())
     val folderLayoutModeFlow: StateFlow<FolderLayoutMode> = _folderLayoutModeFlow.asStateFlow()
 
@@ -169,6 +172,13 @@ class GitPreferences(context: Context) {
 
     private fun loadIsCompactView(): Boolean {
         return prefs.getBoolean("files_is_compact_view", false)
+    }
+
+    /**
+     * 读取双列瀑布流网格视图开关偏好（默认关闭，即采用轻盈单列笔记卡片）
+     */
+    private fun loadIsMasonryView(): Boolean {
+        return prefs.getBoolean("files_is_masonry_view", false)
     }
 
     private fun loadAppThemeMode(): AppThemeMode {
@@ -294,6 +304,14 @@ class GitPreferences(context: Context) {
     fun saveIsCompactView(isCompact: Boolean) {
         prefs.edit().putBoolean("files_is_compact_view", isCompact).apply()
         _isCompactViewFlow.value = isCompact
+    }
+
+    /**
+     * 保存双列笔记瀑布流视图开关偏好
+     */
+    fun saveIsMasonryView(isMasonry: Boolean) {
+        prefs.edit().putBoolean("files_is_masonry_view", isMasonry).apply()
+        _isMasonryViewFlow.value = isMasonry
     }
 
     /**

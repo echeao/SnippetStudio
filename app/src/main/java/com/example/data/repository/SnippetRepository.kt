@@ -99,6 +99,7 @@ class SnippetRepository(
     val syncHistory: Flow<List<SyncHistoryEntity>> = syncHistoryDao.getRecentHistory()
     val allTemplates: Flow<List<SnippetTemplateEntity>> = templateDao.getAllTemplates()
     val isCompactViewFlow: Flow<Boolean> = gitPreferences.isCompactViewFlow
+    val isMasonryViewFlow: Flow<Boolean> = gitPreferences.isMasonryViewFlow
     val folderLayoutModeFlow: Flow<FolderLayoutMode> = gitPreferences.folderLayoutModeFlow
     val modernFolderStyleFlow: Flow<ModernFolderStyle> = gitPreferences.modernFolderStyleFlow
     val localFolderUriFlow: Flow<String?> = gitPreferences.localFolderUriFlow
@@ -129,6 +130,13 @@ class SnippetRepository(
 
     fun setCompactView(isCompact: Boolean) {
         gitPreferences.saveIsCompactView(isCompact)
+    }
+
+    /**
+     * 持久化设置双列瀑布流视图开关
+     */
+    fun setMasonryView(isMasonry: Boolean) {
+        gitPreferences.saveIsMasonryView(isMasonry)
     }
 
     fun setFolderLayoutMode(mode: FolderLayoutMode) {
