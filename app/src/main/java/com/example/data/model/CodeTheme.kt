@@ -132,8 +132,8 @@ object CodeThemes {
     val GitHubDark = CodeThemeColors(
         background = Color(0xFF0D1117),
         gutterBackground = Color(0xFF161B22),
-        foreground = Color(0xFFC9D1D9),
-        lineNumbers = Color(0xFF8B949E),
+        foreground = Color(0xFFE6EDF3),
+        lineNumbers = Color(0xFF7D8590),
         keyword = Color(0xFFFF7B72),
         string = Color(0xFFA5D6FF),
         function = Color(0xFFD2A8FF),
@@ -192,18 +192,18 @@ object CodeThemes {
     val CleanLight = CodeThemeColors(
         background = Color(0xFFFFFFFF),
         gutterBackground = Color(0xFFFFFFFF),
-        foreground = Color(0xFF1C1C1E),
-        lineNumbers = Color(0xFFA1A1AA),
-        keyword = Color(0xFFD97706),
+        foreground = Color(0xFF18181B),
+        lineNumbers = Color(0xFF8A8A93),
+        keyword = Color(0xFFC87000),
         string = Color(0xFF15803D),
-        function = Color(0xFF7C3AED),
-        comment = Color(0xFF787774),
+        function = Color(0xFF6D28D9),
+        comment = Color(0xFF6B7280),
         number = Color(0xFFEA580C),
         type = Color(0xFF0F766E),
-        variable = Color(0xFF1C1C1E),
-        punctuation = Color(0xFF52525B),
+        variable = Color(0xFF18181B),
+        punctuation = Color(0xFF3F3F46),
         tag = Color(0xFFDC2626),
-        attribute = Color(0xFF9333EA)
+        attribute = Color(0xFF7E22CE)
     )
 
     /**

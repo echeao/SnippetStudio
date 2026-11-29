@@ -71,6 +71,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -327,6 +328,51 @@ fun FullscreenCodeEditorDialog(
     val view = LocalView.current
     val density = LocalDensity.current
     val isDark = (effectiveThemeType != CodeThemeType.CLEAN_LIGHT)
+    val hostPrimaryColor = MaterialTheme.colorScheme.primary
+    // 编辑页自洽视觉色盘：完全由当前画布真实明暗（isDark）驱动前景/分割线/占位/符号栏配色，
+    // 彻底切断「深色背景配黑字、纯白纸面配浅灰字」的跨主题色差错位。
+    val editorPageBg = remember(isDark, themeType, themeColors) {
+        if (!isDark) {
+            Color.White
+        } else if (themeType == CodeThemeType.AUTO_FOLLOW) {
+            Color.Black
+        } else {
+            themeColors.background
+        }
+    }
+    val chrome = remember(isDark, editorPageBg, isAppDarkTheme, hostPrimaryColor) {
+        if (!isDark) {
+            EditorChromePalette(
+                background = editorPageBg,
+                primaryText = Color(0xFF18181B),
+                secondaryText = Color(0xFF3F3F46),
+                mutedText = Color(0xFF6B7280),
+                placeholderText = Color(0xFF9CA3AF),
+                divider = Color(0x1818181B),
+                pillBg = Color(0xFFF3F2EE),
+                pillBorder = Color(0x1818181B),
+                barBg = Color(0xFFF4F3EF),
+                keyBg = Color.White,
+                keyBorder = Color(0x1A18181B),
+                accent = if (!isAppDarkTheme) hostPrimaryColor else Color(0xFFD97706)
+            )
+        } else {
+            EditorChromePalette(
+                background = editorPageBg,
+                primaryText = Color(0xFFF4F4F5),
+                secondaryText = Color(0xFFD4D4D8),
+                mutedText = Color(0xFFA1A1AA),
+                placeholderText = Color(0xFF71717A),
+                divider = Color(0x24FFFFFF),
+                pillBg = Color(0xFF1F2024),
+                pillBorder = Color(0x28FFFFFF),
+                barBg = Color(0xFF141518),
+                keyBg = Color(0xFF23252A),
+                keyBorder = Color(0x26FFFFFF),
+                accent = if (isAppDarkTheme) hostPrimaryColor else Color(0xFFFFB536)
+            )
+        }
+    }
 
     // 拦截物理返回键与全面屏边缘手势返回（退出时优先触发物理回落动效）
     BackHandler(enabled = !isDismissing) {
@@ -386,7 +432,8 @@ fun FullscreenCodeEditorDialog(
                 indication = null,
                 onClick = {} // 彻底阻断任何空白区域手势穿透到底层界面
             ),
-        color = if (!isDark) Color.White else if (themeType == CodeThemeType.AUTO_FOLLOW) Color.Black else themeColors.background
+        color = chrome.background,
+        contentColor = chrome.primaryText
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
@@ -398,7 +445,7 @@ fun FullscreenCodeEditorDialog(
                     .imePadding()
             ) {
                 // 1. HyperOS 4 笔记式极简顶栏（左侧返回自动保存，右侧：预览/编辑切换 + AI + 更多 + 轻完成勾）
-                val primaryColor = MaterialTheme.colorScheme.primary
+                val menuPrimaryColor = MaterialTheme.colorScheme.primary
                 val isExistingRecord = snippet != null && snippet.id > 0L
                 val hasUnsavedChanges = if (isExistingRecord) {
                     content != snippet!!.content ||
@@ -429,7 +476,7 @@ fun FullscreenCodeEditorDialog(
                         Icon(
                             imageVector = AppIcons.Action.Back,
                             contentDescription = "返回并自动保存",
-                            tint = MaterialTheme.colorScheme.onSurface,
+                            tint = chrome.primaryText,
                             modifier = Modifier.size(21.dp)
                         )
                     }
@@ -443,10 +490,16 @@ fun FullscreenCodeEditorDialog(
                         if (isPreviewSupported) {
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
-                                color = if (isEditorPreviewMode) primaryColor.copy(alpha = 0.14f)
-                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                color = if (isEditorPreviewMode) chrome.accent.copy(alpha = 0.16f) else chrome.pillBg,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(16.dp))
+                                    .then(
+                                        if (!isEditorPreviewMode) {
+                                            Modifier.border(0.6.dp, chrome.pillBorder, RoundedCornerShape(16.dp))
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
                                     .bouncyClickable(
                                         scaleDown = 0.94f,
                                         hapticStyle = HapticStyle.TICK,
@@ -466,7 +519,7 @@ fun FullscreenCodeEditorDialog(
                                     Icon(
                                         imageVector = if (isEditorPreviewMode) AppIcons.Action.Edit.outlined else AppIcons.Editor.Preview.outlined,
                                         contentDescription = null,
-                                        tint = if (isEditorPreviewMode) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = if (isEditorPreviewMode) chrome.accent else chrome.secondaryText,
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
@@ -474,7 +527,7 @@ fun FullscreenCodeEditorDialog(
                                         text = if (isEditorPreviewMode) "编辑" else "预览",
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = if (isEditorPreviewMode) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = if (isEditorPreviewMode) chrome.accent else chrome.secondaryText
                                     )
                                 }
                             }
@@ -494,7 +547,7 @@ fun FullscreenCodeEditorDialog(
                                 Icon(
                                     imageVector = AppIcons.Action.Copy.outlined,
                                     contentDescription = "复制源码",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = chrome.secondaryText,
                                     modifier = Modifier.size(19.dp)
                                 )
                             }
@@ -515,7 +568,7 @@ fun FullscreenCodeEditorDialog(
                             Icon(
                                 imageVector = Icons.Outlined.AutoAwesome,
                                 contentDescription = "AI 智能伴写",
-                                tint = primaryColor,
+                                tint = chrome.accent,
                                 modifier = Modifier.size(19.dp)
                             )
                         }
@@ -536,7 +589,7 @@ fun FullscreenCodeEditorDialog(
                                 Icon(
                                     imageVector = AppIcons.Action.More.outlined,
                                     contentDescription = "更多选项",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = chrome.secondaryText,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -551,7 +604,13 @@ fun FullscreenCodeEditorDialog(
                             ) {
                                 // 收藏星标
                                 DropdownMenuItem(
-                                    text = { Text(if (isStarred) "取消星标收藏" else "标星收藏", fontSize = 13.sp) },
+                                    text = {
+                                        Text(
+                                            text = if (isStarred) "取消星标收藏" else "标星收藏",
+                                            fontSize = 13.sp,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    },
                                     leadingIcon = {
                                         Icon(
                                             imageVector = AppIcons.Action.Star.select(isStarred),
@@ -569,12 +628,18 @@ fun FullscreenCodeEditorDialog(
 
                                 // 一键代码排版格式化
                                 DropdownMenuItem(
-                                    text = { Text("代码格式化排版", fontSize = 13.sp) },
+                                    text = {
+                                        Text(
+                                            text = "代码格式化排版",
+                                            fontSize = 13.sp,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    },
                                     leadingIcon = {
                                         Icon(
                                             imageVector = AppIcons.Editor.Format.outlined,
                                             contentDescription = null,
-                                            tint = primaryColor,
+                                            tint = menuPrimaryColor,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     },
@@ -591,7 +656,13 @@ fun FullscreenCodeEditorDialog(
 
                                 // 复制全文
                                 DropdownMenuItem(
-                                    text = { Text("复制全部内容", fontSize = 13.sp) },
+                                    text = {
+                                        Text(
+                                            text = "复制全部内容",
+                                            fontSize = 13.sp,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    },
                                     leadingIcon = {
                                         Icon(
                                             imageVector = AppIcons.Action.Copy.outlined,
@@ -612,12 +683,18 @@ fun FullscreenCodeEditorDialog(
                                 // 历史快照时光机
                                 if (snippet != null && snippet.id > 0 && onOpenSnapshotHistory != null) {
                                     DropdownMenuItem(
-                                        text = { Text("历史快照时光机", fontSize = 13.sp) },
+                                        text = {
+                                            Text(
+                                                text = "历史快照时光机",
+                                                fontSize = 13.sp,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        },
                                         leadingIcon = {
                                             Icon(
                                                 imageVector = AppIcons.State.History,
                                                 contentDescription = null,
-                                                tint = primaryColor,
+                                                tint = menuPrimaryColor,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         },
@@ -632,12 +709,18 @@ fun FullscreenCodeEditorDialog(
                                 // 单文件 Git 同步
                                 if (snippet != null && snippet.id > 0 && onSyncGit != null) {
                                     DropdownMenuItem(
-                                        text = { Text("同步到 Git 云端", fontSize = 13.sp) },
+                                        text = {
+                                            Text(
+                                                text = "同步到 Git 云端",
+                                                fontSize = 13.sp,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        },
                                         leadingIcon = {
                                             Icon(
                                                 imageVector = AppIcons.Cloud.CloudSync.outlined,
                                                 contentDescription = null,
-                                                tint = primaryColor,
+                                                tint = menuPrimaryColor,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         },
@@ -652,7 +735,13 @@ fun FullscreenCodeEditorDialog(
                                 // 导出至本地 SAF 目录
                                 if (snippet != null && snippet.id > 0 && onExportLocalFolder != null) {
                                     DropdownMenuItem(
-                                        text = { Text("导出至本地文件夹", fontSize = 13.sp) },
+                                        text = {
+                                            Text(
+                                                text = "导出至本地文件夹",
+                                                fontSize = 13.sp,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        },
                                         leadingIcon = {
                                             Icon(
                                                 imageVector = AppIcons.Action.Export.outlined,
@@ -677,12 +766,12 @@ fun FullscreenCodeEditorDialog(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text("自动折行", fontSize = 13.sp)
+                                            Text("自动折行", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
                                             Spacer(modifier = Modifier.width(16.dp))
                                             Text(
                                                 text = if (isWordWrap) "开启" else "关闭",
                                                 fontSize = 11.5.sp,
-                                                color = if (isWordWrap) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant
+                                                color = if (isWordWrap) menuPrimaryColor else MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
                                     },
@@ -690,7 +779,7 @@ fun FullscreenCodeEditorDialog(
                                         Icon(
                                             imageVector = AppIcons.Editor.WrapText,
                                             contentDescription = null,
-                                            tint = if (isWordWrap) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            tint = if (isWordWrap) menuPrimaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     },
@@ -719,12 +808,12 @@ fun FullscreenCodeEditorDialog(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text("空格显示", fontSize = 13.sp)
+                                            Text("空格显示", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
                                             Spacer(modifier = Modifier.width(16.dp))
                                             Text(
                                                 text = whitespaceMode.displayName,
                                                 fontSize = 11.5.sp,
-                                                color = if (whitespaceMode != CodeWhitespaceMode.NONE) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant
+                                                color = if (whitespaceMode != CodeWhitespaceMode.NONE) menuPrimaryColor else MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
                                     },
@@ -733,7 +822,7 @@ fun FullscreenCodeEditorDialog(
                                         Icon(
                                             imageVector = if (isWhitespaceActive) AppIcons.Editor.Whitespace.filled else AppIcons.Editor.Whitespace.outlined,
                                             contentDescription = null,
-                                            tint = if (isWhitespaceActive) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            tint = if (isWhitespaceActive) menuPrimaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     },
@@ -756,7 +845,13 @@ fun FullscreenCodeEditorDialog(
 
                                 // 全屏纯净网页/富文本预览
                                 DropdownMenuItem(
-                                    text = { Text("沉浸全屏视图", fontSize = 13.sp) },
+                                    text = {
+                                        Text(
+                                            text = "沉浸全屏视图",
+                                            fontSize = 13.sp,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    },
                                     leadingIcon = {
                                         Icon(
                                             imageVector = AppIcons.Editor.Fullscreen.outlined,
@@ -780,12 +875,12 @@ fun FullscreenCodeEditorDialog(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text("片段标签", fontSize = 13.sp)
+                                            Text("片段标签", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
                                             Spacer(modifier = Modifier.width(16.dp))
                                             Text(
                                                 text = if (tags.isNotBlank()) tags else "未设置",
                                                 fontSize = 11.5.sp,
-                                                color = if (tags.isNotBlank()) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                color = if (tags.isNotBlank()) menuPrimaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -795,7 +890,7 @@ fun FullscreenCodeEditorDialog(
                                         Icon(
                                             imageVector = AppIcons.Action.Edit.outlined,
                                             contentDescription = null,
-                                            tint = if (tags.isNotBlank()) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            tint = if (tags.isNotBlank()) menuPrimaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     },
@@ -809,7 +904,7 @@ fun FullscreenCodeEditorDialog(
                             }
                         }
 
-                        // 4. 轻量保存完成勾（有变更或新建时亮起蓝色，简洁如小米笔记）
+                        // 4. 轻量保存完成勾（有变更或新建时亮起主题色，无变更时保持清晰中性色）
                         IconButton(
                             onClick = {
                                 haptics.success()
@@ -836,14 +931,14 @@ fun FullscreenCodeEditorDialog(
                             Icon(
                                 imageVector = AppIcons.Action.Check,
                                 contentDescription = "保存完成",
-                                tint = if (hasUnsavedChanges) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                tint = if (hasUnsavedChanges) chrome.accent else chrome.secondaryText,
                                 modifier = Modifier.size(21.dp)
                             )
                         }
                     }
                 }
 
-                // 2. 类小米笔记纸面抬头：无边框大号标题 + 单行弱化元信息条（时间 · 字数 · 语言下拉 · 标签）
+                // 2. 类小米笔记纸面抬头：无边框大号标题 + 单行元信息条（时间 · 字数 · 语言下拉 · 标签）+ 极细分割线
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -859,11 +954,11 @@ fun FullscreenCodeEditorDialog(
                             fontSize = 21.sp,
                             lineHeight = 27.sp,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = chrome.primaryText,
                             letterSpacing = (-0.3).sp
                         ),
                         maxLines = 2,
-                        cursorBrush = SolidColor(primaryColor),
+                        cursorBrush = SolidColor(chrome.accent),
                         decorationBox = { innerTextField ->
                             Box(modifier = Modifier.fillMaxWidth()) {
                                 if (title.isEmpty()) {
@@ -871,7 +966,7 @@ fun FullscreenCodeEditorDialog(
                                         text = "标题",
                                         fontSize = 21.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.36f)
+                                        color = chrome.placeholderText
                                     )
                                 }
                                 innerTextField()
@@ -897,21 +992,22 @@ fun FullscreenCodeEditorDialog(
                         Text(
                             text = "$displayTimestamp  ·  $charCount 字",
                             fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                            color = chrome.mutedText
                         )
 
                         Text(
                             text = "·",
                             fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                            color = chrome.placeholderText
                         )
 
-                        // 轻量化可点击语言文本胶囊
+                        // 轻量化可点击语言胶囊（浅强调底色，点击热区与层级更清楚）
                         Box {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(chrome.accent.copy(alpha = 0.10f))
                                     .bouncyClickable(
                                         scaleDown = 0.95f,
                                         hapticStyle = HapticStyle.TICK,
@@ -920,19 +1016,19 @@ fun FullscreenCodeEditorDialog(
                                             isLanguageMenuExpanded = true
                                         }
                                     )
-                                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                                    .padding(horizontal = 7.dp, vertical = 3.dp)
                                     .testTag("btn_language_dropdown")
                             ) {
                                 Text(
                                     text = selectedCategory,
                                     fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = primaryColor
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = chrome.accent
                                 )
                                 Icon(
                                     imageVector = AppIcons.Action.ArrowDown,
                                     contentDescription = "选择语言",
-                                    tint = primaryColor,
+                                    tint = chrome.accent,
                                     modifier = Modifier.size(15.dp)
                                 )
                             }
@@ -952,7 +1048,7 @@ fun FullscreenCodeEditorDialog(
                                                 text = lang.displayName,
                                                 fontSize = 13.sp,
                                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                                color = if (isSelected) primaryColor else MaterialTheme.colorScheme.onSurface
+                                                color = if (isSelected) menuPrimaryColor else MaterialTheme.colorScheme.onSurface
                                             )
                                         },
                                         trailingIcon = if (isSelected) {
@@ -960,7 +1056,7 @@ fun FullscreenCodeEditorDialog(
                                                 Icon(
                                                     imageVector = AppIcons.Action.Check,
                                                     contentDescription = null,
-                                                    tint = primaryColor,
+                                                    tint = menuPrimaryColor,
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                             }
@@ -998,7 +1094,7 @@ fun FullscreenCodeEditorDialog(
                             Text(
                                 text = "#$tags",
                                 fontSize = 11.5.sp,
-                                color = primaryColor.copy(alpha = 0.88f),
+                                color = chrome.accent,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
@@ -1018,6 +1114,15 @@ fun FullscreenCodeEditorDialog(
                             )
                         }
                     }
+
+                    // 抬头与正文区的微分隔线：让标题栏与代码/笔记输入画卷边界分明
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp, bottom = 2.dp)
+                            .height(0.6.dp)
+                            .background(chrome.divider)
+                    )
 
                     // Git 冲突温和提示条（直达冲突裁决弹窗）
                     if (snippet?.gitSyncStatus == "CONFLICT" && onOpenConflict != null) {
@@ -1109,14 +1214,23 @@ fun FullscreenCodeEditorDialog(
                             },
                             modifier = Modifier.fillMaxSize()
                         )
+                        // 正文为空时显示极轻的引导占位提示（透传触摸事件，不阻挡 Sora Editor 落焦输入）
+                        if (content.isEmpty()) {
+                            Text(
+                                text = "输入正文或代码…",
+                                color = chrome.placeholderText,
+                                fontSize = 14.sp,
+                                modifier = Modifier.padding(start = 52.dp, top = 6.dp)
+                            )
+                        }
                     }
                 }
 
                 // 步骤六与七：移动端快捷输入辅助符号条 + 实时状态信息行 + 全面屏手势小白条安全底座（统一 Dock 封装）
-                val editorPageBg = if (!isDark) Color.White else if (themeType == CodeThemeType.AUTO_FOLLOW) Color.Black else themeColors.background
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    color = editorPageBg
+                    color = chrome.background,
+                    contentColor = chrome.primaryText
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth()
@@ -1130,6 +1244,7 @@ fun FullscreenCodeEditorDialog(
                             // 快捷辅助符号栏：支持撤销、重做、收起键盘与各语言高频符号输入
                             CodeSymbolAccessoryBar(
                                 category = selectedCategory,
+                                chrome = chrome,
                                 // 插入符号回调：优先通过 Sora CodeEditor 插入光标处，降级为末尾追加
                                 onInsertSymbol = { sym ->
                                     haptics.tick()
@@ -1172,30 +1287,37 @@ fun FullscreenCodeEditorDialog(
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                                    .background(chrome.barBg)
                                     .padding(vertical = 4.dp)
                             )
                         }
 
-                        // 步骤七：收起键盘时仅保留微弱一行状态提示（键盘弹出时由符号栏接管，避免双条拥挤）
+                        // 步骤七：收起键盘时保留一行高可读状态提示（顶部辅以 0.6dp 极细分割线区分正文与底座）
                         if (!isKeyboardVisible) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(0.6.dp)
+                                    .background(chrome.divider)
+                            )
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(editorPageBg)
-                                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                                    .background(chrome.background)
+                                    .padding(horizontal = 20.dp, vertical = 5.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
                                     text = "$charCount 字 · $lineCount 行 · $byteCount B",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                    fontSize = 11.5.sp,
+                                    color = chrome.mutedText
                                 )
                                 Text(
                                     text = selectedCategory,
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = chrome.mutedText
                                 )
                             }
                         }
@@ -1206,7 +1328,7 @@ fun FullscreenCodeEditorDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(gestureBottomPadding)
-                                    .background(editorPageBg)
+                                    .background(chrome.background)
                             )
                         }
                     }
@@ -1331,7 +1453,12 @@ fun FullscreenCodeEditorDialog(
         AlertDialog(
             onDismissRequest = { isTagEditDialogOpen = false },
             title = {
-                Text("片段标签管理", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "片段标签管理",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
             },
             text = {
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -1380,11 +1507,32 @@ fun FullscreenCodeEditorDialog(
                 }
             },
             containerColor = MaterialTheme.colorScheme.surface,
+            textContentColor = MaterialTheme.colorScheme.onSurface,
             shape = RoundedCornerShape(20.dp)
         )
     }
     } // 关闭 Box
 }
+
+/**
+ * 全屏编辑页自洽界面色盘
+ * 与编辑画布真实明暗（[CodeThemeType] + 宿主深浅）绑定，确保顶栏、标题、元信息、分割线与键盘符号栏对比度始终清晰一致
+ */
+@Immutable
+data class EditorChromePalette(
+    val background: Color,
+    val primaryText: Color,
+    val secondaryText: Color,
+    val mutedText: Color,
+    val placeholderText: Color,
+    val divider: Color,
+    val pillBg: Color,
+    val pillBorder: Color,
+    val barBg: Color,
+    val keyBg: Color,
+    val keyBorder: Color,
+    val accent: Color
+)
 
 /**
  * 编程快捷辅助键盘栏 (CodeSymbolAccessoryBar)
@@ -1399,6 +1547,7 @@ fun FullscreenCodeEditorDialog(
  * @param onRedo 触发重做操作回调
  * @param onHideKeyboard 主动收起输入法软键盘回调
  * @param category 当前代码片段的语法分类（如 kotlin、python、markdown 等）
+ * @param chrome 编辑页自洽视觉色盘，传入时按编辑画布明暗独立着色，默认沿用宿主主题
  * @param modifier 外部布局修饰符
  */
 @Composable
@@ -1408,6 +1557,7 @@ fun CodeSymbolAccessoryBar(
     onRedo: () -> Unit,
     onHideKeyboard: () -> Unit,
     category: String = "",
+    chrome: EditorChromePalette? = null,
     modifier: Modifier = Modifier
 ) {
     // 注入触觉反馈调度器
@@ -1451,6 +1601,12 @@ fun CodeSymbolAccessoryBar(
         }
     }
 
+    val keyBgColor = chrome?.keyBg ?: MaterialTheme.colorScheme.surface
+    val keyBorderColor = chrome?.keyBorder ?: MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
+    val keyPrimaryTint = chrome?.primaryText ?: MaterialTheme.colorScheme.onSurface
+    val keySecondaryTint = chrome?.secondaryText ?: MaterialTheme.colorScheme.onSurfaceVariant
+    val dividerLineColor = chrome?.divider ?: MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+
     Row(
         modifier = modifier
             .horizontalScroll(rememberScrollState())
@@ -1461,10 +1617,11 @@ fun CodeSymbolAccessoryBar(
         // 撤销 Undo
         Surface(
             shape = RoundedCornerShape(8.dp),
-            color = MaterialTheme.colorScheme.surface,
+            color = keyBgColor,
             modifier = Modifier
                 .size(32.dp)
                 .clip(RoundedCornerShape(8.dp))
+                .border(0.6.dp, keyBorderColor, RoundedCornerShape(8.dp))
                 .clickable {
                     haptics.lightImpact()
                     onUndo()
@@ -1476,7 +1633,7 @@ fun CodeSymbolAccessoryBar(
                     imageVector = AppIcons.Editor.Undo,
                     contentDescription = "撤销",
                     modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurface
+                    tint = keyPrimaryTint
                 )
             }
         }
@@ -1484,10 +1641,11 @@ fun CodeSymbolAccessoryBar(
         // 工具按键 2：重做 Redo 历史操作
         Surface(
             shape = RoundedCornerShape(8.dp),
-            color = MaterialTheme.colorScheme.surface,
+            color = keyBgColor,
             modifier = Modifier
                 .size(32.dp)
                 .clip(RoundedCornerShape(8.dp))
+                .border(0.6.dp, keyBorderColor, RoundedCornerShape(8.dp))
                 .clickable {
                     // 轻触震动反馈
                     haptics.lightImpact()
@@ -1500,7 +1658,7 @@ fun CodeSymbolAccessoryBar(
                     imageVector = AppIcons.Editor.Redo,
                     contentDescription = "重做",
                     modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurface
+                    tint = keyPrimaryTint
                 )
             }
         }
@@ -1508,10 +1666,11 @@ fun CodeSymbolAccessoryBar(
         // 工具按键 3：主动隐藏收起系统软键盘（释放下方视野便于沉浸阅读）
         Surface(
             shape = RoundedCornerShape(8.dp),
-            color = MaterialTheme.colorScheme.surface,
+            color = keyBgColor,
             modifier = Modifier
                 .size(32.dp)
                 .clip(RoundedCornerShape(8.dp))
+                .border(0.6.dp, keyBorderColor, RoundedCornerShape(8.dp))
                 .clickable {
                     // 微触感震动反馈
                     haptics.subtle()
@@ -1524,7 +1683,7 @@ fun CodeSymbolAccessoryBar(
                     imageVector = AppIcons.Editor.HideKeyboard.outlined,
                     contentDescription = "收起键盘",
                     modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = keySecondaryTint
                 )
             }
         }
@@ -1534,17 +1693,18 @@ fun CodeSymbolAccessoryBar(
             modifier = Modifier
                 .width(1.dp)
                 .height(18.dp)
-                .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                .background(dividerLineColor)
         )
 
         // 动态语法符号流水按钮组（敲击伴随清脆微动机械触感，如客制化机械键盘青轴回弹）
         symbols.forEach { sym ->
             Surface(
                 shape = RoundedCornerShape(8.dp),
-                color = MaterialTheme.colorScheme.surface,
+                color = keyBgColor,
                 modifier = Modifier
                     .height(32.dp)
                     .clip(RoundedCornerShape(8.dp))
+                    .border(0.6.dp, keyBorderColor, RoundedCornerShape(8.dp))
                     .clickable {
                         // 触发高频机械打字清脆刻度微震 selectionTick
                         haptics.selectionTick()
@@ -1566,7 +1726,7 @@ fun CodeSymbolAccessoryBar(
                         fontSize = 13.5.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = keyPrimaryTint
                     )
                 }
             }

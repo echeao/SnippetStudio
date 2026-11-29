@@ -183,7 +183,6 @@ fun FullscreenViewerModal(
     val haptics = rememberAppHaptics()
     val preferences = remember { com.example.data.local.GitPreferences(context) }
     val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-    val themeColors = remember(initialThemeType) { CodeThemes.getTheme(initialThemeType) }
 
     // =======================================================================
     // 状态机层：管理原地全屏编辑、文本变更缓存与 Sora 编辑器句柄
@@ -216,12 +215,18 @@ fun FullscreenViewerModal(
         mutableStateOf(initialIsDesktopMode)
     }
 
-    // 暗黑主题与预览底色环境自适应
+    // 暗黑主题与预览底色环境自适应（支持 AUTO_FOLLOW 自动跟随宿主明暗外观）
     val isDarkTheme = MaterialTheme.colorScheme.surface.let {
         (it.red * 0.299f + it.green * 0.587f + it.blue * 0.114f) < 0.5f
     }
-    val defaultPreviewBg = remember(isDarkTheme, initialThemeType) {
-        if (isDarkTheme || initialThemeType != CodeThemeType.CLEAN_LIGHT) {
+    val effectiveThemeType = remember(initialThemeType, isDarkTheme) {
+        initialThemeType.resolve(isDarkTheme)
+    }
+    val themeColors = remember(effectiveThemeType, isDarkTheme) {
+        CodeThemes.getTheme(effectiveThemeType, isDarkTheme)
+    }
+    val defaultPreviewBg = remember(isDarkTheme, effectiveThemeType) {
+        if (isDarkTheme || effectiveThemeType != CodeThemeType.CLEAN_LIGHT) {
             PreviewBackground.DARK
         } else {
             PreviewBackground.LIGHT
@@ -306,7 +311,7 @@ fun FullscreenViewerModal(
             decorFitsSystemWindows = false
         )
     ) {
-        val isDarkCanvas = initialThemeType != CodeThemeType.CLEAN_LIGHT && !(isPreviewSupported && isPreviewActive && previewBg == PreviewBackground.LIGHT)
+        val isDarkCanvas = effectiveThemeType != CodeThemeType.CLEAN_LIGHT && !(isPreviewSupported && isPreviewActive && previewBg == PreviewBackground.LIGHT)
         val density = androidx.compose.ui.platform.LocalDensity.current
 
         // 🌟 核心自愈机制：实时捕获 Dialog Window 真实物理软键盘高度
@@ -526,7 +531,7 @@ fun FullscreenViewerModal(
                             content = currentContent,
                             language = codeLang,
                             themeType = initialThemeType,
-                            isDarkTheme = initialThemeType != CodeThemeType.CLEAN_LIGHT,
+                            isDarkTheme = effectiveThemeType != CodeThemeType.CLEAN_LIGHT,
                             isReadOnly = !isEditingMode,
                             isWordWrap = isWordWrap,
                             whitespaceMode = whitespaceMode,

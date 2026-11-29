@@ -233,12 +233,13 @@ class GenericSyntaxLanguage(val codeLanguage: CodeLanguage) : EmptyLanguage() {
 
 /**
  * 跨行词法分析状态
- * 记录跨行多行注释、HTML 注释以及内嵌 style 代码块状态
+ * 记录跨行多行注释、HTML 注释、内嵌 style 代码块及 Markdown 围栏代码块状态
  */
 data class LineState(
     val inMultiLineComment: Boolean = false,
     val inHtmlComment: Boolean = false,
-    val inStyleBlock: Boolean = false
+    val inStyleBlock: Boolean = false,
+    val inCodeFence: Boolean = false
 )
 
 /**
@@ -312,8 +313,13 @@ class SyntaxAnalyzeManager(
         state: LineState?,
         lineIndex: Int
     ): IncrementalAnalyzeManager.LineTokenizeResult<LineState, Span> {
-        val spans = mutableListOf<Span>()
         val text = line.toString()
+        // Markdown 文档使用专用轻量分词器，避免 URL 中的 // 或正文的 /*、缩写引号误伤为灰色注释/字符串
+        if (language == CodeLanguage.MARKDOWN) {
+            return tokenizeMarkdownLine(text, state)
+        }
+
+        val spans = mutableListOf<Span>()
         if (text.isEmpty()) {
             return IncrementalAnalyzeManager.LineTokenizeResult(
                 LineState(
@@ -571,6 +577,200 @@ class SyntaxAnalyzeManager(
             LineState(inMultiLineComment = inMultiComment, inHtmlComment = inHtmlComment, inStyleBlock = inStyle),
             spans
         )
+    }
+
+    /**
+     * Markdown 专用轻量级词法分词器
+     *
+     * 仅对真正属于 Markdown 语义的块级/行内标记着色，其余文本均严格归属 [EditorColorScheme.TEXT_NORMAL]，
+     * 防止网址协议斜杠、路径通配符或英文缩写单引号、中文标点被误染成低对比度灰色。
+     */
+    private fun tokenizeMarkdownLine(
+        text: String,
+        state: LineState?
+    ): IncrementalAnalyzeManager.LineTokenizeResult<LineState, Span> {
+        val inFence = state?.inCodeFence ?: false
+        val spans = mutableListOf<Span>()
+        if (text.isEmpty()) {
+            return IncrementalAnalyzeManager.LineTokenizeResult(
+                LineState(inCodeFence = inFence),
+                spans
+            )
+        }
+
+        fun addSpan(column: Int, type: Int) {
+            if (column < 0 || column > text.length) return
+            if (spans.isNotEmpty()) {
+                val lastCol = spans.last().column
+                if (column < lastCol) return
+                if (column == lastCol) {
+                    spans.removeAt(spans.size - 1)
+                }
+            }
+            spans.add(SpanFactory.obtain(column, TextStyle.makeStyle(type)))
+        }
+
+        // 基准 Span：确保第 0 列永远以清晰正文色起笔
+        addSpan(0, EditorColorScheme.TEXT_NORMAL)
+
+        val trimmed = text.trim()
+
+        // 1. 围栏代码块边界（``` 或 ~~~）：整行关键字高亮并翻转多行围栏状态
+        if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
+            addSpan(0, EditorColorScheme.KEYWORD)
+            return IncrementalAnalyzeManager.LineTokenizeResult(
+                LineState(inCodeFence = !inFence),
+                spans
+            )
+        }
+
+        // 2. 围栏代码块内部：整行使用字面量着色，不按 // 或 /* 当注释
+        if (inFence) {
+            addSpan(0, EditorColorScheme.LITERAL)
+            return IncrementalAnalyzeManager.LineTokenizeResult(
+                LineState(inCodeFence = true),
+                spans
+            )
+        }
+
+        val len = text.length
+        var lead = 0
+        while (lead < len && (text[lead] == ' ' || text[lead] == '\t')) {
+            lead++
+        }
+
+        // 3. 多级标题行（允许前导缩进，1~6 个 # 且后接空白）
+        if (lead < len && text[lead] == '#') {
+            var hashEnd = lead
+            while (hashEnd < len && text[hashEnd] == '#') {
+                hashEnd++
+            }
+            val hashCount = hashEnd - lead
+            if (hashCount in 1..6 && hashEnd < len && text[hashEnd].isWhitespace()) {
+                addSpan(lead, EditorColorScheme.KEYWORD)
+                return IncrementalAnalyzeManager.LineTokenizeResult(LineState(inCodeFence = false), spans)
+            }
+        }
+
+        // 4. 引用块（> 开头）
+        if (lead < len && text[lead] == '>') {
+            addSpan(lead, EditorColorScheme.COMMENT)
+            return IncrementalAnalyzeManager.LineTokenizeResult(LineState(inCodeFence = false), spans)
+        }
+
+        // 5. 水平分割线（--- / *** / ___，至少 3 个同类字符）
+        if (isMarkdownRule(trimmed)) {
+            addSpan(0, EditorColorScheme.OPERATOR)
+            return IncrementalAnalyzeManager.LineTokenizeResult(LineState(inCodeFence = false), spans)
+        }
+
+        // 6. 行首列表与任务复选框前缀高亮，并在标记结束后立即切回 TEXT_NORMAL
+        var idx = lead
+        val bulletPrefixEnd = detectMarkdownListPrefixEnd(text, lead)
+        if (bulletPrefixEnd > lead) {
+            addSpan(lead, EditorColorScheme.KEYWORD)
+            idx = bulletPrefixEnd
+            if (idx < len) {
+                addSpan(idx, EditorColorScheme.TEXT_NORMAL)
+            }
+        }
+
+        // 7. 行内语法扫描：行内代码 `...`、粗体 **...** / __...__、链接 [text](url)
+        while (idx < len) {
+            val ch = text[idx]
+
+            // 7.1 行内代码 `...`
+            if (ch == '`') {
+                val close = text.indexOf('`', idx + 1)
+                if (close != -1) {
+                    addSpan(idx, EditorColorScheme.LITERAL)
+                    idx = close + 1
+                    if (idx < len) addSpan(idx, EditorColorScheme.TEXT_NORMAL)
+                    continue
+                }
+            }
+
+            // 7.2 粗体 **...** 或 __...__
+            if ((ch == '*' || ch == '_') && idx + 1 < len && text[idx + 1] == ch) {
+                val marker = if (ch == '*') "**" else "__"
+                val close = text.indexOf(marker, idx + 2)
+                if (close != -1) {
+                    addSpan(idx, EditorColorScheme.FUNCTION_NAME)
+                    idx = close + 2
+                    if (idx < len) addSpan(idx, EditorColorScheme.TEXT_NORMAL)
+                    continue
+                }
+            }
+
+            // 7.3 Markdown 超链接 [label](url)
+            if (ch == '[') {
+                val labelClose = text.indexOf(']', idx + 1)
+                if (labelClose != -1 && labelClose + 1 < len && text[labelClose + 1] == '(') {
+                    val urlClose = text.indexOf(')', labelClose + 2)
+                    if (urlClose != -1) {
+                        addSpan(idx, EditorColorScheme.ATTRIBUTE_NAME)
+                        addSpan(labelClose + 1, EditorColorScheme.COMMENT)
+                        idx = urlClose + 1
+                        if (idx < len) addSpan(idx, EditorColorScheme.TEXT_NORMAL)
+                        continue
+                    }
+                }
+            }
+
+            idx++
+        }
+
+        return IncrementalAnalyzeManager.LineTokenizeResult(LineState(inCodeFence = false), spans)
+    }
+
+    /**
+     * 检测 Markdown 水平分割线（--- / *** / ___）
+     */
+    private fun isMarkdownRule(trimmed: String): Boolean {
+        if (trimmed.length < 3) return false
+        val first = trimmed[0]
+        if (first != '-' && first != '*' && first != '_') return false
+        var symbolCount = 0
+        for (c in trimmed) {
+            if (c == first) {
+                symbolCount++
+            } else if (!c.isWhitespace()) {
+                return false
+            }
+        }
+        return symbolCount >= 3
+    }
+
+    /**
+     * 检测 Markdown 行首无序列表、有序列表或任务列表前缀的结束列索引；未命中则返回 [start]
+     */
+    private fun detectMarkdownListPrefixEnd(text: String, start: Int): Int {
+        val len = text.length
+        if (start >= len) return start
+
+        // 无序列表及任务清单：- [ ] / - [x] / - / * / +
+        val first = text[start]
+        if ((first == '-' || first == '*' || first == '+') && start + 1 < len && text[start + 1] == ' ') {
+            var end = start + 2
+            while (end < len && text[end] == ' ') end++
+            if (end + 2 < len && text[end] == '[' && text[end + 2] == ']' &&
+                (text[end + 1] == ' ' || text[end + 1] == 'x' || text[end + 1] == 'X')
+            ) {
+                end += 3
+                if (end < len && text[end] == ' ') end++
+            }
+            return end
+        }
+
+        // 有序列表：1. / 12.
+        if (first.isDigit()) {
+            var p = start
+            while (p < len && text[p].isDigit()) p++
+            if (p < len && (text[p] == '.' || text[p] == ')') && p + 1 < len && text[p + 1] == ' ') {
+                return p + 2
+            }
+        }
+        return start
     }
 
     private fun isOperatorChar(c: Char): Boolean {
