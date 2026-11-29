@@ -198,6 +198,7 @@ fun GitSyncTab(
     onSnippetClick: (SnippetEntity) -> Unit = {},
     onCheckRemoteUpdates: (() -> Unit)? = null,
     onPullRemoteUpdates: (() -> Unit)? = null,
+    onNavigateBack: (() -> Unit)? = null,
     listState: LazyListState = rememberLazyListState()
 ) {
     val context = LocalContext.current
@@ -435,41 +436,52 @@ fun GitSyncTab(
         contentPadding = PaddingValues(
             start = 18.dp,
             end = 18.dp,
-            top = statusBarTop + 20.dp,
-            bottom = navBarBottom + 112.dp
+            top = statusBarTop + 14.dp,
+            bottom = navBarBottom + 28.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 顶部精练标题栏
+        // 顶部二级子页极简返回栏
         item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                    .padding(horizontal = 2.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .weight(1f)
-                        .padding(end = 12.dp)
+                        .padding(end = 10.dp)
                 ) {
+                    if (onNavigateBack != null) {
+                        IconButton(
+                            onClick = {
+                                haptics.tick()
+                                onNavigateBack()
+                            },
+                            modifier = Modifier
+                                .size(36.dp)
+                                .bouncyPress(scaleDown = 0.88f)
+                                .testTag("btn_git_sync_back")
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Action.Back,
+                                contentDescription = "返回",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                    }
                     Text(
-                        text = "同步与代码仓库",
-                        fontSize = 24.sp,
+                        text = "云同步与存储",
+                        fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                         letterSpacing = (-0.5).sp
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = if (selectedMode == RepoCenterMode.CLOUD_GIT) {
-                            "同步代码片段至 GitHub Gists 或仓库"
-                        } else {
-                            "将代码存储至手机本地目录"
-                        },
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 

@@ -205,6 +205,7 @@ fun SettingsTab(
     onToast: (String) -> Unit,
     onUpdateAiConfig: (AiConfig) -> Unit = {},
     onTestAiConnection: (((Boolean, String) -> Unit) -> Unit) = {},
+    onNavigateBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState()
 ) {
@@ -286,35 +287,46 @@ fun SettingsTab(
         contentPadding = PaddingValues(
             start = 18.dp,
             end = 18.dp,
-            top = statusBarTop + 20.dp,
-            bottom = navBarBottom + 112.dp
+            top = statusBarTop + 14.dp,
+            bottom = navBarBottom + 28.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 顶部沉浸式大标题栏
+        // 顶部二级子页极简返回栏
         item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .padding(horizontal = 2.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text(
-                        text = "设置与偏好",
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        letterSpacing = (-0.6).sp
-                    )
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = "外观主题 · 字体排版 · 仿生触觉与数据资产",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                if (onNavigateBack != null) {
+                    IconButton(
+                        onClick = {
+                            haptics.tick()
+                            onNavigateBack()
+                        },
+                        modifier = Modifier
+                            .size(36.dp)
+                            .bouncyPress(scaleDown = 0.88f)
+                            .testTag("btn_settings_back")
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Action.Back,
+                            contentDescription = "返回",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
                 }
+                Text(
+                    text = "设置",
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    letterSpacing = (-0.5).sp
+                )
             }
         }
 

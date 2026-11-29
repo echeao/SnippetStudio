@@ -44,6 +44,10 @@ fun CodeEditorSheet(
     onCycleWhitespaceMode: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onOpenSnapshotHistory: ((SnippetEntity) -> Unit)? = null,
+    onSyncGit: ((SnippetEntity) -> Unit)? = null,
+    onExportLocalFolder: ((SnippetEntity) -> Unit)? = null,
+    onOpenConflict: ((SnippetEntity) -> Unit)? = null,
+    onToast: ((String) -> Unit)? = null,
     onSave: (id: Long, title: String, category: String, content: String, isStarred: Boolean, tags: String) -> Unit
 ) {
     FullscreenCodeEditorDialog(
@@ -57,6 +61,10 @@ fun CodeEditorSheet(
         onCycleWhitespaceMode = onCycleWhitespaceMode,
         onDismiss = onDismiss,
         onOpenSnapshotHistory = onOpenSnapshotHistory,
+        onSyncGit = onSyncGit,
+        onExportLocalFolder = onExportLocalFolder,
+        onOpenConflict = onOpenConflict,
+        onToast = onToast,
         onSave = onSave
     )
 }

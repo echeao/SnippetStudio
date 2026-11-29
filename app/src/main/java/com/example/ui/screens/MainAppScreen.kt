@@ -480,6 +480,10 @@ fun MainAppScreen(
                         uiState = uiState,
                         isDarkTheme = isDarkTheme,
                         listState = gitSyncListState,
+                        onNavigateBack = {
+                            haptics.tick()
+                            viewModel.setActiveTab(1)
+                        },
                         onTestAuth = { token ->
                             haptics.confirm()
                             viewModel.testGitAuth(token)
@@ -544,6 +548,10 @@ fun MainAppScreen(
                         uiState = uiState,
                         isDarkTheme = isDarkTheme,
                         listState = settingsListState,
+                        onNavigateBack = {
+                            haptics.tick()
+                            viewModel.setActiveTab(1)
+                        },
                         onToggleThemeMode = {
                             haptics.confirm()
                             viewModel.toggleAppThemeMode(isDarkTheme)
@@ -756,6 +764,18 @@ fun MainAppScreen(
                 onDismiss = { viewModel.closeEditor() },
                 onOpenSnapshotHistory = { snippet ->
                     viewModel.openSnapshotHistory(snippet)
+                },
+                onSyncGit = { snippet ->
+                    viewModel.syncSingleSnippet(snippet)
+                },
+                onExportLocalFolder = { snippet ->
+                    viewModel.exportSnippetToLocalFolder(snippet)
+                },
+                onOpenConflict = { snippet ->
+                    viewModel.openConflictDialog(snippet)
+                },
+                onToast = { msg ->
+                    viewModel.showToast(msg)
                 },
                 onSave = { id, title, category, content, isStarred, tags ->
                     viewModel.saveSnippet(

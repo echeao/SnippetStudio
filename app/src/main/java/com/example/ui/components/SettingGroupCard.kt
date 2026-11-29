@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.luminance
 import com.example.ui.theme.BrandRose
 import com.example.ui.theme.CardShapeLarge
+import com.example.ui.theme.hyperNoteCardSurface
 import com.example.ui.theme.tactileCardSurface
 
 /**
@@ -110,15 +111,15 @@ fun SettingGroupCard(
 ) {
     val isDark = isDarkTheme ?: (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
 
+    val groupShape = remember { RoundedCornerShape(18.dp) }
     Surface(
-        shape = CardShapeLarge,
+        shape = groupShape,
         color = Color.Transparent,
         modifier = modifier
             .fillMaxWidth()
-            .tactileCardSurface(
+            .hyperNoteCardSurface(
                 isDark = isDark,
-                shape = CardShapeLarge,
-                elevation = 4.dp
+                shape = groupShape
             ),
         shadowElevation = 0.dp
     ) {

@@ -1104,10 +1104,10 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun openViewer(snippet: SnippetEntity) {
-        // 双保险：优先匹配内存中最新的实体数据，彻底杜绝因 UI 闭包滞后导致的陈旧数据
+        // 单层直达：跳过半屏模态抽屉，直接打开统一全屏详情/编辑页（保留实时最新实体匹配）
         val latest = uiState.value.snippets.firstOrNull { it.id == snippet.id } ?: snippet
-        _viewingSnippet.value = latest
-        _isViewerOpen.value = true
+        _editingSnippet.value = latest
+        _isEditorOpen.value = true
     }
 
     fun closeViewer() {

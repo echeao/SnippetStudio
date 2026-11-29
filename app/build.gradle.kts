@@ -105,6 +105,17 @@ android {
       signingConfigs.findByName("debugConfig")?.let { customDebugConfig ->
         signingConfig = customDebugConfig
       }
+      // 支持通过 -PcoexistLite=true 或独立 liteDebug 变体与原版并存安装
+      if (project.findProperty("coexistLite")?.toString()?.toBoolean() == true) {
+        applicationIdSuffix = ".hypernote"
+        resValue("string", "app_name", "SnippetStudio 轻享")
+      }
+    }
+    create("liteDebug") {
+      initWith(getByName("debug"))
+      applicationIdSuffix = ".hypernote"
+      resValue("string", "app_name", "SnippetStudio 轻享")
+      matchingFallbacks += listOf("debug")
     }
   }
   compileOptions {
@@ -115,6 +126,7 @@ android {
   buildFeatures {
     compose = true
     buildConfig = true
+    resValues = true
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   dependenciesInfo {
