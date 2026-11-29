@@ -110,7 +110,7 @@ data class SnippetUiState(
     /** GitHub 账户与远端同步配置 */
     val gitConfig: GitConfig = GitConfig(),
     /** 当前选定的代码语法着色主题 */
-    val currentTheme: CodeThemeType = CodeThemeType.TOKYO_NIGHT,
+    val currentTheme: CodeThemeType = CodeThemeType.AUTO_FOLLOW,
     /** 当前选定的等宽代码字体 */
     val codeFont: CodeFontType = CodeFontType.SYSTEM_MONOSPACE,
     /** 全局深浅色外观模式（系统/明亮/深色） */
@@ -120,7 +120,7 @@ data class SnippetUiState(
     /** Material You 动态壁纸取色是否启用（Android 12+ 专属功能） */
     val isDynamicColor: Boolean = false,
     /** 全局品牌配色主题（控制整体应用主色调/容器色等 Material3 颜色体系） */
-    val appColorTheme: AppColorTheme = AppColorTheme.NEON_GEEK,
+    val appColorTheme: AppColorTheme = AppColorTheme.HYPER_WARM,
     /** 最近的同步与备份审计日志列表 */
     val syncHistory: List<SyncHistoryEntity> = emptyList(),
     /** 离线积压或待清剿的远端删除墓碑标识集合 (格式如 repo:FILE_PATH 或 gist:GIST_ID) */
@@ -360,7 +360,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
 
     private data class PreferencesState(
         val gitConfig: GitConfig = GitConfig(),
-        val currentTheme: CodeThemeType = CodeThemeType.TOKYO_NIGHT,
+        val currentTheme: CodeThemeType = CodeThemeType.AUTO_FOLLOW,
         val codeFont: CodeFontType = CodeFontType.SYSTEM_MONOSPACE,
         val appThemeMode: AppThemeMode = AppThemeMode.SYSTEM,
         val atmosphereTheme: AtmosphereTheme = AtmosphereTheme.HYPER_CLEAN,
@@ -435,7 +435,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
-            initialValue = AppColorTheme.NEON_GEEK
+            initialValue = AppColorTheme.HYPER_WARM
         )
 
     private data class ModalState(

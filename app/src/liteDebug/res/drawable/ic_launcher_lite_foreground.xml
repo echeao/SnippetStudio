@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- HyperOS 4 笔记轻享版桌面图标前景：暖琥珀金圆角记事卡 + 纯白代码横线与折角 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 主体暖琥珀金圆角便签卡（严格居中在 66dp 安全区内） -->
+    <path android:pathData="M36,27 L72,27 A9,9 0 0,1 81,36 L81,72 A9,9 0 0,1 72,81 L36,81 A9,9 0 0,1 27,72 L27,36 A9,9 0 0,1 36,27 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="27"
+                android:startY="27"
+                android:endX="81"
+                android:endY="81"
+                android:type="linear">
+                <item android:offset="0" android:color="#FFFFB838" />
+                <item android:offset="1" android:color="#FFEA900E" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 顶部极简装订线微带 -->
+    <path
+        android:fillColor="#38FFFFFF"
+        android:pathData="M27,36 A9,9 0 0,1 36,27 L72,27 A9,9 0 0,1 81,36 L81,39 L27,39 Z" />
+
+    <!-- 中央纯白圆头笔记横线与 </> 代码标识 -->
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="@android:color/transparent"
+        android:pathData="M45,51 L39.5,56.5 L45,62 M63,51 L68.5,56.5 L63,62 M56.5,48.5 L51.5,64.5" />
+
+    <!-- 底部轻盈笔记横线 -->
+    <path
+        android:strokeColor="#E6FFFFFF"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent"
+        android:pathData="M41,70.5 L67,70.5" />
+</vector>

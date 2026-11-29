@@ -141,8 +141,11 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
 /**
@@ -175,14 +178,390 @@ data class IconPair(
 object AppIcons {
 
     /**
+     * HyperOS 4 笔记化圆头细线原生矢量图标工厂 (1.65dp 线宽, Round Cap & Join)
+     * 彻底告别粗硬 2dp 直角旧图标，统一 24x24 光学网格与轻量空气感。
+     */
+    private object HyperNoteVectors {
+        private val strokeBrush = SolidColor(Color.Black)
+
+        private fun strokeIcon(
+            name: String,
+            block: ImageVector.Builder.() -> Unit
+        ): ImageVector = ImageVector.Builder(
+            name = "HyperNote_$name",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            block()
+        }.build()
+
+        private fun ImageVector.Builder.thinStroke(
+            lineWidth: Float = 1.65f,
+            builder: PathBuilder.() -> Unit
+        ) {
+            path(
+                fill = null,
+                stroke = strokeBrush,
+                strokeLineWidth = lineWidth,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+                pathBuilder = builder
+            )
+        }
+
+        val Back: ImageVector by lazy {
+            strokeIcon("Back") {
+                thinStroke {
+                    moveTo(15.0f, 5.5f)
+                    lineTo(8.5f, 12.0f)
+                    lineTo(15.0f, 18.5f)
+                }
+            }
+        }
+
+        val Add: ImageVector by lazy {
+            strokeIcon("Add") {
+                thinStroke(1.8f) {
+                    moveTo(12.0f, 5.0f)
+                    verticalLineTo(19.0f)
+                    moveTo(5.0f, 12.0f)
+                    horizontalLineTo(19.0f)
+                }
+            }
+        }
+
+        val Search: ImageVector by lazy {
+            strokeIcon("Search") {
+                thinStroke {
+                    // 圆镜 (cx=10.5, cy=10.5, r=6.2)
+                    moveTo(16.7f, 10.5f)
+                    arcTo(6.2f, 6.2f, 0f, true, true, 4.3f, 10.5f)
+                    arcTo(6.2f, 6.2f, 0f, true, true, 16.7f, 10.5f)
+                    // 手柄
+                    moveTo(15.2f, 15.2f)
+                    lineTo(19.6f, 19.6f)
+                }
+            }
+        }
+
+        val Filter: ImageVector by lazy {
+            strokeIcon("Filter") {
+                thinStroke {
+                    moveTo(4.0f, 8.0f)
+                    horizontalLineTo(9.0f)
+                    moveTo(14.0f, 8.0f)
+                    horizontalLineTo(20.0f)
+                    moveTo(13.5f, 8.0f)
+                    arcTo(2.0f, 2.0f, 0f, true, true, 9.5f, 8.0f)
+                    arcTo(2.0f, 2.0f, 0f, true, true, 13.5f, 8.0f)
+
+                    moveTo(4.0f, 16.0f)
+                    horizontalLineTo(11.0f)
+                    moveTo(16.0f, 16.0f)
+                    horizontalLineTo(20.0f)
+                    moveTo(15.5f, 16.0f)
+                    arcTo(2.0f, 2.0f, 0f, true, true, 11.5f, 16.0f)
+                    arcTo(2.0f, 2.0f, 0f, true, true, 15.5f, 16.0f)
+                }
+            }
+        }
+
+        val CloudSync: ImageVector by lazy {
+            strokeIcon("CloudSync") {
+                thinStroke {
+                    // 柔润云朵轮廓
+                    moveTo(7.2f, 18.0f)
+                    horizontalLineTo(17.0f)
+                    curveTo(19.2f, 18.0f, 21.0f, 16.3f, 21.0f, 14.2f)
+                    curveTo(21.0f, 12.2f, 19.5f, 10.6f, 17.5f, 10.4f)
+                    curveTo(16.9f, 7.4f, 14.3f, 5.2f, 11.2f, 5.2f)
+                    curveTo(7.9f, 5.2f, 5.2f, 7.7f, 4.9f, 10.9f)
+                    curveTo(3.4f, 11.4f, 2.5f, 12.8f, 2.5f, 14.4f)
+                    curveTo(2.5f, 16.4f, 4.1f, 18.0f, 6.2f, 18.0f)
+                    // 内部上下轻箭头
+                    moveTo(12.0f, 9.8f)
+                    verticalLineTo(14.8f)
+                    moveTo(10.0f, 11.8f)
+                    lineTo(12.0f, 9.8f)
+                    lineTo(14.0f, 11.8f)
+                }
+            }
+        }
+
+        val ViewAgenda: ImageVector by lazy {
+            strokeIcon("ViewAgenda") {
+                thinStroke {
+                    // 上卡片
+                    moveTo(5.8f, 4.2f)
+                    horizontalLineTo(18.2f)
+                    curveTo(19.2f, 4.2f, 19.8f, 4.8f, 19.8f, 5.8f)
+                    verticalLineTo(9.2f)
+                    curveTo(19.8f, 10.2f, 19.2f, 10.8f, 18.2f, 10.8f)
+                    horizontalLineTo(5.8f)
+                    curveTo(4.8f, 10.8f, 4.2f, 10.2f, 4.2f, 9.2f)
+                    verticalLineTo(5.8f)
+                    curveTo(4.2f, 4.8f, 4.8f, 4.2f, 5.8f, 4.2f)
+                    close()
+                    // 下卡片
+                    moveTo(5.8f, 13.4f)
+                    horizontalLineTo(18.2f)
+                    curveTo(19.2f, 13.4f, 19.8f, 14.0f, 19.8f, 15.0f)
+                    verticalLineTo(18.4f)
+                    curveTo(19.8f, 19.4f, 19.2f, 20.0f, 18.2f, 20.0f)
+                    horizontalLineTo(5.8f)
+                    curveTo(4.8f, 20.0f, 4.2f, 19.4f, 4.2f, 18.4f)
+                    verticalLineTo(15.0f)
+                    curveTo(4.2f, 14.0f, 4.8f, 13.4f, 5.8f, 13.4f)
+                    close()
+                }
+            }
+        }
+
+        val GridView: ImageVector by lazy {
+            strokeIcon("GridView") {
+                thinStroke {
+                    // 左上
+                    moveTo(5.2f, 4.2f)
+                    horizontalLineTo(9.4f)
+                    curveTo(10.2f, 4.2f, 10.6f, 4.6f, 10.6f, 5.4f)
+                    verticalLineTo(9.6f)
+                    curveTo(10.6f, 10.4f, 10.2f, 10.8f, 9.4f, 10.8f)
+                    horizontalLineTo(5.2f)
+                    curveTo(4.4f, 10.8f, 4.0f, 10.4f, 4.0f, 9.6f)
+                    verticalLineTo(5.4f)
+                    curveTo(4.0f, 4.6f, 4.4f, 4.2f, 5.2f, 4.2f)
+                    close()
+                    // 右上
+                    moveTo(14.6f, 4.2f)
+                    horizontalLineTo(18.8f)
+                    curveTo(19.6f, 4.2f, 20.0f, 4.6f, 20.0f, 5.4f)
+                    verticalLineTo(9.6f)
+                    curveTo(20.0f, 10.4f, 19.6f, 10.8f, 18.8f, 10.8f)
+                    horizontalLineTo(14.6f)
+                    curveTo(13.8f, 10.8f, 13.4f, 10.4f, 13.4f, 9.6f)
+                    verticalLineTo(5.4f)
+                    curveTo(13.4f, 4.6f, 13.8f, 4.2f, 14.6f, 4.2f)
+                    close()
+                    // 左下
+                    moveTo(5.2f, 13.4f)
+                    horizontalLineTo(9.4f)
+                    curveTo(10.2f, 13.4f, 10.6f, 13.8f, 10.6f, 14.6f)
+                    verticalLineTo(18.8f)
+                    curveTo(10.6f, 19.6f, 10.2f, 20.0f, 9.4f, 20.0f)
+                    horizontalLineTo(5.2f)
+                    curveTo(4.4f, 20.0f, 4.0f, 19.6f, 4.0f, 18.8f)
+                    verticalLineTo(14.6f)
+                    curveTo(4.0f, 13.8f, 4.4f, 13.4f, 5.2f, 13.4f)
+                    close()
+                    // 右下
+                    moveTo(14.6f, 13.4f)
+                    horizontalLineTo(18.8f)
+                    curveTo(19.6f, 13.4f, 20.0f, 13.8f, 20.0f, 14.6f)
+                    verticalLineTo(18.8f)
+                    curveTo(20.0f, 19.6f, 19.6f, 20.0f, 18.8f, 20.0f)
+                    horizontalLineTo(14.6f)
+                    curveTo(13.8f, 20.0f, 13.4f, 19.6f, 13.4f, 18.8f)
+                    verticalLineTo(14.6f)
+                    curveTo(13.4f, 13.8f, 13.8f, 13.4f, 14.6f, 13.4f)
+                    close()
+                }
+            }
+        }
+
+        val Settings: ImageVector by lazy {
+            strokeIcon("Settings") {
+                thinStroke {
+                    // 中心圆 (cx=12, cy=12, r=2.9)
+                    moveTo(14.9f, 12.0f)
+                    arcTo(2.9f, 2.9f, 0f, true, true, 9.1f, 12.0f)
+                    arcTo(2.9f, 2.9f, 0f, true, true, 14.9f, 12.0f)
+                    // 柔润六瓣外框 (标准齿轮简化线框)
+                    moveTo(19.4f, 13.2f)
+                    lineTo(20.8f, 12.0f)
+                    lineTo(19.4f, 10.8f)
+                    curveTo(19.2f, 9.8f, 18.8f, 8.9f, 18.2f, 8.1f)
+                    lineTo(18.6f, 6.2f)
+                    lineTo(16.7f, 5.1f)
+                    lineTo(15.3f, 6.1f)
+                    curveTo(14.3f, 5.7f, 13.2f, 5.5f, 12.0f, 5.5f)
+                    curveTo(10.8f, 5.5f, 9.7f, 5.7f, 8.7f, 6.1f)
+                    lineTo(7.3f, 5.1f)
+                    lineTo(5.4f, 6.2f)
+                    lineTo(5.8f, 8.1f)
+                    curveTo(5.2f, 8.9f, 4.8f, 9.8f, 4.6f, 10.8f)
+                    lineTo(3.2f, 12.0f)
+                    lineTo(4.6f, 13.2f)
+                    curveTo(4.8f, 14.2f, 5.2f, 15.1f, 5.8f, 15.9f)
+                    lineTo(5.4f, 17.8f)
+                    lineTo(7.3f, 18.9f)
+                    lineTo(8.7f, 17.9f)
+                    curveTo(9.7f, 18.3f, 10.8f, 18.5f, 12.0f, 18.5f)
+                    curveTo(13.2f, 18.5f, 14.3f, 18.3f, 15.3f, 17.9f)
+                    lineTo(16.7f, 18.9f)
+                    lineTo(18.6f, 17.8f)
+                    lineTo(18.2f, 15.9f)
+                    curveTo(18.8f, 15.1f, 19.2f, 14.2f, 19.4f, 13.2f)
+                    close()
+                }
+            }
+        }
+
+        val Folder: ImageVector by lazy {
+            strokeIcon("Folder") {
+                thinStroke {
+                    moveTo(3.5f, 7.2f)
+                    curveTo(3.5f, 6.1f, 4.4f, 5.2f, 5.5f, 5.2f)
+                    horizontalLineTo(9.3f)
+                    curveTo(10.0f, 5.2f, 10.6f, 5.5f, 11.0f, 6.1f)
+                    lineTo(12.2f, 7.8f)
+                    horizontalLineTo(18.5f)
+                    curveTo(19.6f, 7.8f, 20.5f, 8.7f, 20.5f, 9.8f)
+                    verticalLineTo(17.0f)
+                    curveTo(20.5f, 18.1f, 19.6f, 19.0f, 18.5f, 19.0f)
+                    horizontalLineTo(5.5f)
+                    curveTo(4.4f, 19.0f, 3.5f, 18.1f, 3.5f, 17.0f)
+                    close()
+                }
+            }
+        }
+
+        val More: ImageVector by lazy {
+            strokeIcon("More") {
+                path(fill = strokeBrush) {
+                    moveTo(13.2f, 6.0f)
+                    arcTo(1.2f, 1.2f, 0f, true, true, 10.8f, 6.0f)
+                    arcTo(1.2f, 1.2f, 0f, true, true, 13.2f, 6.0f)
+                    moveTo(13.2f, 12.0f)
+                    arcTo(1.2f, 1.2f, 0f, true, true, 10.8f, 12.0f)
+                    arcTo(1.2f, 1.2f, 0f, true, true, 13.2f, 12.0f)
+                    moveTo(13.2f, 18.0f)
+                    arcTo(1.2f, 1.2f, 0f, true, true, 10.8f, 18.0f)
+                    arcTo(1.2f, 1.2f, 0f, true, true, 13.2f, 18.0f)
+                }
+            }
+        }
+
+        val Check: ImageVector by lazy {
+            strokeIcon("Check") {
+                thinStroke(1.85f) {
+                    moveTo(5.2f, 12.4f)
+                    lineTo(9.8f, 17.0f)
+                    lineTo(19.0f, 7.4f)
+                }
+            }
+        }
+
+        val ArrowDown: ImageVector by lazy {
+            strokeIcon("ArrowDown") {
+                thinStroke(1.75f) {
+                    moveTo(6.8f, 9.4f)
+                    lineTo(12.0f, 14.6f)
+                    lineTo(17.2f, 9.4f)
+                }
+            }
+        }
+
+        val Edit: ImageVector by lazy {
+            strokeIcon("Edit") {
+                thinStroke {
+                    moveTo(15.8f, 4.4f)
+                    lineTo(19.6f, 8.2f)
+                    lineTo(8.8f, 19.0f)
+                    horizontalLineTo(5.0f)
+                    verticalLineTo(15.2f)
+                    close()
+                    moveTo(13.5f, 6.7f)
+                    lineTo(17.3f, 10.5f)
+                }
+            }
+        }
+
+        val Preview: ImageVector by lazy {
+            strokeIcon("Preview") {
+                thinStroke {
+                    moveTo(2.5f, 12.0f)
+                    curveTo(4.8f, 7.8f, 8.2f, 6.0f, 12.0f, 6.0f)
+                    curveTo(15.8f, 6.0f, 19.2f, 7.8f, 21.5f, 12.0f)
+                    curveTo(19.2f, 16.2f, 15.8f, 18.0f, 12.0f, 18.0f)
+                    curveTo(8.2f, 18.0f, 4.8f, 16.2f, 2.5f, 12.0f)
+                    close()
+                    moveTo(14.7f, 12.0f)
+                    arcTo(2.7f, 2.7f, 0f, true, true, 9.3f, 12.0f)
+                    arcTo(2.7f, 2.7f, 0f, true, true, 14.7f, 12.0f)
+                }
+            }
+        }
+
+        val Copy: ImageVector by lazy {
+            strokeIcon("Copy") {
+                thinStroke {
+                    // 前页
+                    moveTo(9.5f, 8.5f)
+                    horizontalLineTo(17.8f)
+                    curveTo(18.7f, 8.5f, 19.5f, 9.3f, 19.5f, 10.2f)
+                    verticalLineTo(18.3f)
+                    curveTo(19.5f, 19.2f, 18.7f, 20.0f, 17.8f, 20.0f)
+                    horizontalLineTo(9.5f)
+                    curveTo(8.6f, 20.0f, 7.8f, 19.2f, 7.8f, 18.3f)
+                    verticalLineTo(10.2f)
+                    curveTo(7.8f, 9.3f, 8.6f, 8.5f, 9.5f, 8.5f)
+                    close()
+                    // 后页左上角轮廓
+                    moveTo(5.0f, 15.2f)
+                    verticalLineTo(6.2f)
+                    curveTo(5.0f, 5.0f, 5.9f, 4.0f, 7.1f, 4.0f)
+                    horizontalLineTo(15.6f)
+                }
+            }
+        }
+
+        val Delete: ImageVector by lazy {
+            strokeIcon("Delete") {
+                thinStroke {
+                    moveTo(4.8f, 7.0f)
+                    horizontalLineTo(19.2f)
+                    moveTo(9.4f, 4.2f)
+                    horizontalLineTo(14.6f)
+                    moveTo(6.6f, 7.0f)
+                    lineTo(7.5f, 18.2f)
+                    curveTo(7.6f, 19.2f, 8.4f, 20.0f, 9.4f, 20.0f)
+                    horizontalLineTo(14.6f)
+                    curveTo(15.6f, 20.0f, 16.4f, 19.2f, 16.5f, 18.2f)
+                    lineTo(17.4f, 7.0f)
+                }
+            }
+        }
+
+        val StarOutlined: ImageVector by lazy {
+            strokeIcon("StarOutlined") {
+                thinStroke {
+                    moveTo(12.0f, 3.6f)
+                    lineTo(14.6f, 8.8f)
+                    lineTo(20.4f, 9.6f)
+                    lineTo(16.2f, 13.7f)
+                    lineTo(17.2f, 19.5f)
+                    lineTo(12.0f, 16.8f)
+                    lineTo(6.8f, 19.5f)
+                    lineTo(7.8f, 13.7f)
+                    lineTo(3.6f, 9.6f)
+                    lineTo(9.4f, 8.8f)
+                    close()
+                }
+            }
+        }
+    }
+
+    /**
      * 底部导航栏与主级场景 (Navigation)
      */
     object Nav {
-        val Dashboard = IconPair(Icons.Filled.GridView, Icons.Outlined.GridView)
-        val Files = IconPair(Icons.Filled.FolderOpen, Icons.Outlined.FolderOpen)
-        val GitSync = IconPair(Icons.Filled.CloudSync, Icons.Outlined.CloudSync)
-        val Settings = IconPair(Icons.Filled.Settings, Icons.Outlined.Settings)
-        val Create = Icons.Filled.Add
+        val Dashboard = IconPair(Icons.Filled.GridView, HyperNoteVectors.GridView)
+        val Files = IconPair(Icons.Filled.FolderOpen, HyperNoteVectors.Folder)
+        val GitSync = IconPair(Icons.Filled.CloudSync, HyperNoteVectors.CloudSync)
+        val Settings = IconPair(Icons.Filled.Settings, HyperNoteVectors.Settings)
+        val Create = HyperNoteVectors.Add
     }
 
     /**
@@ -190,20 +569,20 @@ object AppIcons {
      */
     object Action {
         // 剪贴板与复用
-        val Copy = IconPair(Icons.Filled.ContentCopy, Icons.Outlined.ContentCopy)
+        val Copy = IconPair(Icons.Filled.ContentCopy, HyperNoteVectors.Copy)
         val Paste = IconPair(Icons.Filled.ContentPaste, Icons.Outlined.ContentPaste)
-        val Check = Icons.Filled.Check
-        val Done = Icons.Filled.Done
+        val Check = HyperNoteVectors.Check
+        val Done = HyperNoteVectors.Check
 
         // 收藏星标
-        val Star = IconPair(Icons.Filled.Star, Icons.Outlined.StarBorder)
+        val Star = IconPair(Icons.Filled.Star, HyperNoteVectors.StarOutlined)
 
         // 基础 CRUD 操作
-        val Delete = IconPair(Icons.Filled.Delete, Icons.Outlined.Delete)
+        val Delete = IconPair(Icons.Filled.Delete, HyperNoteVectors.Delete)
         val DeleteSweep = IconPair(Icons.Filled.DeleteSweep, Icons.Outlined.DeleteSweep)
-        val Edit = IconPair(Icons.Filled.Edit, Icons.Outlined.Edit)
-        val Rename = IconPair(Icons.Filled.DriveFileRenameOutline, Icons.Outlined.DriveFileRenameOutline)
-        val Add = Icons.Filled.Add
+        val Edit = IconPair(Icons.Filled.Edit, HyperNoteVectors.Edit)
+        val Rename = IconPair(Icons.Filled.DriveFileRenameOutline, HyperNoteVectors.Edit)
+        val Add = HyperNoteVectors.Add
         val Close = Icons.Filled.Close
         val Clear = Icons.Filled.Close
 
@@ -213,21 +592,21 @@ object AppIcons {
         val Download = IconPair(Icons.Filled.Download, Icons.Outlined.Download)
 
         // 检索与筛选
-        val Search = Icons.Outlined.Search
-        val Filter = IconPair(Icons.Filled.Tune, Icons.Outlined.Tune)
+        val Search = HyperNoteVectors.Search
+        val Filter = IconPair(Icons.Filled.Tune, HyperNoteVectors.Filter)
         val Sort = Icons.AutoMirrored.Outlined.Sort
-        val More = IconPair(Icons.Filled.MoreVert, Icons.Outlined.MoreVert)
+        val More = IconPair(Icons.Filled.MoreVert, HyperNoteVectors.More)
         val Refresh = IconPair(Icons.Filled.Refresh, Icons.Outlined.Refresh)
 
         // 导航与前进后退
-        val Back = Icons.AutoMirrored.Outlined.ArrowBack
+        val Back = HyperNoteVectors.Back
         val Forward = Icons.AutoMirrored.Outlined.ArrowForwardIos
-        val ArrowDown = Icons.Filled.KeyboardArrowDown
+        val ArrowDown = HyperNoteVectors.ArrowDown
         val ArrowUp = Icons.Filled.KeyboardArrowUp
         val JumpExternal = Icons.Filled.NorthEast
 
         // 视图切换模式
-        val ViewAgenda = IconPair(Icons.Filled.ViewAgenda, Icons.Outlined.ViewAgenda)
+        val ViewAgenda = IconPair(Icons.Filled.ViewAgenda, HyperNoteVectors.ViewAgenda)
         val TableRows = IconPair(Icons.Filled.TableRows, Icons.Outlined.TableRows)
         val CreateFolder = IconPair(Icons.Filled.CreateNewFolder, Icons.Outlined.CreateNewFolder)
         val SwitchLeft = Icons.Filled.SwitchLeft
@@ -239,7 +618,7 @@ object AppIcons {
      */
     object Cloud {
         val Sync = IconPair(Icons.Filled.Sync, Icons.Outlined.Sync)
-        val CloudSync = IconPair(Icons.Filled.CloudSync, Icons.Outlined.CloudSync)
+        val CloudSync = IconPair(Icons.Filled.CloudSync, HyperNoteVectors.CloudSync)
         val Done = IconPair(Icons.Filled.CloudDone, Icons.Outlined.CloudDone)
         val CheckCircle = IconPair(Icons.Filled.CheckCircle, Icons.Outlined.CheckCircle)
         val Upload = IconPair(Icons.Filled.CloudUpload, Icons.Outlined.CloudUpload)
@@ -262,7 +641,7 @@ object AppIcons {
         val Undo = Icons.AutoMirrored.Outlined.Undo
         val Redo = Icons.AutoMirrored.Outlined.Redo
         val Format = IconPair(Icons.Filled.AutoFixHigh, Icons.Outlined.AutoFixHigh)
-        val Preview = IconPair(Icons.Filled.Preview, Icons.Outlined.Preview)
+        val Preview = IconPair(Icons.Filled.Preview, HyperNoteVectors.Preview)
         val Code = IconPair(Icons.Filled.Code, Icons.Outlined.Code)
         val WrapText = Icons.AutoMirrored.Outlined.WrapText
         val Fullscreen = IconPair(Icons.Filled.Fullscreen, Icons.Outlined.Fullscreen)
@@ -280,8 +659,8 @@ object AppIcons {
     object Settings {
         val Palette = IconPair(Icons.Filled.Palette, Icons.Outlined.Palette)
         val Font = IconPair(Icons.Filled.FontDownload, Icons.Outlined.FontDownload)
-        val Folder = IconPair(Icons.Filled.Folder, Icons.Outlined.Folder)
-        val FolderOpen = IconPair(Icons.Filled.FolderOpen, Icons.Outlined.FolderOpen)
+        val Folder = IconPair(Icons.Filled.Folder, HyperNoteVectors.Folder)
+        val FolderOpen = IconPair(Icons.Filled.FolderOpen, HyperNoteVectors.Folder)
         val Storage = IconPair(Icons.Filled.Storage, Icons.Outlined.Storage)
         val LightMode = IconPair(Icons.Filled.LightMode, Icons.Outlined.LightMode)
         val DarkMode = IconPair(Icons.Filled.DarkMode, Icons.Outlined.DarkMode)

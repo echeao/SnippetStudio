@@ -259,7 +259,7 @@ fun SnippetActionSheet(
                     // 动作 1：一键复制完整代码并向系统剪贴板写入
                     ActionRowItem(
                         icon = if (hasCopied) AppIcons.Action.Check else AppIcons.Action.Copy.outlined,
-                        iconTint = if (hasCopied) BrandEmerald else BrandBlue,
+                        iconTint = if (hasCopied) BrandEmerald else MaterialTheme.colorScheme.primary,
                         title = if (hasCopied) "已成功复制到剪贴板！" else "复制完整代码",
                         subtitle = "$lineCount 行代码片段内容",
                         testTag = "action_sheet_copy",
@@ -351,7 +351,7 @@ fun SnippetActionSheet(
                         HorizontalSeparator(isDark = isDarkTheme)
                         ActionRowItem(
                             icon = AppIcons.Cloud.CloudSync.outlined,
-                            iconTint = BrandBlue,
+                            iconTint = MaterialTheme.colorScheme.primary,
                             title = "同步至 Git 远程仓库",
                             subtitle = "触发即时版本推送与归档",
                             testTag = "action_sheet_sync_git",

@@ -189,13 +189,14 @@ fun SnippetCard(
     }
 
     val effectiveThemeType = remember(themeType, isDark) {
-        if (!isDark && themeType != CodeThemeType.CLEAN_LIGHT) {
+        val resolved = themeType.resolve(isDark)
+        if (!isDark && resolved != CodeThemeType.CLEAN_LIGHT) {
             CodeThemeType.CLEAN_LIGHT
         } else {
-            themeType
+            resolved
         }
     }
-    val themeColors = remember(effectiveThemeType) { CodeThemes.getTheme(effectiveThemeType) }
+    val themeColors = remember(effectiveThemeType, isDark) { CodeThemes.getTheme(effectiveThemeType, isDark) }
     var isMenuOpen by remember { mutableStateOf(false) }
 
     val isMarkdown = remember(snippet.category) {
@@ -236,8 +237,8 @@ fun SnippetCard(
     val langColor = remember(snippet.category) { getLanguageColor(snippet.category) }
     val haptics = rememberAppHaptics()
     val cardInteractionSource = remember { MutableInteractionSource() }
-    val cardShape = remember { RoundedCornerShape(16.dp) }
-    val contentPaddingDp = if (isMasonryStyle) 13.dp else 16.dp
+    val cardShape = remember { RoundedCornerShape(20.dp) }
+    val contentPaddingDp = if (isMasonryStyle) 14.dp else 17.dp
 
     // 🌟 HyperOS 4 笔记风格极简净面卡片：去光晕、去嵌套黑框、去重复图标与悬浮栏
     Surface(

@@ -113,14 +113,14 @@ class GitPreferences(context: Context) {
 
     /**
      * 从持久化存储读取用户选定的全局品牌配色方案
-     * 默认使用 NEON_GEEK（霓虹极客）科技蓝青主题
+     * 默认使用 HYPER_WARM（暖阳纸感）轻快主题
      */
     private fun loadAppColorTheme(): AppColorTheme {
-        val themeStr = prefs.getString("app_color_theme", AppColorTheme.NEON_GEEK.name)
+        val themeStr = prefs.getString("app_color_theme", AppColorTheme.HYPER_WARM.name)
         return try {
-            AppColorTheme.valueOf(themeStr ?: AppColorTheme.NEON_GEEK.name)
+            AppColorTheme.valueOf(themeStr ?: AppColorTheme.HYPER_WARM.name)
         } catch (e: Exception) {
-            AppColorTheme.NEON_GEEK
+            AppColorTheme.HYPER_WARM
         }
     }
 
@@ -225,11 +225,11 @@ class GitPreferences(context: Context) {
     }
 
     private fun loadTheme(): CodeThemeType {
-        val themeStr = prefs.getString("app_code_theme", CodeThemeType.TOKYO_NIGHT.name)
+        val themeStr = prefs.getString("app_code_theme", CodeThemeType.AUTO_FOLLOW.name)
         return try {
-            CodeThemeType.valueOf(themeStr ?: CodeThemeType.TOKYO_NIGHT.name)
+            CodeThemeType.valueOf(themeStr ?: CodeThemeType.AUTO_FOLLOW.name)
         } catch (e: Exception) {
-            CodeThemeType.TOKYO_NIGHT
+            CodeThemeType.AUTO_FOLLOW
         }
     }
 

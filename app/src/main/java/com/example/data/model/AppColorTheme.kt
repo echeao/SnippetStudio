@@ -25,7 +25,17 @@ enum class AppColorTheme(
     val previewSecondary: Color
 ) {
     /**
-     * 霓虹极客（默认）- 电光青与科技紫，深夜编码首选
+     * 暖阳纸感（默认）- HyperOS 4 笔记暖纸白与琥珀金，轻盈舒展
+     */
+    HYPER_WARM(
+        displayName = "暖阳纸感",
+        description = "HyperOS 4 笔记暖纸白与琥珀金，轻盈舒展",
+        previewPrimary = Color(0xFFF5A623),
+        previewSecondary = Color(0xFFF7F6F2)
+    ),
+
+    /**
+     * 霓虹极客 - 电光青与科技紫，深夜编码极客主题
      */
     NEON_GEEK(
         displayName = "霓虹极客",

@@ -79,54 +79,24 @@ fun AppIconBadge(
 ) {
     val isDark = isDarkTheme ?: (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
 
-    // 默认微晶容器色：暗夜下为半透深色微晶，白昼下为极浅透亮微晶
+    // 默认微晶容器色：HyperOS 极简轻柔底托，去掉厚重描边方块
     val effectiveContainerColor = remember(containerColor, tint, isDark) {
         containerColor ?: if (isDark) {
-            tint.copy(alpha = 0.14f)
+            tint.copy(alpha = 0.12f)
         } else {
-            tint.copy(alpha = 0.10f)
-        }
-    }
-
-    // 45° 迎光微晶高光切边描边画刷 (0 GC 缓存)
-    val specularBorderBrush = remember(isDark, tint) {
-        if (isDark) {
-            Brush.linearGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.45f), // 左上角晶体强反光
-                    tint.copy(alpha = 0.25f),        // 色调渗透
-                    Color.Transparent                // 右下角渐隐消融
-                ),
-                start = Offset.Zero,
-                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-            )
-        } else {
-            Brush.linearGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.90f), // 迎光切角纯白微光
-                    tint.copy(alpha = 0.22f),
-                    tint.copy(alpha = 0.08f)
-                ),
-                start = Offset.Zero,
-                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-            )
+            tint.copy(alpha = 0.08f)
         }
     }
 
     val shape = remember(size.cornerRadius) { RoundedCornerShape(size.cornerRadius) }
 
-    // 实体徽章渲染盒
+    // 实体徽章渲染盒（去边框轻量化渲染）
     val badgeBox: @Composable () -> Unit = {
         Box(
             modifier = Modifier
                 .size(size.containerSize)
                 .clip(shape)
-                .background(effectiveContainerColor)
-                .border(
-                    width = 0.8.dp,
-                    brush = specularBorderBrush,
-                    shape = shape
-                ),
+                .background(effectiveContainerColor),
             contentAlignment = Alignment.Center
         ) {
             Icon(

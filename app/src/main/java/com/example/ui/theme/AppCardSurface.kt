@@ -50,12 +50,12 @@ val DarkSpotShadow = Color(0x40000000)
 // =========================================================
 // HyperOS 4 笔记化极简净面设计令牌 (HyperNote Clean Tokens)
 // =========================================================
-val HyperNoteBgLight = Color(0xFFF6F7F9)
+val HyperNoteBgLight = Color(0xFFF7F6F2)
 val HyperNoteSurfaceLight = Color(0xFFFFFFFF)
-val HyperNoteSurfaceDark = Color(0xFF16171A)
+val HyperNoteSurfaceDark = Color(0xFF18181A)
 val HyperNoteBorderDark = Color(0x14FFFFFF)
-val HyperNoteSearchBgLight = Color(0xFFECEEF2)
-val HyperNoteSearchBgDark = Color(0xFF1C1E22)
+val HyperNoteSearchBgLight = Color(0xFFEFEEE9)
+val HyperNoteSearchBgDark = Color(0xFF222225)
 
 /**
  * 🌟 Apple Pro Display XDR 级 45° 迎光纳米微晶高光切边画刷 (静态单例，120Hz 零 GC)

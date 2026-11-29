@@ -398,14 +398,14 @@ fun FilesTab(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 8.dp)
+                .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // 左侧：可点击大标题下拉切换器（全部笔记 / 星标 / 文件夹 / 目录树）
+                // 左侧：HyperOS 4 笔记风格舒展大标题下拉切换器（全部笔记 / 星标 / 文件夹 / 目录树）
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -421,10 +421,10 @@ fun FilesTab(
                 ) {
                     Text(
                         text = headerTitle,
-                        fontSize = 24.sp,
+                        fontSize = 27.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
-                        letterSpacing = (-0.5).sp,
+                        letterSpacing = (-0.6).sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -433,25 +433,25 @@ fun FilesTab(
                     Icon(
                         imageVector = AppIcons.Action.ArrowDown,
                         contentDescription = "切换目录或视图",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                        modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "$headerCount",
-                        fontSize = 13.sp,
+                        fontSize = 13.5.sp,
                         fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
                         style = TextStyle(fontFeatureSettings = "tnum")
                     )
                 }
 
-                // 右侧：仅保留 3 枚极简纯净图标（云同步 + 视图/排序 + 设置）
+                // 右侧：仅保留 3 枚极简纯净细线图标（云同步 + 视图/排序 + 设置）
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // 1. 云端同步中心入口（存在远端新提交时点亮极简青蓝微点）
+                    // 1. 云端同步中心入口（存在远端新提交时点亮主题微点）
                     Box {
                         IconButton(
                             onClick = {
@@ -466,8 +466,8 @@ fun FilesTab(
                             Icon(
                                 imageVector = AppIcons.Cloud.CloudSync.outlined,
                                 contentDescription = "云同步与存储",
-                                tint = if (uiState.hasRemoteUpdate) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
+                                tint = if (uiState.hasRemoteUpdate) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(21.dp)
                             )
                         }
                         if (uiState.hasRemoteUpdate) {
@@ -477,7 +477,7 @@ fun FilesTab(
                                     .align(Alignment.TopEnd)
                                     .offset(x = (-6).dp, y = 7.dp)
                                     .clip(CircleShape)
-                                    .background(BrandCyan)
+                                    .background(MaterialTheme.colorScheme.primary)
                             )
                         }
                     }
@@ -497,7 +497,7 @@ fun FilesTab(
                             imageVector = AppIcons.Action.ViewAgenda.outlined,
                             contentDescription = "视图与排序设置",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(21.dp)
                         )
                     }
 
@@ -516,16 +516,16 @@ fun FilesTab(
                             imageVector = AppIcons.Nav.Settings.outlined,
                             contentDescription = "设置",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(21.dp)
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             // =======================================================================
-            // 第 2 行：HyperOS 4 笔记式常驻圆角胶囊搜索条 (42dp 极简净面)
+            // 第 2 行：HyperOS 4 笔记式常驻圆角胶囊搜索条 (44dp 暖沙灰极简净面)
             // 右侧内嵌清空按钮与筛选漏斗开关，零描边、零重阴影
             // =======================================================================
             val searchCapsuleBg = if (isDarkTheme) HyperNoteSearchBgDark else HyperNoteSearchBgLight
@@ -533,23 +533,23 @@ fun FilesTab(
             val isFilterActive = isFilterExpanded || isFilterTagSelected
 
             Surface(
-                shape = RoundedCornerShape(21.dp),
+                shape = RoundedCornerShape(22.dp),
                 color = searchCapsuleBg,
                 shadowElevation = 0.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 42.dp)
+                    .heightIn(min = 44.dp)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                        .padding(start = 14.dp, end = 8.dp, top = 9.dp, bottom = 9.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = AppIcons.Action.Search,
                         contentDescription = "搜索",
-                        tint = if (searchTextFieldValue.text.isNotEmpty()) BrandBlue
+                        tint = if (searchTextFieldValue.text.isNotEmpty()) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                         modifier = Modifier.size(18.dp)
                     )
@@ -569,14 +569,14 @@ fun FilesTab(
                             color = MaterialTheme.colorScheme.onSurface
                         ),
                         singleLine = true,
-                        cursorBrush = SolidColor(BrandBlue),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         decorationBox = { innerTextField ->
                             Box(modifier = Modifier.fillMaxWidth()) {
                                 if (searchTextFieldValue.text.isEmpty()) {
                                     Text(
-                                        text = "搜索标题、代码或标签...",
+                                        text = "搜索笔记、代码或标签...",
                                         fontSize = 13.5.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.52f)
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
                                     )
                                 }
                                 innerTextField()
@@ -621,8 +621,8 @@ fun FilesTab(
                             Icon(
                                 imageVector = AppIcons.Action.Filter.outlined,
                                 contentDescription = "按语言或状态筛选",
-                                tint = if (isFilterActive) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                modifier = Modifier.size(17.dp)
+                                tint = if (isFilterActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                         if (isFilterTagSelected) {
@@ -655,12 +655,12 @@ fun FilesTab(
                     filterOptions.forEach { (tagKey, tagLabel) ->
                         val isSelected = uiState.selectedFilterTag.equals(tagKey, ignoreCase = true)
                         val tagBgColor = if (isSelected) {
-                            BrandBlue
+                            MaterialTheme.colorScheme.primary
                         } else {
                             if (isDarkTheme) HyperNoteSurfaceDark else HyperNoteSurfaceLight
                         }
                         val tagTextColor = if (isSelected) {
-                            Color.White
+                            MaterialTheme.colorScheme.onPrimary
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         }
@@ -708,7 +708,7 @@ fun FilesTab(
                     text = "← 返回卡片流",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = BrandBlue,
+                    color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .bouncyClickable(
@@ -853,7 +853,7 @@ fun FilesTab(
                     top = 6.dp,
                     bottom = effectiveListBottomPadding
                 ),
-                verticalArrangement = Arrangement.spacedBy(if (uiState.isCompactView) 8.dp else 10.dp)
+                verticalArrangement = Arrangement.spacedBy(if (uiState.isCompactView) 8.dp else 12.dp)
             ) {
 
                 // =======================================================================
@@ -1213,17 +1213,17 @@ private fun FolderFilterPill(
     modifier: Modifier = Modifier
 ) {
     val pillBgColor = if (isSelected) {
-        BrandBlue.copy(alpha = if (isDark) 0.25f else 0.14f)
+        MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.25f else 0.14f)
     } else {
         if (isDark) androidx.compose.ui.graphics.Color(0x28FFFFFF) else androidx.compose.ui.graphics.Color(0x99FFFFFF)
     }
     val pillBorderColor = if (isSelected) {
-        BrandBlue.copy(alpha = 0.45f)
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
     } else {
         if (isDark) androidx.compose.ui.graphics.Color(0x1AFFFFFF) else androidx.compose.ui.graphics.Color(0xFFE2E8F0)
     }
     val pillTextColor = if (isSelected) {
-        BrandBlue
+        MaterialTheme.colorScheme.primary
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
     }
@@ -1409,8 +1409,8 @@ private fun FilesDisplayOptionsSheet(
                         val isSelected = currentSort == option
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = if (isSelected) BrandBlue.copy(alpha = 0.10f)
-                            else if (isDarkTheme) Color(0xFF202227) else Color(0xFFF3F4F7),
+                            color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                            else if (isDarkTheme) Color(0xFF222225) else Color(0xFFF3F2EE),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
@@ -1435,7 +1435,7 @@ private fun FilesDisplayOptionsSheet(
                                     Icon(
                                         imageVector = icon,
                                         contentDescription = null,
-                                        tint = if (isSelected) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(12.dp))
@@ -1444,7 +1444,7 @@ private fun FilesDisplayOptionsSheet(
                                             text = option.displayName,
                                             fontSize = 14.sp,
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isSelected) BrandBlue else MaterialTheme.colorScheme.onSurface
+                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
                                             text = desc,
@@ -1457,7 +1457,7 @@ private fun FilesDisplayOptionsSheet(
                                     Icon(
                                         imageVector = AppIcons.Action.Check,
                                         contentDescription = "已选择",
-                                        tint = BrandBlue,
+                                        tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -1479,11 +1479,12 @@ private fun DisplayModeOptionCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val unselectedBg = if (isDark) Color(0xFF202227) else Color(0xFFF3F4F7)
+    val unselectedBg = if (isDark) Color(0xFF222225) else Color(0xFFF3F2EE)
+    val accent = MaterialTheme.colorScheme.primary
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = if (selected) BrandBlue.copy(alpha = 0.12f) else unselectedBg,
-        border = if (selected) androidx.compose.foundation.BorderStroke(1.2.dp, BrandBlue) else null,
+        color = if (selected) accent.copy(alpha = 0.12f) else unselectedBg,
+        border = if (selected) androidx.compose.foundation.BorderStroke(1.2.dp, accent) else null,
         modifier = modifier
             .heightIn(min = 52.dp)
             .clip(RoundedCornerShape(14.dp))
@@ -1504,7 +1505,7 @@ private fun DisplayModeOptionCard(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (selected) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -1512,7 +1513,7 @@ private fun DisplayModeOptionCard(
                     text = title,
                     fontSize = 13.sp,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (selected) BrandBlue else MaterialTheme.colorScheme.onSurface,
+                    color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1521,7 +1522,7 @@ private fun DisplayModeOptionCard(
                 Icon(
                     imageVector = AppIcons.Action.Check,
                     contentDescription = "已选择",
-                    tint = BrandBlue,
+                    tint = accent,
                     modifier = Modifier.size(15.dp)
                 )
             }
@@ -1553,7 +1554,7 @@ private fun FolderPickerIslandSheet(
     val screenHeight = configuration.screenHeightDp.dp
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val islandSurface = if (isDark) HyperNoteSurfaceDark else HyperNoteSurfaceLight
-    val itemBg = if (isDark) Color(0xFF202227) else Color(0xFFF3F4F7)
+    val itemBg = if (isDark) Color(0xFF222225) else Color(0xFFF3F2EE)
 
     val folderCounts = remember(uiState.snippets, uiState.allFolders) {
         uiState.allFolders.associateWith { folder ->
@@ -1611,7 +1612,7 @@ private fun FolderPickerIslandSheet(
                         text = "+ 新建文件夹",
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = BrandBlue,
+                        color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .bouncyClickable(
@@ -1646,7 +1647,7 @@ private fun FolderPickerIslandSheet(
                         title = "全部笔记",
                         count = uiState.totalCount,
                         selected = isAllActive,
-                        accentColor = BrandBlue,
+                        accentColor = MaterialTheme.colorScheme.primary,
                         defaultBg = itemBg,
                         onClick = onSelectAll
                     )
@@ -1686,7 +1687,7 @@ private fun FolderPickerIslandSheet(
                                 title = folder,
                                 count = folderCounts[folder] ?: 0,
                                 selected = isFolderSelected,
-                                accentColor = BrandBlue,
+                                accentColor = MaterialTheme.colorScheme.primary,
                                 defaultBg = itemBg,
                                 onClick = { onSelectFolder(folder) },
                                 trailingContent = {
@@ -1740,7 +1741,7 @@ private fun FolderPickerIslandSheet(
                         title = "极客目录树视图",
                         count = uiState.totalCount,
                         selected = uiState.folderLayoutMode == FolderLayoutMode.CLASSIC_TREE,
-                        accentColor = BrandCyan,
+                        accentColor = MaterialTheme.colorScheme.primary,
                         defaultBg = itemBg,
                         onClick = onSwitchToTree
                     )
@@ -1761,9 +1762,10 @@ private fun FolderPickerRow(
     onClick: () -> Unit,
     trailingContent: (@Composable () -> Unit)? = null
 ) {
+    val primary = MaterialTheme.colorScheme.primary
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = if (selected) BrandBlue.copy(alpha = 0.12f) else defaultBg,
+        color = if (selected) primary.copy(alpha = 0.12f) else defaultBg,
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
@@ -1787,7 +1789,7 @@ private fun FolderPickerRow(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (selected) BrandBlue else accentColor,
+                    tint = if (selected) primary else accentColor,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
@@ -1795,7 +1797,7 @@ private fun FolderPickerRow(
                     text = title,
                     fontSize = 14.sp,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (selected) BrandBlue else MaterialTheme.colorScheme.onSurface,
+                    color = if (selected) primary else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
@@ -1814,7 +1816,7 @@ private fun FolderPickerRow(
                     Icon(
                         imageVector = AppIcons.Action.Check,
                         contentDescription = "已选中",
-                        tint = BrandBlue,
+                        tint = primary,
                         modifier = Modifier.size(17.dp)
                     )
                 }

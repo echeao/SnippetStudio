@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- HyperOS 4 笔记轻享版桌面图标背景：温润暖纸白柔和渐变 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="270"
+        android:startColor="#FFFDF8"
+        android:endColor="#F4EFE4"
+        android:type="linear" />
+</shape>

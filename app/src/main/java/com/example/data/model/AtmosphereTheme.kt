@@ -18,13 +18,13 @@ enum class AtmosphereTheme(
     val previewSecondary: Color
 ) {
     /**
-     * 纯净纸感（默认） - HyperOS 笔记极简留白与 OLED 纯黑，零光晕干扰
+     * 纯净纸感（默认） - HyperOS 笔记极简暖纸留白与 OLED 纯黑，零光晕干扰
      */
     HYPER_CLEAN(
         displayName = "纯净纸感",
-        description = "HyperOS 笔记极简留白与 OLED 纯黑",
-        previewPrimary = Color(0xFFF6F7F9),
-        previewSecondary = Color(0xFF000000)
+        description = "HyperOS 笔记暖纸留白与 OLED 纯黑",
+        previewPrimary = Color(0xFFF7F6F2),
+        previewSecondary = Color(0xFFF5A623)
     ),
 
     /**
@@ -170,8 +170,8 @@ enum class AtmosphereTheme(
             when (this) {
                 HYPER_CLEAN -> Brush.verticalGradient(
                     colors = listOf(
-                        Color(0xFFF6F7F9), // HyperOS 笔记纯净浅灰白底，彻底去除杂色渐变
-                        Color(0xFFF6F7F9)
+                        Color(0xFFF7F6F2), // HyperOS 笔记温润暖纸白底，彻底去除杂色与冷灰工业感
+                        Color(0xFFF7F6F2)
                     )
                 )
                 DAWN -> Brush.verticalGradient(

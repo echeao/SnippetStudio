@@ -31,12 +31,22 @@ object SoraThemeHelper {
      * @return 配置完毕的 [EditorColorScheme] 实例
      */
     fun createColorScheme(themeType: CodeThemeType, isDarkTheme: Boolean): EditorColorScheme {
-        val theme = CodeThemes.getTheme(themeType)
+        val resolvedType = themeType.resolve(isDarkTheme)
+        val theme = CodeThemes.getTheme(resolvedType, isDarkTheme)
+        val isLightScheme = resolvedType == CodeThemeType.CLEAN_LIGHT
         val scheme = EditorColorScheme()
 
-        // 1. 基础背景与行号槽色彩
-        val bgArgb = theme.background.toArgb()
-        val gutterArgb = theme.gutterBackground.toArgb()
+        // 1. 基础背景与行号槽色彩（深色自动映射模式下底部纯黑，浅色通体纯白纸面）
+        val bgArgb = if (!isLightScheme && isDarkTheme && themeType == CodeThemeType.AUTO_FOLLOW) {
+            android.graphics.Color.BLACK
+        } else {
+            theme.background.toArgb()
+        }
+        val gutterArgb = if (!isLightScheme && isDarkTheme && themeType == CodeThemeType.AUTO_FOLLOW) {
+            android.graphics.Color.BLACK
+        } else {
+            theme.gutterBackground.toArgb()
+        }
         val fgArgb = theme.foreground.toArgb()
         val lineNumArgb = theme.lineNumbers.toArgb()
 
@@ -48,24 +58,23 @@ object SoraThemeHelper {
         scheme.setColor(EditorColorScheme.TEXT_NORMAL, fgArgb)
 
         // 2. 当前行高亮与缩进参考线
-        val currentLineAlpha = if (themeType == CodeThemeType.CLEAN_LIGHT) 0x18 else 0x22
+        val currentLineAlpha = if (isLightScheme) 0x0A else 0x1E
         val currentLineColor = (currentLineAlpha shl 24) or (fgArgb and 0x00FFFFFF)
         scheme.setColor(EditorColorScheme.CURRENT_LINE, currentLineColor)
 
-        val blockLineColor = if (themeType == CodeThemeType.CLEAN_LIGHT) 0x20000000 else 0x20FFFFFF
+        val blockLineColor = if (isLightScheme) 0x16000000 else 0x1EFFFFFF
         scheme.setColor(EditorColorScheme.BLOCK_LINE, blockLineColor)
         scheme.setColor(EditorColorScheme.BLOCK_LINE_CURRENT, theme.keyword.toArgb())
 
-        // 不可见空白字符色彩（NON_PRINTABLE_CHAR）：针对 Xiaomi 17 OLED 纯黑与明亮模式精细调谐
-        // 取注释色与 25%~30% 透明度结合，保证清晰可辨又兼顾专注阅读，无视觉噪点
-        val nonPrintableAlpha = if (themeType == CodeThemeType.CLEAN_LIGHT) 0x38 else 0x48
+        // 不可见空白字符色彩（NON_PRINTABLE_CHAR）
+        val nonPrintableAlpha = if (isLightScheme) 0x38 else 0x48
         val nonPrintableColor = (nonPrintableAlpha shl 24) or (theme.comment.toArgb() and 0x00FFFFFF)
         scheme.setColor(EditorColorScheme.NON_PRINTABLE_CHAR, nonPrintableColor)
 
         // 3. 光标与选区色彩
         scheme.setColor(EditorColorScheme.SELECTION_INSERT, theme.keyword.toArgb())
         scheme.setColor(EditorColorScheme.SELECTION_HANDLE, theme.keyword.toArgb())
-        val selBgColor = if (themeType == CodeThemeType.CLEAN_LIGHT) 0x4038BDF8 else 0x4038BDF8
+        val selBgColor = if (isLightScheme) 0x38F5A623 else 0x40FFB536
         scheme.setColor(EditorColorScheme.SELECTED_TEXT_BACKGROUND, selBgColor)
         scheme.setColor(EditorColorScheme.MATCHED_TEXT_BACKGROUND, 0x33F59E0B)
 

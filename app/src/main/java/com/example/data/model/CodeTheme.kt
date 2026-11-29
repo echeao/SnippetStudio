@@ -25,6 +25,11 @@ import androidx.compose.ui.graphics.Color
  */
 enum class CodeThemeType(val displayName: String) {
     /**
+     * 跟随系统外观（默认）：浅色下通体纯白纸面，暗色下通体 OLED 深黑，消除进出编辑页割裂感
+     */
+    AUTO_FOLLOW("跟随外观"),
+
+    /**
      * 东京夜色 (Tokyo Night)：经典深灰蓝底色，高对比度柔和冷暖荧光色系
      */
     TOKYO_NIGHT("Tokyo Night"),
@@ -47,7 +52,18 @@ enum class CodeThemeType(val displayName: String) {
     /**
      * 纯白极简 (Clean Light)：高可读性明亮日光浅色代码主题
      */
-    CLEAN_LIGHT("Clean Light")
+    CLEAN_LIGHT("Clean Light");
+
+    /**
+     * 解析当前生效的实体主题：AUTO_FOLLOW 根据宿主外观自动映射为 CLEAN_LIGHT 或 GITHUB_DARK
+     */
+    fun resolve(isAppDark: Boolean): CodeThemeType {
+        return if (this == AUTO_FOLLOW) {
+            if (isAppDark) GITHUB_DARK else CLEAN_LIGHT
+        } else {
+            this
+        }
+    }
 }
 
 /**
@@ -171,21 +187,21 @@ object CodeThemes {
     )
 
     /**
-     * 清新日间浅色配色表
+     * 清新日间浅色配色表（纯白纸面底色，与笔记编辑页浑然一体）
      */
     val CleanLight = CodeThemeColors(
-        background = Color(0xFFF8FAFC),
-        gutterBackground = Color(0xFFF1F5F9),
-        foreground = Color(0xFF1E293B),
-        lineNumbers = Color(0xFF94A3B8),
-        keyword = Color(0xFF2563EB),
-        string = Color(0xFF16A34A),
+        background = Color(0xFFFFFFFF),
+        gutterBackground = Color(0xFFFFFFFF),
+        foreground = Color(0xFF1C1C1E),
+        lineNumbers = Color(0xFFA1A1AA),
+        keyword = Color(0xFFD97706),
+        string = Color(0xFF15803D),
         function = Color(0xFF7C3AED),
-        comment = Color(0xFF64748B),
+        comment = Color(0xFF787774),
         number = Color(0xFFEA580C),
-        type = Color(0xFF0D9488),
-        variable = Color(0xFF0F172A),
-        punctuation = Color(0xFF475569),
+        type = Color(0xFF0F766E),
+        variable = Color(0xFF1C1C1E),
+        punctuation = Color(0xFF52525B),
         tag = Color(0xFFDC2626),
         attribute = Color(0xFF9333EA)
     )
@@ -194,10 +210,12 @@ object CodeThemes {
      * 根据主题类型枚举获取对应的着色盘配置
      *
      * @param type 目标主题类型 [CodeThemeType]
+     * @param isAppDark 当前宿主应用是否处于深色模式（用于解析 AUTO_FOLLOW）
      * @return 对应的 [CodeThemeColors] 实例
      */
-    fun getTheme(type: CodeThemeType): CodeThemeColors {
-        return when (type) {
+    fun getTheme(type: CodeThemeType, isAppDark: Boolean = false): CodeThemeColors {
+        return when (type.resolve(isAppDark)) {
+            CodeThemeType.AUTO_FOLLOW -> CleanLight
             CodeThemeType.TOKYO_NIGHT -> TokyoNight
             CodeThemeType.GITHUB_DARK -> GitHubDark
             CodeThemeType.NORD -> Nord

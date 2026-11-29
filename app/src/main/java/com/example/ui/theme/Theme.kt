@@ -89,6 +89,52 @@ private val LightColorScheme = lightColorScheme(
 )
 
 // ─────────────────────────────────────────────────────────
+// HyperOS 4 暖阳纸感方案 (HyperWarm Light & Dark)
+// 浅色为温润暖纸白 + 琥珀金；暗色严格锁定 OLED 纯黑 + 中性炭黑卡
+// ─────────────────────────────────────────────────────────
+private val HyperWarmDarkScheme = darkColorScheme(
+    primary = Color(0xFFFFB536),
+    onPrimary = Color(0xFF2B1900),
+    primaryContainer = Color(0xFF3A280A),
+    onPrimaryContainer = Color(0xFFFFE4B5),
+    secondary = Color(0xFFA1A1AA),
+    onSecondary = Color(0xFF18181B),
+    secondaryContainer = Color(0xFF27272A),
+    onSecondaryContainer = Color(0xFFF4F4F5),
+    tertiary = BrandAmber,
+    onTertiary = Color(0xFF452B00),
+    background = PureOledBlack,
+    onBackground = Color(0xFFF4F4F5),
+    surface = Color(0xFF18181A),
+    onSurface = Color(0xFFF4F4F5),
+    surfaceVariant = Color(0xFF222225),
+    onSurfaceVariant = Color(0xFFA1A1AA),
+    outline = Color(0x18FFFFFF),
+    error = BrandRose
+)
+
+private val HyperWarmLightScheme = lightColorScheme(
+    primary = Color(0xFFEA9612),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFFEF3C7),
+    onPrimaryContainer = Color(0xFF78350F),
+    secondary = Color(0xFF787774),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFEFEEE9),
+    onSecondaryContainer = Color(0xFF1C1C1E),
+    tertiary = Color(0xFFF5A623),
+    onTertiary = Color.White,
+    background = Color(0xFFF7F6F2),
+    onBackground = Color(0xFF1C1C1E),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF1C1C1E),
+    surfaceVariant = Color(0xFFEFEEE9),
+    onSurfaceVariant = Color(0xFF6E6D6A),
+    outline = Color(0x1F1C1C1E),
+    error = BrandRose
+)
+
+// ─────────────────────────────────────────────────────────
 // 珊瑚橙焰 深色方案 (Coral Flame Dark)
 // 背景强制锁定 PureOledBlack，确保 OLED 像素完全关断节能
 // ─────────────────────────────────────────────────────────
@@ -289,8 +335,8 @@ private val SakuraPinkLightScheme = lightColorScheme(
 @Composable
 fun MyApplicationTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = false, // 默认关闭动态壁纸取色，保持 SnippetStudio 定制设计师冷色科技调性
-    colorTheme: AppColorTheme = AppColorTheme.NEON_GEEK,
+    dynamicColor: Boolean = false,
+    colorTheme: AppColorTheme = AppColorTheme.HYPER_WARM,
     content: @Composable () -> Unit,
 ) {
     // 步骤一：根据系统版本与配置裁决当前激活的 ColorScheme
@@ -303,6 +349,7 @@ fun MyApplicationTheme(
         }
         // 分支 B：根据用户选择的品牌主题与深浅模式匹配 ColorScheme
         darkTheme -> when (colorTheme) {
+            AppColorTheme.HYPER_WARM -> HyperWarmDarkScheme
             AppColorTheme.NEON_GEEK -> DarkColorScheme
             AppColorTheme.CORAL_FLAME -> CoralFlameDarkScheme
             AppColorTheme.EMERALD_ZEN -> EmeraldZenDarkScheme
@@ -311,6 +358,7 @@ fun MyApplicationTheme(
         }
         // 分支 C：浅色模式
         else -> when (colorTheme) {
+            AppColorTheme.HYPER_WARM -> HyperWarmLightScheme
             AppColorTheme.NEON_GEEK -> LightColorScheme
             AppColorTheme.CORAL_FLAME -> CoralFlameLightScheme
             AppColorTheme.EMERALD_ZEN -> EmeraldZenLightScheme

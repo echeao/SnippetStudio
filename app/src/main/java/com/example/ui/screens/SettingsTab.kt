@@ -422,15 +422,16 @@ fun SettingsTab(
 
             SettingGroupCard(isDarkTheme = isDarkTheme) {
                 // 1. 代码显示字体（单行入口，支持系统等宽、现代无衬线、典雅衬线与粗体等宽切换）
+                val primary = MaterialTheme.colorScheme.primary
                 SettingRowItem(
                     title = "代码显示字体",
                     subtitle = "当前：${uiState.codeFont.displayName}",
                     icon = AppIcons.Settings.Font.outlined,
-                    iconTint = BrandCyan,
+                    iconTint = primary,
                     trailingContent = {
                         SettingChipBadge(
                             text = "Aa",
-                            tint = BrandCyan
+                            tint = primary
                         )
                     },
                     showChevron = true,
@@ -445,11 +446,11 @@ fun SettingsTab(
                     title = "代码空格显示模式",
                     subtitle = "当前：${uiState.whitespaceMode.displayName}",
                     icon = AppIcons.Editor.Whitespace.outlined,
-                    iconTint = BrandBlue,
+                    iconTint = primary,
                     trailingContent = {
                         SettingChipBadge(
                             text = uiState.whitespaceMode.vsCodeKey,
-                            tint = BrandBlue,
+                            tint = primary,
                             isMonospace = true
                         )
                     },
@@ -605,12 +606,13 @@ fun SettingsTab(
             SettingSectionHeader(title = "数据资产与同步")
 
             SettingGroupCard(isDarkTheme = isDarkTheme) {
+                val primary = MaterialTheme.colorScheme.primary
                 // 1. 代码仓库与同步导航项
                 SettingRowItem(
                     title = "代码仓库与同步",
                     subtitle = "GitHub 云端与本地磁盘同步",
                     icon = AppIcons.Nav.GitSync.outlined,
-                    iconTint = BrandCyan,
+                    iconTint = primary,
                     showChevron = true,
                     onClick = onNavigateToSync,
                     modifier = Modifier.testTag("btn_navigate_to_sync")
@@ -623,11 +625,11 @@ fun SettingsTab(
                     title = "导出全部片段",
                     subtitle = "打包为标准 .md 文档",
                     icon = AppIcons.Action.Export.outlined,
-                    iconTint = BrandBlue,
+                    iconTint = primary,
                     trailingContent = {
                         SettingChipBadge(
                             text = ".md",
-                            tint = BrandBlue,
+                            tint = primary,
                             isMonospace = true
                         )
                     },
@@ -684,7 +686,7 @@ fun SettingsTab(
                         else -> "未配置密钥 · 轻触设置"
                     },
                     icon = Icons.Outlined.AutoAwesome,
-                    iconTint = if (isEnabled) BrandCyan else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                    iconTint = if (isEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                     showChevron = true,
                     trailingContent = {
                         // 微晶状态药丸胶囊

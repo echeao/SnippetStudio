@@ -756,6 +756,7 @@ fun MainAppScreen(
                 snippet = uiState.editingSnippet,
                 themeType = uiState.currentTheme,
                 codeFont = uiState.codeFont,
+                isAppDarkTheme = isDarkTheme,
                 localFolderName = if (uiState.isLocalFolderEnabled) uiState.localFolderName else null,
                 isWordWrap = uiState.isWordWrap,
                 onToggleWordWrap = { viewModel.toggleWordWrap() },
@@ -1104,7 +1105,7 @@ private fun QuickCreateMenuIsland(
                     QuickActionTile(
                         icon = AppIcons.Action.Edit.outlined,
                         label = "空白新建",
-                        accent = BrandBlue,
+                        accent = MaterialTheme.colorScheme.primary,
                         bgColor = itemBg,
                         onClick = onBlankCreate,
                         modifier = Modifier.weight(1f)
@@ -1120,7 +1121,7 @@ private fun QuickCreateMenuIsland(
                     QuickActionTile(
                         icon = AppIcons.Action.CreateFolder.outlined,
                         label = "新建文件夹",
-                        accent = BrandCyan,
+                        accent = MaterialTheme.colorScheme.primary,
                         bgColor = itemBg,
                         onClick = onCreateFolder,
                         modifier = Modifier.weight(1f)
@@ -1145,7 +1146,7 @@ private fun QuickCreateMenuIsland(
                         text = "管理模板 ›",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
-                        color = BrandBlue,
+                        color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .bouncyClickable(

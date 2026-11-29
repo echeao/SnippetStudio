@@ -705,7 +705,7 @@ fun GitSyncTab(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     AppIconBadge(
                                         icon = AppIcons.Cloud.CloudSync.outlined,
-                                        tint = BrandBlue,
+                                        tint = MaterialTheme.colorScheme.primary,
                                         size = IconBadgeSize.REGULAR
                                     )
                                     Spacer(modifier = Modifier.width(9.dp))
@@ -722,21 +722,21 @@ fun GitSyncTab(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(BrandBlue.copy(alpha = if (isDark) 0.20f else 0.10f))
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.20f else 0.10f))
                                         .padding(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
                                     Box(
                                         modifier = Modifier
                                             .size(6.dp)
                                             .clip(CircleShape)
-                                            .background(BrandBlue)
+                                            .background(MaterialTheme.colorScheme.primary)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = "AES-256 本地加密",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = BrandBlue
+                                        color = MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }
@@ -831,7 +831,7 @@ fun GitSyncTab(
                                     Icon(
                                         imageVector = AppIcons.Cloud.Help,
                                         contentDescription = null,
-                                        tint = BrandBlue,
+                                        tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(13.dp)
                                     )
                                     Spacer(modifier = Modifier.width(3.dp))
@@ -839,7 +839,7 @@ fun GitSyncTab(
                                         text = "如何获取?",
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = BrandBlue
+                                        color = MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }
@@ -863,7 +863,7 @@ fun GitSyncTab(
                                     Icon(
                                         imageVector = AppIcons.Cloud.Key.outlined,
                                         contentDescription = null,
-                                        tint = BrandBlue,
+                                        tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 },
@@ -881,9 +881,9 @@ fun GitSyncTab(
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedContainerColor = if (isDark) Color(0x33000000) else Color(0x0C0F172A),
                                     unfocusedContainerColor = if (isDark) Color(0x33000000) else Color(0x0C0F172A),
-                                    focusedBorderColor = BrandBlue,
+                                    focusedBorderColor = MaterialTheme.colorScheme.primary,
                                     unfocusedBorderColor = Color.Transparent,
-                                    cursorColor = BrandBlue
+                                    cursorColor = MaterialTheme.colorScheme.primary
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -892,24 +892,15 @@ fun GitSyncTab(
 
                             Spacer(modifier = Modifier.height(14.dp))
 
-                            // 🌟 旗舰级流光渐变长胶囊验证按钮 (电光蓝至霓虹青，带阻尼弹性)
-                            // 动效与触感设计：
-                            // 1. 采用 Brush.horizontalGradient 双色过渡，构建高饱和科技感质感。
-                            // 2. bouncyClickable 弹性缩放（0.96f）配合 Xiaomi 17 CyberEngine X 轴马达 CONFIRM 触感，提供明确落手确认。
-                            // 3. 异步鉴权态自动切换为 CircularProgressIndicator 转菊花并禁用重复点击，杜绝网络重发攻击。
-                            val btnGradient = remember {
-                                Brush.horizontalGradient(listOf(BrandBlue, Color(0xFF2563EB), BrandCyan))
-                            }
-
+                            val primaryColor = MaterialTheme.colorScheme.primary
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(48.dp)
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(
-                                        if (tokenInput.isNotBlank() && !uiState.isTestingAuth) btnGradient else Brush.linearGradient(
-                                            listOf(BrandBlue.copy(alpha = 0.35f), BrandBlue.copy(alpha = 0.35f))
-                                        )
+                                        if (tokenInput.isNotBlank() && !uiState.isTestingAuth) primaryColor
+                                        else primaryColor.copy(alpha = 0.35f)
                                     )
                                     .bouncyClickable(
                                         enabled = tokenInput.isNotBlank() && !uiState.isTestingAuth,
