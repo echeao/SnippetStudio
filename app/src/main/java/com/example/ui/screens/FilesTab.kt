@@ -812,6 +812,7 @@ fun FilesTab(
                     SnippetCardItem(
                         snippet = snippet,
                         isCompactView = false,
+                        isMasonryStyle = true,
                         currentTheme = uiState.currentTheme,
                         codeFont = uiState.codeFont,
                         shouldShowFolderTag = uiState.selectedFolder == null,
@@ -1149,6 +1150,7 @@ fun FilesTab(
 private fun SnippetCardItem(
     snippet: SnippetEntity,
     isCompactView: Boolean,
+    isMasonryStyle: Boolean = false,
     currentTheme: CodeThemeType,
     codeFont: CodeFontType,
     shouldShowFolderTag: Boolean,
@@ -1191,6 +1193,7 @@ private fun SnippetCardItem(
             onRename = { onRenameSnippet(snippet) },
             onMoveToFolder = { onMoveSnippetToFolder(snippet) },
             showFolderTag = shouldShowFolderTag,
+            isMasonryStyle = isMasonryStyle,
             modifier = modifier
         )
     }

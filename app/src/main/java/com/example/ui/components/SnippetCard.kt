@@ -5,9 +5,11 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.ripple
 import androidx.compose.foundation.layout.Arrangement
@@ -18,10 +20,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 
 import android.widget.Toast
@@ -59,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.CardShapeLarge
+import com.example.ui.theme.hyperNoteCardSurface
 import com.example.ui.theme.tactileCardSurface
 import com.example.ui.theme.PorcelainCodeGutter
 import com.example.ui.theme.DarkCodeGutter
@@ -163,6 +166,7 @@ fun formatSnippetDate(timestamp: Long): String {
  * @param showFolderTag 是否在卡片头部显示文件夹徽章（下钻进入子目录时可智能降噪隐藏）
  * @param modifier 外部布局修饰符
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SnippetCard(
     snippet: SnippetEntity,
@@ -177,15 +181,13 @@ fun SnippetCard(
     onRename: (() -> Unit)? = null,
     onMoveToFolder: (() -> Unit)? = null,
     showFolderTag: Boolean = true,
+    isMasonryStyle: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     val isDark = MaterialTheme.colorScheme.surface.let {
         it.red * 0.299f + it.green * 0.587f + it.blue * 0.114f < 0.5f
     }
 
-    // 🌟 核心美学调优（方案1）：白昼模式下代码预览区自动采用极淡冷灰微晶浅色主题 (Clean Light)，
-    // 暗夜模式下保持原深色高对比度主题，彻底消灭浅色卡片上内嵌深黑代码框的“黑白夹心断层”感。
     val effectiveThemeType = remember(themeType, isDark) {
         if (!isDark && themeType != CodeThemeType.CLEAN_LIGHT) {
             CodeThemeType.CLEAN_LIGHT
@@ -196,20 +198,35 @@ fun SnippetCard(
     val themeColors = remember(effectiveThemeType) { CodeThemes.getTheme(effectiveThemeType) }
     var isMenuOpen by remember { mutableStateOf(false) }
 
-    val previewLines = remember(snippet.content) {
-        snippet.content.lineSequence().take(5).toList()
+    val isMarkdown = remember(snippet.category) {
+        snippet.category.equals("Markdown", ignoreCase = true)
     }
-    val previewText = remember(previewLines) {
-        previewLines.joinToString("\n")
-    }
-    // 🌟 性能调优：预计算行号字符串，供下方单张 Text 集中渲染，削减 80% 的行号测量排版耗时
-    val lineNumbersText = remember(previewLines.size) {
-        (1..previewLines.size).joinToString("\n")
+    val maxPreviewLines = if (isMasonryStyle) 4 else 3
+
+    // 提取纯净预览文本：Markdown 剔除多余语法符呈笔记正文感；代码保留轻量语法高亮
+    val previewText = remember(snippet.content, isMarkdown, maxPreviewLines) {
+        if (isMarkdown) {
+            snippet.content.lineSequence()
+                .map { line ->
+                    line.trim()
+                        .removePrefix("### ").removePrefix("## ").removePrefix("# ")
+                        .removePrefix("> ")
+                        .replace("**", "").replace("__", "").replace("`", "")
+                }
+                .filter { it.isNotBlank() }
+                .take(maxPreviewLines)
+                .joinToString("\n")
+        } else {
+            snippet.content.lineSequence()
+                .filterIndexed { idx, line -> idx == 0 || line.isNotBlank() }
+                .take(maxPreviewLines)
+                .joinToString("\n")
+        }
     }
 
-    // 语法高亮（内部已全面接入 LRU 内存缓存，快速滑动直接 O(1) 命中）
-    val highlightedPreview = remember(previewText, snippet.category, effectiveThemeType) {
-        SyntaxHighlighter.highlight(previewText, snippet.category, themeColors)
+    val highlightedPreview = remember(previewText, snippet.category, effectiveThemeType, isMarkdown) {
+        if (isMarkdown) null
+        else SyntaxHighlighter.highlight(previewText, snippet.category, themeColors)
     }
 
     val formattedDate = remember(snippet.updatedAt) {
@@ -217,282 +234,181 @@ fun SnippetCard(
     }
 
     val langColor = remember(snippet.category) { getLanguageColor(snippet.category) }
-
-    val fadeOverlayBrush = remember(themeColors.background) {
-        Brush.verticalGradient(
-            colors = listOf(Color.Transparent, themeColors.background)
-        )
-    }
-
     val haptics = rememberAppHaptics()
     val cardInteractionSource = remember { MutableInteractionSource() }
+    val cardShape = remember { RoundedCornerShape(16.dp) }
+    val contentPaddingDp = if (isMasonryStyle) 13.dp else 16.dp
 
-    // 🌟 统一接入全应用触感卡片表面系统 (Tactile Card Surface System)
+    // 🌟 HyperOS 4 笔记风格极简净面卡片：去光晕、去嵌套黑框、去重复图标与悬浮栏
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .tactileCardSurface(
+            .hyperNoteCardSurface(
                 isDark = isDark,
-                shape = CardShapeLarge,
-                elevation = 5.dp
+                shape = cardShape
             )
-            // 遵循精密机械人机工程学：主卡片采用温润 0.985f 物理微沉降，点击确认时发射单次清脆扎实的机械卡扣
-            .bouncyClickable(
-                scaleDown = 0.985f,
-                hapticStyle = HapticStyle.CONFIRM,
-                onClick = onClick
+            .combinedClickable(
+                interactionSource = cardInteractionSource,
+                indication = ripple(bounded = true),
+                onClick = {
+                    haptics.tick()
+                    onClick()
+                },
+                onLongClick = {
+                    haptics.confirm()
+                    isMenuOpen = true
+                }
             )
             .testTag("snippet_card_${snippet.id}"),
         color = Color.Transparent,
         shadowElevation = 0.dp
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            // 🌟 核心性能优化 3：右上角语言专属径向弥散柔光场接入 Modifier.drawWithCache
-            // 仅在卡片尺寸或强调色变化时更新 RadialGradient 着色器句柄，在 120Hz 滑动重绘阶段 0 堆内存分配！
-            Spacer(
-                modifier = Modifier
-                    .matchParentSize()
-                    .drawWithCache {
-                        val glowCenter = Offset(size.width * 0.95f, size.height * 0.10f)
-                        val glowRadius = size.width * 0.85f
-                        val radialBrush = Brush.radialGradient(
-                            colors = listOf(
-                                langColor.copy(alpha = 0.12f),
-                                langColor.copy(alpha = 0.03f),
-                                Color.Transparent
-                            ),
-                            center = glowCenter,
-                            radius = glowRadius
-                        )
-                        onDrawBehind {
-                            drawCircle(
-                                brush = radialBrush,
-                                center = glowCenter,
-                                radius = glowRadius
-                            )
-                        }
-                    }
-            )
-
             Column(
-                modifier = Modifier.padding(15.dp)
+                modifier = Modifier.padding(horizontal = contentPaddingDp, vertical = if (isMasonryStyle) 12.dp else 14.dp)
             ) {
-                // Card Top Row
+                // 1. 极简标题行：标题（最多2行）+ 已收藏小星标 + 极淡更多按钮
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.Top
                 ) {
-                    // Identity (Icon + Title + Date)
+                    Text(
+                        text = snippet.title,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = if (isMasonryStyle) 14.5.sp else 16.sp,
+                            lineHeight = if (isMasonryStyle) 20.sp else 22.sp,
+                            letterSpacing = (-0.2).sp
+                        ),
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+
                     Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.padding(start = 6.dp)
                     ) {
-                        // 3D 果冻质感立体语言徽章 (采用全新的 LanguageBadge 体系)
-                        LanguageBadge(
-                            category = snippet.category,
-                            size = 42.dp
-                        )
-
-                        Spacer(modifier = Modifier.width(11.dp))
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = snippet.title,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                lineHeight = 20.sp,
-                                letterSpacing = (-0.2).sp
-                            ),
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(modifier = Modifier.height(3.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = formattedDate,
-                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                        if (snippet.isStarred) {
+                            Icon(
+                                imageVector = AppIcons.Action.Star.filled,
+                                contentDescription = "已收藏",
+                                tint = BrandAmber,
+                                modifier = Modifier.size(14.dp)
                             )
+                        }
+                        Box {
+                            IconButton(
+                                onClick = {
+                                    haptics.tick()
+                                    isMenuOpen = true
+                                },
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .testTag("card_more_${snippet.id}")
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.Action.More.outlined,
+                                    contentDescription = "更多操作",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
 
-                            if (showFolderTag && snippet.normalizedFolderPath.isNotBlank()) {
-                                FolderTagBadge(
-                                    folderPath = snippet.normalizedFolderPath,
-                                    isDark = isDark
+                            if (isMenuOpen) {
+                                SnippetActionSheet(
+                                    snippet = snippet,
+                                    onDismissRequest = { isMenuOpen = false },
+                                    onCopySnippet = onCopy,
+                                    onToggleStar = onToggleStar,
+                                    onRename = { onRename?.invoke() },
+                                    onMoveToFolder = { onMoveToFolder?.invoke() },
+                                    onDelete = onDelete,
+                                    onExportLocalFolder = onExportLocalFolder,
+                                    onSyncGit = onSyncGit,
+                                    isDarkTheme = isDark
                                 )
                             }
                         }
                     }
                 }
 
-                // 🌟 顶部右侧仅保留单个轻量微晶「更多...」菜单按钮（彻底为左侧标题腾出 75dp+ 空间，杜绝截断）
-                Box(modifier = Modifier.padding(start = 4.dp)) {
-                    IconButton(
-                        onClick = {
-                            haptics.tick()
-                            isMenuOpen = true
-                        },
-                        modifier = Modifier
-                            .size(32.dp)
-                            .bouncyPress(scaleDown = 0.85f)
-                            .testTag("card_more_${snippet.id}")
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.Action.More.outlined,
-                            contentDescription = "更多操作",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
+                // 2. 去框化呼吸摘要区（无嵌套黑框、无行号列、无分割线）
+                if (previewText.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    if (isMarkdown || highlightedPreview == null) {
+                        Text(
+                            text = previewText,
+                            fontSize = if (isMasonryStyle) 12.5.sp else 13.5.sp,
+                            lineHeight = if (isMasonryStyle) 18.sp else 20.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                            maxLines = maxPreviewLines,
+                            overflow = TextOverflow.Ellipsis
                         )
-                    }
-
-                    if (isMenuOpen) {
-                        SnippetActionSheet(
-                            snippet = snippet,
-                            onDismissRequest = { isMenuOpen = false },
-                            onCopySnippet = onCopy,
-                            onToggleStar = onToggleStar,
-                            onRename = { onRename?.invoke() },
-                            onMoveToFolder = { onMoveToFolder?.invoke() },
-                            onDelete = onDelete,
-                            onExportLocalFolder = onExportLocalFolder,
-                            onSyncGit = onSyncGit,
-                            isDarkTheme = isDark
+                    } else {
+                        Text(
+                            text = highlightedPreview,
+                            style = CodeTypography.getCodePreviewStyle(codeFont).copy(
+                                fontSize = if (isMasonryStyle) 11.5.sp else 12.sp,
+                                lineHeight = if (isMasonryStyle) 17.sp else 18.sp
+                            ),
+                            maxLines = maxPreviewLines,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-            // 🌟 核心美学调优（方案1）：代码预览区在白昼模式下柔化为 Clean Light 极淡冷灰微晶基底与细腻边框
-            // 🌟 核心美学调优：白瓷微灰温润内胆 (消灭黑白夹心断层，柔和护眼)
-            val previewBoxBg = remember(isDark, themeColors.background) {
-                if (isDark) themeColors.background else PorcelainCodeGutter
-            }
-            val previewBoxBorder = remember(isDark) {
-                if (isDark) {
-                    androidx.compose.foundation.BorderStroke(0.5.dp, Color.White.copy(alpha = 0.08f))
-                } else {
-                    androidx.compose.foundation.BorderStroke(0.5.dp, Color(0x0A000000))
-                }
-            }
-
-            // Professional Code Preview Box with IDE-style Line Numbers Gutter
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 118.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(previewBoxBg)
-                    .border(previewBoxBorder, RoundedCornerShape(14.dp))
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-            ) {
+                // 3. 单行极简弱化元信息底行：语言微点 + 时间 · 语言 · 目录名 + 右侧微同步状态点
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Left gutter: Line numbers (🌟 优化行号透明度与间距，消除与正文注释粘连)
-                    Text(
-                        text = lineNumbersText,
-                        style = CodeTypography.lineNumber,
-                        color = themeColors.comment.copy(alpha = 0.38f),
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.padding(end = 10.dp)
-                    )
+                    val folderSuffix = if (showFolderTag && snippet.normalizedFolderPath.isNotBlank()) {
+                        " · ${snippet.normalizedFolderPath.substringAfterLast('/')}"
+                    } else ""
+                    val metaText = if (isMasonryStyle) {
+                        "$formattedDate · ${snippet.category}"
+                    } else {
+                        "$formattedDate · ${snippet.category}$folderSuffix"
+                    }
 
-                    // Divider line (🌟 柔化分割线透明度，细腻不抢戏)
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .height((previewLines.size * 18).dp)
-                            .background(themeColors.lineNumbers.copy(alpha = 0.18f))
-                    )
-
-                    Spacer(modifier = Modifier.width(10.dp))
-
-                    // Right: Code Content (🌟 统一 18sp 行高与等宽字体渲染)
-                    Text(
-                        text = highlightedPreview,
-                        style = CodeTypography.getCodePreviewStyle(codeFont).copy(lineHeight = 18.sp),
-                        maxLines = 5,
-                        overflow = TextOverflow.Clip,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                // Bottom gradient fade-out overlay
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(24.dp)
-                        .align(Alignment.BottomCenter)
-                        .background(fadeOverlayBrush)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // 底部元数据与操作栏 (左侧存储状态+规格，右侧一键复制+快捷收藏)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // 🌟 底部左侧：存储来源状态徽标 + 极简代码规格 (彻底消除重复语言文字)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    StorageStatusBadge(
-                        storageSource = snippet.storageSource,
-                        gitSyncStatus = snippet.gitSyncStatus,
-                        localFileName = snippet.localFileName
-                    )
-
-                    Text(
-                        text = "${snippet.lineCount} 行 · ${formatFileSize(snippet.byteCount)}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                        fontSize = 11.sp
-                    )
-                }
-
-                // 🌟 底部右侧：下沉的快捷操作微晶悬浮带 (复制 + 收藏)
-                // 大拇指自然触达黄金落点，操作极其轻松，且让顶部标题横向宽度彻底释放 75dp+
-                Surface(
-                    shape = RoundedCornerShape(11.dp),
-                    color = if (isDark) Color(0x22FFFFFF) else Color(0x70F1F5F9),
-                    border = androidx.compose.foundation.BorderStroke(
-                        0.75.dp,
-                        if (isDark) Color(0x18FFFFFF) else Color(0xFFE2E8F0)
-                    )
-                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        modifier = Modifier.padding(horizontal = 3.dp, vertical = 2.dp)
+                        modifier = Modifier.weight(1f)
                     ) {
-                        SnippetCopyButton(
-                            content = snippet.content,
-                            snippetId = snippet.id,
-                            onCopy = onCopy
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(langColor)
                         )
-
-                        SnippetStarButton(
-                            isStarred = snippet.isStarred,
-                            snippetId = snippet.id,
-                            onToggleStar = onToggleStar
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = metaText,
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.66f),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
+
+                    Spacer(modifier = Modifier.width(6.dp))
+
+                    StorageStatusMicroIcons(
+                        storageSource = snippet.storageSource,
+                        gitSyncStatus = snippet.gitSyncStatus
+                    )
                 }
             }
         }
     }
-}
 }
 
 

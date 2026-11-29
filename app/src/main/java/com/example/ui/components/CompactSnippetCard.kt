@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.CardShapeMedium
+import com.example.ui.theme.hyperNoteCardSurface
 import com.example.ui.theme.tactileCardSurface
 import com.example.ui.theme.PorcelainCodeGutter
 import com.example.ui.theme.DarkCodeGutter
@@ -353,10 +354,9 @@ fun CompactSnippetCard(
                 .graphicsLayer {
                     translationX = offsetX.value
                 }
-                .tactileCardSurface(
+                .hyperNoteCardSurface(
                     isDark = isDark,
-                    shape = CardShapeMedium,
-                    elevation = 3.dp
+                    shape = RoundedCornerShape(14.dp)
                 )
                 .pointerInput(snippet.id) {
                     // 步骤 1：利用 detectHorizontalDragGestures 监听水平侧滑手势
