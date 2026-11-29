@@ -181,11 +181,11 @@ class GitPreferences(context: Context) {
     }
 
     private fun loadAtmosphereTheme(): AtmosphereTheme {
-        val themeStr = prefs.getString("app_atmosphere_theme_setting", AtmosphereTheme.DAWN.name)
+        val themeStr = prefs.getString("app_atmosphere_theme_setting", AtmosphereTheme.HYPER_CLEAN.name)
         return try {
-            AtmosphereTheme.valueOf(themeStr ?: AtmosphereTheme.DAWN.name)
+            AtmosphereTheme.valueOf(themeStr ?: AtmosphereTheme.HYPER_CLEAN.name)
         } catch (e: Exception) {
-            AtmosphereTheme.DAWN
+            AtmosphereTheme.HYPER_CLEAN
         }
     }
 

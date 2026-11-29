@@ -47,6 +47,16 @@ val SoftSpotShadowWarm = Color(0x0EC5B4A6)
 val DarkAmbientShadow = Color(0x60000000)
 val DarkSpotShadow = Color(0x40000000)
 
+// =========================================================
+// HyperOS 4 笔记化极简净面设计令牌 (HyperNote Clean Tokens)
+// =========================================================
+val HyperNoteBgLight = Color(0xFFF6F7F9)
+val HyperNoteSurfaceLight = Color(0xFFFFFFFF)
+val HyperNoteSurfaceDark = Color(0xFF16171A)
+val HyperNoteBorderDark = Color(0x14FFFFFF)
+val HyperNoteSearchBgLight = Color(0xFFECEEF2)
+val HyperNoteSearchBgDark = Color(0xFF1C1E22)
+
 /**
  * 🌟 Apple Pro Display XDR 级 45° 迎光纳米微晶高光切边画刷 (静态单例，120Hz 零 GC)
  * 左上角迎光面呈现 0.5px 微高光折射，右下角背光面自然隐入 OLED 纯黑，极具物理材质折射感
@@ -94,6 +104,32 @@ fun Modifier.tactileCardSurface(
             )
         } else {
             Modifier // 白昼模式完全移除生硬的 1px 细线边框，纯靠漫反射软阴影立体分层
+        }
+    )
+
+/**
+ * HyperOS 4 原生笔记风格极简净面卡片修饰符 (HyperNote Clean Surface)
+ *
+ * 设计要点：
+ * 1. 浅色模式：纯白底板自然浮现于浅灰纸感背景（#F6F7F9）之上，零重阴影与繁复描边；
+ * 2. 暗色模式：温润深炭（#16171A）配合极淡 0.5dp 微轮廓，无缝贴合 #000000 OLED 纯黑关断背景；
+ * 3. 120Hz 零 GC 分配：所有色值静态常量常驻，列表滑动阶段不产生任何临时 Brush/Color 对象。
+ */
+fun Modifier.hyperNoteCardSurface(
+    isDark: Boolean,
+    shape: Shape = CardShapeMedium
+): Modifier = this
+    .clip(shape)
+    .background(if (isDark) HyperNoteSurfaceDark else HyperNoteSurfaceLight)
+    .then(
+        if (isDark) {
+            Modifier.border(
+                width = 0.5.dp,
+                color = HyperNoteBorderDark,
+                shape = shape
+            )
+        } else {
+            Modifier
         }
     )
 

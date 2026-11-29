@@ -116,7 +116,7 @@ data class SnippetUiState(
     /** 全局深浅色外观模式（系统/明亮/深色） */
     val appThemeMode: AppThemeMode = AppThemeMode.SYSTEM,
     /** 全景流光环境氛围主题 */
-    val atmosphereTheme: AtmosphereTheme = AtmosphereTheme.DAWN,
+    val atmosphereTheme: AtmosphereTheme = AtmosphereTheme.HYPER_CLEAN,
     /** Material You 动态壁纸取色是否启用（Android 12+ 专属功能） */
     val isDynamicColor: Boolean = false,
     /** 全局品牌配色主题（控制整体应用主色调/容器色等 Material3 颜色体系） */
@@ -361,7 +361,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         val currentTheme: CodeThemeType = CodeThemeType.TOKYO_NIGHT,
         val codeFont: CodeFontType = CodeFontType.SYSTEM_MONOSPACE,
         val appThemeMode: AppThemeMode = AppThemeMode.SYSTEM,
-        val atmosphereTheme: AtmosphereTheme = AtmosphereTheme.DAWN,
+        val atmosphereTheme: AtmosphereTheme = AtmosphereTheme.HYPER_CLEAN,
         val isCompactView: Boolean = false,
         val folderLayoutMode: FolderLayoutMode = FolderLayoutMode.MODERN,
         val modernFolderStyle: ModernFolderStyle = ModernFolderStyle.ACCORDION,

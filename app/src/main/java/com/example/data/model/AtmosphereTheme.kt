@@ -18,7 +18,17 @@ enum class AtmosphereTheme(
     val previewSecondary: Color
 ) {
     /**
-     * 晨曦薄暮（默认） - 紫粉淡雅晨光，温润通透
+     * 纯净纸感（默认） - HyperOS 笔记极简留白与 OLED 纯黑，零光晕干扰
+     */
+    HYPER_CLEAN(
+        displayName = "纯净纸感",
+        description = "HyperOS 笔记极简留白与 OLED 纯黑",
+        previewPrimary = Color(0xFFF6F7F9),
+        previewSecondary = Color(0xFF000000)
+    ),
+
+    /**
+     * 晨曦薄暮 - 紫粉淡雅晨光，温润通透
      */
     DAWN(
         displayName = "晨曦薄暮",
@@ -101,6 +111,12 @@ enum class AtmosphereTheme(
     fun getBackgroundBrush(isDark: Boolean): Brush {
         return if (isDark) {
             when (this) {
+                HYPER_CLEAN -> Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFF000000),
+                        Color(0xFF000000)
+                    )
+                )
                 DAWN -> Brush.verticalGradient(
                     colors = listOf(
                         Color(0xFF060910),
@@ -152,6 +168,12 @@ enum class AtmosphereTheme(
             }
         } else {
             when (this) {
+                HYPER_CLEAN -> Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFFF6F7F9), // HyperOS 笔记纯净浅灰白底，彻底去除杂色渐变
+                        Color(0xFFF6F7F9)
+                    )
+                )
                 DAWN -> Brush.verticalGradient(
                     colors = listOf(
                         Color(0xFFF3EFFC), // 顶部淡薰衣草薄紫晨光
@@ -217,6 +239,7 @@ enum class AtmosphereTheme(
     fun getTopOrbColor(isDark: Boolean): Color {
         return if (isDark) {
             when (this) {
+                HYPER_CLEAN -> Color.Transparent // 纯净纸感零光晕干扰，彻底释放 LTPO 1Hz 节能
                 DAWN -> Color(0xFF00E5FF).copy(alpha = 0.10f) // P3 霓虹青
                 CYBER -> Color(0xFF06B6D4).copy(alpha = 0.12f) // 赛博电光青
                 PURE_BLACK -> Color.Transparent // 纯黑彻底关断
@@ -227,6 +250,7 @@ enum class AtmosphereTheme(
             }
         } else {
             when (this) {
+                HYPER_CLEAN -> Color.Transparent // 浅色纯净留白零光球
                 DAWN -> Color(0x38C084FC) // 浅色薄紫
                 CYBER -> Color(0x3238BDF8) // 浅色天蓝
                 PURE_BLACK -> Color.Transparent
@@ -248,6 +272,7 @@ enum class AtmosphereTheme(
     fun getBottomOrbColor(isDark: Boolean): Color {
         return if (isDark) {
             when (this) {
+                HYPER_CLEAN -> Color.Transparent // 纯净纸感零光晕干扰
                 DAWN -> Color(0xFF2979FF).copy(alpha = 0.09f) // 电光蓝
                 CYBER -> Color(0xFF0284C7).copy(alpha = 0.10f) // 深海冷蓝
                 PURE_BLACK -> Color.Transparent // 纯黑彻底关断
@@ -258,6 +283,7 @@ enum class AtmosphereTheme(
             }
         } else {
             when (this) {
+                HYPER_CLEAN -> Color.Transparent // 浅色纯净留白零光球
                 DAWN -> Color(0x28F9A8D4) // 浅色暖杏
                 CYBER -> Color(0x262DD4BF) // 浅色薄荷青
                 PURE_BLACK -> Color.Transparent
