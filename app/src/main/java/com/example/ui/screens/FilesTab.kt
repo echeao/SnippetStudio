@@ -112,13 +112,19 @@ import com.example.ui.theme.BrandAmber
 import com.example.ui.theme.BrandCyan
 import com.example.ui.theme.BrandEmerald
 import com.example.ui.theme.BrandRose
+import com.example.ui.theme.CardShapeIsland
+import com.example.ui.theme.CardShapeLarge
+import com.example.ui.theme.CardShapeMedium
 import com.example.ui.theme.CardShapeSmall
 import com.example.ui.theme.CardShapePill
 import com.example.ui.theme.HyperNoteBorderDark
 import com.example.ui.theme.HyperNoteSearchBgDark
 import com.example.ui.theme.HyperNoteSearchBgLight
+import com.example.ui.theme.HyperNoteSubtleBgDark
+import com.example.ui.theme.HyperNoteSubtleBgLight
 import com.example.ui.theme.HyperNoteSurfaceDark
 import com.example.ui.theme.HyperNoteSurfaceLight
+import com.example.ui.theme.hyperNoteCardSurface
 import com.example.ui.theme.tactileCardSurface
 import com.example.ui.theme.SoftAmbientShadowWarm
 import com.example.ui.theme.SoftSpotShadowWarm
@@ -421,10 +427,10 @@ fun FilesTab(
                 ) {
                     Text(
                         text = headerTitle,
-                        fontSize = 27.sp,
+                        fontSize = 26.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
-                        letterSpacing = (-0.6).sp,
+                        letterSpacing = (-0.5).sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -446,9 +452,9 @@ fun FilesTab(
                     )
                 }
 
-                // 右侧：仅保留 3 枚极简纯净细线图标（云同步 + 视图/排序 + 设置）
+                // 右侧：3 枚纯净细线图标（视觉 21dp 轻盈，触控热区 44dp 单手防误触）
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(0.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // 1. 云端同步中心入口（存在远端新提交时点亮主题微点）
@@ -459,7 +465,7 @@ fun FilesTab(
                                 onNavigateToGit()
                             },
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(44.dp)
                                 .bouncyPress(scaleDown = 0.88f)
                                 .testTag("btn_header_git_sync")
                         ) {
@@ -475,7 +481,7 @@ fun FilesTab(
                                 modifier = Modifier
                                     .size(7.dp)
                                     .align(Alignment.TopEnd)
-                                    .offset(x = (-6).dp, y = 7.dp)
+                                    .offset(x = (-9).dp, y = 10.dp)
                                     .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.primary)
                             )
@@ -489,7 +495,7 @@ fun FilesTab(
                             isDisplayOptionsMenuOpen = true
                         },
                         modifier = Modifier
-                            .size(38.dp)
+                            .size(44.dp)
                             .bouncyPress(scaleDown = 0.88f)
                             .testTag("btn_display_options")
                     ) {
@@ -508,7 +514,7 @@ fun FilesTab(
                             onNavigateToSettings()
                         },
                         modifier = Modifier
-                            .size(38.dp)
+                            .size(44.dp)
                             .bouncyPress(scaleDown = 0.88f)
                             .testTag("btn_header_settings")
                     ) {
@@ -526,14 +532,14 @@ fun FilesTab(
 
             // =======================================================================
             // 第 2 行：HyperOS 4 笔记式常驻圆角胶囊搜索条 (44dp 暖沙灰极简净面)
-            // 右侧内嵌清空按钮与筛选漏斗开关，零描边、零重阴影
+            // 右侧内嵌清空按钮与筛选漏斗开关（36dp 触控热区），零描边、零重阴影
             // =======================================================================
             val searchCapsuleBg = if (isDarkTheme) HyperNoteSearchBgDark else HyperNoteSearchBgLight
             val isFilterTagSelected = uiState.selectedFilterTag != "all"
             val isFilterActive = isFilterExpanded || isFilterTagSelected
 
             Surface(
-                shape = RoundedCornerShape(22.dp),
+                shape = CardShapePill,
                 color = searchCapsuleBg,
                 shadowElevation = 0.dp,
                 modifier = Modifier
@@ -543,7 +549,7 @@ fun FilesTab(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 14.dp, end = 8.dp, top = 9.dp, bottom = 9.dp),
+                        .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -595,14 +601,14 @@ fun FilesTab(
                                 onSearchChange("")
                             },
                             modifier = Modifier
-                                .size(28.dp)
+                                .size(36.dp)
                                 .testTag("btn_clear_search")
                         ) {
                             Icon(
                                 imageVector = AppIcons.Action.Clear,
                                 contentDescription = "清除搜索",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }
@@ -615,7 +621,7 @@ fun FilesTab(
                                 isFilterExpanded = !isFilterExpanded
                             },
                             modifier = Modifier
-                                .size(28.dp)
+                                .size(36.dp)
                                 .testTag("btn_toggle_filter")
                         ) {
                             Icon(
@@ -630,9 +636,9 @@ fun FilesTab(
                                 modifier = Modifier
                                     .size(6.dp)
                                     .align(Alignment.TopEnd)
-                                    .offset(x = (-3).dp, y = 3.dp)
+                                    .offset(x = (-6).dp, y = 7.dp)
                                     .clip(CircleShape)
-                                    .background(BrandEmerald)
+                                    .background(MaterialTheme.colorScheme.primary)
                             )
                         }
                     }
@@ -650,8 +656,47 @@ fun FilesTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (uiState.selectedFilterTag != "all") {
+                        Surface(
+                            shape = CardShapePill,
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                            shadowElevation = 0.dp,
+                            modifier = Modifier
+                                .clip(CardShapePill)
+                                .bouncyClickable(
+                                    scaleDown = 0.94f,
+                                    hapticStyle = HapticStyle.SUBTLE,
+                                    onClick = {
+                                        onFilterSelect("all")
+                                        isFilterExpanded = false
+                                    }
+                                )
+                                .testTag("btn_reset_filter")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.Action.Clear,
+                                    contentDescription = "重置筛选",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = "重置",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+
                     filterOptions.forEach { (tagKey, tagLabel) ->
                         val isSelected = uiState.selectedFilterTag.equals(tagKey, ignoreCase = true)
                         val tagBgColor = if (isSelected) {
@@ -889,11 +934,12 @@ fun FilesTab(
                     // =======================================================================
                     item {
                         Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = if (isDarkTheme) HyperNoteSurfaceDark else HyperNoteSurfaceLight,
+                            shape = CardShapeLarge,
+                            color = Color.Transparent,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 20.dp)
+                                .hyperNoteCardSurface(isDark = isDarkTheme, shape = CardShapeLarge)
                         ) {
                             Column(
                                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 28.dp),
@@ -923,11 +969,12 @@ fun FilesTab(
 
                                 Button(
                                     onClick = onNewSnippetClick,
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = CardShapeMedium,
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.primary
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
                                     ),
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp)
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
                                 ) {
                                     Icon(AppIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
@@ -938,12 +985,12 @@ fun FilesTab(
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    OutlinedButton(
+                                    TextButton(
                                         onClick = onNavigateToGit,
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier.weight(1f).heightIn(min = 38.dp)
+                                        shape = CardShapeMedium,
+                                        modifier = Modifier.weight(1f).heightIn(min = 40.dp)
                                     ) {
                                         Icon(
                                             AppIcons.Cloud.CloudSync.outlined,
@@ -951,13 +998,13 @@ fun FilesTab(
                                             modifier = Modifier.size(15.dp)
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Git 同步", fontSize = 12.5.sp)
+                                        Text("Git 同步", fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
                                     }
 
                                     TextButton(
                                         onClick = onLoadSampleSnippets,
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier.weight(1f).heightIn(min = 38.dp)
+                                        shape = CardShapeMedium,
+                                        modifier = Modifier.weight(1f).heightIn(min = 40.dp)
                                     ) {
                                         Icon(
                                             AppIcons.Editor.FastBolt.outlined,
@@ -965,7 +1012,7 @@ fun FilesTab(
                                             modifier = Modifier.size(15.dp)
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("载入示例", fontSize = 12.5.sp)
+                                        Text("载入示例", fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
                                     }
                                 }
                             }
@@ -977,11 +1024,12 @@ fun FilesTab(
                     // =======================================================================
                     item {
                         Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = if (isDarkTheme) HyperNoteSurfaceDark else HyperNoteSurfaceLight,
+                            shape = CardShapeLarge,
+                            color = Color.Transparent,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 24.dp)
+                                .hyperNoteCardSurface(isDark = isDarkTheme, shape = CardShapeLarge)
                         ) {
                             Column(
                                 modifier = Modifier.padding(32.dp),
@@ -1296,7 +1344,7 @@ private fun FilesDisplayOptionsSheet(
         scrimColor = if (isDarkTheme) Color.Black.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.30f)
     ) {
         Surface(
-            shape = RoundedCornerShape(28.dp),
+            shape = CardShapeIsland,
             color = islandSurface,
             shadowElevation = if (isDarkTheme) 0.dp else 10.dp,
             modifier = Modifier
@@ -1306,15 +1354,26 @@ private fun FilesDisplayOptionsSheet(
                 .fillMaxWidth()
                 .heightIn(max = screenHeight * 0.78f)
                 .then(
-                    if (isDarkTheme) Modifier.border(0.6.dp, HyperNoteBorderDark, RoundedCornerShape(28.dp))
+                    if (isDarkTheme) Modifier.border(0.6.dp, HyperNoteBorderDark, CardShapeIsland)
                     else Modifier
                 )
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 18.dp)
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
             ) {
+                // 统一 36×4dp 顶部轻柔拖拽指示条
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(bottom = 12.dp)
+                        .width(36.dp)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.22f))
+                )
+
                 Text(
                     text = "视图与排序",
                     fontSize = 18.sp,
@@ -1408,12 +1467,12 @@ private fun FilesDisplayOptionsSheet(
                     sortItems.forEach { (option, icon, desc) ->
                         val isSelected = currentSort == option
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = CardShapeMedium,
                             color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
-                            else if (isDarkTheme) Color(0xFF222225) else Color(0xFFF3F2EE),
+                            else if (isDarkTheme) HyperNoteSubtleBgDark else HyperNoteSubtleBgLight,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(CardShapeMedium)
                                 .bouncyClickable(
                                     scaleDown = 0.98f,
                                     hapticStyle = HapticStyle.CONFIRM,
@@ -1479,15 +1538,15 @@ private fun DisplayModeOptionCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val unselectedBg = if (isDark) Color(0xFF222225) else Color(0xFFF3F2EE)
+    val unselectedBg = if (isDark) HyperNoteSubtleBgDark else HyperNoteSubtleBgLight
     val accent = MaterialTheme.colorScheme.primary
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = CardShapeMedium,
         color = if (selected) accent.copy(alpha = 0.12f) else unselectedBg,
         border = if (selected) androidx.compose.foundation.BorderStroke(1.2.dp, accent) else null,
         modifier = modifier
             .heightIn(min = 52.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(CardShapeMedium)
             .bouncyClickable(
                 scaleDown = 0.96f,
                 hapticStyle = HapticStyle.TICK,
@@ -1554,7 +1613,7 @@ private fun FolderPickerIslandSheet(
     val screenHeight = configuration.screenHeightDp.dp
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val islandSurface = if (isDark) HyperNoteSurfaceDark else HyperNoteSurfaceLight
-    val itemBg = if (isDark) Color(0xFF222225) else Color(0xFFF3F2EE)
+    val itemBg = if (isDark) HyperNoteSubtleBgDark else HyperNoteSubtleBgLight
 
     val folderCounts = remember(uiState.snippets, uiState.allFolders) {
         uiState.allFolders.associateWith { folder ->
@@ -1578,7 +1637,7 @@ private fun FolderPickerIslandSheet(
         scrimColor = if (isDark) Color.Black.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.30f)
     ) {
         Surface(
-            shape = RoundedCornerShape(28.dp),
+            shape = CardShapeIsland,
             color = islandSurface,
             shadowElevation = if (isDark) 0.dp else 10.dp,
             modifier = Modifier
@@ -1588,15 +1647,26 @@ private fun FolderPickerIslandSheet(
                 .fillMaxWidth()
                 .heightIn(max = screenHeight * 0.78f)
                 .then(
-                    if (isDark) Modifier.border(0.6.dp, HyperNoteBorderDark, RoundedCornerShape(28.dp))
+                    if (isDark) Modifier.border(0.6.dp, HyperNoteBorderDark, CardShapeIsland)
                     else Modifier
                 )
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 18.dp)
+                    .padding(horizontal = 18.dp, vertical = 14.dp)
             ) {
+                // 统一 36×4dp 顶部轻柔拖拽指示条
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(bottom = 12.dp)
+                        .width(36.dp)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.22f))
+                )
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1694,7 +1764,7 @@ private fun FolderPickerIslandSheet(
                                     Box {
                                         IconButton(
                                             onClick = { menuExpanded = true },
-                                            modifier = Modifier.size(28.dp)
+                                            modifier = Modifier.size(36.dp)
                                         ) {
                                             Icon(
                                                 imageVector = AppIcons.Action.More.outlined,
@@ -1764,11 +1834,11 @@ private fun FolderPickerRow(
 ) {
     val primary = MaterialTheme.colorScheme.primary
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = CardShapeMedium,
         color = if (selected) primary.copy(alpha = 0.12f) else defaultBg,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(CardShapeMedium)
             .bouncyClickable(
                 scaleDown = 0.98f,
                 hapticStyle = HapticStyle.TICK,

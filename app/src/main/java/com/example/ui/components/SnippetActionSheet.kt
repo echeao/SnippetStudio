@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,13 +53,15 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.SnippetEntity
 import com.example.ui.components.icon.AppIcons
 import com.example.ui.theme.BrandAmber
-import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.BrandEmerald
 import com.example.ui.theme.BrandRose
-import com.example.ui.theme.CardShapeLarge
+import com.example.ui.theme.CardShapeIsland
 import com.example.ui.theme.CardShapeMedium
-import com.example.ui.theme.CardShapeSmall
-import com.example.ui.theme.tactileCardSurface
+import com.example.ui.theme.HyperNoteBorderDark
+import com.example.ui.theme.HyperNoteSubtleBgDark
+import com.example.ui.theme.HyperNoteSubtleBgLight
+import com.example.ui.theme.HyperNoteSurfaceDark
+import com.example.ui.theme.HyperNoteSurfaceLight
 import com.example.ui.util.HapticStyle
 import com.example.ui.util.bouncyClickable
 import com.example.ui.util.bouncyPress
@@ -119,55 +122,60 @@ fun SnippetActionSheet(
         if (byteSize < 1024) "$byteSize B" else "${String.format("%.1f", byteSize / 1024f)} KB"
     }
 
-    // 步骤一：创建遵循 Material 3 设计语言的底部悬浮抽屉
+    // 步骤一：四周闭合 28dp 悬浮净面浮岛 (Floating Detached Island)
+    // 左右留白 16dp、底部悬空避让手势条与 Xiaomi 17 物理大 R 角
+    val islandSurface = if (isDarkTheme) HyperNoteSurfaceDark else HyperNoteSurfaceLight
+    val subtleBlockBg = if (isDarkTheme) HyperNoteSubtleBgDark else HyperNoteSubtleBgLight
+
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 3.dp,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        // 自定义顶部拖拽手柄：极简胶囊条设计
-        dragHandle = {
-            Box(
+        containerColor = Color.Transparent,
+        tonalElevation = 0.dp,
+        dragHandle = null,
+        scrimColor = if (isDarkTheme) Color.Black.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.30f)
+    ) {
+        Surface(
+            shape = CardShapeIsland,
+            color = islandSurface,
+            shadowElevation = if (isDarkTheme) 0.dp else 10.dp,
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .padding(bottom = navBarBottom + 14.dp)
+                .widthIn(max = 420.dp)
+                .fillMaxWidth()
+                .heightIn(max = screenHeight * 0.82f)
+                .then(
+                    if (isDarkTheme) Modifier.border(0.6.dp, HyperNoteBorderDark, CardShapeIsland)
+                    else Modifier
+                )
+        ) {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 12.dp, bottom = 6.dp),
-                contentAlignment = Alignment.Center
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp, vertical = 14.dp)
             ) {
+                // 统一 36×4dp 顶部轻柔拖拽指示条
                 Box(
                     modifier = Modifier
-                        .size(width = 40.dp, height = 4.5.dp)
+                        .align(Alignment.CenterHorizontally)
+                        .padding(bottom = 12.dp)
+                        .width(36.dp)
+                        .height(4.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.22f))
                 )
-            }
-        },
-        // 遮罩蒙层色彩：在暗色模式下采用 65% OLED 纯黑遮罩，高对比且关断背景像素
-        scrimColor = if (isDarkTheme) Color.Black.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.35f)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = screenHeight * 0.85f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = navBarBottom + 20.dp)
-        ) {
-            // ==========================================
-            // 1. 头部上下文确认浮岛 (Header Context Preview)
-            // ==========================================
-            Surface(
-                shape = CardShapeMedium,
-                color = Color.Transparent,
-                shadowElevation = 0.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .tactileCardSurface(
-                        isDark = isDarkTheme,
-                        shape = CardShapeMedium,
-                        elevation = 2.dp
-                    )
-            ) {
+
+                // ==========================================
+                // 1. 头部上下文确认净面卡 (Header Context Preview)
+                // ==========================================
+                Surface(
+                    shape = CardShapeMedium,
+                    color = subtleBlockBg,
+                    shadowElevation = 0.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -220,8 +228,11 @@ fun SnippetActionSheet(
                             // 行数与大小微标签
                             Text(
                                 text = "$lineCount 行 · $byteSizeLabel",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    fontFeatureSettings = "tnum"
+                                ),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
                             )
                         }
@@ -229,31 +240,25 @@ fun SnippetActionSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             // ==========================================
-            // 2. 常用操作分组卡片 (Actions Bento Grid)
+            // 2. 常用操作分组卡片 (Clean Action Group)
             // ==========================================
             Text(
                 text = "快捷操作",
                 fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-                letterSpacing = 0.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f),
+                letterSpacing = 0.4.sp,
                 modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
             )
 
             Surface(
                 shape = CardShapeMedium,
-                color = Color.Transparent,
+                color = subtleBlockBg,
                 shadowElevation = 0.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .tactileCardSurface(
-                        isDark = isDarkTheme,
-                        shape = CardShapeMedium,
-                        elevation = 2.dp
-                    )
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     // 动作 1：一键复制完整代码并向系统剪贴板写入
@@ -365,25 +370,25 @@ fun SnippetActionSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             // ==========================================
-            // 3. 危险操作区 (Danger Zone) —— 物理隔离与强警示
+            // 3. 危险操作区 (Danger Zone) —— 温润浅红净面隔离
             // ==========================================
             Surface(
                 shape = CardShapeMedium,
-                color = BrandRose.copy(alpha = if (isDarkTheme) 0.12f else 0.08f),
+                color = if (isDarkTheme) Color(0x18EF4444) else Color(0xFFFEF2F2),
                 border = androidx.compose.foundation.BorderStroke(
-                    0.8.dp,
-                    BrandRose.copy(alpha = if (isDarkTheme) 0.30f else 0.18f)
+                    0.6.dp,
+                    BrandRose.copy(alpha = if (isDarkTheme) 0.28f else 0.20f)
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clip(CardShapeMedium)
                     .bouncyClickable(
-                        scaleDown = 0.96f,
+                        scaleDown = 0.97f,
                         hapticStyle = HapticStyle.HEAVY,
                         onClick = {
-                            // 激发 heavy 强阻尼震感，并在关闭面板后弹出二次删除确认弹窗
                             haptics.heavy()
                             onDismissRequest()
                             onDelete()
@@ -394,21 +399,21 @@ fun SnippetActionSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(horizontal = 14.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(34.dp)
                             .clip(CircleShape)
-                            .background(BrandRose.copy(alpha = if (isDarkTheme) 0.22f else 0.14f)),
+                            .background(BrandRose.copy(alpha = if (isDarkTheme) 0.20f else 0.12f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = AppIcons.Action.Delete.outlined,
                             contentDescription = "删除代码片段",
                             tint = BrandRose,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(17.dp)
                         )
                     }
 
@@ -418,17 +423,18 @@ fun SnippetActionSheet(
                         Text(
                             text = "删除代码片段",
                             fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             color = BrandRose
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = "移出仓库并清理相关本地索引，操作不可逆",
                             fontSize = 11.5.sp,
-                            color = BrandRose.copy(alpha = 0.8f)
+                            color = BrandRose.copy(alpha = 0.78f)
                         )
                     }
                 }
+            }
             }
         }
     }

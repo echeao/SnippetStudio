@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,7 +35,9 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,24 +45,27 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.BrandBlue
 import com.example.ui.util.HapticStyle
 import com.example.ui.util.bouncyClickable
 import com.example.ui.util.rememberAppHaptics
 
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.luminance
 import com.example.ui.theme.BrandRose
 import com.example.ui.theme.CardShapeLarge
+import com.example.ui.theme.CardShapeMedium
+import com.example.ui.theme.HyperNoteSearchBgDark
+import com.example.ui.theme.HyperNoteSearchBgLight
+import com.example.ui.theme.HyperNoteSurfaceDark
+import com.example.ui.theme.HyperNoteSurfaceLight
 import com.example.ui.theme.hyperNoteCardSurface
-import com.example.ui.theme.tactileCardSurface
 
 /**
  * 设置页面分组小标题
@@ -72,14 +78,11 @@ fun SettingSectionHeader(
     modifier: Modifier = Modifier,
     isDarkTheme: Boolean? = null
 ) {
-    val isDark = isDarkTheme ?: (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
-    val headerColor = if (isDark) Color(0xFF94A3B8) else Color(0xFF334155)
-
     Text(
         text = title,
         fontSize = 12.sp,
-        fontWeight = FontWeight.Bold,
-        color = headerColor,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
         letterSpacing = 0.4.sp,
         modifier = modifier.padding(start = 6.dp, top = 18.dp, bottom = 6.dp)
     )
@@ -111,15 +114,14 @@ fun SettingGroupCard(
 ) {
     val isDark = isDarkTheme ?: (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
 
-    val groupShape = remember { RoundedCornerShape(18.dp) }
     Surface(
-        shape = groupShape,
+        shape = CardShapeLarge,
         color = Color.Transparent,
         modifier = modifier
             .fillMaxWidth()
             .hyperNoteCardSurface(
                 isDark = isDark,
-                shape = groupShape
+                shape = CardShapeLarge
             ),
         shadowElevation = 0.dp
     ) {
@@ -133,8 +135,8 @@ fun SettingGroupCard(
 }
 
 /**
- * 危险破坏性操作专属微晶卡片容器 (Danger Zone Glass)
- * 浅粉红微晶雾面 + 警示红微晶渐变边框，提供强烈的视觉隔离与防误触警示
+ * 危险破坏性操作专属极简净面容器 (Danger Zone Clean Surface)
+ * 温润浅红净面 + 0.6dp 克制警示细轮廓，去除旧代双层粉红渐变与冷蓝混色
  */
 @Composable
 fun DangerGroupCard(
@@ -143,60 +145,19 @@ fun DangerGroupCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val isDark = isDarkTheme ?: (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
-
-    val dangerBorderBrush = remember(isDark) {
-        if (isDark) {
-            Brush.linearGradient(
-                colors = listOf(
-                    BrandRose.copy(alpha = 0.40f),
-                    BrandRose.copy(alpha = 0.15f),
-                    Color.Transparent
-                ),
-                start = Offset.Zero,
-                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-            )
-        } else {
-            Brush.linearGradient(
-                colors = listOf(
-                    Color.White,
-                    BrandRose.copy(alpha = 0.35f),
-                    Color(0xFFFFE4E6)
-                ),
-                start = Offset.Zero,
-                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-            )
-        }
-    }
-
-    val dangerSurfaceBrush = remember(isDark) {
-        if (isDark) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color(0x28EF4444),
-                    Color(0x18151D2A)
-                )
-            )
-        } else {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color(0xFAFDF2F2),
-                    Color(0xEEFFF5F5)
-                )
-            )
-        }
-    }
+    val bgColor = if (isDark) Color(0x18EF4444) else Color(0xFFFEF2F2)
+    val borderColor = BrandRose.copy(alpha = if (isDark) 0.30f else 0.22f)
 
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = Color.Transparent,
+        shape = CardShapeLarge,
+        color = bgColor,
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(dangerSurfaceBrush)
+            .clip(CardShapeLarge)
             .border(
-                width = 1.dp,
-                brush = dangerBorderBrush,
-                shape = RoundedCornerShape(20.dp)
+                width = 0.6.dp,
+                color = borderColor,
+                shape = CardShapeLarge
             ),
         shadowElevation = 0.dp
     ) {
@@ -402,8 +363,8 @@ fun SettingSwitchRow(
             onCheckedChange = onCheckedChange,
             enabled = enabled,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = BrandBlue,
+                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                checkedTrackColor = MaterialTheme.colorScheme.primary,
                 uncheckedThumbColor = MaterialTheme.colorScheme.outline,
                 uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant
             )
@@ -442,20 +403,32 @@ fun <T> AppSegmentedControl(
     itemLabel: (T) -> String = { it.toString() },
     itemIcon: ((T) -> ImageVector?)? = null
 ) {
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val trackColor = if (isDark) HyperNoteSearchBgDark else HyperNoteSearchBgLight
+    val thumbColor = if (isDark) HyperNoteSurfaceDark else HyperNoteSurfaceLight
+    val thumbShape = remember { RoundedCornerShape(12.dp) }
+    val density = LocalDensity.current
+    var trackHeightPx by remember { mutableIntStateOf(0) }
+
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
-        ),
+        shape = CardShapeMedium,
+        color = trackColor,
         modifier = modifier
             .fillMaxWidth()
-            .height(38.dp)
+            .heightIn(min = 40.dp)
     ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 40.dp)
+        ) {
             val totalWidth = maxWidth
             val segmentWidth = totalWidth / items.size.coerceAtLeast(1)
+            val measuredHeight = if (trackHeightPx > 0) {
+                with(density) { trackHeightPx.toDp() }.coerceAtLeast(40.dp)
+            } else {
+                40.dp
+            }
 
             val indicatorOffset by animateDpAsState(
                 targetValue = segmentWidth * selectedIndex,
@@ -463,28 +436,31 @@ fun <T> AppSegmentedControl(
                 label = "SegmentIndicator"
             )
 
-            // 选中的悬浮胶囊滑块：采用 graphicsLayer 实现 120Hz 硬件满帧平滑位移
+            // 选中的悬浮净面滑块：采用 graphicsLayer 实现 120Hz 硬件满帧平滑位移
             Box(
                 modifier = Modifier
                     .width(segmentWidth)
-                    .fillMaxHeight()
+                    .height(measuredHeight)
                     .graphicsLayer {
                         translationX = indicatorOffset.toPx()
                     }
                     .padding(3.dp)
-                    .shadow(elevation = 2.dp, shape = RoundedCornerShape(9.dp))
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(
-                        0.8.dp,
-                        MaterialTheme.colorScheme.outline.copy(alpha = 0.15f),
-                        RoundedCornerShape(9.dp)
+                    .then(
+                        if (!isDark) Modifier.shadow(elevation = 1.5.dp, shape = thumbShape)
+                        else Modifier
                     )
+                    .clip(thumbShape)
+                    .background(thumbColor)
             )
 
             // 文本和图标交互层
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 40.dp)
+                    .onSizeChanged { size ->
+                        if (size.height != trackHeightPx) trackHeightPx = size.height
+                    },
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 items.forEachIndexed { index, item ->
@@ -494,8 +470,8 @@ fun <T> AppSegmentedControl(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(9.dp))
+                            .heightIn(min = 40.dp)
+                            .clip(thumbShape)
                             .bouncyClickable(
                                 scaleDown = 0.96f,
                                 hapticStyle = HapticStyle.SELECTION_TICK,
@@ -504,7 +480,8 @@ fun <T> AppSegmentedControl(
                                         onItemSelected(index)
                                     }
                                 }
-                            ),
+                            )
+                            .padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Row(

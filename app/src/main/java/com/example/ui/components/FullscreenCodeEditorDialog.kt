@@ -105,8 +105,10 @@ import com.example.data.model.CodeWhitespaceMode
 import com.example.data.model.SnippetEntity
 import com.example.ui.syntax.CodeFormatter
 import com.example.ui.theme.BrandAmber
-import com.example.ui.theme.BrandBlue
-import com.example.ui.theme.BrandCyan
+import com.example.ui.theme.CardShapeLarge
+import com.example.ui.theme.CardShapeMedium
+import com.example.ui.theme.HyperNoteSurfaceDark
+import com.example.ui.theme.HyperNoteSurfaceLight
 import com.example.ui.util.HapticStyle
 import com.example.ui.util.bouncyClickable
 import com.example.ui.util.bouncyPress
@@ -148,6 +150,10 @@ fun FullscreenCodeEditorDialog(
 ) {
     // Android 上下文对象
     val context = LocalContext.current
+    // 统一轻盈灵动提示条派发器（淘汰杂乱的原生灰黑 Toast）
+    val showFeedback: (String) -> Unit = { msg ->
+        onToast?.invoke(msg) ?: Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+    }
     // 注入触觉反馈调度器：用于物理微震、操作确认与保存成功震感
     val haptics = rememberAppHaptics()
     // 本地持久化配置项（如折行配置、上次所选语言等）
@@ -469,7 +475,7 @@ fun FullscreenCodeEditorDialog(
                             handleExitWithAutoSave()
                         },
                         modifier = Modifier
-                            .size(38.dp)
+                            .size(42.dp)
                             .bouncyPress(scaleDown = 0.88f)
                             .testTag("editor_cancel_btn")
                     ) {
@@ -481,7 +487,7 @@ fun FullscreenCodeEditorDialog(
                         )
                     }
 
-                    // 右侧极简动作区
+                    // 右侧极简动作区（统一 42dp 舒适触控热区）
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp)
@@ -492,6 +498,7 @@ fun FullscreenCodeEditorDialog(
                                 shape = RoundedCornerShape(16.dp),
                                 color = if (isEditorPreviewMode) chrome.accent.copy(alpha = 0.16f) else chrome.pillBg,
                                 modifier = Modifier
+                                    .heightIn(min = 36.dp)
                                     .clip(RoundedCornerShape(16.dp))
                                     .then(
                                         if (!isEditorPreviewMode) {
@@ -514,7 +521,7 @@ fun FullscreenCodeEditorDialog(
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
                                 ) {
                                     Icon(
                                         imageVector = if (isEditorPreviewMode) AppIcons.Action.Edit.outlined else AppIcons.Editor.Preview.outlined,
@@ -537,10 +544,10 @@ fun FullscreenCodeEditorDialog(
                                     haptics.success()
                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("code", content))
-                                    onToast?.invoke("已复制全文") ?: Toast.makeText(context, "已复制全文", Toast.LENGTH_SHORT).show()
+                                    showFeedback("已复制全文")
                                 },
                                 modifier = Modifier
-                                    .size(36.dp)
+                                    .size(42.dp)
                                     .bouncyPress(scaleDown = 0.86f)
                                     .testTag("editor_btn_copy")
                             ) {
@@ -561,7 +568,7 @@ fun FullscreenCodeEditorDialog(
                                 isAiMinimized = false
                             },
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(42.dp)
                                 .bouncyPress(scaleDown = 0.86f)
                                 .testTag("editor_btn_ai_copilot")
                         ) {
@@ -582,7 +589,7 @@ fun FullscreenCodeEditorDialog(
                                     isMoreMenuExpanded = true
                                 },
                                 modifier = Modifier
-                                    .size(36.dp)
+                                    .size(42.dp)
                                     .bouncyPress(scaleDown = 0.86f)
                                     .testTag("editor_btn_more")
                             ) {
@@ -650,7 +657,7 @@ fun FullscreenCodeEditorDialog(
                                         val formatted = CodeFormatter.format(content, targetLang)
                                         content = formatted
                                         editorRef?.setText(formatted)
-                                        Toast.makeText(context, "代码已完成排版优化", Toast.LENGTH_SHORT).show()
+                                        showFeedback("代码已完成排版优化")
                                     }
                                 )
 
@@ -676,7 +683,7 @@ fun FullscreenCodeEditorDialog(
                                         haptics.success()
                                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("code", content))
-                                        onToast?.invoke("已复制全文") ?: Toast.makeText(context, "已复制全文", Toast.LENGTH_SHORT).show()
+                                        showFeedback("已复制全文")
                                     }
                                 )
 
@@ -792,11 +799,7 @@ fun FullscreenCodeEditorDialog(
                                         } else {
                                             preferences.saveIsWordWrap(next)
                                         }
-                                        Toast.makeText(
-                                            context,
-                                            if (next) "已开启自动折行" else "已开启横向滚动",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
+                                        showFeedback(if (next) "已开启自动折行" else "已开启横向滚动")
                                     }
                                 )
 
@@ -834,11 +837,7 @@ fun FullscreenCodeEditorDialog(
                                         } else {
                                             val next = whitespaceMode.cycleNext()
                                             preferences.saveWhitespaceMode(next)
-                                            Toast.makeText(
-                                                context,
-                                                "空格显示：${next.displayName}",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
+                                            showFeedback("空格显示：${next.displayName}")
                                         }
                                     }
                                 )
@@ -904,7 +903,7 @@ fun FullscreenCodeEditorDialog(
                             }
                         }
 
-                        // 4. 轻量保存完成勾（有变更或新建时亮起主题色，无变更时保持清晰中性色）
+                        // 4. 轻量保存完成勾（有变更时呈现柔和主题色圆底，状态一眼可辨）
                         IconButton(
                             onClick = {
                                 haptics.success()
@@ -924,7 +923,15 @@ fun FullscreenCodeEditorDialog(
                             },
                             enabled = !isDismissing,
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(42.dp)
+                                .then(
+                                    if (hasUnsavedChanges) {
+                                        Modifier
+                                            .padding(3.dp)
+                                            .clip(CircleShape)
+                                            .background(chrome.accent.copy(alpha = 0.14f))
+                                    } else Modifier
+                                )
                                 .bouncyPress(scaleDown = 0.88f)
                                 .testTag("editor_save_btn")
                         ) {
@@ -932,7 +939,7 @@ fun FullscreenCodeEditorDialog(
                                 imageVector = AppIcons.Action.Check,
                                 contentDescription = "保存完成",
                                 tint = if (hasUnsavedChanges) chrome.accent else chrome.secondaryText,
-                                modifier = Modifier.size(21.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
@@ -991,7 +998,10 @@ fun FullscreenCodeEditorDialog(
                     ) {
                         Text(
                             text = "$displayTimestamp  ·  $charCount 字",
-                            fontSize = 12.sp,
+                            style = TextStyle(
+                                fontSize = 12.sp,
+                                fontFeatureSettings = "tnum"
+                            ),
                             color = chrome.mutedText
                         )
 
@@ -1265,7 +1275,7 @@ fun FullscreenCodeEditorDialog(
                                         if (editorRef?.canUndo() == true) {
                                             editorRef?.undo()
                                         } else {
-                                            Toast.makeText(context, "已无更早撤销历史", Toast.LENGTH_SHORT).show()
+                                            showFeedback("已无更早撤销历史")
                                         }
                                     } catch (_: Exception) {}
                                 },
@@ -1276,7 +1286,7 @@ fun FullscreenCodeEditorDialog(
                                         if (editorRef?.canRedo() == true) {
                                             editorRef?.redo()
                                         } else {
-                                            Toast.makeText(context, "已无重做历史", Toast.LENGTH_SHORT).show()
+                                            showFeedback("已无重做历史")
                                         }
                                     } catch (_: Exception) {}
                                 },
@@ -1310,7 +1320,10 @@ fun FullscreenCodeEditorDialog(
                             ) {
                                 Text(
                                     text = "$charCount 字 · $lineCount 行 · $byteCount B",
-                                    fontSize = 11.5.sp,
+                                    style = TextStyle(
+                                        fontSize = 11.5.sp,
+                                        fontFeatureSettings = "tnum"
+                                    ),
                                     color = chrome.mutedText
                                 )
                                 Text(
@@ -1362,7 +1375,7 @@ fun FullscreenCodeEditorDialog(
             },
             onToggleStar = { isStarred = !isStarred },
             onSyncGit = { },
-            onToast = { }
+            onToast = { msg -> showFeedback(msg) }
         )
     }
 
@@ -1415,14 +1428,14 @@ fun FullscreenCodeEditorDialog(
                 } ?: run {
                     content += "\n$textToInsert"
                 }
-                Toast.makeText(context, "已插入 AI 生成内容", Toast.LENGTH_SHORT).show()
+                showFeedback("已插入 AI 生成内容")
             },
             onReplaceCode = { newCode ->
                 content = newCode
                 editorRef?.setText(newCode)
             },
             onOpenSettings = {
-                Toast.makeText(context, "请前往主界面「设置」选项卡配置 AI 凭证", Toast.LENGTH_LONG).show()
+                showFeedback("请前往「设置」页配置 AI 凭证")
             }
         )
     }
@@ -1475,7 +1488,7 @@ fun FullscreenCodeEditorDialog(
                         placeholder = { Text("例如：CSS, 动画, 工具函数", fontSize = 13.sp) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = CardShapeMedium
                     )
                 }
             },
@@ -1485,13 +1498,13 @@ fun FullscreenCodeEditorDialog(
                         haptics.confirm()
                         tags = tempTagsInput.trim()
                         isTagEditDialogOpen = false
-                        Toast.makeText(context, if (tags.isNotBlank()) "标签已更新" else "标签已清空", Toast.LENGTH_SHORT).show()
+                        showFeedback(if (tags.isNotBlank()) "标签已更新" else "标签已清空")
                     },
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(14.dp)
                 ) {
                     Text("保存", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
@@ -1506,9 +1519,9 @@ fun FullscreenCodeEditorDialog(
                     Text("清空", fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
                 }
             },
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = if (isAppDarkTheme) HyperNoteSurfaceDark else HyperNoteSurfaceLight,
             textContentColor = MaterialTheme.colorScheme.onSurface,
-            shape = RoundedCornerShape(20.dp)
+            shape = RoundedCornerShape(24.dp)
         )
     }
     } // 关闭 Box

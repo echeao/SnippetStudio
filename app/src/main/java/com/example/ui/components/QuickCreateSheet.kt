@@ -87,10 +87,14 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.CodeLanguage
 import com.example.ui.theme.BrandAmber
-import com.example.ui.theme.BrandBlue
-import com.example.ui.theme.BrandCyan
-import com.example.ui.theme.P3ElectricBlue
-import com.example.ui.theme.P3NeonCyan
+import com.example.ui.theme.BrandEmerald
+import com.example.ui.theme.CardShapeIsland
+import com.example.ui.theme.CardShapeMedium
+import com.example.ui.theme.HyperNoteBorderDark
+import com.example.ui.theme.HyperNoteSubtleBgDark
+import com.example.ui.theme.HyperNoteSubtleBgLight
+import com.example.ui.theme.HyperNoteSurfaceDark
+import com.example.ui.theme.HyperNoteSurfaceLight
 import com.example.ui.util.HapticStyle
 import com.example.ui.util.QuickSnippetSource
 import com.example.ui.util.bouncyClickable
@@ -184,31 +188,9 @@ fun QuickCreateSheet(
     // 预览模式切换开关：true 为富文本网页排版，false 为原生带行号等宽代码
     var isPreviewMode by remember(currentCategory) { mutableStateOf(false) }
 
-    // Xiaomi 17 屏幕美学：45° 迎光微晶高光切边描边（暗色采用半透白高光，亮色采用优雅金属过渡）
-    val specularBorderBrush = remember(isDark) {
-        if (isDark) {
-            Brush.linearGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.32f),
-                    Color.White.copy(alpha = 0.10f),
-                    Color(0x15FFFFFF),
-                    Color(0x05000000)
-                )
-            )
-        } else {
-            Brush.linearGradient(
-                colors = listOf(
-                    Color.White,
-                    Color(0xFFE2E8F0),
-                    Color(0xFFCBD5E1)
-                )
-            )
-        }
-    }
-
-    // 主底板与卡片背景色槽位：深色下完全贴合 Xiaomi 17 OLED 极致低功耗冷黑 (#0C111C)
-    val surfaceBg = if (isDark) Color(0xFF0C111C) else Color(0xFFFFFFFF)
-    val cardBg = if (isDark) Color(0xFF131A26) else Color(0xFFF1F5F9)
+    // 主底板与内嵌容器背景严格对齐 HyperOS 极简净面令牌
+    val surfaceBg = if (isDark) HyperNoteSurfaceDark else HyperNoteSurfaceLight
+    val cardBg = if (isDark) HyperNoteSubtleBgDark else HyperNoteSubtleBgLight
 
     // 🌟 物理动量引擎核心控制器：0f = 屏幕底部隐退状态，1f = 悬浮就位展开
     val animProgress = remember { Animatable(0f) }
@@ -288,9 +270,9 @@ fun QuickCreateSheet(
         contentAlignment = Alignment.BottomCenter
     ) {
             Surface(
-                shape = RoundedCornerShape(32.dp),
+                shape = CardShapeIsland,
                 modifier = Modifier
-                    .widthIn(max = 412.dp)
+                    .widthIn(max = 420.dp)
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
                     .imePadding()
@@ -313,13 +295,12 @@ fun QuickCreateSheet(
                         alpha = progress.coerceIn(0f, 1f) * dragAlphaFactor
                     }
                     .clickable(enabled = false) {} // 拦截内部点击冒泡
-                    .border(
-                        width = 1.dp,
-                        brush = specularBorderBrush,
-                        shape = RoundedCornerShape(32.dp)
+                    .then(
+                        if (isDark) Modifier.border(0.6.dp, HyperNoteBorderDark, CardShapeIsland)
+                        else Modifier
                     ),
                 color = surfaceBg,
-                shadowElevation = 20.dp
+                shadowElevation = if (isDark) 0.dp else 10.dp
             ) {
                 Column(
                     modifier = Modifier
@@ -381,17 +362,15 @@ fun QuickCreateSheet(
                                 )
                             }
                     ) {
-                        // 🌟 Apple WWDC 居中触感胶囊拖拽指示条 (Tactile Drag Handle)
+                        // 统一 36×4dp 顶部轻柔拖拽指示条
                         Box(
                             modifier = Modifier
                                 .align(Alignment.CenterHorizontally)
                                 .padding(top = 2.dp, bottom = 12.dp)
                                 .width(36.dp)
-                                .height(4.5.dp)
+                                .height(4.dp)
                                 .clip(CircleShape)
-                                .background(
-                                    if (isDark) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.16f)
-                                )
+                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.22f))
                         )
 
                         // 🌟 2. 标题行与来源指示徽标
@@ -405,7 +384,7 @@ fun QuickCreateSheet(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             val isClipboardSource = draft.source == QuickSnippetSource.CLIPBOARD
-                            val sourceAccent = if (isClipboardSource) P3NeonCyan else P3ElectricBlue
+                            val sourceAccent = if (isClipboardSource) BrandEmerald else MaterialTheme.colorScheme.primary
                             val sourceIcon = when (draft.source) {
                                 QuickSnippetSource.CLIPBOARD -> AppIcons.Action.Paste.outlined
                                 QuickSnippetSource.FILE_OPEN -> AppIcons.Nav.Files.outlined
@@ -414,7 +393,7 @@ fun QuickCreateSheet(
                             // 来源感知小药丸
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = sourceAccent.copy(alpha = 0.15f)
+                                color = sourceAccent.copy(alpha = 0.14f)
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -430,7 +409,7 @@ fun QuickCreateSheet(
                                     Text(
                                         text = draft.source.displayName,
                                         fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.SemiBold,
                                         color = sourceAccent
                                     )
                                 }
@@ -447,13 +426,13 @@ fun QuickCreateSheet(
                         IconButton(
                             onClick = { dismissWithAnimation(onDismiss) },
                             enabled = !isDismissing,
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.size(40.dp)
                         ) {
                             Icon(
                                 imageVector = AppIcons.Action.Close,
                                 contentDescription = "关闭",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }
@@ -463,7 +442,7 @@ fun QuickCreateSheet(
 
                     // 🌟 3. 智能提取标题输入框（集成无衬底极简 BasicTextField 与星标收藏微动效）
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = CardShapeMedium,
                         color = cardBg,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -539,10 +518,10 @@ fun QuickCreateSheet(
                             val chipBg = if (isSelected) {
                                 MaterialTheme.colorScheme.primary
                             } else {
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                                cardBg
                             }
                             val chipText = if (isSelected) {
-                                Color.White
+                                MaterialTheme.colorScheme.onPrimary
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             }
@@ -552,6 +531,7 @@ fun QuickCreateSheet(
                                 shape = RoundedCornerShape(10.dp),
                                 color = chipBg,
                                 modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
                                     .bouncyPress(scaleDown = 0.94f)
                                     .clickable {
                                         if (!isSelected) {
@@ -562,13 +542,13 @@ fun QuickCreateSheet(
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                 ) {
                                     if (isSelected) {
                                         Icon(
                                             imageVector = AppIcons.Action.Check,
                                             contentDescription = null,
-                                            tint = Color.White,
+                                            tint = MaterialTheme.colorScheme.onPrimary,
                                             modifier = Modifier.size(11.dp)
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
@@ -588,7 +568,7 @@ fun QuickCreateSheet(
 
                     // 🌟 5. 微缩代码预览与指标面板 (Micro Preview Box，支持源码与 Markdown/HTML 双模切换)
                     Card(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = CardShapeMedium,
                         colors = CardDefaults.cardColors(containerColor = cardBg),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -719,9 +699,12 @@ fun QuickCreateSheet(
                             ) {
                                 Text(
                                     text = "$lineCount 行 · $charCount 字符 · $byteSizeKb KB",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                                    fontFamily = FontFamily.Monospace
+                                    style = TextStyle(
+                                        fontSize = 11.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
                                 )
 
                                 Text(
@@ -757,7 +740,7 @@ fun QuickCreateSheet(
                                 },
                                 modifier = Modifier.size(width = 42.dp, height = 24.dp),
                                 colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
+                                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
                                     checkedTrackColor = MaterialTheme.colorScheme.primary
                                 )
                             )
@@ -766,19 +749,17 @@ fun QuickCreateSheet(
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    // 🌟 7. 双主干操作按钮组（同心圆角 18dp 与卡片 32dp 圆弧呼吸嵌套）
+                    // 🌟 7. 双主干操作按钮组（16dp 统一内嵌控件圆角 + 主题语义主色）
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         // 次操作分支：深入下钻进入全功能代码编辑器
                         OutlinedButton(
                             onClick = {
-                                // 触发上升微震原语，暗示界面即将下沉进入深层全屏编辑
                                 haptics.quickRise()
                                 dismissWithAnimation {
-                                    // 将当前草稿中用户可能已修改的标题、语言与星标状态合并透传
                                     onOpenInFullEditor(
                                         draft.copy(
                                             title = currentTitle,
@@ -789,11 +770,11 @@ fun QuickCreateSheet(
                                 }
                             },
                             enabled = !isDismissing,
-                            shape = RoundedCornerShape(18.dp),
+                            shape = CardShapeMedium,
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 46.dp)
-                                .bouncyPress(scaleDown = 0.94f)
+                                .bouncyPress(scaleDown = 0.95f)
                                 .testTag("btn_quick_detailed_edit")
                         ) {
                             Icon(
@@ -809,18 +790,11 @@ fun QuickCreateSheet(
                             )
                         }
 
-                        // 主操作分支：极速保存（3秒内闪电落盘入库）
-                        val saveGradient = remember {
-                            // 科技感蓝青流光双色渐变
-                            Brush.linearGradient(colors = listOf(BrandBlue, BrandCyan))
-                        }
-
+                        // 主操作分支：极速保存（统一消费主题 primary / onPrimary 语义令牌）
                         Button(
                             onClick = {
-                                // 触发成功触感反馈，强化保存仪式感
                                 haptics.success()
                                 dismissWithAnimation {
-                                    // 若用户未输入标题，则自动采用兜底命名：{语言}_{时间戳末4位}
                                     onSave(
                                         currentTitle.ifBlank { "${currentCategory}_${System.currentTimeMillis().toString().takeLast(4)}" },
                                         currentCategory,
@@ -832,20 +806,21 @@ fun QuickCreateSheet(
                                 }
                             },
                             enabled = !isDismissing,
-                            shape = RoundedCornerShape(18.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
+                            shape = CardShapeMedium,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ),
                             modifier = Modifier
                                 .weight(1.35f)
                                 .heightIn(min = 46.dp)
-                                .shadow(6.dp, RoundedCornerShape(18.dp), spotColor = BrandBlue.copy(alpha = 0.4f))
-                                .background(saveGradient, RoundedCornerShape(18.dp))
-                                .bouncyPress(scaleDown = 0.94f)
+                                .bouncyPress(scaleDown = 0.95f)
                                 .testTag("btn_quick_save_direct")
                         ) {
                             Icon(
                                 imageVector = AppIcons.Editor.FastBolt.outlined,
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(17.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -853,7 +828,7 @@ fun QuickCreateSheet(
                                 text = "极速保存",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = MaterialTheme.colorScheme.onPrimary
                             )
                         }
                     }

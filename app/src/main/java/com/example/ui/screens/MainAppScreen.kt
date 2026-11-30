@@ -85,10 +85,12 @@ import com.example.ui.components.RenameSnippetDialog
 import com.example.ui.components.SnapshotHistoryDialog
 import com.example.ui.components.TemplateManageDialog
 import com.example.ui.components.icon.AppIcons
-import com.example.ui.theme.BrandBlue
-import com.example.ui.theme.BrandCyan
 import com.example.ui.theme.BrandEmerald
+import com.example.ui.theme.CardShapeIsland
+import com.example.ui.theme.CardShapeMedium
 import com.example.ui.theme.HyperNoteBorderDark
+import com.example.ui.theme.HyperNoteSubtleBgDark
+import com.example.ui.theme.HyperNoteSubtleBgLight
 import com.example.ui.theme.HyperNoteSurfaceDark
 import com.example.ui.theme.HyperNoteSurfaceLight
 import com.example.ui.util.HapticStyle
@@ -695,7 +697,7 @@ fun MainAppScreen(
                 Icon(
                     imageVector = AppIcons.Nav.Create,
                     contentDescription = "新建代码或笔记（长按打开模板与剪贴板菜单）",
-                    tint = Color.White,
+                    tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -1047,7 +1049,7 @@ private fun QuickCreateMenuIsland(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val islandSurface = if (isDark) HyperNoteSurfaceDark else HyperNoteSurfaceLight
-    val itemBg = if (isDark) Color(0xFF202227) else Color(0xFFF3F4F7)
+    val itemBg = if (isDark) HyperNoteSubtleBgDark else HyperNoteSubtleBgLight
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1058,7 +1060,7 @@ private fun QuickCreateMenuIsland(
         scrimColor = if (isDark) Color.Black.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.28f)
     ) {
         Surface(
-            shape = RoundedCornerShape(28.dp),
+            shape = CardShapeIsland,
             color = islandSurface,
             shadowElevation = if (isDark) 0.dp else 10.dp,
             modifier = Modifier
@@ -1067,15 +1069,26 @@ private fun QuickCreateMenuIsland(
                 .widthIn(max = 420.dp)
                 .fillMaxWidth()
                 .then(
-                    if (isDark) Modifier.border(0.6.dp, HyperNoteBorderDark, RoundedCornerShape(28.dp))
+                    if (isDark) Modifier.border(0.6.dp, HyperNoteBorderDark, CardShapeIsland)
                     else Modifier
                 )
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 18.dp)
+                    .padding(horizontal = 18.dp, vertical = 14.dp)
             ) {
+                // 统一 36×4dp 顶部轻柔拖拽指示条
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(bottom = 12.dp)
+                        .width(36.dp)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.22f))
+                )
+
                 // 顶栏标题 + 极简资产统计摘要
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1090,7 +1103,10 @@ private fun QuickCreateMenuIsland(
                     )
                     Text(
                         text = "共 $totalCount 篇 · ★ $starredCount",
-                        fontSize = 11.5.sp,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 11.5.sp,
+                            fontFeatureSettings = "tnum"
+                        ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
                     )
                 }
@@ -1138,8 +1154,11 @@ private fun QuickCreateMenuIsland(
                 ) {
                     Text(
                         text = "从模板创建 (${templates.size})",
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum"
+                        ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
@@ -1154,7 +1173,7 @@ private fun QuickCreateMenuIsland(
                                 hapticStyle = HapticStyle.TICK,
                                 onClick = onManageTemplates
                             )
-                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
                             .testTag("btn_manage_templates")
                     )
                 }
@@ -1169,12 +1188,12 @@ private fun QuickCreateMenuIsland(
                 ) {
                     templates.forEach { template ->
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = CardShapeMedium,
                             color = itemBg,
                             modifier = Modifier
                                 .widthIn(min = 108.dp, max = 152.dp)
                                 .heightIn(min = 56.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(CardShapeMedium)
                                 .bouncyClickable(
                                     scaleDown = 0.95f,
                                     hapticStyle = HapticStyle.TICK,
@@ -1218,11 +1237,11 @@ private fun QuickActionTile(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = CardShapeMedium,
         color = bgColor,
         modifier = modifier
             .heightIn(min = 68.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(CardShapeMedium)
             .bouncyClickable(
                 scaleDown = 0.95f,
                 hapticStyle = HapticStyle.CONFIRM,

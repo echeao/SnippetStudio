@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -38,12 +39,15 @@ import com.example.ui.components.icon.AnimatedStateIcon
 import java.io.File
 import java.io.FileOutputStream
 import com.example.ui.util.formatFileSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -74,8 +78,13 @@ import com.example.data.model.SnippetEntity
 import com.example.ui.syntax.SyntaxHighlighter
 import com.example.ui.theme.BrandAmber
 import com.example.ui.theme.BrandBlue
-import com.example.ui.theme.BrandCyan
 import com.example.ui.theme.BrandEmerald
+import com.example.ui.theme.CardShapeLarge
+import com.example.ui.theme.HyperNoteBorderDark
+import com.example.ui.theme.HyperNoteSearchBgDark
+import com.example.ui.theme.HyperNoteSearchBgLight
+import com.example.ui.theme.HyperNoteSurfaceDark
+import com.example.ui.theme.HyperNoteSurfaceLight
 import com.example.ui.components.ai.AiCopilotSheet
 import com.example.ui.util.HapticStyle
 import com.example.ui.util.bouncyClickable
@@ -278,55 +287,46 @@ fun CodeViewerModal(
                     )
                 }
 
-                // 右侧核心操作组：统一 34dp 高度紧致微晶操作台 [○ ✨ AI] + [○ ⛶ 全屏] + [⬭ ✎ 编辑] + [○ ⋮ 更多]
-                // 间距锁定 6dp，总宽仅 168dp，在 Xiaomi 17（332dp 可用区）下余留 164dp，绝对不换行
+                // 右侧核心操作组：无边框净面圆形热区（40dp）+ 弹性高度「编辑」胶囊，视觉轻盈且与全屏编辑器图标对齐
+                val softActionBg = if (isDark) HyperNoteSearchBgDark else HyperNoteSearchBgLight
+                val menuSurfaceBg = if (isDark) HyperNoteSurfaceDark else HyperNoteSurfaceLight
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    // 🌟 动作 0：AI 智能伴写（非编辑模式免进入直接呼出，带 BrandCyan 科技渐变微晶光晕）
+                    // 动作 0：AI 智能伴写（与全屏编辑器统一使用星芒 AutoAwesome 图标 + 当前主题 primary）
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
-                            .background(BrandCyan.copy(alpha = 0.16f))
-                            .border(
-                                0.6.dp,
-                                BrandCyan.copy(alpha = 0.35f),
-                                CircleShape
-                            )
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
                             .clickable {
                                 haptics.quickRise()
                                 isAiCopilotOpen = true
                             }
-                            .bouncyPress(scaleDown = 0.86f)
+                            .bouncyPress(scaleDown = 0.88f)
                             .testTag("viewer_ai_copilot_btn"),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = AppIcons.Editor.Format.outlined,
+                            imageVector = Icons.Outlined.AutoAwesome,
                             contentDescription = "AI 智能伴写",
-                            tint = BrandCyan,
-                            modifier = Modifier.size(17.dp)
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(19.dp)
                         )
                     }
 
-                    // 动作 1：全屏沉浸阅读（34dp 圆形微晶底座，触发 quickRise 微震）
+                    // 动作 1：全屏沉浸阅读（40dp 净面圆形热区）
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f))
-                            .border(
-                                0.6.dp,
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-                                CircleShape
-                            )
+                            .background(softActionBg)
                             .clickable {
                                 haptics.quickRise()
                                 isFullscreenOpen = true
                             }
-                            .bouncyPress(scaleDown = 0.86f)
+                            .bouncyPress(scaleDown = 0.88f)
                             .testTag("viewer_quick_fullscreen_btn"),
                         contentAlignment = Alignment.Center
                     ) {
@@ -334,85 +334,76 @@ fun CodeViewerModal(
                             imageVector = AppIcons.Editor.Fullscreen.outlined,
                             contentDescription = "全屏沉浸阅读",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(17.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                     }
 
-                    // 动作 1.5：若检测到 Git 冲突分支未合并，高亮呈现冲突裁决警示按钮
+                    // 动作 1.5：若检测到 Git 冲突分支未合并，呈现冲突裁决警示胶囊
                     if (snippet.gitSyncStatus == "CONFLICT") {
                         FilledTonalButton(
                             onClick = {
                                 haptics.confirm()
                                 onOpenConflict?.invoke(snippet)
                             },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = BrandAmber.copy(alpha = 0.2f),
+                                containerColor = BrandAmber.copy(alpha = 0.16f),
                                 contentColor = BrandAmber
                             ),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             modifier = Modifier
-                                .height(34.dp)
-                                .bouncyPress(scaleDown = 0.90f)
+                                .heightIn(min = 38.dp)
+                                .bouncyPress(scaleDown = 0.92f)
                         ) {
                             Icon(
                                 imageVector = AppIcons.State.Warning,
                                 contentDescription = null,
-                                modifier = Modifier.size(13.dp)
+                                modifier = Modifier.size(14.dp)
                             )
-                            Spacer(modifier = Modifier.width(2.dp))
-                            Text("冲突", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text("冲突", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
 
-                    // 动作 2：核心主编辑按钮（34dp 黄金高度微晶胶囊，点击下钻全屏编辑器）
+                    // 动作 2：核心主编辑按钮（弹性高度净面胶囊，点击无缝衔接全屏编辑器）
                     FilledTonalButton(
                         onClick = {
                             haptics.confirm()
                             onDismiss()
                             onEdit(snippet.copy(content = currentContent))
                         },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f),
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                         ),
-                        border = androidx.compose.foundation.BorderStroke(
-                            0.6.dp,
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-                        ),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 11.dp, vertical = 6.dp),
                         modifier = Modifier
-                            .height(34.dp)
-                            .bouncyPress(scaleDown = 0.90f)
+                            .heightIn(min = 38.dp)
+                            .bouncyPress(scaleDown = 0.92f)
                             .testTag("viewer_edit_btn")
                     ) {
                         Icon(
                             imageVector = AppIcons.Action.Edit.outlined,
                             contentDescription = null,
-                            modifier = Modifier.size(13.5.dp)
+                            modifier = Modifier.size(14.dp)
                         )
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text("编辑", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("编辑", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                     }
 
-                    // 3. 优雅收拢的更多操作菜单（34dp 圆形微晶底座，与全屏按钮左右对仗呼应）
+                    // 动作 3：更多操作菜单（40dp 净面圆形热区，已剔除重复的 AI 入口并按功能分组）
                     Box {
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(40.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f))
-                                .border(
-                                    0.6.dp,
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-                                    CircleShape
-                                )
+                                .background(softActionBg)
                                 .clickable {
                                     haptics.subtle()
                                     isMenuExpanded = true
                                 }
-                                .bouncyPress(scaleDown = 0.86f)
+                                .bouncyPress(scaleDown = 0.88f)
                                 .testTag("viewer_more_menu_btn"),
                             contentAlignment = Alignment.Center
                         ) {
@@ -420,40 +411,25 @@ fun CodeViewerModal(
                                 imageVector = AppIcons.Action.More.outlined,
                                 contentDescription = "更多操作",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
 
                         DropdownMenu(
                             expanded = isMenuExpanded,
                             onDismissRequest = { isMenuExpanded = false },
-                            shape = RoundedCornerShape(20.dp),
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 6.dp,
-                            shadowElevation = 10.dp,
+                            shape = CardShapeLarge,
+                            containerColor = menuSurfaceBg,
+                            tonalElevation = 0.dp,
+                            shadowElevation = if (isDark) 4.dp else 8.dp,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .border(
-                                    0.8.dp,
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                                    RoundedCornerShape(20.dp)
+                                .clip(CardShapeLarge)
+                                .then(
+                                    if (isDark) Modifier.border(0.6.dp, HyperNoteBorderDark, CardShapeLarge)
+                                    else Modifier.border(0.6.dp, Color(0x12000000), CardShapeLarge)
                                 )
                         ) {
-                            // 🌟 0. AI 智能伴写（微晶魔棒）
-                            DropdownMenuItem(
-                                text = { Text("AI 智能伴写") },
-                                leadingIcon = {
-                                    Icon(AppIcons.Editor.Format.outlined, contentDescription = null, tint = BrandCyan)
-                                },
-                                onClick = {
-                                    isMenuExpanded = false
-                                    haptics.quickRise()
-                                    isAiCopilotOpen = true
-                                },
-                                modifier = Modifier.testTag("viewer_menu_ai_copilot")
-                            )
-
-                            // 1. 复制操作
+                            // 分组一：高频动作（复制 / 收藏 / 重命名 / 折行）
                             DropdownMenuItem(
                                 text = { Text(if (isMarkdownSnippet && isPreviewActive) "复制 Markdown 文本" else "复制代码") },
                                 leadingIcon = {
@@ -470,7 +446,6 @@ fun CodeViewerModal(
                                 modifier = Modifier.testTag("viewer_copy_btn")
                             )
 
-                            // 2. 标为收藏 / 取消收藏
                             DropdownMenuItem(
                                 text = { Text(if (snippet.isStarred) "取消收藏" else "标为收藏") },
                                 leadingIcon = {
@@ -489,38 +464,21 @@ fun CodeViewerModal(
                                 modifier = Modifier.testTag("viewer_menu_toggle_star")
                             )
 
-                            // 3. 本地历史快照时光机（最近 2 次备份）
-                            if (onOpenSnapshotHistory != null) {
+                            if (onRename != null) {
                                 DropdownMenuItem(
-                                    text = { Text("历史快照时光机 (最近2次)") },
+                                    text = { Text("重命名标题") },
                                     leadingIcon = {
-                                        Icon(AppIcons.State.History, contentDescription = null, tint = BrandBlue)
+                                        Icon(AppIcons.Action.Rename.outlined, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                     },
                                     onClick = {
                                         isMenuExpanded = false
                                         haptics.tick()
-                                        onOpenSnapshotHistory(snippet)
+                                        onRename(snippet)
                                     },
-                                    modifier = Modifier.testTag("viewer_menu_snapshot_history")
+                                    modifier = Modifier.testTag("viewer_menu_rename")
                                 )
                             }
 
-                            // 4. 裁决版本冲突 (Git Diff)
-                            if (snippet.gitSyncStatus == "CONFLICT" && onOpenConflict != null) {
-                                DropdownMenuItem(
-                                    text = { Text("裁决版本冲突 (Git Diff)") },
-                                    leadingIcon = {
-                                        Icon(AppIcons.State.Warning, contentDescription = null, tint = BrandAmber)
-                                    },
-                                    onClick = {
-                                        isMenuExpanded = false
-                                        haptics.confirm()
-                                        onOpenConflict(snippet)
-                                    }
-                                )
-                            }
-
-                            // 5. 代码自动折行 / 单行展示切换
                             if (!isPreviewActive) {
                                 DropdownMenuItem(
                                     text = { Text(if (isWordWrap) "单行展示 (横向滚动)" else "自动折行") },
@@ -541,23 +499,42 @@ fun CodeViewerModal(
                                 )
                             }
 
-                            // 6. 重命名标题
-                            if (onRename != null) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                thickness = 0.5.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                            )
+
+                            // 分组二：同步、快照与导出分享
+                            if (onOpenSnapshotHistory != null) {
                                 DropdownMenuItem(
-                                    text = { Text("重命名标题") },
+                                    text = { Text("历史快照时光机 (最近2次)") },
                                     leadingIcon = {
-                                        Icon(AppIcons.Action.Rename.outlined, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                        Icon(AppIcons.State.History, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                     },
                                     onClick = {
                                         isMenuExpanded = false
                                         haptics.tick()
-                                        onRename(snippet)
+                                        onOpenSnapshotHistory(snippet)
                                     },
-                                    modifier = Modifier.testTag("viewer_menu_rename")
+                                    modifier = Modifier.testTag("viewer_menu_snapshot_history")
                                 )
                             }
 
-                            // 7. 同步至 Git
+                            if (snippet.gitSyncStatus == "CONFLICT" && onOpenConflict != null) {
+                                DropdownMenuItem(
+                                    text = { Text("裁决版本冲突 (Git Diff)") },
+                                    leadingIcon = {
+                                        Icon(AppIcons.State.Warning, contentDescription = null, tint = BrandAmber)
+                                    },
+                                    onClick = {
+                                        isMenuExpanded = false
+                                        haptics.confirm()
+                                        onOpenConflict(snippet)
+                                    }
+                                )
+                            }
+
                             DropdownMenuItem(
                                 text = { Text("同步至 Git") },
                                 leadingIcon = {
@@ -570,7 +547,6 @@ fun CodeViewerModal(
                                 modifier = Modifier.testTag("viewer_sync_git")
                             )
 
-                            // 8. 落盘至手机本地文件夹
                             if (snippet.storageSource != "LOCAL_DISK" && onExportLocalFolder != null) {
                                 DropdownMenuItem(
                                     text = { Text("落盘至手机文件夹") },
@@ -586,7 +562,6 @@ fun CodeViewerModal(
                                 )
                             }
 
-                            // 9. 系统分享
                             DropdownMenuItem(
                                 text = { Text("系统分享") },
                                 leadingIcon = {
@@ -604,12 +579,11 @@ fun CodeViewerModal(
                                 }
                             )
 
-                            // 10. 在浏览器中查看 Git
                             if (!snippet.gitHtmlUrl.isNullOrBlank()) {
                                 DropdownMenuItem(
                                     text = { Text("在浏览器中查看 Git") },
                                     leadingIcon = {
-                                        Icon(AppIcons.Action.JumpExternal, contentDescription = null, tint = BrandBlue)
+                                        Icon(AppIcons.Action.JumpExternal, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                     },
                                     onClick = {
                                         isMenuExpanded = false
@@ -619,12 +593,18 @@ fun CodeViewerModal(
                                 )
                             }
 
-                            // 11. Markdown / 网页预览增强组
+                            // 分组三：Markdown / 网页预览设置
                             if (isPreviewSupported && isPreviewActive) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                    thickness = 0.5.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                                )
+
                                 DropdownMenuItem(
                                     text = { Text(if (isMarkdownSnippet) "刷新 Markdown 预览" else "刷新网页预览") },
                                     leadingIcon = {
-                                        Icon(AppIcons.Action.Refresh.outlined, contentDescription = null, tint = BrandBlue)
+                                        Icon(AppIcons.Action.Refresh.outlined, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                     },
                                     onClick = {
                                         isMenuExpanded = false
@@ -691,7 +671,7 @@ fun CodeViewerModal(
                                             Icon(
                                                 imageVector = AppIcons.Editor.Desktop.select(isDesktopMode),
                                                 contentDescription = null,
-                                                tint = if (isDesktopMode) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant
+                                                tint = if (isDesktopMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         },
                                         onClick = {
@@ -710,7 +690,7 @@ fun CodeViewerModal(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Title & Meta Info Header
+            // Title & Meta Info Header（字号、行高与留白节奏与全屏编辑器严格对齐）
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -727,7 +707,8 @@ fun CodeViewerModal(
             ) {
                 Text(
                     text = snippet.title,
-                    fontSize = 20.sp,
+                    fontSize = 21.sp,
+                    lineHeight = 27.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     letterSpacing = (-0.3).sp,
@@ -737,14 +718,14 @@ fun CodeViewerModal(
                 )
 
                 if (onRename != null) {
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     IconButton(
                         onClick = {
                             haptics.tick()
                             onRename(snippet)
                         },
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(36.dp)
                             .bouncyPress(scaleDown = 0.85f)
                             .testTag("btn_rename_in_viewer")
                     ) {
@@ -760,18 +741,17 @@ fun CodeViewerModal(
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            // =======================================================================
-            // 步骤 4.4：代码片段元信息汇总栏 (Unified Metadata Bar)
-            // 集中展示修改日期、行数统计、字符量与经过单趟安全转换的文件体积 (Bytes)
-            // =======================================================================
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "$formattedDate · ${snippet.lineCount} 行 · ${snippet.characterCount} 字符 · ${formatFileSize(snippet.byteCount)}",
-                    fontSize = 11.5.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "$formattedDate · ${snippet.lineCount} 行 · ${snippet.characterCount} 字 · ${formatFileSize(snippet.byteCount)}",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 12.sp,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
                 )
             }
 

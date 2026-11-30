@@ -20,9 +20,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -130,8 +132,8 @@ fun CompactSnippetCard(
     var hasCopied by remember { mutableStateOf(false) }
     var isMenuOpen by remember { mutableStateOf(false) }
 
-    // 展开区域总宽度：3个 42dp 独立微晶悬浮胶囊 + 间距与留白 = 148dp（紧凑屏黄金微晶规格）
-    val revealWidthDp = 148.dp
+    // 展开区域总宽度：3个 44dp 净面悬浮胶囊 + 间距与留白 = 160dp
+    val revealWidthDp = 160.dp
     val revealWidthPx = with(density) { revealWidthDp.toPx() }
 
     // 动画横向位移驱动（负值代表向左滑出）
@@ -167,52 +169,7 @@ fun CompactSnippetCard(
         (it.red * 0.299f + it.green * 0.587f + it.blue * 0.114f) < 0.5f
     }
 
-    // 🌟 1. 45° 迎光微晶高光切边（复用着色器，120Hz 零重绘 GC 开销）
-    val specularBorderBrush = remember(isDark) {
-        if (isDark) {
-            Brush.linearGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.24f),
-                    Color.White.copy(alpha = 0.08f),
-                    Color(0x18FFFFFF),
-                    Color(0x06000000)
-                ),
-                start = androidx.compose.ui.geometry.Offset.Zero,
-                end = androidx.compose.ui.geometry.Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-            )
-        } else {
-            Brush.linearGradient(
-                colors = listOf(
-                    Color.White,
-                    Color(0xFFE2E8F0),
-                    Color(0xFFE2E8F0)
-                ),
-                start = androidx.compose.ui.geometry.Offset.Zero,
-                end = androidx.compose.ui.geometry.Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-            )
-        }
-    }
-
-    // 🌟 2. 极光纯净微晶雾面基底
-    val frostedSurfaceBrush = remember(isDark) {
-        if (isDark) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color(0xB8151D2A),
-                    Color(0x9E0E1422)
-                )
-            )
-        } else {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color(0xFAFFFFFF),
-                    Color(0xEEF8FAFF)
-                )
-            )
-        }
-    }
-
-    // 🌟 4. 高阶悬浮微晶胶囊专属色彩体系（完全对齐 Dashboard 数据概览与浮岛微晶基调）
+    // 侧滑净面悬浮胶囊语义色（清理遗留未使用的旧代渐变画刷，减轻重组分配）
     val starBg = if (isDark) Color(0xFF2E1C07) else Color(0xFFFEF3C7)
     val starBorder = if (isDark) Color(0xFF78350F) else Color(0xFFFDE68A)
     val starContent = if (isDark) Color(0xFFFBBF24) else Color(0xFFD97706)
@@ -221,14 +178,14 @@ fun CompactSnippetCard(
     val copyBorder = if (isDark) Color(0xFF064E3B) else Color(0xFFA7F3D0)
     val copyContent = if (isDark) Color(0xFF34D399) else Color(0xFF059669)
 
-    val moreBg = if (isDark) Color(0xFF0E1F36) else Color(0xFFEFF6FF)
-    val moreBorder = if (isDark) Color(0xFF1E3A8A) else Color(0xFFBFDBFE)
-    val moreContent = if (isDark) Color(0xFF60A5FA) else Color(0xFF2563EB)
+    val moreBg = if (isDark) Color(0xFF1F2229) else Color(0xFFF1F5F9)
+    val moreBorder = if (isDark) Color(0xFF334155) else Color(0xFFE2E8F0)
+    val moreContent = MaterialTheme.colorScheme.primary
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(CardShapeMedium)
     ) {
         // =========================================================================
         // 层级 1：底层 3 颗独立微晶柔光悬浮胶囊 (Floating Glass Capsules)
@@ -356,7 +313,7 @@ fun CompactSnippetCard(
                 }
                 .hyperNoteCardSurface(
                     isDark = isDark,
-                    shape = RoundedCornerShape(14.dp)
+                    shape = CardShapeMedium
                 )
                 .pointerInput(snippet.id) {
                     // 步骤 1：利用 detectHorizontalDragGestures 监听水平侧滑手势
@@ -560,9 +517,14 @@ fun CompactSnippetCard(
 
                             Text(
                                 text = "${lineCount}L · $byteSizeLabel",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f)
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 10.sp,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
@@ -611,8 +573,8 @@ private fun FloatingActionCapsule(
 ) {
     Surface(
         modifier = modifier
-            .width(40.dp)
-            .height(46.dp)
+            .widthIn(min = 44.dp)
+            .heightIn(min = 48.dp)
             .graphicsLayer {
                 val p = progress()
                 alpha = p
@@ -621,9 +583,9 @@ private fun FloatingActionCapsule(
             }
             .bouncyPress(scaleDown = 0.88f)
             .testTag(testTag),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(13.dp),
         color = backgroundColor,
-        border = androidx.compose.foundation.BorderStroke(0.8.dp, borderColor),
+        border = androidx.compose.foundation.BorderStroke(0.5.dp, borderColor.copy(alpha = 0.55f)),
         shadowElevation = 0.dp,
         onClick = {
             // 🌟 点击安全阻尼：仅在卡片真正侧滑展开（progress > 0.3f）后才响应点击，彻底阻断闭合状态下的误触穿透
@@ -635,7 +597,7 @@ private fun FloatingActionCapsule(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)
         ) {
             Icon(
                 imageVector = icon,
@@ -643,14 +605,15 @@ private fun FloatingActionCapsule(
                 tint = contentColor,
                 modifier = Modifier.size(17.dp)
             )
-            Spacer(modifier = Modifier.height(2.5.dp))
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = label,
                 color = contentColor,
-                fontSize = 9.5.sp,
+                fontSize = 10.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
-                letterSpacing = 0.2.sp
+                softWrap = false,
+                letterSpacing = 0.1.sp
             )
         }
     }

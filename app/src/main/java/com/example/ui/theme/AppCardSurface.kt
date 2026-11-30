@@ -24,13 +24,15 @@ import androidx.compose.ui.unit.dp
  */
 
 // =========================================================
-// 1. 全应用统一圆角分级 (Corner Radius Hierarchy)
+// 1. 全应用统一四级圆角分级 (4-Level Corner Radius Hierarchy)
 // =========================================================
-val CardRadiusLarge = 24.dp      // Level 1: 核心独立大卡片 (SnippetCard, FolderGalleryCard, SettingGroupCard, StorageOverviewHero)
-val CardRadiusMedium = 20.dp     // Level 2: 紧凑与折叠标头 (CompactSnippetCard, FolderAccordionHeader, TemplateShortcutsGrid)
-val CardRadiusSmall = 18.dp      // Level 3: 悬浮搜索与输入岛 (Search Island, Folder Nav Island)
-val CardRadiusPill = 999.dp      // Level 4: 物理药丸与微型徽标 (LanguageBadge, FilterChips, CountPill)
+val CardRadiusIsland = 28.dp     // Level 1: 四周闭合悬浮浮岛 (Bottom Sheets / Floating Islands)
+val CardRadiusLarge = 20.dp      // Level 2: 主体独立卡片与分组卡 (SnippetCard, SettingGroupCard, DangerGroupCard, EmptyCard)
+val CardRadiusMedium = 16.dp     // Level 3: 紧凑条目与内嵌控件 (CompactSnippetCard, QuickActionTile, SegmentedControl)
+val CardRadiusSmall = 16.dp      // Level 3: 搜索与输入内嵌容器 (Search / Input Containers)
+val CardRadiusPill = 999.dp      // Level 4: 物理药丸与微型徽标 (LanguageBadge, FilterChips, CountPill, AppToast)
 
+val CardShapeIsland = RoundedCornerShape(CardRadiusIsland)
 val CardShapeLarge = RoundedCornerShape(CardRadiusLarge)
 val CardShapeMedium = RoundedCornerShape(CardRadiusMedium)
 val CardShapeSmall = RoundedCornerShape(CardRadiusSmall)
@@ -53,9 +55,12 @@ val DarkSpotShadow = Color(0x40000000)
 val HyperNoteBgLight = Color(0xFFF7F6F2)
 val HyperNoteSurfaceLight = Color(0xFFFFFFFF)
 val HyperNoteSurfaceDark = Color(0xFF18181A)
+val HyperNoteBorderLight = Color(0x0D000000)
 val HyperNoteBorderDark = Color(0x14FFFFFF)
 val HyperNoteSearchBgLight = Color(0xFFEFEEE9)
 val HyperNoteSearchBgDark = Color(0xFF222225)
+val HyperNoteSubtleBgLight = Color(0xFFF3F2EE)
+val HyperNoteSubtleBgDark = Color(0xFF222225)
 
 /**
  * 🌟 Apple Pro Display XDR 级 45° 迎光纳米微晶高光切边画刷 (静态单例，120Hz 零 GC)
@@ -73,37 +78,40 @@ val DarkSpecularBorderBrush = Brush.linearGradient(
 )
 
 // =========================================================
-// 3. 全应用统一卡片材质修饰符 (Tactile Card Surface Modifier)
+// 3. 全应用统一卡片材质修饰符 (HyperNote Unified Card Surface)
 // =========================================================
 /**
- * 为任意组件一键挂载统一的触感卡片材质：
- * 自动处理白昼纯白微浮雕与暗夜黑晶纯黑关断，消除页面卡片风格不一致的隐患。
+ * 统一卡片材质（收束为 HyperOS 极简净面体系，保持既有调用点向后兼容）
  */
 fun Modifier.tactileCardSurface(
     isDark: Boolean,
     shape: Shape = CardShapeLarge,
-    elevation: Dp = 4.dp
+    elevation: Dp = 0.dp
 ): Modifier = this
-    .shadow(
-        elevation = if (isDark) 0.dp else elevation,
-        shape = shape,
-        clip = false,
-        ambientColor = SoftAmbientShadowWarm,
-        spotColor = SoftSpotShadowWarm
+    .then(
+        if (!isDark && elevation > 0.dp) {
+            Modifier.shadow(
+                elevation = elevation.coerceAtMost(3.dp),
+                shape = shape,
+                clip = false,
+                ambientColor = SoftAmbientShadowWarm,
+                spotColor = SoftSpotShadowWarm
+            )
+        } else {
+            Modifier
+        }
     )
     .clip(shape)
-    .background(
-        if (isDark) DarkSurfaceCard else Color.White
-    )
+    .background(if (isDark) HyperNoteSurfaceDark else HyperNoteSurfaceLight)
     .then(
         if (isDark) {
             Modifier.border(
                 width = 0.5.dp,
-                brush = DarkSpecularBorderBrush,
+                color = HyperNoteBorderDark,
                 shape = shape
             )
         } else {
-            Modifier // 白昼模式完全移除生硬的 1px 细线边框，纯靠漫反射软阴影立体分层
+            Modifier
         }
     )
 
@@ -111,13 +119,13 @@ fun Modifier.tactileCardSurface(
  * HyperOS 4 原生笔记风格极简净面卡片修饰符 (HyperNote Clean Surface)
  *
  * 设计要点：
- * 1. 浅色模式：纯白底板自然浮现于浅灰纸感背景（#F6F7F9）之上，零重阴影与繁复描边；
- * 2. 暗色模式：温润深炭（#16171A）配合极淡 0.5dp 微轮廓，无缝贴合 #000000 OLED 纯黑关断背景；
+ * 1. 浅色模式：纯白底板自然浮现于暖纸感背景（#F7F6F2）之上，零重阴影与繁复描边；
+ * 2. 暗色模式：温润深炭（#18181A）配合极淡 0.5dp 中性微轮廓，无缝贴合 #000000 OLED 纯黑关断背景；
  * 3. 120Hz 零 GC 分配：所有色值静态常量常驻，列表滑动阶段不产生任何临时 Brush/Color 对象。
  */
 fun Modifier.hyperNoteCardSurface(
     isDark: Boolean,
-    shape: Shape = CardShapeMedium
+    shape: Shape = CardShapeLarge
 ): Modifier = this
     .clip(shape)
     .background(if (isDark) HyperNoteSurfaceDark else HyperNoteSurfaceLight)
@@ -125,6 +133,28 @@ fun Modifier.hyperNoteCardSurface(
         if (isDark) {
             Modifier.border(
                 width = 0.5.dp,
+                color = HyperNoteBorderDark,
+                shape = shape
+            )
+        } else {
+            Modifier
+        }
+    )
+
+/**
+ * 全应用统一悬浮浮岛表面修饰符 (Floating Detached Island Surface)
+ * 专用于 28dp 四周闭合悬浮弹窗与底抽屉，杜绝冷蓝渐变与重阴影
+ */
+fun Modifier.floatingIslandSurface(
+    isDark: Boolean,
+    shape: Shape = CardShapeIsland
+): Modifier = this
+    .clip(shape)
+    .background(if (isDark) HyperNoteSurfaceDark else HyperNoteSurfaceLight)
+    .then(
+        if (isDark) {
+            Modifier.border(
+                width = 0.6.dp,
                 color = HyperNoteBorderDark,
                 shape = shape
             )

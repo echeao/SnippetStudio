@@ -16,11 +16,11 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.example.ui.components.icon.AppIcons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,29 +31,23 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.BrandAmber
+import com.example.ui.theme.BrandRose
+import com.example.ui.theme.CardShapePill
+import com.example.ui.theme.HyperNoteBorderDark
 import kotlinx.coroutines.delay
 
 /**
- * 现代顶部灵动岛微晶提示条气泡 (AppToast)
+ * HyperOS 极简净面顶部灵动提示胶囊 (AppToast)
  *
- * 【架构设计与现代 Android 教学定位】
- * 彻底替换原生底部老旧的系统 Toast，带来类似 iOS 灵动岛通知的气泡体验：
- * 1. **屏幕挖孔与状态栏智能避让 (Cutout & StatusBar Safe Insets)**：
- *    - 针对小米17 居中微孔前摄，动态联合计算 [WindowInsets.statusBars] 与 [WindowInsets.displayCutout]，
- *      确保通知胶囊恰好悬浮在摄像头开孔下方黄金视线区，绝不发生物理重叠遮挡；
- * 2. **物理弹簧进退场阻尼动效**：
- *    - 进场：`slideInVertically` + `scaleIn` (0.92f -> 1.0f)，伴随轻微微晶物理回弹；
- *    - 退场：`slideOutVertically` + 临界阻尼平滑向顶部收回隐入；
- * 3. **自动倒计时与单向状态驱动**：
- *    - 通过 `LaunchedEffect(message)` 开启 2400ms 自动销毁倒计时，触发 [onDismiss] 回调清空全局状态。
- *
- * @param message 待展示的提示文本（为 null 时气泡收起）
- * @param onDismiss 气泡展示完毕关闭回调
- * @param modifier 外部布局修饰符
+ * 自动适配白昼暖纸纯白胶囊与暗夜深炭微轮廓胶囊，并根据文案语义动态匹配
+ * 错误 (BrandRose) / 警告 (BrandAmber) / 常规成功 (Theme Primary) 状态色。
  */
 @Composable
 fun AppToast(
@@ -72,6 +66,7 @@ fun AppToast(
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val cutoutTop = WindowInsets.displayCutout.asPaddingValues().calculateTopPadding()
     val safeTop = max(max(statusBarTop, cutoutTop), 44.dp)
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
 
     Box(
         modifier = modifier
@@ -81,51 +76,60 @@ fun AppToast(
     ) {
         AnimatedVisibility(
             visible = message != null,
-            // 遵循 Apple Design 空间对称性与灵动岛胶囊物理动效：进场带受控惯性微弹，退场平滑原路收回
             enter = fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) +
-                slideInVertically(spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow)) { -it } +
+                slideInVertically(spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)) { -it } +
                 androidx.compose.animation.scaleIn(
-                    initialScale = 0.92f,
-                    animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow)
+                    initialScale = 0.94f,
+                    animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
                 ),
             exit = fadeOut(animationSpec = androidx.compose.animation.core.tween(180)) +
                 slideOutVertically(spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow)) { -it } +
                 androidx.compose.animation.scaleOut(
-                    targetScale = 0.92f,
+                    targetScale = 0.94f,
                     animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow)
                 )
         ) {
             if (message != null) {
+                val isError = message.contains("失败") || message.contains("问题") || message.contains("错误") || message.contains("异常")
+                val isWarning = !isError && (message.contains("冲突") || message.contains("警告") || message.contains("未配置") || message.contains("未能"))
+                val statusAccent = when {
+                    isError -> BrandRose
+                    isWarning -> BrandAmber
+                    else -> MaterialTheme.colorScheme.primary
+                }
+                val containerBg = if (isDark) Color(0xF51E1E21) else Color(0xFCFFFFFF)
+                val borderStroke = BorderStroke(
+                    width = 0.6.dp,
+                    color = if (isDark) HyperNoteBorderDark else Color(0x141C1917)
+                )
+
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = Color(0xF40A0F1A),
-                    shadowElevation = 12.dp,
-                    border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.35f))
+                    shape = CardShapePill,
+                    color = containerBg,
+                    shadowElevation = if (isDark) 4.dp else 6.dp,
+                    border = borderStroke
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                        modifier = Modifier
+                            .heightIn(min = 38.dp)
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // 灵动呼吸小圆标
                         Surface(
                             shape = CircleShape,
-                            color = Color(0xFF38BDF8).copy(alpha = 0.2f),
+                            color = statusAccent.copy(alpha = 0.14f),
                             modifier = Modifier.size(20.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = if (message.contains("失败") || message.contains("问题")) {
+                                    imageVector = if (isError || isWarning) {
                                         AppIcons.Cloud.Error.outlined
                                     } else {
                                         AppIcons.Cloud.CheckCircle.outlined
                                     },
                                     contentDescription = null,
-                                    tint = if (message.contains("失败") || message.contains("问题")) {
-                                        Color(0xFFF87171)
-                                    } else {
-                                        Color(0xFF38BDF8)
-                                    },
+                                    tint = statusAccent,
                                     modifier = Modifier.size(13.dp)
                                 )
                             }
@@ -133,9 +137,11 @@ fun AppToast(
 
                         Text(
                             text = message,
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onSurface,
                             fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

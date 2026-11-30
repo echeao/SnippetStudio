@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -237,7 +239,6 @@ fun SnippetCard(
     val langColor = remember(snippet.category) { getLanguageColor(snippet.category) }
     val haptics = rememberAppHaptics()
     val cardInteractionSource = remember { MutableInteractionSource() }
-    val cardShape = remember { RoundedCornerShape(20.dp) }
     val contentPaddingDp = if (isMasonryStyle) 14.dp else 17.dp
 
     // 🌟 HyperOS 4 笔记风格极简净面卡片：去光晕、去嵌套黑框、去重复图标与悬浮栏
@@ -246,7 +247,7 @@ fun SnippetCard(
             .fillMaxWidth()
             .hyperNoteCardSurface(
                 isDark = isDark,
-                shape = cardShape
+                shape = CardShapeLarge
             )
             .combinedClickable(
                 interactionSource = cardInteractionSource,
@@ -291,7 +292,7 @@ fun SnippetCard(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        modifier = Modifier.padding(start = 6.dp)
+                        modifier = Modifier.padding(start = 4.dp)
                     ) {
                         if (snippet.isStarred) {
                             Icon(
@@ -308,14 +309,15 @@ fun SnippetCard(
                                     isMenuOpen = true
                                 },
                                 modifier = Modifier
-                                    .size(24.dp)
+                                    .size(36.dp)
+                                    .offset(x = 6.dp, y = (-6).dp)
                                     .testTag("card_more_${snippet.id}")
                             ) {
                                 Icon(
                                     imageVector = AppIcons.Action.More.outlined,
                                     contentDescription = "更多操作",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f),
-                                    modifier = Modifier.size(16.dp)
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.52f),
+                                    modifier = Modifier.size(17.dp)
                                 )
                             }
 
@@ -607,13 +609,12 @@ fun UnifiedLanguageStatusCapsule(
 
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = langColor.copy(alpha = 0.10f),
-        border = androidx.compose.foundation.BorderStroke(0.8.dp, langColor.copy(alpha = 0.25f)),
-        modifier = modifier.height(28.dp)
+        color = langColor.copy(alpha = 0.11f),
+        modifier = modifier.heightIn(min = 30.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxHeight()
+            modifier = Modifier.heightIn(min = 30.dp)
         ) {
             // 1. 左半段：语言类别文本
             Text(
@@ -621,10 +622,11 @@ fun UnifiedLanguageStatusCapsule(
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = langColor,
-                modifier = Modifier.padding(horizontal = 8.dp)
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
             )
 
-            // 2. 中段：微晶细分割线
+            // 2. 中段：柔和细分割线
             Box(
                 modifier = Modifier
                     .width(0.8.dp)
@@ -635,7 +637,7 @@ fun UnifiedLanguageStatusCapsule(
             // 3. 右半段：存储与 Git 状态微图标（可点击下钻）
             Box(
                 modifier = Modifier
-                    .fillMaxHeight()
+                    .heightIn(min = 30.dp)
                     .clickable {
                         if (onStatusClick != null) {
                             haptics.tick()
@@ -645,7 +647,7 @@ fun UnifiedLanguageStatusCapsule(
                             Toast.makeText(context, tooltipText, Toast.LENGTH_SHORT).show()
                         }
                     }
-                    .padding(horizontal = 7.dp),
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
                 contentAlignment = Alignment.Center
             ) {
                 StorageStatusMicroIcons(snippet = snippet)

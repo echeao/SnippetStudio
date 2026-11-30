@@ -106,6 +106,13 @@ import com.example.ui.theme.BrandCyan
 import com.example.ui.theme.BrandEmerald
 import com.example.ui.theme.BrandPurple
 import com.example.ui.theme.BrandRose
+import com.example.ui.theme.CardShapeIsland
+import com.example.ui.theme.HyperNoteBorderDark
+import com.example.ui.theme.HyperNoteBorderLight
+import com.example.ui.theme.HyperNoteSubtleBgDark
+import com.example.ui.theme.HyperNoteSubtleBgLight
+import com.example.ui.theme.HyperNoteSurfaceDark
+import com.example.ui.theme.HyperNoteSurfaceLight
 
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.core.content.FileProvider
@@ -214,6 +221,7 @@ fun SettingsTab(
     val haptics = rememberAppHaptics()
 
     var showClearDialog by remember { mutableStateOf(false) }
+    var isHapticLabExpanded by remember { mutableStateOf(false) }
     // 底部半屏弹窗统一互斥状态机（保证同一时刻至多只有一个面板处于激活状态，杜绝多弹窗并发冲突）
     var activeSheet by remember { mutableStateOf(SettingsActiveSheet.NONE) }
     val themeHubSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -256,6 +264,8 @@ fun SettingsTab(
     if (showClearDialog) {
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = if (isDarkTheme) HyperNoteSurfaceDark else HyperNoteSurfaceLight,
             title = { Text("确定清空所有数据？", fontWeight = FontWeight.Bold) },
             text = { Text("此操作将删除所有本地代码片段及同步日志记录，且无法撤销。请确保已备份重要数据。") },
             confirmButton = {
@@ -292,12 +302,12 @@ fun SettingsTab(
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 顶部二级子页极简返回栏
+        // 顶部二级子页极简返回栏（与 GitSyncTab 严格对齐：44dp 热区 + 22sp Bold 标题）
         item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 2.dp, vertical = 4.dp),
+                    .padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (onNavigateBack != null) {
@@ -307,7 +317,7 @@ fun SettingsTab(
                             onNavigateBack()
                         },
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(44.dp)
                             .bouncyPress(scaleDown = 0.88f)
                             .testTag("btn_settings_back")
                     ) {
@@ -318,11 +328,11 @@ fun SettingsTab(
                             modifier = Modifier.size(20.dp)
                         )
                     }
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(2.dp))
                 }
                 Text(
                     text = "设置",
-                    fontSize = 24.sp,
+                    fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     letterSpacing = (-0.5).sp
@@ -514,80 +524,107 @@ fun SettingsTab(
                     modifier = Modifier.testTag("switch_haptic_feedback")
                 )
 
-                // 展开触觉原语试音舱（CyberEngine 体验台）
+                // 按需折叠触觉原语试音舱（默认收起以降低日常设置页视觉噪音，点击轻展开体验）
                 AnimatedVisibility(
                     visible = uiState.isHapticFeedbackEnabled,
                     enter = expandVertically() + fadeIn(),
                     exit = shrinkVertically() + fadeOut()
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 10.dp)
-                    ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         SettingDivider()
 
-                        Column(
-                            // =======================================================================
-                            // 步骤 2.1：CyberEngine 触觉试音舱 (Haptic Primitive Lab)
-                            // 提供 4 大核心硬件振动原语实测按键，用于向用户与开发者直观展示 Xiaomi 17 线性马达调校
-                            // 涵盖：微小刻度 (tick)、按键吸合 (confirm)、惯性升起 (quickRise) 与流体阻尼 (spin)
-                            // =======================================================================
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 65.dp, end = 16.dp, top = 10.dp, bottom = 4.dp)
+                                .bouncyClickable(
+                                    scaleDown = 0.985f,
+                                    hapticStyle = HapticStyle.TICK,
+                                    onClick = { isHapticLabExpanded = !isHapticLabExpanded }
+                                )
+                                .padding(start = 65.dp, end = 16.dp, top = 11.dp, bottom = 11.dp)
+                                .testTag("btn_toggle_haptic_lab"),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = "CyberEngine 触觉试音舱",
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = BrandPurple.copy(alpha = 0.9f)
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "轻按体验高精度 X 轴线性马达物理原语",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
-                                val hapticDemos = listOf(
-                                    Triple("刻度", HapticStyle.TICK) { haptics.tick() },
-                                    Triple("吸合", HapticStyle.CONFIRM) { haptics.confirm() },
-                                    Triple("升起", HapticStyle.QUICK_RISE) { haptics.quickRise() },
-                                    Triple("阻尼", HapticStyle.SPIN) { haptics.spin() }
+                                Text(
+                                    text = if (isHapticLabExpanded) "收起" else "体验原语",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
+                                Icon(
+                                    imageVector = if (isHapticLabExpanded) AppIcons.Action.ArrowUp else AppIcons.Action.ArrowDown,
+                                    contentDescription = if (isHapticLabExpanded) "收起试音舱" else "展开试音舱",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        }
 
-                                hapticDemos.forEach { (label, style, action) ->
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                        border = androidx.compose.foundation.BorderStroke(
-                                            0.8.dp,
-                                            BrandPurple.copy(alpha = 0.2f)
-                                        ),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .bouncyClickable(
-                                                scaleDown = 0.92f,
-                                                hapticStyle = HapticStyle.NONE,
-                                                onClick = action
-                                            )
-                                    ) {
-                                        Box(
-                                            modifier = Modifier.padding(vertical = 7.dp),
-                                            contentAlignment = Alignment.Center
+                        AnimatedVisibility(
+                            visible = isHapticLabExpanded,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut()
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 65.dp, end = 16.dp, bottom = 12.dp)
+                            ) {
+                                Text(
+                                    text = "轻按体验高精度 X 轴线性马达物理原语",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    val hapticDemos = listOf(
+                                        Triple("刻度", HapticStyle.TICK) { haptics.tick() },
+                                        Triple("吸合", HapticStyle.CONFIRM) { haptics.confirm() },
+                                        Triple("升起", HapticStyle.QUICK_RISE) { haptics.quickRise() },
+                                        Triple("阻尼", HapticStyle.SPIN) { haptics.spin() }
+                                    )
+                                    val demoBg = if (isDarkTheme) HyperNoteSubtleBgDark else HyperNoteSubtleBgLight
+
+                                    hapticDemos.forEach { (label, _, action) ->
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = demoBg,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 36.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .bouncyClickable(
+                                                    scaleDown = 0.92f,
+                                                    hapticStyle = HapticStyle.NONE,
+                                                    onClick = action
+                                                )
                                         ) {
-                                            Text(
-                                                text = label,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
+                                            Box(
+                                                modifier = Modifier.padding(vertical = 8.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = label,
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -2802,44 +2839,53 @@ private fun SettingsFloatingIslandSheet(
 ) {
     val configuration = LocalConfiguration.current
     val screenHeight = configuration.screenHeightDp.dp
-
-    // 提取系统导航手势小白条物理安全边距
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val islandBg = if (isDarkTheme) HyperNoteSurfaceDark else HyperNoteSurfaceLight
+    val islandBorder = if (isDarkTheme) HyperNoteBorderDark else HyperNoteBorderLight
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp,
-        // 顶部优雅大圆角，沉底自然通宽
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = {
-            // 定制精致微晶胶囊把手：居中 38dp 宽，4.5dp 纤薄厚度
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp, bottom = 6.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 38.dp, height = 4.5.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-                )
-            }
-        },
-        // 暗夜模式加深蒙层至 65%，突出聚焦主体抽屉
+        containerColor = Color.Transparent,
+        tonalElevation = 0.dp,
+        dragHandle = null,
         scrimColor = if (isDarkTheme) Color.Black.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.35f)
     ) {
-        Column(
-            modifier = modifier
+        Box(
+            modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = screenHeight * 0.78f) // 🌟 严防挖孔穿透，预留顶部充足视野
-                .padding(horizontal = 20.dp)
-                .padding(bottom = navBarBottom + 20.dp), // 留出系统手势条的舒适避让内边距
-            content = content
-        )
+                .padding(horizontal = 16.dp)
+                .padding(bottom = navBarBottom + 14.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                shape = CardShapeIsland,
+                color = islandBg,
+                shadowElevation = if (isDarkTheme) 0.dp else 10.dp,
+                border = androidx.compose.foundation.BorderStroke(0.6.dp, islandBorder),
+                modifier = modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 420.dp)
+                    .heightIn(max = screenHeight * 0.78f)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 14.dp)
+                ) {
+                    // 统一 36dp × 4dp 居中顶把手
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .padding(bottom = 12.dp)
+                            .size(width = 36.dp, height = 4.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.22f))
+                    )
+                    content()
+                }
+            }
+        }
     }
 }
 
