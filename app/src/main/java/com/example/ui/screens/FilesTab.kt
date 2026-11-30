@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
@@ -227,7 +228,8 @@ fun FilesTab(
     onExpandAllFolders: (List<String>) -> Unit = {},
     onCollapseAllFolders: () -> Unit = {},
     modifier: Modifier = Modifier,
-    listState: LazyListState = rememberLazyListState()
+    listState: LazyListState = rememberLazyListState(),
+    masonryState: LazyStaggeredGridState = rememberLazyStaggeredGridState()
 ) {
     val haptics = rememberAppHaptics()
     var isDisplayOptionsMenuOpen by remember { mutableStateOf(false) }
@@ -398,10 +400,13 @@ fun FilesTab(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 10.dp)
+                .padding(top = 16.dp, bottom = 10.dp)
         ) {
+            // 右侧 3 枚 38dp 按钮内部各含 8.5dp 留白，顶部行右边距收敛为 9.5dp 以保证最右图标视觉右缘与下方 18dp 搜索条齐平
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 18.dp, end = 9.5.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -538,12 +543,13 @@ fun FilesTab(
                 shadowElevation = 0.dp,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 18.dp)
                     .heightIn(min = 44.dp)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 14.dp, end = 8.dp, top = 9.dp, bottom = 9.dp),
+                        .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -595,7 +601,7 @@ fun FilesTab(
                                 onSearchChange("")
                             },
                             modifier = Modifier
-                                .size(28.dp)
+                                .size(36.dp)
                                 .testTag("btn_clear_search")
                         ) {
                             Icon(
@@ -607,7 +613,7 @@ fun FilesTab(
                         }
                     }
 
-                    // 内嵌筛选漏斗开关
+                    // 内嵌筛选漏斗开关（热区扩至 36dp，激活小圆点跟随主题主色）
                     Box {
                         IconButton(
                             onClick = {
@@ -615,7 +621,7 @@ fun FilesTab(
                                 isFilterExpanded = !isFilterExpanded
                             },
                             modifier = Modifier
-                                .size(28.dp)
+                                .size(36.dp)
                                 .testTag("btn_toggle_filter")
                         ) {
                             Icon(
@@ -630,9 +636,9 @@ fun FilesTab(
                                 modifier = Modifier
                                     .size(6.dp)
                                     .align(Alignment.TopEnd)
-                                    .offset(x = (-3).dp, y = 3.dp)
+                                    .offset(x = (-6).dp, y = 6.dp)
                                     .clip(CircleShape)
-                                    .background(BrandEmerald)
+                                    .background(MaterialTheme.colorScheme.primary)
                             )
                         }
                     }
@@ -649,7 +655,8 @@ fun FilesTab(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 18.dp),
                     horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     filterOptions.forEach { (tagKey, tagLabel) ->
@@ -787,11 +794,11 @@ fun FilesTab(
         } else if (uiState.isMasonryView && !uiState.isCompactView && uiState.filteredSnippets.isNotEmpty() && !uiState.isLoading) {
             // =======================================================================
             // 分支 B1：HyperOS 笔记双列瀑布流网格 (2-Column Staggered Grid)
+            // 使用父层提升的 masonryState，保障切页保持滚动位置并驱动顶部 Scrim 羽化
             // =======================================================================
-            val staggeredGridState = rememberLazyStaggeredGridState()
             LazyVerticalStaggeredGrid(
                 columns = StaggeredGridCells.Fixed(2),
-                state = staggeredGridState,
+                state = masonryState,
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("screen_files_masonry"),
@@ -870,6 +877,31 @@ fun FilesTab(
                                 isDark = isDarkTheme,
                                 modifier = Modifier.animateItem()
                             )
+                        }
+                    } else if (uiState.isMasonryView) {
+                        // 双列瀑布流专属加载骨架，与实际渲染双列形态保持完全一致
+                        items(
+                            count = 3,
+                            key = { index -> "skeleton_masonry_row_$index" },
+                            contentType = { "skeleton_masonry_row" }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .animateItem(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                SnippetCardSkeleton(
+                                    isDark = isDarkTheme,
+                                    isMasonryStyle = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                SnippetCardSkeleton(
+                                    isDark = isDarkTheme,
+                                    isMasonryStyle = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
                     } else {
                         items(
@@ -1501,7 +1533,10 @@ private fun DisplayModeOptionCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f, fill = false)
+            ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
@@ -1519,6 +1554,7 @@ private fun DisplayModeOptionCard(
                 )
             }
             if (selected) {
+                Spacer(modifier = Modifier.width(4.dp))
                 Icon(
                     imageVector = AppIcons.Action.Check,
                     contentDescription = "已选择",

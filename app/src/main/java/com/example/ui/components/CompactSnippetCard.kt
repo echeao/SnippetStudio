@@ -60,9 +60,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.CardShapeMedium
 import com.example.ui.theme.hyperNoteCardSurface
-import com.example.ui.theme.tactileCardSurface
-import com.example.ui.theme.PorcelainCodeGutter
-import com.example.ui.theme.DarkCodeGutter
 import com.example.data.model.SnippetEntity
 import com.example.ui.theme.BrandAmber
 import com.example.ui.theme.BrandBlue
@@ -167,50 +164,8 @@ fun CompactSnippetCard(
         (it.red * 0.299f + it.green * 0.587f + it.blue * 0.114f) < 0.5f
     }
 
-    // 🌟 1. 45° 迎光微晶高光切边（复用着色器，120Hz 零重绘 GC 开销）
-    val specularBorderBrush = remember(isDark) {
-        if (isDark) {
-            Brush.linearGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.24f),
-                    Color.White.copy(alpha = 0.08f),
-                    Color(0x18FFFFFF),
-                    Color(0x06000000)
-                ),
-                start = androidx.compose.ui.geometry.Offset.Zero,
-                end = androidx.compose.ui.geometry.Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-            )
-        } else {
-            Brush.linearGradient(
-                colors = listOf(
-                    Color.White,
-                    Color(0xFFE2E8F0),
-                    Color(0xFFE2E8F0)
-                ),
-                start = androidx.compose.ui.geometry.Offset.Zero,
-                end = androidx.compose.ui.geometry.Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-            )
-        }
-    }
-
-    // 🌟 2. 极光纯净微晶雾面基底
-    val frostedSurfaceBrush = remember(isDark) {
-        if (isDark) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color(0xB8151D2A),
-                    Color(0x9E0E1422)
-                )
-            )
-        } else {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color(0xFAFFFFFF),
-                    Color(0xEEF8FAFF)
-                )
-            )
-        }
-    }
+    // 统一外层与前景卡片圆角为 16dp，消除侧滑露底时内外弧度不同心的问题
+    val cardCornerShape = remember { RoundedCornerShape(16.dp) }
 
     // 🌟 4. 高阶悬浮微晶胶囊专属色彩体系（完全对齐 Dashboard 数据概览与浮岛微晶基调）
     val starBg = if (isDark) Color(0xFF2E1C07) else Color(0xFFFEF3C7)
@@ -228,7 +183,7 @@ fun CompactSnippetCard(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(cardCornerShape)
     ) {
         // =========================================================================
         // 层级 1：底层 3 颗独立微晶柔光悬浮胶囊 (Floating Glass Capsules)
@@ -356,7 +311,7 @@ fun CompactSnippetCard(
                 }
                 .hyperNoteCardSurface(
                     isDark = isDark,
-                    shape = RoundedCornerShape(14.dp)
+                    shape = cardCornerShape
                 )
                 .pointerInput(snippet.id) {
                     // 步骤 1：利用 detectHorizontalDragGestures 监听水平侧滑手势

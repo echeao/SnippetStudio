@@ -41,6 +41,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -203,6 +204,7 @@ fun MainAppScreen(
         // 既用于保全切页时的滚动位置，又为顶部状态栏提供精准毫秒级的无误差滚动进度监听
         val dashboardListState = rememberLazyListState()
         val filesListState = rememberLazyListState()
+        val filesMasonryState = rememberLazyStaggeredGridState()
         val gitSyncListState = rememberLazyListState()
         val settingsListState = rememberLazyListState()
 
@@ -213,14 +215,24 @@ fun MainAppScreen(
             else -> filesListState
         }
 
-        // 🌟 顶部状态栏自适应流光微晕驱动器 (静止在顶部时 100% 纯净通透透明，随列表向上滚动平滑浮现)
-        val topScrimProgress by remember(currentListState) {
+        val isMasonryActive = uiState.activeTab == 1 &&
+            uiState.folderLayoutMode != com.example.data.model.FolderLayoutMode.CLASSIC_TREE &&
+            uiState.isMasonryView &&
+            !uiState.isCompactView
+
+        // 🌟 顶部状态栏自适应流光微晕驱动器 (静止在顶部时 100% 纯净通透透明，随列表或双列瀑布流向上滚动平滑浮现)
+        val topScrimProgress by remember(currentListState, filesMasonryState, isMasonryActive) {
             derivedStateOf {
-                if (currentListState.firstVisibleItemIndex > 0) {
+                val (firstIndex, firstOffset) = if (isMasonryActive) {
+                    filesMasonryState.firstVisibleItemIndex to filesMasonryState.firstVisibleItemScrollOffset
+                } else {
+                    currentListState.firstVisibleItemIndex to currentListState.firstVisibleItemScrollOffset
+                }
+                if (firstIndex > 0) {
                     1f
                 } else {
                     // 当首项处于视口顶端时，随手指向上拉动 0~36dp 线性过渡至 1f
-                    (currentListState.firstVisibleItemScrollOffset / 100f).coerceIn(0f, 1f)
+                    (firstOffset / 100f).coerceIn(0f, 1f)
                 }
             }
         }
@@ -351,6 +363,7 @@ fun MainAppScreen(
                         uiState = uiState,
                         isDarkTheme = isDarkTheme,
                         listState = filesListState,
+                        masonryState = filesMasonryState,
                         onToggleThemeMode = {
                             haptics.confirm()
                             viewModel.toggleAppThemeMode(isDarkTheme)
@@ -695,7 +708,7 @@ fun MainAppScreen(
                 Icon(
                     imageVector = AppIcons.Nav.Create,
                     contentDescription = "新建代码或笔记（长按打开模板与剪贴板菜单）",
-                    tint = Color.White,
+                    tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -777,6 +790,9 @@ fun MainAppScreen(
                 },
                 onToast = { msg ->
                     viewModel.showToast(msg)
+                },
+                onUpdateCodeTheme = { theme ->
+                    viewModel.updateTheme(theme)
                 },
                 onSave = { id, title, category, content, isStarred, tags ->
                     viewModel.saveSnippet(
@@ -1047,7 +1063,8 @@ private fun QuickCreateMenuIsland(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val islandSurface = if (isDark) HyperNoteSurfaceDark else HyperNoteSurfaceLight
-    val itemBg = if (isDark) Color(0xFF202227) else Color(0xFFF3F4F7)
+    // 与视图选项浮岛、目录选择浮岛统一采用暖沙灰/中性炭黑子容器底色
+    val itemBg = if (isDark) Color(0xFF222225) else Color(0xFFF3F2EE)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,

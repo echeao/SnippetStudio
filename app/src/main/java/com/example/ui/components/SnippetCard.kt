@@ -291,7 +291,7 @@ fun SnippetCard(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        modifier = Modifier.padding(start = 6.dp)
+                        modifier = Modifier.padding(start = 4.dp)
                     ) {
                         if (snippet.isStarred) {
                             Icon(
@@ -302,13 +302,15 @@ fun SnippetCard(
                             )
                         }
                         Box {
+                            // 视觉保持 16dp 克制细线，同时将单手点击热区扩至 34dp 并向右侧内边距微收敛，避免误触打开编辑页
                             IconButton(
                                 onClick = {
                                     haptics.tick()
                                     isMenuOpen = true
                                 },
                                 modifier = Modifier
-                                    .size(24.dp)
+                                    .size(34.dp)
+                                    .padding(0.dp)
                                     .testTag("card_more_${snippet.id}")
                             ) {
                                 Icon(

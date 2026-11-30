@@ -25,9 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.CardShapeLarge
-import com.example.ui.theme.CardShapeMedium
-import com.example.ui.theme.tactileCardSurface
+import com.example.ui.theme.hyperNoteCardSurface
 import com.example.ui.theme.ShimmerState
 import com.example.ui.theme.rememberShimmerState
 
@@ -85,115 +83,113 @@ fun Modifier.shimmerPlaceholder(
 }
 
 /**
- * 标准大尺寸代码片段卡片的骨架屏占位（SnippetCardSkeleton）
- * 模拟完整卡片的 Header、CodePreview 与 Footer 标签结构
+ * 标准与瀑布流笔记/代码卡片的骨架屏占位（SnippetCardSkeleton）
+ * 严格对齐新版 HyperOS 4 去框化净面 [SnippetCard] 结构：标题行 + 轻摘要文本行 + 单行弱化元信息底行，
+ * 避免加载完成切换实体卡片时发生排版高度与视觉跳变。
  *
  * @param isDark 是否使用深色主题调色
+ * @param isMasonryStyle 是否处于双列瀑布流紧凑形态
  * @param modifier 外部布局修饰符
  */
 @Composable
 fun SnippetCardSkeleton(
     isDark: Boolean,
+    isMasonryStyle: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     // 步骤一：在卡片作用域内生成单例微光状态，子元素全量复用
     val shimmer = rememberShimmerState(isDark = isDark)
+    val cardShape = RoundedCornerShape(20.dp)
+    val horizontalPad = if (isMasonryStyle) 14.dp else 17.dp
+    val verticalPad = if (isMasonryStyle) 12.dp else 14.dp
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            // 步骤二：应用拟物微凸质感与边缘微弱描边
-            .tactileCardSurface(
+            .hyperNoteCardSurface(
                 isDark = isDark,
-                shape = CardShapeLarge,
-                elevation = 4.dp
+                shape = cardShape
             ),
-        color = Color.Transparent
+        color = Color.Transparent,
+        shadowElevation = 0.dp
     ) {
         Column(
-            modifier = Modifier.padding(14.dp)
+            modifier = Modifier.padding(horizontal = horizontalPad, vertical = verticalPad)
         ) {
-            // 步骤三：头部元数据区（左侧语言图标+标题/时间，右侧操作按钮）
+            // 步骤二：极简标题行骨架（左侧标题条 62% + 右侧更多微点）
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // 左侧语言图标与文字占位
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    // 语言图标占位方块 (36dp)
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .shimmerPlaceholder(shimmer = shimmer, shape = RoundedCornerShape(10.dp))
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        // 主标题文本骨架 (130dp * 16dp)
-                        Box(
-                            modifier = Modifier
-                                .width(130.dp)
-                                .height(16.dp)
-                                .shimmerPlaceholder(shimmer = shimmer, shape = RoundedCornerShape(4.dp))
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        // 次级时间戳文本骨架 (80dp * 10dp)
-                        Box(
-                            modifier = Modifier
-                                .width(80.dp)
-                                .height(10.dp)
-                                .shimmerPlaceholder(shimmer = shimmer, shape = RoundedCornerShape(4.dp))
-                        )
-                    }
-                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.62f)
+                        .height(if (isMasonryStyle) 15.dp else 16.dp)
+                        .shimmerPlaceholder(shimmer = shimmer, shape = RoundedCornerShape(5.dp))
+                )
+                Box(
+                    modifier = Modifier
+                        .size(16.dp)
+                        .shimmerPlaceholder(shimmer = shimmer, shape = CircleShape)
+                )
+            }
 
-                // 右侧收藏与更多操作圆形图标占位 (24dp)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(24.dp)
-                            .shimmerPlaceholder(shimmer = shimmer, shape = CircleShape)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(24.dp)
-                            .shimmerPlaceholder(shimmer = shimmer, shape = CircleShape)
-                    )
-                }
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // 步骤三：去框化轻摘要行骨架（不带旧版嵌套代码黑框）
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.94f)
+                    .height(12.dp)
+                    .shimmerPlaceholder(shimmer = shimmer, shape = RoundedCornerShape(4.dp))
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.78f)
+                    .height(12.dp)
+                    .shimmerPlaceholder(shimmer = shimmer, shape = RoundedCornerShape(4.dp))
+            )
+            if (isMasonryStyle) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.54f)
+                        .height(12.dp)
+                        .shimmerPlaceholder(shimmer = shimmer, shape = RoundedCornerShape(4.dp))
+                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 步骤四：中间核心代码预览区占位矩形 (84dp 高度)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(84.dp)
-                    .shimmerPlaceholder(shimmer = shimmer, shape = RoundedCornerShape(12.dp))
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // 步骤五：底部标签与分类信息条占位
+            // 步骤四：底部单行弱化元信息条（语言微点 + 时间与分类 + 右侧微同步态）
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // 语言标签胶囊占位 (64dp * 18dp)
-                Box(
-                    modifier = Modifier
-                        .width(64.dp)
-                        .height(18.dp)
-                        .shimmerPlaceholder(shimmer = shimmer, shape = RoundedCornerShape(6.dp))
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .shimmerPlaceholder(shimmer = shimmer, shape = CircleShape)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(if (isMasonryStyle) 76.dp else 108.dp)
+                            .height(11.dp)
+                            .shimmerPlaceholder(shimmer = shimmer, shape = RoundedCornerShape(4.dp))
+                    )
+                }
 
-                // 字符统计或同步状态占位 (72dp * 14dp)
                 Box(
                     modifier = Modifier
-                        .width(72.dp)
-                        .height(14.dp)
-                        .shimmerPlaceholder(shimmer = shimmer, shape = RoundedCornerShape(4.dp))
+                        .size(12.dp)
+                        .shimmerPlaceholder(shimmer = shimmer, shape = CircleShape)
                 )
             }
         }
@@ -202,7 +198,7 @@ fun SnippetCardSkeleton(
 
 /**
  * 紧凑型列表代码片段卡片的骨架屏占位（CompactSnippetCardSkeleton）
- * 专为小屏密集瀑布流或文件夹树形展开设计，优化纵向空间利用率
+ * 严格对齐新版 16dp 圆角净面 [CompactSnippetCard] 高度与两行信息密度
  */
 @Composable
 fun CompactSnippetCardSkeleton(
@@ -211,92 +207,71 @@ fun CompactSnippetCardSkeleton(
 ) {
     // 步骤一：创建卡片级共享微光状态
     val shimmer = rememberShimmerState(isDark = isDark)
+    val cardShape = RoundedCornerShape(16.dp)
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            // 步骤二：采用中等圆角 CardShapeMedium
-            .tactileCardSurface(
+            .hyperNoteCardSurface(
                 isDark = isDark,
-                shape = CardShapeMedium,
-                elevation = 2.dp
+                shape = cardShape
             ),
-        color = Color.Transparent
+        color = Color.Transparent,
+        shadowElevation = 0.dp
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 13.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 步骤三：左侧方形图标占位 (38dp)
+            // 步骤二：左侧语言果冻微晶徽章占位 (36dp)
             Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .shimmerPlaceholder(shimmer = shimmer, shape = RoundedCornerShape(10.dp))
+                    .size(36.dp)
+                    .shimmerPlaceholder(shimmer = shimmer, shape = RoundedCornerShape(11.dp))
             )
 
             Spacer(modifier = Modifier.width(11.dp))
 
-            // 步骤四：中段文本与标签垂直布局
+            // 步骤三：右侧标题行 + 单行底部元数据行占位
             Column(modifier = Modifier.weight(1f)) {
-                // 顶行：标题与日期占位
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.58f)
+                        .height(14.dp)
+                        .shimmerPlaceholder(shimmer = shimmer, shape = RoundedCornerShape(4.dp))
+                )
+
+                Spacer(modifier = Modifier.height(7.dp))
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .width(42.dp)
+                                .height(12.dp)
+                                .shimmerPlaceholder(shimmer = shimmer, shape = RoundedCornerShape(4.dp))
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(58.dp)
+                                .height(12.dp)
+                                .shimmerPlaceholder(shimmer = shimmer, shape = RoundedCornerShape(4.dp))
+                        )
+                    }
                     Box(
                         modifier = Modifier
-                            .width(120.dp)
-                            .height(14.dp)
-                            .shimmerPlaceholder(shimmer = shimmer, shape = RoundedCornerShape(4.dp))
-                    )
-                    Box(
-                        modifier = Modifier
-                            .width(60.dp)
-                            .height(10.dp)
-                            .shimmerPlaceholder(shimmer = shimmer, shape = RoundedCornerShape(3.dp))
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                // 中间行：代码首行摘要占位（75% 弹性宽度）
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.75f)
-                        .height(11.dp)
-                        .shimmerPlaceholder(shimmer = shimmer, shape = RoundedCornerShape(3.dp))
-                )
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                // 底部行：双标签小药丸占位
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .width(42.dp)
-                            .height(13.dp)
-                            .shimmerPlaceholder(shimmer = shimmer, shape = RoundedCornerShape(4.dp))
-                    )
-                    Box(
-                        modifier = Modifier
-                            .width(55.dp)
-                            .height(13.dp)
+                            .width(48.dp)
+                            .height(11.dp)
                             .shimmerPlaceholder(shimmer = shimmer, shape = RoundedCornerShape(4.dp))
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            // 步骤五：右侧末尾动作图标占位 (24dp)
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .shimmerPlaceholder(shimmer = shimmer, shape = CircleShape)
-            )
         }
     }
 }
