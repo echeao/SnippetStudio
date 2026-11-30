@@ -102,9 +102,19 @@ import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.BrandCyan
 import com.example.ui.theme.BrandEmerald
 import com.example.ui.theme.BrandRose
+import com.example.ui.theme.CardShapeLarge
+import com.example.ui.theme.CardShapeMedium
+import com.example.ui.theme.CardShapePill
+import com.example.ui.theme.HyperNoteBorderDark
+import com.example.ui.theme.HyperNoteBorderLight
 import com.example.ui.theme.HyperNoteSearchBgDark
 import com.example.ui.theme.HyperNoteSearchBgLight
+import com.example.ui.theme.HyperNoteSubtleBgDark
+import com.example.ui.theme.HyperNoteSubtleBgLight
+import com.example.ui.theme.HyperNoteSurfaceDark
+import com.example.ui.theme.HyperNoteSurfaceLight
 import com.example.ui.theme.PureOledBlack
+import com.example.ui.theme.hyperNoteCardSurface
 import com.example.data.model.SnippetEntity
 import com.example.data.remote.RemoteCheckStatus
 import com.example.data.remote.RemoteCommitSummary
@@ -271,8 +281,8 @@ fun GitSyncTab(
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val isDark = isDarkTheme ?: (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
-    // 与主屏搜索胶囊统一采用暖沙灰/中性炭黑输入框底色，保持全应用冷暖色温一致
     val fieldBgColor = if (isDark) HyperNoteSearchBgDark else HyperNoteSearchBgLight
+    val dialogContainerColor = if (isDark) HyperNoteSurfaceDark else HyperNoteSurfaceLight
 
     // =======================================================================
     // 弹窗 1：GitHub 个人访问令牌 (PAT) 获取操作向导弹窗
@@ -280,6 +290,8 @@ fun GitSyncTab(
     if (showTokenHelpDialog) {
         AlertDialog(
             onDismissRequest = { showTokenHelpDialog = false },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = dialogContainerColor,
             title = { Text("如何获取 GitHub Token？", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -292,13 +304,13 @@ fun GitSyncTab(
                     Text(
                         "   • gist (用于同步代码片段至 Gists)",
                         fontSize = 12.5.sp,
-                        color = BrandBlue,
+                        color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
                         "   • repo (若需同步至独立 GitHub 代码仓库)",
                         fontSize = 12.5.sp,
-                        color = BrandBlue,
+                        color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text("4. 生成后复制以 ghp_ 开头的 Token 粘贴至输入框即可。", fontSize = 13.sp)
@@ -314,13 +326,12 @@ fun GitSyncTab(
 
     // =======================================================================
     // 弹窗 2：断开 GitHub 账户连接二次确认对话框 (防误触与凭据隔离保护)
-    // 设计考量：
-    // - 防止用户误触断开导致本地凭证丢失需要重新输入 Token。
-    // - 明确告知用户断开仅影响云端同步，本地数据与代码片段完好无损，缓解用户数据丢失焦虑。
     // =======================================================================
     if (showDisconnectDialog) {
         AlertDialog(
             onDismissRequest = { showDisconnectDialog = false },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = dialogContainerColor,
             title = { Text("确定断开 GitHub 连接？", fontWeight = FontWeight.Bold) },
             text = { Text("断开后将清除本地存储的访问凭证，本地已保存的代码片段不受任何影响。") },
             confirmButton = {
@@ -343,19 +354,18 @@ fun GitSyncTab(
 
     // =======================================================================
     // 弹窗 3：远程仓库不存在时，一键自动初始化并绑定远程 Repo 向导
-    // 核心机制：
-    // - 容错自愈流程：当用户输入的新仓库名在 GitHub 远端不存在时，后端抛出 404 异常。
-    // - 闭环体验：不直接报错，而是拦截异常弹出此向导，引导用户在云端一键建立同名私有仓库并完成本地与远端分支绑定。
     // =======================================================================
     if (showCreateRepoDialog) {
         AlertDialog(
             onDismissRequest = { showCreateRepoDialog = false },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = dialogContainerColor,
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = AppIcons.Action.Add,
                         contentDescription = null,
-                        tint = BrandBlue,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -388,8 +398,11 @@ fun GitSyncTab(
                             }
                         }
                     },
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = BrandBlue)
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
                 ) {
                     Text("一键新建并绑定", fontWeight = FontWeight.Bold)
                 }
@@ -404,11 +417,12 @@ fun GitSyncTab(
 
     // =======================================================================
     // 弹窗 4：解除本地物理磁盘目录挂载确认弹窗
-    // 安全红线：仅解除当前 App 对 SAF DocumentTree 的 Uri 持久访问授权，绝不删除外部物理文件。
     // =======================================================================
     if (showUnlinkDialog) {
         AlertDialog(
             onDismissRequest = { showUnlinkDialog = false },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = dialogContainerColor,
             title = { Text("解除本地文件夹绑定？", fontWeight = FontWeight.Bold) },
             text = { Text("解除后将不再自动扫描或落盘至该目录，现有数据仍安全保留在手机本地磁盘上。") },
             confirmButton = {
@@ -444,12 +458,12 @@ fun GitSyncTab(
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 顶部二级子页极简返回栏
+        // 顶部二级子页极简返回栏（与 SettingsTab 严格对齐：44dp 热区 + 22sp Bold 标题）
         item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 2.dp, vertical = 4.dp),
+                    .padding(vertical = 2.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -466,7 +480,7 @@ fun GitSyncTab(
                                 onNavigateBack()
                             },
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(44.dp)
                                 .bouncyPress(scaleDown = 0.88f)
                                 .testTag("btn_git_sync_back")
                         ) {
@@ -477,7 +491,7 @@ fun GitSyncTab(
                                 modifier = Modifier.size(20.dp)
                             )
                         }
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(2.dp))
                     }
                     Text(
                         text = "云同步与存储",
@@ -634,174 +648,158 @@ fun GitSyncTab(
             // 提供沉浸式的漫游优势介绍、三联资产指标与一键式鉴权绑定表单。
             // =========================================================================
             if (!isConnected) {
-                // 1. 旗舰级云端漫游中枢 Hero 区域 (深度对标图 1 数据洞察设计规范)
-                // 采用双层动态渐变与迎光倒角微边框，暗夜模式下结合 PureOledBlack 保持像素纯黑对比
+                // 1. HyperOS 极简净面云同步概览卡（收拢冗余双标题，让首屏自然露出 PAT 连接表单）
                 item {
-                    val heroBorderBrush = remember(isDark) {
-                        if (isDark) {
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.28f),
-                                    Color.White.copy(alpha = 0.10f),
-                                    Color(0x18FFFFFF),
-                                    Color(0x06000000)
-                                ),
-                                start = Offset.Zero,
-                                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-                            )
-                        } else {
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    Color.White,
-                                    Color(0xFFE2E8F0),
-                                    Color(0xFFE2E8F0)
-                                ),
-                                start = Offset.Zero,
-                                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-                            )
-                        }
-                    }
-
-                    val heroSurfaceBrush = remember(isDark) {
-                        if (isDark) {
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color(0xB8151D2A),
-                                    Color(0x9E0E1422)
-                                )
-                            )
-                        } else {
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color(0xFAFFFFFF),
-                                    Color(0xEEF8FAFF)
-                                )
-                            )
-                        }
-                    }
-
                     Surface(
-                        shape = RoundedCornerShape(24.dp),
+                        shape = CardShapeLarge,
                         color = Color.Transparent,
                         shadowElevation = 0.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(heroSurfaceBrush)
-                            .border(
-                                width = 1.dp,
-                                brush = heroBorderBrush,
-                                shape = RoundedCornerShape(24.dp)
-                            )
+                            .hyperNoteCardSurface(isDark = isDark, shape = CardShapeLarge)
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(18.dp)
+                                .padding(16.dp)
                         ) {
-                            // 顶部徽章与加密状态标识
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
                                     AppIconBadge(
                                         icon = AppIcons.Cloud.CloudSync.outlined,
                                         tint = MaterialTheme.colorScheme.primary,
                                         size = IconBadgeSize.REGULAR
                                     )
-                                    Spacer(modifier = Modifier.width(9.dp))
-                                    Text(
-                                        text = "云端代码漫游中枢",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "连接 GitHub 云同步",
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "同步代码至 Gists 或专属仓库",
+                                            fontSize = 11.5.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
 
-                                // 静态安全指示徽章
+                                Spacer(modifier = Modifier.width(8.dp))
+
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.20f else 0.10f))
-                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                        .clip(CardShapePill)
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.16f else 0.10f))
+                                        .padding(horizontal = 9.dp, vertical = 4.dp)
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(6.dp)
+                                            .size(5.dp)
                                             .clip(CircleShape)
                                             .background(MaterialTheme.colorScheme.primary)
                                     )
-                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Spacer(modifier = Modifier.width(5.dp))
                                     Text(
-                                        text = "AES-256 本地加密",
-                                        style = MaterialTheme.typography.labelSmall,
+                                        text = "AES-256",
+                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(14.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
 
-                            // 核心宣传标题与说明
-                            Text(
-                                text = "连接 GitHub",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                letterSpacing = (-0.3).sp
-                            )
-                            Spacer(modifier = Modifier.height(3.dp))
-                            Text(
-                                text = "同步代码至 Gists 或专属仓库",
-                                fontSize = 11.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-
-                            Spacer(modifier = Modifier.height(14.dp))
-
-                            // 动态派生数据指标：统计当前代码库整体分布
-                            // internalCount: 存储在 Room 沙盒数据库内的片段数
-                            // diskCount: 关联至手机本地物理存储（SAF）的片段数
                             val totalCount = uiState.snippets.size
-                            val internalCount = uiState.snippets.count { it.storageSource == "INTERNAL" }
-                            val diskCount = uiState.snippets.count { it.storageSource == "LOCAL_DISK" }
+                            val internalCountLocal = uiState.snippets.count { it.storageSource == "INTERNAL" }
+                            val diskCountLocal = uiState.snippets.count { it.storageSource == "LOCAL_DISK" }
+                            val summaryStripBg = if (isDark) HyperNoteSubtleBgDark else HyperNoteSubtleBgLight
 
-                            // 3 联极光数据指标卡 (融合资产待上云、存储源分布与云端接入态)
+                            // 紧凑 3 列等宽数字概览条，克制降噪，将视觉焦点让位于下方 PAT 连接表单
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(CardShapeMedium)
+                                    .background(summaryStripBg)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                // 卡片 1: 本地片段总数 (提示待漫游上云的整体规模)
-                                CloudHeroMetricPill(
-                                    title = "本地片段",
-                                    value = totalCount.toString(),
-                                    subText = "待上传",
-                                    accentColor = BrandBlue,
-                                    isDark = isDark,
-                                    modifier = Modifier.weight(1f)
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = totalCount.toString(),
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum")
+                                    )
+                                    Text(
+                                        text = "本地待上传",
+                                        fontSize = 10.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .width(0.8.dp)
+                                        .height(22.dp)
+                                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
                                 )
-                                // 卡片 2: 存储源分布 (内部 Room 数据库与外部 SAF 磁盘目录)
-                                CloudHeroMetricPill(
-                                    title = "存储分布",
-                                    value = "$internalCount · $diskCount",
-                                    subText = "内部 · 磁盘",
-                                    accentColor = BrandCyan,
-                                    isDark = isDark,
-                                    modifier = Modifier.weight(1f)
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = "$internalCountLocal · $diskCountLocal",
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum")
+                                    )
+                                    Text(
+                                        text = "内部 · 磁盘",
+                                        fontSize = 10.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .width(0.8.dp)
+                                        .height(22.dp)
+                                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
                                 )
-                                // 卡片 3: 云端接入状态 (明确当前未授权连通状态)
-                                CloudHeroMetricPill(
-                                    title = "云端备份",
-                                    value = "未接入",
-                                    subText = "需授权连接",
-                                    accentColor = BrandAmber,
-                                    isDark = isDark,
-                                    modifier = Modifier.weight(1f)
-                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = "未接入",
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = BrandAmber
+                                    )
+                                    Text(
+                                        text = "云端备份",
+                                        fontSize = 10.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
@@ -880,10 +878,10 @@ fun GitSyncTab(
                                         )
                                     }
                                 },
-                                shape = RoundedCornerShape(14.dp),
+                                shape = CardShapeMedium,
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = if (isDark) Color(0x33000000) else Color(0x0C0F172A),
-                                    unfocusedContainerColor = if (isDark) Color(0x33000000) else Color(0x0C0F172A),
+                                    focusedContainerColor = fieldBgColor,
+                                    unfocusedContainerColor = fieldBgColor,
                                     focusedBorderColor = MaterialTheme.colorScheme.primary,
                                     unfocusedBorderColor = Color.Transparent,
                                     cursorColor = MaterialTheme.colorScheme.primary
@@ -896,11 +894,12 @@ fun GitSyncTab(
                             Spacer(modifier = Modifier.height(14.dp))
 
                             val primaryColor = MaterialTheme.colorScheme.primary
+                            val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(48.dp)
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .heightIn(min = 48.dp)
+                                    .clip(CardShapeMedium)
                                     .background(
                                         if (tokenInput.isNotBlank() && !uiState.isTestingAuth) primaryColor
                                         else primaryColor.copy(alpha = 0.35f)
@@ -913,6 +912,7 @@ fun GitSyncTab(
                                             onTestAuth(tokenInput.trim())
                                         }
                                     )
+                                    .padding(vertical = 12.dp)
                                     .testTag("btn_test_git_auth"),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -923,14 +923,14 @@ fun GitSyncTab(
                                     ) {
                                         CircularProgressIndicator(
                                             modifier = Modifier.size(18.dp),
-                                            color = Color.White,
+                                            color = onPrimaryColor,
                                             strokeWidth = 2.dp
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
                                             "正在验证访问权限...",
                                             fontSize = 13.5.sp,
-                                            color = Color.White,
+                                            color = onPrimaryColor,
                                             fontWeight = FontWeight.SemiBold
                                         )
                                     }
@@ -939,13 +939,18 @@ fun GitSyncTab(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.Center
                                     ) {
-                                        Text("⚡", fontSize = 13.sp)
+                                        Icon(
+                                            imageVector = AppIcons.Cloud.CloudSync.outlined,
+                                            contentDescription = null,
+                                            tint = onPrimaryColor,
+                                            modifier = Modifier.size(17.dp)
+                                        )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
                                             text = "连接并验证 GitHub 身份",
                                             fontSize = 14.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color.White
+                                            color = onPrimaryColor
                                         )
                                     }
                                 }
@@ -1036,96 +1041,21 @@ fun GitSyncTab(
                 // 展现用户信息、实时 Git 拓扑状态监控、立即双向同步触发器、同步策略与时间轴日志
                 // =========================================================================
 
-                // 1. 顶部用户微名片卡片 (Profile Card - 升级微晶透光雾面)
-                // 性能调优要点：
-                // - 背景采用 remember 缓存的线性渐变与静态 Canvas 径向渐变，彻底避免每帧分配 Brush。
-                // - 严禁挂载常驻无限脉冲动画，允许 Xiaomi 17 超级原色屏在用户阅读时顺利降频至 1Hz 节能。
+                // 1. 顶部用户净面名片卡片 (HyperOS Clean Profile Card)
                 item {
-                    val profileBorderBrush = remember(isDark) {
-                        if (isDark) {
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    BrandEmerald.copy(alpha = 0.40f),
-                                    Color.White.copy(alpha = 0.12f),
-                                    Color.Transparent
-                                ),
-                                start = Offset.Zero,
-                                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-                            )
-                        } else {
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    Color.White,
-                                    BrandEmerald.copy(alpha = 0.35f),
-                                    Color(0xFFE2E8F0)
-                                ),
-                                start = Offset.Zero,
-                                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-                            )
-                        }
-                    }
-
-                    val profileSurfaceBrush = remember(isDark) {
-                        if (isDark) {
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color(0xB8151D2A),
-                                    Color(0x9E0E1422)
-                                )
-                            )
-                        } else {
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color(0xFAFFFFFF),
-                                    Color(0xEEF8FAFF)
-                                )
-                            )
-                        }
-                    }
-
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = CardShapeLarge,
                         color = Color.Transparent,
                         shadowElevation = 0.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(profileSurfaceBrush)
-                            .border(
-                                width = 1.dp,
-                                brush = profileBorderBrush,
-                                shape = RoundedCornerShape(20.dp)
-                            )
+                            .hyperNoteCardSurface(isDark = isDark, shape = CardShapeLarge)
                     ) {
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            // 弥散微光背景
-                            // 🚀 零 GC：渐变着色器经 drawWithCache 缓存复用，杜绝每帧重绘分配 Brush 与 List
-                            Canvas(
-                                modifier = Modifier
-                                    .matchParentSize()
-                                    .align(Alignment.TopEnd)
-                                    .drawWithCache {
-                                        val glowBrush = Brush.radialGradient(
-                                            colors = listOf(
-                                                BrandEmerald.copy(alpha = 0.12f),
-                                                Color.Transparent
-                                            ),
-                                            center = Offset(size.width * 0.95f, size.height * 0.15f),
-                                            radius = size.width * 0.75f
-                                        )
-                                        onDrawBehind {
-                                            drawCircle(brush = glowBrush)
-                                        }
-                                    }
-                            ) {
-                            }
-
-                            // 垂直线性内容层：确保用户信息与三联卡片上下分离，绝不重叠
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp)
-                            ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp)
+                        ) {
                                 // 1. 用户信息与断开连接按钮行
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -1136,20 +1066,19 @@ fun GitSyncTab(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        // 用户微晶头像徽章
+                                        // 用户净面头像徽章
                                         Box(
                                             modifier = Modifier
                                                 .size(44.dp)
-                                                .shadow(3.dp, RoundedCornerShape(13.dp))
-                                                .clip(RoundedCornerShape(13.dp))
-                                                .background(BrandBlue),
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(MaterialTheme.colorScheme.primary),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Text(
                                                 text = uiState.gitConfig.username.take(2).uppercase().ifBlank { "GH" },
                                                 fontSize = 16.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = Color.White
+                                                color = MaterialTheme.colorScheme.onPrimary
                                             )
                                         }
 
@@ -1207,9 +1136,9 @@ fun GitSyncTab(
                                     OutlinedButton(
                                         onClick = { showDisconnectDialog = true },
                                         shape = RoundedCornerShape(10.dp),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                         modifier = Modifier
-                                            .height(34.dp)
+                                            .heightIn(min = 36.dp)
                                             .bouncyPress(scaleDown = 0.92f)
                                     ) {
                                         Text(
@@ -1220,11 +1149,6 @@ fun GitSyncTab(
                                     }
                                 }
 
-                                // 2. 🌟 已连接态 Git 实时状态监控三联卡片 (闭环自适应状态机)
-                                // 状态流转规则：
-                                // - syncedCount: 远端与本地 SHA/版本完全一致的代码片段总数。
-                                // - pendingCount: 包含本地新建未推送(LOCAL_ONLY)、修改待提交(MODIFIED)以及失败待重试(ERROR)。
-                                // - remoteGistDisplay: 聚合本地已绑定 Gist ID 与远端 API 返回的公开 Gist 数量。
                                 val syncedCount = uiState.snippets.count { it.gitSyncStatus == "SYNCED" }
                                 val errorCount = uiState.snippets.count { it.gitSyncStatus == "ERROR" }
                                 val pendingDeletionsCount = uiState.pendingDeletions.size
@@ -1235,9 +1159,6 @@ fun GitSyncTab(
                                 val remoteGistDisplay =
                                     if (gistCount > 0) gistCount.toString() else uiState.gitConfig.publicGistsCount.toString()
 
-                                // 动态语义派生：
-                                // 必须同时满足无待推送(pendingCount==0)、无异常(errorCount==0)且至少存在1个已同步片段时才呈现“版本已对齐”，
-                                // 彻底消灭空仓库或断网误判下的“虚假对齐”问题。
                                 val isFullyAligned = pendingCount == 0 && errorCount == 0 && syncedCount > 0
                                 val syncedSubText = when {
                                     isFullyAligned -> "版本已对齐"
@@ -1245,7 +1166,7 @@ fun GitSyncTab(
                                     pendingCount > 0 -> "本地有未推送"
                                     else -> "等待同步"
                                 }
-                                val syncedAccentColor = if (isFullyAligned) BrandEmerald else BrandBlue
+                                val syncedAccentColor = if (isFullyAligned) BrandEmerald else MaterialTheme.colorScheme.primary
 
                                 val pendingSubText = when {
                                     errorCount > 0 -> "${errorCount} 处失败待重试"
@@ -1262,7 +1183,6 @@ fun GitSyncTab(
                                 SettingDivider(insetStart = 0.dp)
                                 Spacer(modifier = Modifier.height(12.dp))
 
-                                // 智能卡片 3 模式自适应：仓库模式下呈现绑定仓库与分支状态，Gist 模式下展示云端片段池
                                 val isRepoMode = uiState.gitConfig.targetType == GitTargetType.GITHUB_REPO
                                 val metric3Title = if (isRepoMode) "关联仓库" else "云端 Gists"
                                 val metric3Value = if (isRepoMode) {
@@ -1275,7 +1195,7 @@ fun GitSyncTab(
                                 } else {
                                     "双向漫游"
                                 }
-                                val metric3AccentColor = if (isRepoMode) BrandEmerald else BrandBlue
+                                val metric3AccentColor = if (isRepoMode) BrandEmerald else MaterialTheme.colorScheme.primary
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -1320,7 +1240,6 @@ fun GitSyncTab(
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
-                            }
                         }
                     }
                 }
@@ -1907,88 +1826,17 @@ fun GitSyncTab(
             //    打破 Android 11+ 分区存储限制，实现直接向外部文件系统写入源码文件。
             // 2. 双总线架构：支持仅沙盒内置数据库运行，或开启物理落盘实现与其它代码编辑器（如 Termux / VSCode Server）文件互通。
             // =========================================================================
-            // 1. 本地代码总线微晶状态中枢卡片 (对标 Cloud Profile/Hero 设计规范)
-            // 采用 BrandCyan 霓虹青广色域迎光渐变与高透明度暗夜雾面玻璃
+            // 1. 本地代码总线净面中枢卡片 (HyperOS Clean Surface)
             item {
-                val heroBorderBrush = remember(isDark) {
-                    if (isDark) {
-                        Brush.linearGradient(
-                            colors = listOf(
-                                BrandCyan.copy(alpha = 0.40f),
-                                Color.White.copy(alpha = 0.12f),
-                                Color.Transparent
-                            ),
-                            start = Offset.Zero,
-                            end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-                        )
-                    } else {
-                        Brush.linearGradient(
-                            colors = listOf(
-                                Color.White,
-                                BrandCyan.copy(alpha = 0.40f),
-                                Color(0xFFE2E8F0)
-                            ),
-                            start = Offset.Zero,
-                            end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-                        )
-                    }
-                }
-
-                val heroSurfaceBrush = remember(isDark) {
-                    if (isDark) {
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color(0xB8151D2A),
-                                Color(0x9E0E1422)
-                            )
-                        )
-                    } else {
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color(0xFAFFFFFF),
-                                Color(0xEEF8FAFF)
-                            )
-                        )
-                    }
-                }
-
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = CardShapeLarge,
                     color = Color.Transparent,
                     shadowElevation = 0.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(heroSurfaceBrush)
-                        .border(
-                            width = 1.dp,
-                            brush = heroBorderBrush,
-                            shape = RoundedCornerShape(20.dp)
-                        )
+                        .hyperNoteCardSurface(isDark = isDark, shape = CardShapeLarge)
                 ) {
                     Box(modifier = Modifier.fillMaxWidth()) {
-                        // 弥散微光背景 (BrandCyan 广色域流光)
-                        // 🚀 零 GC：渐变着色器经 drawWithCache 缓存复用，杜绝每帧重绘分配 Brush 与 List
-                        Canvas(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .align(Alignment.TopEnd)
-                                .drawWithCache {
-                                    val glowBrush = Brush.radialGradient(
-                                        colors = listOf(
-                                            BrandCyan.copy(alpha = 0.14f),
-                                            Color.Transparent
-                                        ),
-                                        center = Offset(size.width * 0.95f, size.height * 0.15f),
-                                        radius = size.width * 0.75f
-                                    )
-                                    onDrawBehind {
-                                        drawCircle(brush = glowBrush)
-                                    }
-                                }
-                        ) {
-                        }
-
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2003,19 +1851,18 @@ fun GitSyncTab(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    // 微晶文件夹徽标
+                                    // 净面文件夹徽标
                                     Box(
                                         modifier = Modifier
                                             .size(44.dp)
-                                            .shadow(3.dp, RoundedCornerShape(13.dp))
-                                            .clip(RoundedCornerShape(13.dp))
-                                            .background(BrandCyan),
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.18f else 0.12f)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
                                             imageVector = AppIcons.Settings.Folder.outlined,
                                             contentDescription = null,
-                                            tint = Color.White,
+                                            tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(22.dp)
                                         )
                                     }
@@ -2416,66 +2263,20 @@ private fun CloudHeroMetricPill(
     isClickable: Boolean = false,
     onClick: (() -> Unit)? = null
 ) {
-    val borderBrush = remember(isDark, accentColor) {
-        if (isDark) {
-            Brush.linearGradient(
-                colors = listOf(
-                    accentColor.copy(alpha = 0.40f),
-                    Color.White.copy(alpha = 0.12f),
-                    Color.Transparent
-                ),
-                start = Offset.Zero,
-                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-            )
-        } else {
-            Brush.linearGradient(
-                colors = listOf(
-                    Color.White,
-                    accentColor.copy(alpha = 0.45f),
-                    Color(0xFFE2E8F0)
-                ),
-                start = Offset.Zero,
-                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-            )
-        }
-    }
+    val containerBg = if (isDark) HyperNoteSubtleBgDark else HyperNoteSubtleBgLight
+    val hairlineColor = if (isDark) HyperNoteBorderDark else HyperNoteBorderLight
 
-    val itemBgBrush = remember(isDark, accentColor) {
-        if (isDark) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    accentColor.copy(alpha = 0.15f),
-                    Color(0x9E0E1422)
-                )
-            )
-        } else {
-            Brush.verticalGradient(
-                colors = listOf(
-                    accentColor.copy(alpha = 0.08f),
-                    Color.White.copy(alpha = 0.90f)
-                )
-            )
-        }
-    }
-
-    // 动态字号计算规则：字符越长字号越紧凑，避免折行破坏单行指标美感
     val numFontSize = when {
         value.length > 10 -> 11.sp
         value.length > 6 -> 12.5.sp
         value.length > 4 -> 13.5.sp
         value.length > 2 -> 15.sp
-        else -> 20.sp
+        else -> 19.sp
     }
 
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(itemBgBrush)
-            .border(
-                width = 1.dp,
-                brush = borderBrush,
-                shape = RoundedCornerShape(16.dp)
-            )
+            .clip(CardShapeMedium)
             .then(
                 if (isClickable && onClick != null) {
                     Modifier.bouncyClickable(
@@ -2486,13 +2287,15 @@ private fun CloudHeroMetricPill(
                     Modifier
                 }
             ),
-        color = Color.Transparent,
+        shape = CardShapeMedium,
+        color = containerBg,
+        border = androidx.compose.foundation.BorderStroke(0.5.dp, hairlineColor),
         shadowElevation = 0.dp
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 9.dp),
+                .padding(horizontal = 6.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
@@ -2502,8 +2305,8 @@ private fun CloudHeroMetricPill(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                    fontSize = 10.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -2512,28 +2315,29 @@ private fun CloudHeroMetricPill(
                     Icon(
                         imageVector = AppIcons.Action.Forward,
                         contentDescription = "查看明细",
-                        tint = accentColor.copy(alpha = 0.7f),
+                        tint = accentColor.copy(alpha = 0.75f),
                         modifier = Modifier.size(9.dp)
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(3.dp))
             Text(
                 text = value,
                 fontSize = numFontSize,
                 fontWeight = FontWeight.Bold,
                 color = accentColor,
                 fontFamily = FontFamily.Monospace,
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 2.dp)
             )
-            Spacer(modifier = Modifier.height(1.dp))
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = subText,
                 style = MaterialTheme.typography.labelSmall,
-                color = accentColor.copy(alpha = 0.85f),
-                fontSize = 9.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.80f),
+                fontSize = 9.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -3326,54 +3130,34 @@ private fun RemoteCommitSensorCard(
     val surfaceVariant = MaterialTheme.colorScheme.surfaceVariant
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
     val primaryColor = MaterialTheme.colorScheme.primary
+    val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
     val onSurface = MaterialTheme.colorScheme.onSurface
 
-    // 动态边界描边与渐变画笔
-    val cardBorderBrush = remember(status, hasUpdate, isDark) {
-        when {
-            hasUpdate || status == RemoteCheckStatus.BEHIND -> Brush.horizontalGradient(
-                listOf(
-                    BrandBlue.copy(alpha = if (isDark) 0.8f else 0.6f),
-                    BrandCyan.copy(alpha = if (isDark) 0.5f else 0.4f),
-                    Color.Transparent
-                )
-            )
-            status == RemoteCheckStatus.UP_TO_DATE -> Brush.horizontalGradient(
-                listOf(
-                    BrandEmerald.copy(alpha = if (isDark) 0.5f else 0.4f),
-                    Color.Transparent
-                )
-            )
-            else -> Brush.horizontalGradient(
-                listOf(
-                    if (isDark) Color.White.copy(alpha = 0.15f) else Color.Black.copy(alpha = 0.08f),
-                    Color.Transparent
-                )
-            )
-        }
+    val cardBorderColor = when {
+        hasUpdate || status == RemoteCheckStatus.BEHIND -> primaryColor.copy(alpha = if (isDark) 0.35f else 0.24f)
+        status == RemoteCheckStatus.UP_TO_DATE -> BrandEmerald.copy(alpha = if (isDark) 0.30f else 0.22f)
+        else -> if (isDark) HyperNoteBorderDark else HyperNoteBorderLight
     }
 
-    val cardBackground = remember(status, hasUpdate, isDark, surfaceVariant) {
-        when {
-            hasUpdate || status == RemoteCheckStatus.BEHIND -> {
-                if (isDark) Color(0xFF131E2F).copy(alpha = 0.85f) else Color(0xFFF0F7FF)
-            }
-            status == RemoteCheckStatus.UP_TO_DATE -> {
-                if (isDark) Color(0xFF10231D).copy(alpha = 0.70f) else Color(0xFFF0FDF4)
-            }
-            else -> {
-                if (isDark) Color(0xFF16161A).copy(alpha = 0.70f) else surfaceVariant.copy(alpha = 0.35f)
-            }
+    val cardBackground = when {
+        hasUpdate || status == RemoteCheckStatus.BEHIND -> {
+            if (isDark) primaryColor.copy(alpha = 0.12f) else primaryColor.copy(alpha = 0.06f)
+        }
+        status == RemoteCheckStatus.UP_TO_DATE -> {
+            if (isDark) BrandEmerald.copy(alpha = 0.10f) else BrandEmerald.copy(alpha = 0.06f)
+        }
+        else -> {
+            if (isDark) HyperNoteSurfaceDark else HyperNoteSurfaceLight
         }
     }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = CardShapeLarge,
         color = cardBackground,
-        border = androidx.compose.foundation.BorderStroke(1.dp, cardBorderBrush),
+        border = androidx.compose.foundation.BorderStroke(0.6.dp, cardBorderColor),
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(CardShapeLarge)
     ) {
         Column(
             modifier = Modifier
@@ -3396,13 +3180,13 @@ private fun RemoteCommitSensorCard(
                             CircularProgressIndicator(
                                 modifier = Modifier.size(14.dp),
                                 strokeWidth = 2.dp,
-                                color = BrandBlue
+                                color = primaryColor
                             )
                             Text(
                                 text = "正在探测云端仓库变更...",
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (isDark) Color(0xFF93C5FD) else BrandBlue
+                                color = primaryColor
                             )
                         }
                         hasUpdate || status == RemoteCheckStatus.BEHIND -> {
@@ -3410,13 +3194,13 @@ private fun RemoteCommitSensorCard(
                                 modifier = Modifier
                                     .size(8.dp)
                                     .clip(CircleShape)
-                                    .background(BrandBlue)
+                                    .background(primaryColor)
                             )
                             Text(
                                 text = "云端发现新提交",
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isDark) Color(0xFF93C5FD) else BrandBlue
+                                color = primaryColor
                             )
                         }
                         status == RemoteCheckStatus.UP_TO_DATE -> {
@@ -3478,11 +3262,11 @@ private fun RemoteCommitSensorCard(
                     }
                 }
 
-                // 右侧快速感知刷新按钮
+                // 右侧快速感知刷新按钮（放大至 36dp 热区）
                 IconButton(
                     onClick = onCheck,
                     enabled = status != RemoteCheckStatus.CHECKING && !uiState.isSyncing,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(36.dp)
                 ) {
                     Icon(
                         imageVector = AppIcons.Action.Refresh.outlined,
@@ -3492,7 +3276,7 @@ private fun RemoteCommitSensorCard(
                         } else {
                             primaryColor
                         },
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
             }
@@ -3555,20 +3339,20 @@ private fun RemoteCommitSensorCard(
                 Button(
                     onClick = onPull,
                     enabled = !uiState.isSyncing && status != RemoteCheckStatus.CHECKING,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = BrandBlue,
-                        contentColor = Color.White
+                        containerColor = primaryColor,
+                        contentColor = onPrimaryColor
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(38.dp)
+                        .heightIn(min = 40.dp)
                 ) {
                     Icon(
                         imageVector = AppIcons.Cloud.Download.outlined,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
-                        tint = Color.White
+                        tint = onPrimaryColor
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
