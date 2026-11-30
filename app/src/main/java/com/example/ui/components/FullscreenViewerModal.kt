@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
@@ -96,6 +97,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.example.data.model.CodeFontType
 import com.example.data.model.CodeLanguage
 import com.example.data.model.CodeThemeType
 import com.example.data.model.CodeThemes
@@ -167,6 +169,7 @@ private fun MousePointerIcon(
 fun FullscreenViewerModal(
     snippet: SnippetEntity,
     initialThemeType: CodeThemeType,
+    codeFont: CodeFontType = CodeFontType.SYSTEM_MONOSPACE,
     initialIsPreview: Boolean = false,
     initialIsDesktopMode: Boolean = false,
     isWordWrap: Boolean = false,
@@ -189,6 +192,7 @@ fun FullscreenViewerModal(
     // =======================================================================
     var isEditingMode by remember { mutableStateOf(false) }
     var currentContent by remember(snippet.content) { mutableStateOf(snippet.content) }
+    var lastSavedContent by remember(snippet.id, snippet.content) { mutableStateOf(snippet.content) }
     var editorInstance by remember { mutableStateOf<CodeEditor?>(null) }
 
     // 智能语言类型推断：区分 Markdown 文档、HTML 网页与普通编程语言源码
@@ -208,6 +212,46 @@ fun FullscreenViewerModal(
 
     var isPreviewActive by remember(snippet.id) {
         mutableStateOf(if (isPreviewSupported) initialIsPreview else false)
+    }
+    // 记录进入全屏编辑前是否处于渲染预览态，保存或退出编辑时自动还原至最新预览
+    var wasPreviewBeforeEdit by remember(snippet.id) { mutableStateOf(false) }
+
+    // 实时同步 Sora 编辑器正文（绕过 250ms 防抖），并在内容变化时写回外层状态
+    val syncFromEditor: () -> String = {
+        if (!isPreviewActive) {
+            editorInstance?.let { ed ->
+                try {
+                    val latestText = ed.text.toString()
+                    if (latestText != currentContent) {
+                        currentContent = latestText
+                    }
+                } catch (_: Exception) {}
+            }
+        }
+        currentContent
+    }
+
+    val commitIfChanged: (Boolean) -> Unit = { forceSave ->
+        val latest = syncFromEditor()
+        if (forceSave || latest != lastSavedContent) {
+            lastSavedContent = latest
+            onSave?.invoke(
+                snippet.id,
+                snippet.title,
+                snippet.category,
+                latest,
+                snippet.isStarred,
+                snippet.tags
+            )
+        }
+    }
+
+    // 切入预览分支时释放已卸载的 Sora 编辑器引用，避免持有已 release 的旧实例
+    DisposableEffect(isPreviewActive) {
+        if (isPreviewActive) {
+            editorInstance = null
+        }
+        onDispose { }
     }
 
     // 桌面视口模式状态（与卡片查看器保持双向联通，支持 1280px 桌面仿真）
@@ -249,7 +293,6 @@ fun FullscreenViewerModal(
     }
     val showModalToast: (String) -> Unit = { msg ->
         modalToastMessage = msg
-        onToast(msg)
     }
 
     // =======================================================================
@@ -267,11 +310,13 @@ fun FullscreenViewerModal(
         )
     }
 
-    // 封装带有流畅收退动画的退出逻辑，避免瞬间生硬闪烁
+    // 封装带有流畅收退动画的退出逻辑，退出前先同步并保存未落盘的编辑正文，避免丢字
     val dismissWithAnimation: () -> Unit = remember(onDismiss) {
         {
             if (!isExiting) {
                 isExiting = true
+                commitIfChanged(false)
+                keyboardController?.hide()
                 coroutineScope.launch {
                     haptics.subtle()
                     animProgress.animateTo(
@@ -284,15 +329,21 @@ fun FullscreenViewerModal(
         }
     }
 
-    // 系统返回手势拦截：优先收起灵动岛展翼 -> 退出编辑态 -> 执行带物理动画的退出
+    // 系统返回手势拦截：优先收起灵动岛展翼 -> 保存并退出编辑态 -> 执行带物理动画的退出
     BackHandler {
         if (isIslandExpanded) {
             haptics.tick()
             isIslandExpanded = false
         } else if (isEditingMode) {
             haptics.confirm()
+            val hadChanges = syncFromEditor() != lastSavedContent
+            commitIfChanged(false)
             isEditingMode = false
-            showModalToast("已退出编辑模式")
+            keyboardController?.hide()
+            if (wasPreviewBeforeEdit && isPreviewSupported) {
+                isPreviewActive = true
+            }
+            showModalToast(if (hadChanges) "已保存并退出编辑模式" else "已退出编辑模式")
         } else {
             dismissWithAnimation()
         }
@@ -531,17 +582,22 @@ fun FullscreenViewerModal(
                             content = currentContent,
                             language = codeLang,
                             themeType = initialThemeType,
-                            isDarkTheme = effectiveThemeType != CodeThemeType.CLEAN_LIGHT,
+                            codeFont = codeFont,
+                            isDarkTheme = isDarkTheme,
                             isReadOnly = !isEditingMode,
                             isWordWrap = isWordWrap,
                             whitespaceMode = whitespaceMode,
                             hasBorder = false,
                             hasRoundedCorners = false,
+                            isNotePaperMode = isMarkdownSnippet,
                             onContentChange = { newText ->
                                 currentContent = newText
                             },
                             onEditorReady = { editor ->
                                 editorInstance = editor
+                                if (isEditingMode) {
+                                    editor.requestFocus()
+                                }
                                 // 原生 SoraCodeEditor 滚动联动：上滑归零，回顶恢复44dp首行缓冲
                                 editor.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
                                     val diff = scrollY - oldScrollY
@@ -585,14 +641,16 @@ fun FullscreenViewerModal(
                                     .background(dividerColor)
                             )
 
-                            // 刚性 44dp 快捷按键行（32dp 独立按键居中呈现，上下各留 6dp 呼吸感，绝不被任何键盘或父级压缩）
+                            // 快捷按键行（最小高度 48dp 自适应大字号，传入 snippet.category 启用 Markdown 专属符号）
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(44.dp),
+                                    .heightIn(min = 48.dp)
+                                    .padding(vertical = 4.dp),
                                 contentAlignment = Alignment.CenterStart
                             ) {
                                 CodeSymbolAccessoryBar(
+                                    category = snippet.category,
                                     // 快速插入符号：优先向底层 Sora 文本引擎精确光标位置插入，降级向文本末尾追加
                                     onInsertSymbol = { sym ->
                                         haptics.tick()
@@ -613,7 +671,7 @@ fun FullscreenViewerModal(
                                             if (editorInstance?.canUndo() == true) {
                                                 editorInstance?.undo()
                                             } else {
-                                                Toast.makeText(context, "已无更早撤销历史", Toast.LENGTH_SHORT).show()
+                                                showModalToast("已无更早撤销历史")
                                             }
                                         } catch (_: Exception) {}
                                     },
@@ -624,7 +682,7 @@ fun FullscreenViewerModal(
                                             if (editorInstance?.canRedo() == true) {
                                                 editorInstance?.redo()
                                             } else {
-                                                Toast.makeText(context, "已无重做历史", Toast.LENGTH_SHORT).show()
+                                                showModalToast("已无重做历史")
                                             }
                                         } catch (_: Exception) {}
                                     },
@@ -670,22 +728,21 @@ fun FullscreenViewerModal(
                     haptics.tick()
                     dismissWithAnimation()
                 },
-                // 编辑态与查看态切换：退出编辑态时执行原子落盘与上层回调
+                // 编辑态与查看态切换：进入编辑态时强制关闭预览锁定，退出编辑态时同步正文并还原预览
                 onToggleEditMode = {
                     haptics.confirm()
                     if (isEditingMode) {
-                        onSave?.invoke(
-                            snippet.id,
-                            snippet.title,
-                            snippet.category,
-                            currentContent,
-                            snippet.isStarred,
-                            snippet.tags
-                        )
+                        commitIfChanged(true)
                         isEditingMode = false
                         isIslandExpanded = false
+                        keyboardController?.hide()
+                        if (wasPreviewBeforeEdit && isPreviewSupported) {
+                            isPreviewActive = true
+                        }
                         showModalToast("✨ 已成功保存修改")
                     } else {
+                        wasPreviewBeforeEdit = isPreviewActive
+                        isPreviewActive = false
                         isEditingMode = true
                         isIslandExpanded = false
                         showModalToast("已进入全屏编辑模式")
@@ -694,8 +751,9 @@ fun FullscreenViewerModal(
                 // 全文一键复制到系统剪贴板，自动识别当前查看模式的文本语义
                 onCopyCode = {
                     haptics.confirm()
+                    val latest = syncFromEditor()
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    val clip = ClipData.newPlainText(if (isMarkdownSnippet) "Markdown Text" else "Code Snippet", currentContent)
+                    val clip = ClipData.newPlainText(if (isMarkdownSnippet) "Markdown Text" else "Code Snippet", latest)
                     clipboard.setPrimaryClip(clip)
                     isIslandExpanded = false
                     showModalToast(if (isMarkdownSnippet && isPreviewActive) "已成功复制 Markdown 全文" else "已成功复制完整代码")
@@ -711,10 +769,16 @@ fun FullscreenViewerModal(
                     }
                     showModalToast(if (next) "已开启自动折行" else "已切换横向滚动")
                 },
-                // 预览态与代码态切换
+                // 预览态与代码态切换：编辑态切回预览前先保存最新文本并退出编辑态
                 onTogglePreview = {
                     haptics.tick()
-                    isPreviewActive = !isPreviewActive
+                    val targetPreview = !isPreviewActive
+                    if (targetPreview && isEditingMode) {
+                        commitIfChanged(false)
+                        isEditingMode = false
+                        keyboardController?.hide()
+                    }
+                    isPreviewActive = targetPreview
                     isIslandExpanded = false
                 },
                 isDesktopMode = isDesktopMode,
@@ -724,6 +788,13 @@ fun FullscreenViewerModal(
                     isDesktopMode = !isDesktopMode
                     showModalToast(if (isDesktopMode) "已切换至电脑桌面视口 (1280px)" else "已切换至手机移动视口")
                 },
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+
+            // 全屏独立 Dialog 视窗内置顶部气泡提示（避免被独立 Dialog Window 遮挡底层宿主 Toast）
+            AppToast(
+                message = modalToastMessage,
+                onDismiss = { modalToastMessage = null },
                 modifier = Modifier.align(Alignment.TopCenter)
             )
         }
