@@ -31,8 +31,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
 import com.example.data.model.AiConfig
 import com.example.data.model.AiProvider
 import com.example.data.model.AppColorTheme
@@ -386,7 +384,7 @@ fun SettingsTab(
                     matchingBundle != null -> "套装：${matchingBundle.displayName}"
                     else -> "${uiState.appColorTheme.displayName} · ${uiState.atmosphereTheme.displayName}"
                 }
-                val currentColors = CodeThemes.getTheme(uiState.currentTheme)
+                val currentColors = CodeThemes.getTheme(uiState.currentTheme, isDarkTheme)
 
                 SettingRowItem(
                     title = "主题与个性化",
@@ -685,7 +683,7 @@ fun SettingsTab(
                         isReady -> "代码补全与排错"
                         else -> "未配置密钥 · 轻触设置"
                     },
-                    icon = Icons.Outlined.AutoAwesome,
+                    icon = AppIcons.Editor.AiSparkle,
                     iconTint = if (isEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                     showChevron = true,
                     trailingContent = {
@@ -1662,7 +1660,7 @@ fun SettingsTab(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.AutoAwesome,
+                                imageVector = AppIcons.Editor.AiSparkle,
                                 contentDescription = null,
                                 tint = BrandCyan,
                                 modifier = Modifier.size(20.dp)
@@ -1735,7 +1733,7 @@ fun SettingsTab(
                             } else {
                                 "已暂停 · 配置与密钥保留不变"
                             },
-                            icon = Icons.Outlined.AutoAwesome,
+                            icon = AppIcons.Editor.AiSparkle,
                             iconTint = if (uiState.aiConfig.isEnabled) BrandCyan else MaterialTheme.colorScheme.onSurfaceVariant.copy(
                                 alpha = 0.5f
                             ),
@@ -2335,7 +2333,7 @@ fun SettingsTab(
                                             .padding(horizontal = 8.dp, vertical = 4.5.dp)
                                     ) {
                                         Icon(
-                                            imageVector = if (isTestSuccess) Icons.Outlined.AutoAwesome else AppIcons.Cloud.Lock.outlined,
+                                            imageVector = if (isTestSuccess) AppIcons.Editor.AiSparkle else AppIcons.Cloud.Lock.outlined,
                                             contentDescription = null,
                                             tint = if (isTestSuccess) BrandEmerald else BrandRose,
                                             modifier = Modifier.size(13.dp)

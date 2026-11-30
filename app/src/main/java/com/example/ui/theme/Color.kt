@@ -223,17 +223,18 @@ fun rememberShimmerState(isDark: Boolean): ShimmerState {
     )
 
     val brush = remember(isDark) {
+        // 暖阳纸感 & 中性炭黑骨架扫光色板：消除旧版冷灰蓝在暖纸白卡片上的突兀偏色
         val colors = if (isDark) {
             listOf(
-                Color(0xFF131B2A),
-                Color(0xFF222F46),
-                Color(0xFF131B2A)
+                Color(0xFF1E1E22),
+                Color(0xFF2B2B31),
+                Color(0xFF1E1E22)
             )
         } else {
             listOf(
-                Color(0xFFE2E8F0),
-                Color(0xFFF1F5F9),
-                Color(0xFFE2E8F0)
+                Color(0xFFECEAE4),
+                Color(0xFFF6F5F0),
+                Color(0xFFECEAE4)
             )
         }
         Brush.linearGradient(

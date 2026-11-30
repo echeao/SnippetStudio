@@ -31,10 +31,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.BrandRose
 import kotlinx.coroutines.delay
 
 /**
@@ -96,36 +98,39 @@ fun AppToast(
                 )
         ) {
             if (message != null) {
+                val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+                val isError = message.contains("失败") || message.contains("问题") || message.contains("异常")
+                // 暖阳纸感与多主题适配：去除旧版硬编码赛博蓝黑底色，使用温润暖墨炭胶囊配当前主题主色/玫瑰红语义点缀
+                val toastContainerColor = if (isDark) Color(0xF5242428) else Color(0xF51C1C1E)
+                val toastBorderColor = if (isDark) Color(0x24FFFFFF) else Color(0x14FFFFFF)
+                val accentTint = if (isError) BrandRose else MaterialTheme.colorScheme.primary
+
                 Surface(
                     shape = RoundedCornerShape(22.dp),
-                    color = Color(0xF40A0F1A),
-                    shadowElevation = 12.dp,
-                    border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.35f))
+                    color = toastContainerColor,
+                    shadowElevation = if (isDark) 4.dp else 8.dp,
+                    border = BorderStroke(if (isDark) 0.6.dp else 0.5.dp, toastBorderColor)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // 灵动呼吸小圆标
+                        // 主题协同状态小圆标
                         Surface(
                             shape = CircleShape,
-                            color = Color(0xFF38BDF8).copy(alpha = 0.2f),
+                            color = accentTint.copy(alpha = if (isError) 0.18f else 0.20f),
                             modifier = Modifier.size(20.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = if (message.contains("失败") || message.contains("问题")) {
+                                    imageVector = if (isError) {
                                         AppIcons.Cloud.Error.outlined
                                     } else {
                                         AppIcons.Cloud.CheckCircle.outlined
                                     },
                                     contentDescription = null,
-                                    tint = if (message.contains("失败") || message.contains("问题")) {
-                                        Color(0xFFF87171)
-                                    } else {
-                                        Color(0xFF38BDF8)
-                                    },
+                                    tint = accentTint,
                                     modifier = Modifier.size(13.dp)
                                 )
                             }

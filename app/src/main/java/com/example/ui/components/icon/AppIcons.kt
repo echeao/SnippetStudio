@@ -319,6 +319,28 @@ object AppIcons {
             }
         }
 
+        /**
+         * AI 智能伴写双星芒（1.65dp 圆头细线，统一全应用 HyperOS 笔记图标笔触）
+         */
+        val AiSparkle: ImageVector by lazy {
+            strokeIcon("AiSparkle") {
+                thinStroke {
+                    // 主四角星芒（居中偏左下，留出右上角伴星呼吸空间）
+                    moveTo(10.0f, 4.0f)
+                    curveTo(10.2f, 8.2f, 11.8f, 9.8f, 16.0f, 10.0f)
+                    curveTo(11.8f, 10.2f, 10.2f, 11.8f, 10.0f, 16.0f)
+                    curveTo(9.8f, 11.8f, 8.2f, 10.2f, 4.0f, 10.0f)
+                    curveTo(8.2f, 9.8f, 9.8f, 8.2f, 10.0f, 4.0f)
+                    close()
+                    // 右上小十字星芒
+                    moveTo(18.2f, 14.0f)
+                    verticalLineTo(20.0f)
+                    moveTo(15.2f, 17.0f)
+                    horizontalLineTo(21.2f)
+                }
+            }
+        }
+
         val GridView: ImageVector by lazy {
             strokeIcon("GridView") {
                 thinStroke {
@@ -642,6 +664,7 @@ object AppIcons {
         val Redo = Icons.AutoMirrored.Outlined.Redo
         val Format = IconPair(Icons.Filled.AutoFixHigh, Icons.Outlined.AutoFixHigh)
         val Preview = IconPair(Icons.Filled.Preview, HyperNoteVectors.Preview)
+        val AiSparkle = HyperNoteVectors.AiSparkle
         val Code = IconPair(Icons.Filled.Code, Icons.Outlined.Code)
         val WrapText = Icons.AutoMirrored.Outlined.WrapText
         val Fullscreen = IconPair(Icons.Filled.Fullscreen, Icons.Outlined.Fullscreen)

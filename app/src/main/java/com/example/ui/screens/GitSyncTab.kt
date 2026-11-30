@@ -102,6 +102,8 @@ import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.BrandCyan
 import com.example.ui.theme.BrandEmerald
 import com.example.ui.theme.BrandRose
+import com.example.ui.theme.HyperNoteSearchBgDark
+import com.example.ui.theme.HyperNoteSearchBgLight
 import com.example.ui.theme.PureOledBlack
 import com.example.data.model.SnippetEntity
 import com.example.data.remote.RemoteCheckStatus
@@ -269,7 +271,8 @@ fun GitSyncTab(
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val isDark = isDarkTheme ?: (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
-    val fieldBgColor = if (isDark) Color(0xFF131A26) else Color(0xFFF1F5F9)
+    // 与主屏搜索胶囊统一采用暖沙灰/中性炭黑输入框底色，保持全应用冷暖色温一致
+    val fieldBgColor = if (isDark) HyperNoteSearchBgDark else HyperNoteSearchBgLight
 
     // =======================================================================
     // 弹窗 1：GitHub 个人访问令牌 (PAT) 获取操作向导弹窗

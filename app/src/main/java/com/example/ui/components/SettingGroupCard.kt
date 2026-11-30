@@ -73,7 +73,8 @@ fun SettingSectionHeader(
     isDarkTheme: Boolean? = null
 ) {
     val isDark = isDarkTheme ?: (MaterialTheme.colorScheme.surface.luminance() < 0.5f)
-    val headerColor = if (isDark) Color(0xFF94A3B8) else Color(0xFF334155)
+    // 跟随当前全局主题次级文字色，消除硬编码冷石板灰在暖纸感底色上的色温偏差
+    val headerColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (isDark) 0.85f else 0.88f)
 
     Text(
         text = title,
@@ -401,10 +402,11 @@ fun SettingSwitchRow(
             checked = checked,
             onCheckedChange = onCheckedChange,
             enabled = enabled,
+            // 激活态轨道与滑块全面跟随当前主题主色与对比前景色，消除硬编码电光蓝割裂感
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = BrandBlue,
-                uncheckedThumbColor = MaterialTheme.colorScheme.outline,
+                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                checkedTrackColor = MaterialTheme.colorScheme.primary,
+                uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                 uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant
             )
         )
