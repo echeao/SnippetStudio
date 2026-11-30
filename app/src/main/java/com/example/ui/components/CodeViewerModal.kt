@@ -5,6 +5,19 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -16,7 +29,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,31 +39,21 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import com.example.ui.components.icon.AppIcons
-import com.example.ui.components.icon.AnimatedStateIcon
 import java.io.File
 import java.io.FileOutputStream
 import com.example.ui.util.formatFileSize
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -65,24 +68,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.CodeThemeType
-import com.example.data.model.CodeThemes
 import com.example.data.model.SnippetEntity
-import com.example.ui.syntax.SyntaxHighlighter
 import com.example.ui.theme.BrandAmber
-import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.BrandEmerald
-import com.example.ui.theme.CardShapeLarge
 import com.example.ui.theme.HyperNoteBorderDark
+import com.example.ui.theme.HyperNoteBorderLight
 import com.example.ui.theme.HyperNoteSearchBgDark
 import com.example.ui.theme.HyperNoteSearchBgLight
+import com.example.ui.theme.HyperNoteSubtleBgDark
+import com.example.ui.theme.HyperNoteSubtleBgLight
 import com.example.ui.theme.HyperNoteSurfaceDark
 import com.example.ui.theme.HyperNoteSurfaceLight
 import com.example.ui.components.ai.AiCopilotSheet
@@ -160,7 +163,6 @@ fun CodeViewerModal(
     val context = LocalContext.current
     val preferences = remember { com.example.data.local.GitPreferences(context) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val themeColors = remember(themeType) { CodeThemes.getTheme(themeType) }
 
     // 步骤一：双模渲染支持检测（推断 Markdown 语法）
     val isMarkdownSnippet = remember(snippet.category) {
@@ -192,9 +194,12 @@ fun CodeViewerModal(
     val isDark = MaterialTheme.colorScheme.surface.let {
         (it.red * 0.299f + it.green * 0.587f + it.blue * 0.114f) < 0.5f
     }
-    // 预览画布默认背景：暗色主题下默认进入暗色预览，亮色主题下进入米白预览
-    val defaultPreviewBg = remember(isDark, themeType) {
-        if (isDark || themeType != CodeThemeType.CLEAN_LIGHT) {
+    // 解析实际生效的代码主题（确保 AUTO_FOLLOW 在浅色模式下正确解析为 CLEAN_LIGHT）
+    val effectiveThemeType = remember(themeType, isDark) { themeType.resolve(isDark) }
+    val isCodeCanvasDark = effectiveThemeType != CodeThemeType.CLEAN_LIGHT
+    // 预览画布默认背景：仅当宿主暗色或代码画布显式为暗色时进入暗色预览，浅色暖阳下默认白底预览
+    val defaultPreviewBg = remember(isDark, isCodeCanvasDark) {
+        if (isDark || isCodeCanvasDark) {
             PreviewBackground.DARK
         } else {
             PreviewBackground.LIGHT
@@ -222,10 +227,15 @@ fun CodeViewerModal(
         com.example.ui.viewmodel.AiAssistantViewModel(aiRepo)
     }
 
-    // 更多操作下拉菜单显隐控制器
+    // 底部「更多操作」悬浮微晶浮岛显隐控制器
     var isMenuExpanded by remember { mutableStateOf(false) }
     // 注入触觉反馈调度器
     val haptics = rememberAppHaptics()
+
+    // 展开更多浮岛时拦截返回手势，优先平滑收起浮岛
+    BackHandler(enabled = isMenuExpanded) {
+        isMenuExpanded = false
+    }
 
     // 缓存格式化后的修改时间戳
     val formattedDate = remember(snippet.updatedAt) {
@@ -233,174 +243,205 @@ fun CodeViewerModal(
         sdf.format(Date(snippet.updatedAt))
     }
 
-    // 步骤三：构建 Material 3 底部模态抽屉容器
+    // 实时单趟统计当前正文的行数、字数与 UTF-8 字节数，确保 AI 替换或任务勾选后不失真
+    val (liveLineCount, liveCharCount, liveByteCount) = remember(currentContent) {
+        if (currentContent.isEmpty()) {
+            Triple(1, 0, 0)
+        } else {
+            var lines = 1
+            var bytes = 0
+            for (i in 0 until currentContent.length) {
+                val ch = currentContent[i]
+                if (ch == '\n') lines++
+                val code = ch.code
+                bytes += when {
+                    code <= 0x7F -> 1
+                    code <= 0x7FF -> 2
+                    Character.isHighSurrogate(ch) -> 2
+                    else -> 3
+                }
+            }
+            Triple(lines, currentContent.length, bytes)
+        }
+    }
+
+    val sheetSurfaceBg = if (isDark) HyperNoteSurfaceDark else HyperNoteSurfaceLight
+    val navBarBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    // 步骤三：构建 Material 3 底部模态抽屉容器（暖阳净面容器）
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = sheetSurfaceBg,
+        tonalElevation = 0.dp,
+        scrimColor = if (isDark) Color.Black.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.30f),
         // 自定义顶部拖拽指示胶囊条
         dragHandle = {
             Box(
                 modifier = Modifier
                     .padding(top = 12.dp, bottom = 10.dp)
-                .width(36.dp)
-                .height(4.5.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f))
+                    .width(36.dp)
+                    .height(4.5.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f))
             )
         }
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.92f)
-                .navigationBarsPadding()
-                .padding(horizontal = 14.dp)
-                .padding(bottom = 8.dp)
         ) {
-            // 极简顶栏布局：[UnifiedLanguageStatusCapsule] ---------------- [○ ⛶] [⬭ 编辑] [○ ⋮]
-            // 遵循 Apple Design 秩序美学与 HyperOS 微晶质感：左右对称，基线严密对齐，纯粹留白呼吸感
-            Row(
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .fillMaxSize()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 14.dp)
+                    .padding(bottom = 8.dp)
             ) {
-                // 左侧：语言与存储状态一体化双段微晶胶囊（增加 weight 保护，防止大字号或长语言名挤占右侧操作区）
-                Box(
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .padding(end = 6.dp)
-                ) {
-                    UnifiedLanguageStatusCapsule(
-                        category = snippet.category,
-                        snippet = snippet,
-                        onStatusClick = {
-                            if (onOpenSnapshotHistory != null) {
-                                haptics.tick()
-                                onOpenSnapshotHistory(snippet)
-                            } else {
-                                haptics.subtle()
-                            }
-                        }
-                    )
-                }
-
-                // 右侧核心操作组：无边框净面圆形热区（40dp）+ 弹性高度「编辑」胶囊，视觉轻盈且与全屏编辑器图标对齐
-                val softActionBg = if (isDark) HyperNoteSearchBgDark else HyperNoteSearchBgLight
-                val menuSurfaceBg = if (isDark) HyperNoteSurfaceDark else HyperNoteSurfaceLight
+                // 极简顶栏布局：[UnifiedLanguageStatusCapsule] ---------------- [○ AI] [○ ⛶] [⬭ 编辑] [○ ⋮]
+                // 遵循 Apple Design 秩序美学与 HyperOS 微晶质感：左右对称，基线严密对齐，纯粹留白呼吸感
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // 动作 0：AI 智能伴写（与全屏编辑器统一使用星芒 AutoAwesome 图标 + 当前主题 primary）
+                    // 左侧：语言与存储状态一体化双段微晶胶囊（增加 weight 保护，防止大字号或长语言名挤占右侧操作区）
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                            .clickable {
-                                haptics.quickRise()
-                                isAiCopilotOpen = true
-                            }
-                            .bouncyPress(scaleDown = 0.88f)
-                            .testTag("viewer_ai_copilot_btn"),
-                        contentAlignment = Alignment.Center
+                            .weight(1f, fill = false)
+                            .padding(end = 6.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.AutoAwesome,
-                            contentDescription = "AI 智能伴写",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-
-                    // 动作 1：全屏沉浸阅读（40dp 净面圆形热区）
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(softActionBg)
-                            .clickable {
-                                haptics.quickRise()
-                                isFullscreenOpen = true
-                            }
-                            .bouncyPress(scaleDown = 0.88f)
-                            .testTag("viewer_quick_fullscreen_btn"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.Editor.Fullscreen.outlined,
-                            contentDescription = "全屏沉浸阅读",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-
-                    // 动作 1.5：若检测到 Git 冲突分支未合并，呈现冲突裁决警示胶囊
-                    if (snippet.gitSyncStatus == "CONFLICT") {
-                        FilledTonalButton(
-                            onClick = {
-                                haptics.confirm()
-                                onOpenConflict?.invoke(snippet)
+                        UnifiedLanguageStatusCapsule(
+                            category = snippet.category,
+                            snippet = snippet,
+                            onStatusClick = {
+                                if (onOpenSnapshotHistory != null) {
+                                    haptics.tick()
+                                    onOpenSnapshotHistory(snippet)
+                                } else {
+                                    haptics.subtle()
+                                }
                             },
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = BrandAmber.copy(alpha = 0.16f),
-                                contentColor = BrandAmber
-                            ),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            onToast = onToast
+                        )
+                    }
+
+                    // 右侧核心操作组：无边框净面圆形热区（40dp）+ 弹性高度「编辑」胶囊，视觉轻盈且与全屏编辑器图标对齐
+                    val softActionBg = if (isDark) HyperNoteSearchBgDark else HyperNoteSearchBgLight
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        // 动作 0：AI 智能伴写（统一使用 1.65dp 圆头细线 AppIcons.Editor.AiSparkle + 主题主色）
+                        Box(
                             modifier = Modifier
-                                .heightIn(min = 38.dp)
-                                .bouncyPress(scaleDown = 0.92f)
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                .clickable {
+                                    haptics.quickRise()
+                                    isAiCopilotOpen = true
+                                }
+                                .bouncyPress(scaleDown = 0.88f)
+                                .testTag("viewer_ai_copilot_btn"),
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = AppIcons.State.Warning,
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp)
+                                imageVector = AppIcons.Editor.AiSparkle,
+                                contentDescription = "AI 智能伴写",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(19.dp)
                             )
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text("冲突", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
-                    }
 
-                    // 动作 2：核心主编辑按钮（弹性高度净面胶囊，点击无缝衔接全屏编辑器）
-                    FilledTonalButton(
-                        onClick = {
-                            haptics.confirm()
-                            onDismiss()
-                            onEdit(snippet.copy(content = currentContent))
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f),
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        ),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 11.dp, vertical = 6.dp),
-                        modifier = Modifier
-                            .heightIn(min = 38.dp)
-                            .bouncyPress(scaleDown = 0.92f)
-                            .testTag("viewer_edit_btn")
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.Action.Edit.outlined,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("编辑", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                    }
-
-                    // 动作 3：更多操作菜单（40dp 净面圆形热区，已剔除重复的 AI 入口并按功能分组）
-                    Box {
+                        // 动作 1：全屏沉浸阅读（40dp 净面圆形热区）
                         Box(
                             modifier = Modifier
                                 .size(40.dp)
                                 .clip(CircleShape)
                                 .background(softActionBg)
                                 .clickable {
-                                    haptics.subtle()
+                                    haptics.quickRise()
+                                    isFullscreenOpen = true
+                                }
+                                .bouncyPress(scaleDown = 0.88f)
+                                .testTag("viewer_quick_fullscreen_btn"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Editor.Fullscreen.outlined,
+                                contentDescription = "全屏沉浸阅读",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+
+                        // 动作 1.5：若检测到 Git 冲突分支未合并，呈现冲突裁决警示胶囊
+                        if (snippet.gitSyncStatus == "CONFLICT") {
+                            FilledTonalButton(
+                                onClick = {
+                                    haptics.confirm()
+                                    onOpenConflict?.invoke(snippet)
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = BrandAmber.copy(alpha = 0.16f),
+                                    contentColor = BrandAmber
+                                ),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 38.dp)
+                                    .bouncyPress(scaleDown = 0.92f)
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.State.Warning,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text("冲突", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        // 动作 2：核心主编辑按钮（弹性高度净面胶囊，点击无缝衔接全屏编辑器）
+                        FilledTonalButton(
+                            onClick = {
+                                haptics.confirm()
+                                onDismiss()
+                                onEdit(snippet.copy(content = currentContent))
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f),
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 11.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .heightIn(min = 38.dp)
+                                .bouncyPress(scaleDown = 0.92f)
+                                .testTag("viewer_edit_btn")
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Action.Edit.outlined,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("编辑", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                        }
+
+                        // 动作 3：更多操作（唤起底部悬浮微晶浮岛，替代旧式长龙 DropdownMenu）
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(softActionBg)
+                                .clickable {
+                                    haptics.quickRise()
                                     isMenuExpanded = true
                                 }
                                 .bouncyPress(scaleDown = 0.88f)
@@ -414,499 +455,363 @@ fun CodeViewerModal(
                                 modifier = Modifier.size(19.dp)
                             )
                         }
-
-                        DropdownMenu(
-                            expanded = isMenuExpanded,
-                            onDismissRequest = { isMenuExpanded = false },
-                            shape = CardShapeLarge,
-                            containerColor = menuSurfaceBg,
-                            tonalElevation = 0.dp,
-                            shadowElevation = if (isDark) 4.dp else 8.dp,
-                            modifier = Modifier
-                                .clip(CardShapeLarge)
-                                .then(
-                                    if (isDark) Modifier.border(0.6.dp, HyperNoteBorderDark, CardShapeLarge)
-                                    else Modifier.border(0.6.dp, Color(0x12000000), CardShapeLarge)
-                                )
-                        ) {
-                            // 分组一：高频动作（复制 / 收藏 / 重命名 / 折行）
-                            DropdownMenuItem(
-                                text = { Text(if (isMarkdownSnippet && isPreviewActive) "复制 Markdown 文本" else "复制代码") },
-                                leadingIcon = {
-                                    Icon(AppIcons.Action.Copy.outlined, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                },
-                                onClick = {
-                                    isMenuExpanded = false
-                                    haptics.confirm()
-                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    val clip = ClipData.newPlainText(if (isMarkdownSnippet) "Markdown Text" else "code", currentContent)
-                                    clipboard.setPrimaryClip(clip)
-                                    onToast(if (isMarkdownSnippet && isPreviewActive) "Markdown 全文已复制" else "代码已复制到剪贴板")
-                                },
-                                modifier = Modifier.testTag("viewer_copy_btn")
-                            )
-
-                            DropdownMenuItem(
-                                text = { Text(if (snippet.isStarred) "取消收藏" else "标为收藏") },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = if (snippet.isStarred) AppIcons.Action.Star.filled else AppIcons.Action.Star.outlined,
-                                        contentDescription = null,
-                                        tint = if (snippet.isStarred) BrandAmber else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                },
-                                onClick = {
-                                    isMenuExpanded = false
-                                    haptics.tick()
-                                    onToggleStar(snippet.id)
-                                    onToast(if (snippet.isStarred) "已取消收藏" else "已添加到收藏")
-                                },
-                                modifier = Modifier.testTag("viewer_menu_toggle_star")
-                            )
-
-                            if (onRename != null) {
-                                DropdownMenuItem(
-                                    text = { Text("重命名标题") },
-                                    leadingIcon = {
-                                        Icon(AppIcons.Action.Rename.outlined, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                    },
-                                    onClick = {
-                                        isMenuExpanded = false
-                                        haptics.tick()
-                                        onRename(snippet)
-                                    },
-                                    modifier = Modifier.testTag("viewer_menu_rename")
-                                )
-                            }
-
-                            if (!isPreviewActive) {
-                                DropdownMenuItem(
-                                    text = { Text(if (isWordWrap) "单行展示 (横向滚动)" else "自动折行") },
-                                    leadingIcon = {
-                                        Icon(AppIcons.Editor.WrapText, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    },
-                                    onClick = {
-                                        isMenuExpanded = false
-                                        haptics.tick()
-                                        if (onToggleWordWrap != null) {
-                                            onToggleWordWrap()
-                                        } else {
-                                            preferences.saveIsWordWrap(!isWordWrap)
-                                        }
-                                        onToast(if (!isWordWrap) "已开启代码自动折行" else "已开启长行横向滚动")
-                                    },
-                                    modifier = Modifier.testTag("viewer_word_wrap_btn")
-                                )
-                            }
-
-                            HorizontalDivider(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                                thickness = 0.5.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-                            )
-
-                            // 分组二：同步、快照与导出分享
-                            if (onOpenSnapshotHistory != null) {
-                                DropdownMenuItem(
-                                    text = { Text("历史快照时光机 (最近2次)") },
-                                    leadingIcon = {
-                                        Icon(AppIcons.State.History, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                    },
-                                    onClick = {
-                                        isMenuExpanded = false
-                                        haptics.tick()
-                                        onOpenSnapshotHistory(snippet)
-                                    },
-                                    modifier = Modifier.testTag("viewer_menu_snapshot_history")
-                                )
-                            }
-
-                            if (snippet.gitSyncStatus == "CONFLICT" && onOpenConflict != null) {
-                                DropdownMenuItem(
-                                    text = { Text("裁决版本冲突 (Git Diff)") },
-                                    leadingIcon = {
-                                        Icon(AppIcons.State.Warning, contentDescription = null, tint = BrandAmber)
-                                    },
-                                    onClick = {
-                                        isMenuExpanded = false
-                                        haptics.confirm()
-                                        onOpenConflict(snippet)
-                                    }
-                                )
-                            }
-
-                            DropdownMenuItem(
-                                text = { Text("同步至 Git") },
-                                leadingIcon = {
-                                    Icon(AppIcons.Cloud.CloudSync.outlined, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                },
-                                onClick = {
-                                    isMenuExpanded = false
-                                    onSyncGit(snippet)
-                                },
-                                modifier = Modifier.testTag("viewer_sync_git")
-                            )
-
-                            if (snippet.storageSource != "LOCAL_DISK" && onExportLocalFolder != null) {
-                                DropdownMenuItem(
-                                    text = { Text("落盘至手机文件夹") },
-                                    leadingIcon = {
-                                        Icon(AppIcons.Action.Export.outlined, contentDescription = null, tint = BrandEmerald)
-                                    },
-                                    onClick = {
-                                        isMenuExpanded = false
-                                        haptics.confirm()
-                                        onExportLocalFolder(snippet)
-                                    },
-                                    modifier = Modifier.testTag("viewer_export_local_folder")
-                                )
-                            }
-
-                            DropdownMenuItem(
-                                text = { Text("系统分享") },
-                                leadingIcon = {
-                                    Icon(AppIcons.Action.Share.outlined, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                },
-                                onClick = {
-                                    isMenuExpanded = false
-                                    val sendIntent = Intent().apply {
-                                        action = Intent.ACTION_SEND
-                                        putExtra(Intent.EXTRA_TITLE, snippet.title)
-                                        putExtra(Intent.EXTRA_TEXT, snippet.content)
-                                        type = "text/plain"
-                                    }
-                                    context.startActivity(Intent.createChooser(sendIntent, "分享代码片段"))
-                                }
-                            )
-
-                            if (!snippet.gitHtmlUrl.isNullOrBlank()) {
-                                DropdownMenuItem(
-                                    text = { Text("在浏览器中查看 Git") },
-                                    leadingIcon = {
-                                        Icon(AppIcons.Action.JumpExternal, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                    },
-                                    onClick = {
-                                        isMenuExpanded = false
-                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(snippet.gitHtmlUrl))
-                                        context.startActivity(intent)
-                                    }
-                                )
-                            }
-
-                            // 分组三：Markdown / 网页预览设置
-                            if (isPreviewSupported && isPreviewActive) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                                    thickness = 0.5.dp,
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-                                )
-
-                                DropdownMenuItem(
-                                    text = { Text(if (isMarkdownSnippet) "刷新 Markdown 预览" else "刷新网页预览") },
-                                    leadingIcon = {
-                                        Icon(AppIcons.Action.Refresh.outlined, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                    },
-                                    onClick = {
-                                        isMenuExpanded = false
-                                        reloadPreviewTrigger++
-                                        onToast("已重新渲染预览")
-                                    },
-                                    modifier = Modifier.testTag("viewer_btn_refresh_preview")
-                                )
-
-                                DropdownMenuItem(
-                                    text = { Text("在外部浏览器打开") },
-                                    leadingIcon = {
-                                        Icon(AppIcons.Action.JumpExternal, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                    },
-                                    onClick = {
-                                        isMenuExpanded = false
-                                        try {
-                                            val cacheFile = File(context.cacheDir, "preview.html")
-                                            val htmlToOpen = if (isMarkdownSnippet) {
-                                                com.example.ui.markdown.MarkdownTemplate.renderHtml(snippet.content, previewBg)
-                                            } else {
-                                                snippet.content
-                                            }
-                                            FileOutputStream(cacheFile).use { out ->
-                                                out.write(htmlToOpen.toByteArray(Charsets.UTF_8))
-                                            }
-                                            val uri = androidx.core.content.FileProvider.getUriForFile(
-                                                context,
-                                                "${context.packageName}.provider",
-                                                cacheFile
-                                            )
-                                            val intent = Intent(Intent.ACTION_VIEW).apply {
-                                                setDataAndType(uri, "text/html")
-                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                            }
-                                            context.startActivity(intent)
-                                        } catch (e: Exception) {
-                                            onToast("已在本地就绪")
-                                        }
-                                    },
-                                    modifier = Modifier.testTag("viewer_btn_browser_preview")
-                                )
-
-                                DropdownMenuItem(
-                                    text = { Text("画布背景: ${previewBg.label}") },
-                                    leadingIcon = {
-                                        Icon(AppIcons.Settings.Palette.outlined, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    },
-                                    onClick = {
-                                        previewBg = when (previewBg) {
-                                            PreviewBackground.LIGHT -> PreviewBackground.DARK
-                                            PreviewBackground.DARK -> PreviewBackground.OLED_BLACK
-                                            PreviewBackground.OLED_BLACK -> PreviewBackground.TRANSPARENT
-                                            PreviewBackground.TRANSPARENT -> PreviewBackground.LIGHT
-                                        }
-                                    },
-                                    modifier = Modifier.testTag("viewer_btn_toggle_bg")
-                                )
-
-                                if (!isMarkdownSnippet) {
-                                    DropdownMenuItem(
-                                        text = { Text(if (isDesktopMode) "视图: 电脑端 (桌面 1280px)" else "视图: 手机端 (移动视口)") },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = AppIcons.Editor.Desktop.select(isDesktopMode),
-                                                contentDescription = null,
-                                                tint = if (isDesktopMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        },
-                                        onClick = {
-                                            isDesktopMode = !isDesktopMode
-                                            haptics.tick()
-                                            onToast(if (isDesktopMode) "已切换至电脑桌面视口 (1280px)" else "已切换至手机移动视口")
-                                        },
-                                        modifier = Modifier.testTag("viewer_btn_toggle_desktop_mode")
-                                    )
-                                }
-                            }
-                        }
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-            // Title & Meta Info Header（字号、行高与留白节奏与全屏编辑器严格对齐）
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(
-                        if (onRename != null) {
-                            Modifier.bouncyClickable(
-                                scaleDown = 0.98f,
-                                hapticStyle = HapticStyle.CONFIRM,
-                                onClick = { onRename(snippet) }
-                            )
-                        } else Modifier
-                    ),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = snippet.title,
-                    fontSize = 21.sp,
-                    lineHeight = 27.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    letterSpacing = (-0.3).sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-
-                if (onRename != null) {
-                    Spacer(modifier = Modifier.width(4.dp))
-                    IconButton(
-                        onClick = {
-                            haptics.tick()
-                            onRename(snippet)
-                        },
-                        modifier = Modifier
-                            .size(36.dp)
-                            .bouncyPress(scaleDown = 0.85f)
-                            .testTag("btn_rename_in_viewer")
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.Action.Rename.outlined,
-                            contentDescription = "修改标题",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "$formattedDate · ${snippet.lineCount} 行 · ${snippet.characterCount} 字 · ${formatFileSize(snippet.byteCount)}",
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 12.sp,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // =======================================================================
-            // 步骤 4.5：双模展示分段胶囊控制栏 (Segmented Mode Pill)
-            // 仅在当前语言类型支持富文本或网页预览（如 HTML 或 Markdown）时激活
-            // 允许用户在“原生语法着色”与“沉浸式渲染预览”之间进行瞬时切换
-            // =======================================================================
-            if (isPreviewSupported) {
+                // Title & Meta Info Header（字号、行高与留白节奏与全屏编辑器严格对齐）
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                        .padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        .then(
+                            if (onRename != null) {
+                                Modifier.bouncyClickable(
+                                    scaleDown = 0.98f,
+                                    hapticStyle = HapticStyle.CONFIRM,
+                                    onClick = { onRename(snippet) }
+                                )
+                            } else Modifier
+                        ),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // 左侧标签：源码语法着色模式 (Sora Engine)
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (!isPreviewActive) MaterialTheme.colorScheme.surface else Color.Transparent,
-                        shadowElevation = if (!isPreviewActive) 1.5.dp else 0.dp,
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { isPreviewActive = false }
-                            .testTag("tab_viewer_code")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(vertical = 6.5.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.Editor.Code.select(!isPreviewActive),
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp),
-                                tint = if (!isPreviewActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "源码高亮",
-                                fontSize = 12.sp,
-                                fontWeight = if (!isPreviewActive) FontWeight.Bold else FontWeight.Normal,
-                                color = if (!isPreviewActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
+                    Text(
+                        text = snippet.title,
+                        fontSize = 21.sp,
+                        lineHeight = 27.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        letterSpacing = (-0.3).sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
 
-                    // 右侧标签：实时渲染预览模式 (WebView / CommonMark)
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (isPreviewActive) MaterialTheme.colorScheme.surface else Color.Transparent,
-                        shadowElevation = if (isPreviewActive) 1.5.dp else 0.dp,
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { isPreviewActive = true }
-                            .testTag("tab_viewer_preview")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(vertical = 6.5.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
+                    if (onRename != null) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        IconButton(
+                            onClick = {
+                                haptics.tick()
+                                onRename(snippet)
+                            },
+                            modifier = Modifier
+                                .size(36.dp)
+                                .bouncyPress(scaleDown = 0.85f)
+                                .testTag("btn_rename_in_viewer")
                         ) {
                             Icon(
-                                imageVector = AppIcons.Editor.Preview.select(isPreviewActive),
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp),
-                                tint = if (isPreviewActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (isMarkdownSnippet) "Markdown 渲染" else "实时网页预览",
-                                fontSize = 12.sp,
-                                fontWeight = if (isPreviewActive) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isPreviewActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                                imageVector = AppIcons.Action.Rename.outlined,
+                                contentDescription = "修改标题",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(17.dp)
                             )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "$formattedDate · $liveLineCount 行 · $liveCharCount 字 · ${formatFileSize(liveByteCount)}",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 12.sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // =======================================================================
+                // 步骤 4.5：双模展示分段胶囊控制栏 (Segmented Mode Pill)
+                // 仅在当前语言类型支持富文本或网页预览（如 HTML 或 Markdown）时激活
+                // =======================================================================
+                if (isPreviewSupported) {
+                    val segmentTrackBg = if (isDark) HyperNoteSearchBgDark else HyperNoteSearchBgLight
+                    val codeTabBg by animateColorAsState(
+                        targetValue = if (!isPreviewActive) sheetSurfaceBg else Color.Transparent,
+                        animationSpec = tween(durationMillis = 160),
+                        label = "viewer_code_tab_bg"
+                    )
+                    val previewTabBg by animateColorAsState(
+                        targetValue = if (isPreviewActive) sheetSurfaceBg else Color.Transparent,
+                        animationSpec = tween(durationMillis = 160),
+                        label = "viewer_preview_tab_bg"
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(segmentTrackBg)
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        // 左侧标签：源码语法着色模式 (Sora Engine)
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = codeTabBg,
+                            shadowElevation = if (!isPreviewActive && !isDark) 1.5.dp else 0.dp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    haptics.tick()
+                                    isPreviewActive = false
+                                }
+                                .testTag("tab_viewer_code")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(vertical = 6.5.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.Editor.Code.select(!isPreviewActive),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp),
+                                    tint = if (!isPreviewActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "源码高亮",
+                                    fontSize = 12.sp,
+                                    fontWeight = if (!isPreviewActive) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (!isPreviewActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        // 右侧标签：实时渲染预览模式 (WebView / CommonMark)
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = previewTabBg,
+                            shadowElevation = if (isPreviewActive && !isDark) 1.5.dp else 0.dp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    haptics.tick()
+                                    isPreviewActive = true
+                                }
+                                .testTag("tab_viewer_preview")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(vertical = 6.5.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.Editor.Preview.select(isPreviewActive),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp),
+                                    tint = if (isPreviewActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (isMarkdownSnippet) "Markdown 渲染" else "实时网页预览",
+                                    fontSize = 12.sp,
+                                    fontWeight = if (isPreviewActive) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (isPreviewActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+
+                // =======================================================================
+                // 步骤 4.6：核心内容区动态挂载 (Content Renderer View)
+                // =======================================================================
+                if (isPreviewSupported && isPreviewActive) {
+                    HtmlPreviewView(
+                        htmlContent = currentContent,
+                        previewBg = previewBg,
+                        contentType = if (isMarkdownSnippet) PreviewContentType.MARKDOWN else PreviewContentType.HTML,
+                        isDesktopMode = isDesktopMode,
+                        onDesktopModeChange = { isDesktopMode = it },
+                        reloadTrigger = reloadPreviewTrigger,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        onToast = onToast,
+                        // Markdown 任务列表交互联动：原地更新内存状态并自动向底层持久化层回写
+                        onTaskToggle = { lineIndex, isChecked ->
+                            val updated = com.example.ui.markdown.MarkdownTaskHelper.toggleTaskAtLine(
+                                content = currentContent,
+                                targetLineIndex = lineIndex,
+                                isChecked = isChecked
+                            )
+                            if (updated != currentContent) {
+                                currentContent = updated
+                                onSave?.invoke(
+                                    snippet.id,
+                                    snippet.title,
+                                    snippet.category,
+                                    updated,
+                                    snippet.isStarred,
+                                    snippet.tags
+                                )
+                            }
+                        }
+                    )
+                } else {
+                    // 使用 Sora-Editor 专业文本引擎，注入真实解析后的有效代码主题与明暗标识
+                    val codeLang = remember(snippet.category) {
+                        com.example.data.model.CodeLanguage.fromDisplayName(snippet.category)
+                    }
+                    SoraCodeEditorView(
+                        content = currentContent,
+                        language = codeLang,
+                        themeType = effectiveThemeType,
+                        codeFont = codeFont,
+                        isDarkTheme = isCodeCanvasDark,
+                        isReadOnly = true,
+                        isWordWrap = isWordWrap,
+                        whitespaceMode = whitespaceMode,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    )
+                }
             }
 
-            // =======================================================================
-            // 步骤 4.6：核心内容区动态挂载 (Content Renderer View)
-            // 根据当前激活模式切换挂载：
-            // A. 富文本/网页预览：HtmlPreviewView，支持桌面模式切换与交互式 Markdown 任务勾选
-            // B. 源码检视：SoraCodeEditorView 只读模式，提供专业级编辑器排版与语法着色
-            // =======================================================================
-            if (isPreviewSupported && isPreviewActive) {
-                HtmlPreviewView(
-                    htmlContent = currentContent,
-                    previewBg = previewBg,
-                    contentType = if (isMarkdownSnippet) PreviewContentType.MARKDOWN else PreviewContentType.HTML,
-                    isDesktopMode = isDesktopMode,
-                    onDesktopModeChange = { isDesktopMode = it },
-                    reloadTrigger = reloadPreviewTrigger,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    onToast = onToast,
-                    // Markdown 任务列表交互联动：原地更新内存状态并自动向底层持久化层回写
-                    onTaskToggle = { lineIndex, isChecked ->
-                        val updated = com.example.ui.markdown.MarkdownTaskHelper.toggleTaskAtLine(
-                            content = currentContent,
-                            targetLineIndex = lineIndex,
-                            isChecked = isChecked
+            // 底部淡入淡出「更多操作」悬浮微晶浮岛
+            ViewerMoreOptionsIsland(
+                visible = isMenuExpanded,
+                snippet = snippet,
+                isDark = isDark,
+                navBottomInset = navBarBottomInset,
+                isMarkdownSnippet = isMarkdownSnippet,
+                isPreviewSupported = isPreviewSupported,
+                isPreviewActive = isPreviewActive,
+                isWordWrap = isWordWrap,
+                previewBg = previewBg,
+                isDesktopMode = isDesktopMode,
+                hasRename = onRename != null,
+                hasSnapshotHistory = onOpenSnapshotHistory != null,
+                hasExportLocal = onExportLocalFolder != null,
+                onDismiss = { isMenuExpanded = false },
+                onCopyAll = {
+                    haptics.confirm()
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    val clip = ClipData.newPlainText(if (isMarkdownSnippet) "Markdown Text" else "code", currentContent)
+                    clipboard.setPrimaryClip(clip)
+                    onToast(if (isMarkdownSnippet && isPreviewActive) "Markdown 全文已复制" else "代码已复制到剪贴板")
+                },
+                onToggleStar = {
+                    haptics.tick()
+                    onToggleStar(snippet.id)
+                    onToast(if (snippet.isStarred) "已取消收藏" else "已添加到收藏")
+                },
+                onRename = {
+                    haptics.tick()
+                    onRename?.invoke(snippet)
+                },
+                onShare = {
+                    haptics.tick()
+                    val sendIntent = Intent().apply {
+                        action = Intent.ACTION_SEND
+                        putExtra(Intent.EXTRA_TITLE, snippet.title)
+                        putExtra(Intent.EXTRA_TEXT, currentContent)
+                        type = "text/plain"
+                    }
+                    context.startActivity(Intent.createChooser(sendIntent, "分享代码片段"))
+                },
+                onToggleWordWrap = {
+                    haptics.tick()
+                    if (onToggleWordWrap != null) {
+                        onToggleWordWrap()
+                    } else {
+                        preferences.saveIsWordWrap(!isWordWrap)
+                    }
+                    onToast(if (!isWordWrap) "已开启代码自动折行" else "已开启长行横向滚动")
+                },
+                onOpenSnapshotHistory = {
+                    haptics.tick()
+                    onOpenSnapshotHistory?.invoke(snippet)
+                },
+                onOpenConflict = {
+                    haptics.confirm()
+                    onOpenConflict?.invoke(snippet)
+                },
+                onSyncGit = {
+                    haptics.confirm()
+                    onSyncGit(snippet)
+                },
+                onExportLocalFolder = {
+                    haptics.confirm()
+                    onExportLocalFolder?.invoke(snippet)
+                },
+                onOpenGitInBrowser = {
+                    val htmlUrl = snippet.gitHtmlUrl
+                    if (!htmlUrl.isNullOrBlank()) {
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(htmlUrl))
+                        context.startActivity(intent)
+                    }
+                },
+                onRefreshPreview = {
+                    haptics.tick()
+                    reloadPreviewTrigger++
+                    onToast("已重新渲染预览")
+                },
+                onOpenExternalPreview = {
+                    try {
+                        val cacheFile = File(context.cacheDir, "preview.html")
+                        val htmlToOpen = if (isMarkdownSnippet) {
+                            com.example.ui.markdown.MarkdownTemplate.renderHtml(currentContent, previewBg)
+                        } else {
+                            currentContent
+                        }
+                        FileOutputStream(cacheFile).use { out ->
+                            out.write(htmlToOpen.toByteArray(Charsets.UTF_8))
+                        }
+                        val uri = androidx.core.content.FileProvider.getUriForFile(
+                            context,
+                            "${context.packageName}.provider",
+                            cacheFile
                         )
-                        if (updated != currentContent) {
-                            currentContent = updated
-                            onSave?.invoke(
-                                snippet.id,
-                                snippet.title,
-                                snippet.category,
-                                updated,
-                                snippet.isStarred,
-                                snippet.tags
-                            )
+                        val intent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(uri, "text/html")
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
+                        context.startActivity(intent)
+                    } catch (_: Exception) {
+                        onToast("已在本地就绪")
                     }
-                )
-            } else {
-                // 使用 Sora-Editor 专业文本引擎，注入只读标识与主题、字体等自定义外观配置
-                val codeLang = remember(snippet.category) {
-                    com.example.data.model.CodeLanguage.fromDisplayName(snippet.category)
+                },
+                onCyclePreviewBg = {
+                    haptics.tick()
+                    previewBg = when (previewBg) {
+                        PreviewBackground.LIGHT -> PreviewBackground.DARK
+                        PreviewBackground.DARK -> PreviewBackground.OLED_BLACK
+                        PreviewBackground.OLED_BLACK -> PreviewBackground.TRANSPARENT
+                        PreviewBackground.TRANSPARENT -> PreviewBackground.LIGHT
+                    }
+                },
+                onToggleDesktopMode = {
+                    isDesktopMode = !isDesktopMode
+                    haptics.tick()
+                    onToast(if (isDesktopMode) "已切换至电脑桌面视口 (1280px)" else "已切换至手机移动视口")
                 }
-                SoraCodeEditorView(
-                    content = currentContent,
-                    language = codeLang,
-                    themeType = themeType,
-                    codeFont = codeFont,
-                    isDarkTheme = themeType != CodeThemeType.CLEAN_LIGHT,
-                    isReadOnly = true,
-                    isWordWrap = isWordWrap,
-                    whitespaceMode = whitespaceMode,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                )
-            }
+            )
         }
     }
 
     // =======================================================================
     // 步骤 4.7：沉浸式全屏巨幕检视层联动 (Fullscreen Viewer Overlay)
-    // 满足用户深度审阅与大屏沉浸式排版需求，在全屏层中传递并维持当前主题与折行状态
     // =======================================================================
     if (isFullscreenOpen) {
         FullscreenViewerModal(
             snippet = snippet,
             initialThemeType = themeType,
+            codeFont = codeFont,
             initialIsPreview = isPreviewActive,
             initialIsDesktopMode = isDesktopMode,
             isWordWrap = isWordWrap,
@@ -926,8 +831,7 @@ fun CodeViewerModal(
     }
 
     // =======================================================================
-    // 步骤 4.8：AI 智能伴写标准抽屉 / 沉浸全屏视窗挂载 (非编辑模式直达)
-    // 采用 Material 3 标准 ModalBottomSheet 呈现，统一遮罩与触感原语
+    // 步骤 4.8：AI 智能伴写悬浮/全屏视窗挂载 (非编辑模式直达)
     // =======================================================================
     if (isAiCopilotOpen) {
         AiCopilotSheet(
@@ -948,7 +852,7 @@ fun CodeViewerModal(
                     snippet.isStarred,
                     snippet.tags
                 )
-                onToast("✨ 已追加插入 AI 代码并自动保存")
+                onToast("已追加插入 AI 代码并自动保存")
             },
             onReplaceCode = { newCode ->
                 currentContent = newCode
@@ -960,11 +864,558 @@ fun CodeViewerModal(
                     snippet.isStarred,
                     snippet.tags
                 )
-                onToast("✨ 已应用 AI 代码并自动保存")
+                onToast("已应用 AI 代码并自动保存")
             },
             onOpenSettings = {
-                // 打开设置提示
-            }
+                onToast("请前往主界面「设置」选项卡配置 AI 凭证")
+            },
+            onToast = onToast
         )
     }
+}
+
+/**
+ * 查看器底部淡入淡出「更多操作」悬浮微晶浮岛 (ViewerMoreOptionsIsland)
+ *
+ * 将原有的 13 项长龙 DropdownMenu 收纳为四周闭合 28dp 圆角浮岛，与编辑页更多浮岛交互体系完全统一。
+ */
+@Composable
+private fun ViewerMoreOptionsIsland(
+    visible: Boolean,
+    snippet: SnippetEntity,
+    isDark: Boolean,
+    navBottomInset: androidx.compose.ui.unit.Dp,
+    isMarkdownSnippet: Boolean,
+    isPreviewSupported: Boolean,
+    isPreviewActive: Boolean,
+    isWordWrap: Boolean,
+    previewBg: PreviewBackground,
+    isDesktopMode: Boolean,
+    hasRename: Boolean,
+    hasSnapshotHistory: Boolean,
+    hasExportLocal: Boolean,
+    onDismiss: () -> Unit,
+    onCopyAll: () -> Unit,
+    onToggleStar: () -> Unit,
+    onRename: () -> Unit,
+    onShare: () -> Unit,
+    onToggleWordWrap: () -> Unit,
+    onOpenSnapshotHistory: () -> Unit,
+    onOpenConflict: () -> Unit,
+    onSyncGit: () -> Unit,
+    onExportLocalFolder: () -> Unit,
+    onOpenGitInBrowser: () -> Unit,
+    onRefreshPreview: () -> Unit,
+    onOpenExternalPreview: () -> Unit,
+    onCyclePreviewBg: () -> Unit,
+    onToggleDesktopMode: () -> Unit
+) {
+    val configuration = LocalConfiguration.current
+    val screenHeight = configuration.screenHeightDp.dp
+    val islandBg = if (isDark) HyperNoteSurfaceDark else HyperNoteSurfaceLight
+    val itemBg = if (isDark) HyperNoteSubtleBgDark else HyperNoteSubtleBgLight
+    val dividerColor = if (isDark) HyperNoteBorderDark else HyperNoteBorderLight
+    val primaryTint = MaterialTheme.colorScheme.primary
+    val primaryText = MaterialTheme.colorScheme.onSurface
+    val mutedText = MaterialTheme.colorScheme.onSurfaceVariant
+
+    val runAndFadeOut: (() -> Unit) -> Unit = { action ->
+        onDismiss()
+        action()
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // 1. 背景暗幕遮罩（独立淡入淡出）
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(animationSpec = tween(durationMillis = 180)),
+            exit = fadeOut(animationSpec = tween(durationMillis = 160))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        if (isDark) Color.Black.copy(alpha = 0.62f) else Color.Black.copy(alpha = 0.28f)
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss
+                    )
+            )
+        }
+
+        // 2. 底部悬浮微晶浮岛本体（淡入淡出 + 轻量物理弹入）
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(animationSpec = tween(durationMillis = 180)) +
+                slideInVertically(
+                    animationSpec = spring(dampingRatio = 0.88f, stiffness = 500f),
+                    initialOffsetY = { it / 4 }
+                ) +
+                scaleIn(
+                    initialScale = 0.96f,
+                    animationSpec = spring(dampingRatio = 0.88f, stiffness = 500f)
+                ),
+            exit = fadeOut(animationSpec = tween(durationMillis = 150)) +
+                slideOutVertically(
+                    animationSpec = tween(durationMillis = 160),
+                    targetOffsetY = { it / 5 }
+                ) +
+                scaleOut(
+                    targetScale = 0.97f,
+                    animationSpec = tween(durationMillis = 150)
+                ),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 16.dp)
+                .padding(bottom = maxOf(navBottomInset, 12.dp) + 12.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = islandBg,
+                shadowElevation = if (isDark) 0.dp else 12.dp,
+                border = if (isDark) BorderStroke(0.6.dp, HyperNoteBorderDark) else null,
+                modifier = Modifier
+                    .widthIn(max = 420.dp)
+                    .fillMaxWidth()
+                    .heightIn(max = screenHeight * 0.76f)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 18.dp, vertical = 18.dp)
+                ) {
+                    // 头部：标题 + 语言药丸 + 关闭图标
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "更多操作",
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = primaryText
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = itemBg
+                            ) {
+                                Text(
+                                    text = snippet.category,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = mutedText,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Action.Close,
+                                contentDescription = "关闭更多操作",
+                                tint = mutedText,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // 区域 1：高频快捷动作瓷砖
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ViewerIslandQuickTile(
+                            icon = AppIcons.Action.Copy.outlined,
+                            label = if (isMarkdownSnippet && isPreviewActive) "复制正文" else "复制代码",
+                            iconTint = primaryTint,
+                            isHighlighted = false,
+                            highlightColor = primaryTint,
+                            itemBg = itemBg,
+                            primaryText = primaryText,
+                            onClick = { runAndFadeOut(onCopyAll) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("viewer_copy_btn")
+                        )
+                        ViewerIslandQuickTile(
+                            icon = AppIcons.Action.Star.select(snippet.isStarred),
+                            label = if (snippet.isStarred) "已收藏" else "收藏",
+                            iconTint = if (snippet.isStarred) BrandAmber else primaryText,
+                            isHighlighted = snippet.isStarred,
+                            highlightColor = BrandAmber,
+                            itemBg = itemBg,
+                            primaryText = primaryText,
+                            onClick = { runAndFadeOut(onToggleStar) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("viewer_menu_toggle_star")
+                        )
+                        if (hasRename) {
+                            ViewerIslandQuickTile(
+                                icon = AppIcons.Action.Rename.outlined,
+                                label = "重命名",
+                                iconTint = primaryText,
+                                isHighlighted = false,
+                                highlightColor = primaryTint,
+                                itemBg = itemBg,
+                                primaryText = primaryText,
+                                onClick = { runAndFadeOut(onRename) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("viewer_menu_rename")
+                            )
+                        }
+                        ViewerIslandQuickTile(
+                            icon = AppIcons.Action.Share.outlined,
+                            label = "分享",
+                            iconTint = primaryText,
+                            isHighlighted = false,
+                            highlightColor = primaryTint,
+                            itemBg = itemBg,
+                            primaryText = primaryText,
+                            onClick = { runAndFadeOut(onShare) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 区域 2：版本、同步与阅读设置分组卡
+                    Text(
+                        text = "同步与阅读工具",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = primaryTint,
+                        modifier = Modifier.padding(start = 2.dp, bottom = 8.dp)
+                    )
+
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = itemBg,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            var hasAboveItem = false
+
+                            if (!isPreviewActive) {
+                                hasAboveItem = true
+                                ViewerIslandRowItem(
+                                    icon = AppIcons.Editor.WrapText,
+                                    iconTint = if (isWordWrap) primaryTint else mutedText,
+                                    title = "自动折行",
+                                    trailingText = if (isWordWrap) "开启" else "横向滚动",
+                                    trailingAccent = isWordWrap,
+                                    accentColor = primaryTint,
+                                    primaryText = primaryText,
+                                    mutedText = mutedText,
+                                    onClick = { runAndFadeOut(onToggleWordWrap) },
+                                    modifier = Modifier.testTag("viewer_word_wrap_btn")
+                                )
+                            }
+
+                            if (hasSnapshotHistory) {
+                                if (hasAboveItem) ViewerIslandDivider(dividerColor)
+                                hasAboveItem = true
+                                ViewerIslandRowItem(
+                                    icon = AppIcons.State.History,
+                                    iconTint = primaryTint,
+                                    title = "历史快照时光机",
+                                    trailingText = "最近2次",
+                                    trailingAccent = false,
+                                    accentColor = primaryTint,
+                                    primaryText = primaryText,
+                                    mutedText = mutedText,
+                                    onClick = { runAndFadeOut(onOpenSnapshotHistory) },
+                                    modifier = Modifier.testTag("viewer_menu_snapshot_history")
+                                )
+                            }
+
+                            if (snippet.gitSyncStatus == "CONFLICT") {
+                                if (hasAboveItem) ViewerIslandDivider(dividerColor)
+                                hasAboveItem = true
+                                ViewerIslandRowItem(
+                                    icon = AppIcons.State.Warning,
+                                    iconTint = BrandAmber,
+                                    title = "裁决版本冲突 (Git Diff)",
+                                    trailingText = "待处理",
+                                    trailingAccent = true,
+                                    accentColor = BrandAmber,
+                                    primaryText = primaryText,
+                                    mutedText = mutedText,
+                                    onClick = { runAndFadeOut(onOpenConflict) }
+                                )
+                            }
+
+                            if (hasAboveItem) ViewerIslandDivider(dividerColor)
+                            ViewerIslandRowItem(
+                                icon = AppIcons.Cloud.CloudSync.outlined,
+                                iconTint = primaryTint,
+                                title = "同步至 Git 云端",
+                                trailingText = null,
+                                trailingAccent = false,
+                                accentColor = primaryTint,
+                                primaryText = primaryText,
+                                mutedText = mutedText,
+                                onClick = { runAndFadeOut(onSyncGit) },
+                                modifier = Modifier.testTag("viewer_sync_git")
+                            )
+
+                            if (snippet.storageSource != "LOCAL_DISK" && hasExportLocal) {
+                                ViewerIslandDivider(dividerColor)
+                                ViewerIslandRowItem(
+                                    icon = AppIcons.Action.Export.outlined,
+                                    iconTint = BrandEmerald,
+                                    title = "落盘至手机文件夹",
+                                    trailingText = null,
+                                    trailingAccent = false,
+                                    accentColor = primaryTint,
+                                    primaryText = primaryText,
+                                    mutedText = mutedText,
+                                    onClick = { runAndFadeOut(onExportLocalFolder) },
+                                    modifier = Modifier.testTag("viewer_export_local_folder")
+                                )
+                            }
+
+                            if (!snippet.gitHtmlUrl.isNullOrBlank()) {
+                                ViewerIslandDivider(dividerColor)
+                                ViewerIslandRowItem(
+                                    icon = AppIcons.Action.JumpExternal,
+                                    iconTint = primaryTint,
+                                    title = "在浏览器中查看 Git",
+                                    trailingText = null,
+                                    trailingAccent = false,
+                                    accentColor = primaryTint,
+                                    primaryText = primaryText,
+                                    mutedText = mutedText,
+                                    onClick = { runAndFadeOut(onOpenGitInBrowser) }
+                                )
+                            }
+                        }
+                    }
+
+                    // 区域 3：富文本 / 网页预览专属选项（仅预览激活时展示）
+                    if (isPreviewSupported && isPreviewActive) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = if (isMarkdownSnippet) "Markdown 预览" else "网页沙箱预览",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = primaryTint,
+                            modifier = Modifier.padding(start = 2.dp, bottom = 8.dp)
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = itemBg,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                ViewerIslandRowItem(
+                                    icon = AppIcons.Action.Refresh.outlined,
+                                    iconTint = primaryTint,
+                                    title = if (isMarkdownSnippet) "刷新 Markdown 预览" else "刷新网页预览",
+                                    trailingText = null,
+                                    trailingAccent = false,
+                                    accentColor = primaryTint,
+                                    primaryText = primaryText,
+                                    mutedText = mutedText,
+                                    onClick = { runAndFadeOut(onRefreshPreview) },
+                                    modifier = Modifier.testTag("viewer_btn_refresh_preview")
+                                )
+                                ViewerIslandDivider(dividerColor)
+                                ViewerIslandRowItem(
+                                    icon = AppIcons.Action.JumpExternal,
+                                    iconTint = primaryTint,
+                                    title = "在外部浏览器打开",
+                                    trailingText = null,
+                                    trailingAccent = false,
+                                    accentColor = primaryTint,
+                                    primaryText = primaryText,
+                                    mutedText = mutedText,
+                                    onClick = { runAndFadeOut(onOpenExternalPreview) },
+                                    modifier = Modifier.testTag("viewer_btn_browser_preview")
+                                )
+                                ViewerIslandDivider(dividerColor)
+                                ViewerIslandRowItem(
+                                    icon = AppIcons.Settings.Palette.outlined,
+                                    iconTint = mutedText,
+                                    title = "画布背景",
+                                    trailingText = previewBg.label,
+                                    trailingAccent = false,
+                                    accentColor = primaryTint,
+                                    primaryText = primaryText,
+                                    mutedText = mutedText,
+                                    onClick = onCyclePreviewBg,
+                                    modifier = Modifier.testTag("viewer_btn_toggle_bg")
+                                )
+                                if (!isMarkdownSnippet) {
+                                    ViewerIslandDivider(dividerColor)
+                                    ViewerIslandRowItem(
+                                        icon = AppIcons.Editor.Desktop.select(isDesktopMode),
+                                        iconTint = if (isDesktopMode) primaryTint else mutedText,
+                                        title = "仿真视口",
+                                        trailingText = if (isDesktopMode) "电脑 1280px" else "手机端",
+                                        trailingAccent = isDesktopMode,
+                                        accentColor = primaryTint,
+                                        primaryText = primaryText,
+                                        mutedText = mutedText,
+                                        onClick = { runAndFadeOut(onToggleDesktopMode) },
+                                        modifier = Modifier.testTag("viewer_btn_toggle_desktop_mode")
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ViewerIslandQuickTile(
+    icon: ImageVector,
+    label: String,
+    iconTint: Color,
+    isHighlighted: Boolean,
+    highlightColor: Color,
+    itemBg: Color,
+    primaryText: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (isHighlighted) highlightColor.copy(alpha = 0.14f) else itemBg,
+        border = if (isHighlighted) BorderStroke(0.8.dp, highlightColor.copy(alpha = 0.45f)) else null,
+        modifier = modifier
+            .heightIn(min = 64.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .bouncyClickable(
+                scaleDown = 0.94f,
+                hapticStyle = HapticStyle.TICK,
+                onClick = onClick
+            )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = iconTint,
+                modifier = Modifier.size(19.dp)
+            )
+            Spacer(modifier = Modifier.height(5.dp))
+            Text(
+                text = label,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (isHighlighted) highlightColor else primaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun ViewerIslandRowItem(
+    icon: ImageVector,
+    iconTint: Color,
+    title: String,
+    trailingText: String?,
+    trailingAccent: Boolean,
+    accentColor: Color,
+    primaryText: Color,
+    mutedText: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .bouncyClickable(
+                scaleDown = 0.985f,
+                hapticStyle = HapticStyle.TICK,
+                onClick = onClick
+            )
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(11.dp))
+            Text(
+                text = title,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = primaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!trailingText.isNullOrBlank()) {
+                Text(
+                    text = trailingText,
+                    fontSize = 12.sp,
+                    fontWeight = if (trailingAccent) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (trailingAccent) accentColor else mutedText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 120.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            Icon(
+                imageVector = AppIcons.Action.Forward,
+                contentDescription = null,
+                tint = mutedText.copy(alpha = 0.45f),
+                modifier = Modifier.size(12.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ViewerIslandDivider(color: Color) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 43.dp, end = 14.dp)
+            .height(0.6.dp)
+            .background(color)
+    )
 }

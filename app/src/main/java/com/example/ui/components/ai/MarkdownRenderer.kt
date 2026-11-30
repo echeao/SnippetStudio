@@ -44,8 +44,11 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.components.icon.AppIcons
-import com.example.ui.theme.BrandBlue
-import com.example.ui.theme.BrandCyan
+import com.example.ui.theme.HyperNoteSearchBgDark
+import com.example.ui.theme.HyperNoteSearchBgLight
+import com.example.ui.theme.HyperNoteSubtleBgDark
+import com.example.ui.theme.HyperNoteSubtleBgLight
+import com.example.ui.theme.PureOledBlack
 import com.example.ui.util.bouncyPress
 import com.example.ui.util.rememberAppHaptics
 
@@ -418,12 +421,14 @@ fun MarkdownContent(
     onCopyCode: (code: String) -> Unit,
     onInsertCode: (code: String) -> Unit,
     onReviewCode: (code: String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onToast: ((String) -> Unit)? = null
 ) {
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val textColor = MaterialTheme.colorScheme.onSurface
-    val inlineCodeBg = if (isDark) Color(0xFF1E293B) else Color(0xFFE2E8F0)
-    val codeBlockBg = if (isDark) Color(0xFF070B12) else Color(0xFFF8FAFC)
+    val accentColor = MaterialTheme.colorScheme.primary
+    val inlineCodeBg = if (isDark) HyperNoteSearchBgDark else HyperNoteSearchBgLight
+    val codeBlockBg = if (isDark) PureOledBlack else HyperNoteSubtleBgLight
 
     // 缓存解析结果：只在 markdownText 变化时重新解析
     val blocks = remember(markdownText) { parseMarkdown(markdownText) }
@@ -463,7 +468,8 @@ fun MarkdownContent(
                         isDark = isDark,
                         onCopy = { onCopyCode(block.code) },
                         onInsert = { onInsertCode(block.code) },
-                        onReview = { onReviewCode(block.code) }
+                        onReview = { onReviewCode(block.code) },
+                        onToast = onToast
                     )
                 }
 
@@ -474,7 +480,7 @@ fun MarkdownContent(
                                 Text(
                                     text = "•",
                                     fontSize = 13.sp,
-                                    color = BrandCyan,
+                                    color = accentColor,
                                     modifier = Modifier.width(16.dp)
                                 )
                                 Text(
@@ -496,7 +502,7 @@ fun MarkdownContent(
                                     text = "${index + 1}.",
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium,
-                                    color = BrandCyan,
+                                    color = accentColor,
                                     modifier = Modifier.width(20.dp)
                                 )
                                 Text(
@@ -548,8 +554,8 @@ fun MarkdownTable(
     modifier: Modifier = Modifier
 ) {
     val borderColor = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f)
-    val headerBg = if (isDark) Color.White.copy(alpha = 0.07f) else Color(0xFFF1F5F9)
-    val tableBg = if (isDark) Color(0xFF090D15) else Color(0xFFFAFAFA)
+    val headerBg = if (isDark) Color.White.copy(alpha = 0.07f) else HyperNoteSearchBgLight
+    val tableBg = if (isDark) HyperNoteSubtleBgDark else HyperNoteSubtleBgLight
     val dividerColor = if (isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.06f)
 
     Column(
@@ -650,10 +656,12 @@ fun CodeBlockPanel(
     isDark: Boolean,
     onCopy: () -> Unit,
     onInsert: () -> Unit,
-    onReview: () -> Unit
+    onReview: () -> Unit,
+    onToast: ((String) -> Unit)? = null
 ) {
     val haptics = rememberAppHaptics()
     val context = LocalContext.current
+    val accentColor = MaterialTheme.colorScheme.primary
     val borderColor = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f)
 
     Column(
@@ -676,10 +684,10 @@ fun CodeBlockPanel(
                 text = language.ifBlank { "code" },
                 fontSize = 10.5.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = BrandBlue,
+                color = accentColor,
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
-                    .background(BrandBlue.copy(alpha = 0.12f))
+                    .background(accentColor.copy(alpha = 0.12f))
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             )
 
@@ -692,7 +700,7 @@ fun CodeBlockPanel(
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         val clip = ClipData.newPlainText("Code", code)
                         clipboard.setPrimaryClip(clip)
-                        Toast.makeText(context, "已复制代码", Toast.LENGTH_SHORT).show()
+                        onToast?.invoke("已复制代码") ?: Toast.makeText(context, "已复制代码", Toast.LENGTH_SHORT).show()
                         onCopy()
                     },
                     modifier = Modifier
@@ -734,13 +742,13 @@ fun CodeBlockPanel(
                     modifier = Modifier
                         .size(28.dp)
                         .clip(CircleShape)
-                        .background(BrandBlue.copy(alpha = 0.12f))
+                        .background(accentColor.copy(alpha = 0.12f))
                         .bouncyPress(scaleDown = 0.88f)
                 ) {
                     Icon(
                         imageVector = AppIcons.Cloud.Sync.outlined,
                         contentDescription = "审阅并替换",
-                        tint = BrandBlue,
+                        tint = accentColor,
                         modifier = Modifier.size(14.dp)
                     )
                 }
@@ -759,7 +767,7 @@ fun CodeBlockPanel(
                 fontSize = 12.sp,
                 fontFamily = FontFamily.Monospace,
                 lineHeight = 18.sp,
-                color = if (isDark) Color(0xFFE2E8F0) else Color(0xFF1E293B)
+                color = if (isDark) Color(0xFFE4E4E7) else Color(0xFF1C1C1E)
             )
         }
     }

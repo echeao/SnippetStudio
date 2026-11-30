@@ -84,8 +84,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.widthIn
 import com.example.data.model.GitConfig
 import com.example.data.model.GitTargetType
 import com.example.data.model.SyncHistoryEntity
@@ -102,6 +104,7 @@ import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.BrandCyan
 import com.example.ui.theme.BrandEmerald
 import com.example.ui.theme.BrandRose
+import com.example.ui.theme.CardShapeIsland
 import com.example.ui.theme.CardShapeLarge
 import com.example.ui.theme.CardShapeMedium
 import com.example.ui.theme.CardShapePill
@@ -1278,7 +1281,7 @@ fun GitSyncTab(
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .shadow(
                                 elevation = if (!uiState.isSyncing) 4.dp else 0.dp,
                                 shape = RoundedCornerShape(14.dp)
@@ -1467,7 +1470,7 @@ fun GitSyncTab(
                                                     shape = RoundedCornerShape(9.dp),
                                                     contentPadding = PaddingValues(horizontal = 11.dp, vertical = 5.dp),
                                                     modifier = Modifier
-                                                        .height(32.dp)
+                                                        .heightIn(min = 32.dp)
                                                         .bouncyPress(scaleDown = 0.92f)
                                                 ) {
                                                     Icon(
@@ -1631,7 +1634,7 @@ fun GitSyncTab(
                                                 ),
                                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
                                                 modifier = Modifier
-                                                    .height(36.dp)
+                                                    .heightIn(min = 36.dp)
                                                     .bouncyPress(scaleDown = 0.94f)
                                             ) {
                                                 if (isVerifyingRepo) {
@@ -1711,7 +1714,7 @@ fun GitSyncTab(
                                     onClearSyncHistory()
                                 },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                modifier = Modifier.height(28.dp).testTag("btn_clear_sync_history")
+                                modifier = Modifier.heightIn(min = 28.dp).testTag("btn_clear_sync_history")
                             ) {
                                 Icon(
                                     imageVector = AppIcons.Action.DeleteSweep.outlined,
@@ -2466,37 +2469,48 @@ private fun SyncInspectModalBottomSheet(
     }
 
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val islandBg = if (isDarkTheme) HyperNoteSurfaceDark else HyperNoteSurfaceLight
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        containerColor = if (isDarkTheme) PureOledBlack else MaterialTheme.colorScheme.surface,
+        containerColor = Color.Transparent,
         tonalElevation = 0.dp,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp, bottom = 6.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 40.dp, height = 4.5.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-                )
-            }
-        },
-        scrimColor = if (isDarkTheme) Color.Black.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.35f),
+        dragHandle = null,
+        scrimColor = if (isDarkTheme) Color.Black.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.30f),
         modifier = modifier
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(sheetContentHeight)
-                .padding(horizontal = 18.dp)
+                .padding(horizontal = 16.dp)
+                .padding(bottom = navBarBottom + 12.dp),
+            contentAlignment = Alignment.BottomCenter
         ) {
+            Surface(
+                shape = CardShapeIsland,
+                color = islandBg,
+                shadowElevation = if (isDarkTheme) 0.dp else 10.dp,
+                border = if (isDarkTheme) BorderStroke(0.6.dp, HyperNoteBorderDark) else null,
+                modifier = Modifier
+                    .widthIn(max = 420.dp)
+                    .fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(sheetContentHeight)
+                        .padding(horizontal = 18.dp)
+                ) {
+                    // 统一 36dp × 4dp 居中顶把手
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .padding(top = 10.dp, bottom = 6.dp)
+                            .size(width = 36.dp, height = 4.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.22f))
+                    )
             // 1. 顶部标题与关闭按钮 (高度固定)
             Row(
                 modifier = Modifier
@@ -2795,11 +2809,11 @@ private fun SyncInspectModalBottomSheet(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 4. 底部快捷操作条 (固定 48.dp 高度容器，无论切换到哪个 Tab 视觉绝对锚定)
+            // 4. 底部快捷操作条 (最小高度 48.dp，兼容系统大字号缩放)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .heightIn(min = 48.dp)
             ) {
                 if (pagerState.currentPage == 0 && totalPendingCount > 0) {
                     Button(
@@ -2813,7 +2827,9 @@ private fun SyncInspectModalBottomSheet(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary
                         ),
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                     ) {
                         if (isSyncing) {
                             CircularProgressIndicator(
@@ -2840,14 +2856,18 @@ private fun SyncInspectModalBottomSheet(
                             onDismissRequest()
                         },
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                     ) {
                         Text("完成并关闭", fontWeight = FontWeight.Medium)
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(navBarBottom + 16.dp))
+            Spacer(modifier = Modifier.height(16.dp))
+                }
+            }
         }
     }
 }
@@ -2877,13 +2897,13 @@ private fun SyncSnippetInspectItem(
         else -> MaterialTheme.colorScheme.outline
     }
 
-    val itemBg = if (isDarkTheme) Color(0xFF141923) else Color(0xFFF8FAFC)
-    val itemBorder = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color(0xFFE2E8F0)
+    val itemBg = if (isDarkTheme) HyperNoteSubtleBgDark else HyperNoteSubtleBgLight
+    val itemBorder = if (isDarkTheme) HyperNoteBorderDark else HyperNoteBorderLight
 
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = itemBg,
-        border = androidx.compose.foundation.BorderStroke(1.dp, itemBorder),
+        border = BorderStroke(0.6.dp, itemBorder),
         modifier = modifier
             .fillMaxWidth()
             .bouncyClickable(

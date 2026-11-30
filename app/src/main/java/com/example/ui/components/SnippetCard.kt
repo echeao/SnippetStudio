@@ -20,7 +20,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -291,7 +293,9 @@ fun SnippetCard(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        modifier = Modifier.padding(start = 4.dp)
+                        modifier = Modifier
+                            .padding(start = 4.dp)
+                            .heightIn(min = 22.dp)
                     ) {
                         if (snippet.isStarred) {
                             Icon(
@@ -302,23 +306,32 @@ fun SnippetCard(
                             )
                         }
                         Box {
-                            // 视觉保持 16dp 克制细线，同时将单手点击热区扩至 34dp 并向右侧内边距微收敛，避免误触打开编辑页
-                            IconButton(
-                                onClick = {
-                                    haptics.tick()
-                                    isMenuOpen = true
-                                },
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .padding(0.dp)
-                                    .testTag("card_more_${snippet.id}")
+                            // 外层约束为 28×22dp 严格居中对齐单行标题中心，内层 requiredSize(36.dp) 保留单手大热区，消除“右沉”
+                            Box(
+                                modifier = Modifier.size(width = 28.dp, height = 22.dp),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    imageVector = AppIcons.Action.More.outlined,
-                                    contentDescription = "更多操作",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f),
-                                    modifier = Modifier.size(16.dp)
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .requiredSize(36.dp)
+                                        .clip(CircleShape)
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = ripple(bounded = false, radius = 18.dp)
+                                        ) {
+                                            haptics.tick()
+                                            isMenuOpen = true
+                                        }
+                                        .testTag("card_more_${snippet.id}"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = AppIcons.Action.More.outlined,
+                                        contentDescription = "更多操作",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                             }
 
                             if (isMenuOpen) {
@@ -432,6 +445,7 @@ fun StorageStatusBadge(
     gitSyncStatus: String,
     localFileName: String? = null,
     modifier: Modifier = Modifier,
+    onToast: ((String) -> Unit)? = null,
     onClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -445,13 +459,13 @@ fun StorageStatusBadge(
     val isError = gitSyncStatus == "ERROR"
 
     val (tooltipText, badgeBgColor) = when {
-        isConflict -> Pair("⚠️ 检测到版本冲突，已安全拦截覆盖 (点击查看与裁决)", BrandAmber)
+        isConflict -> Pair("检测到版本冲突，已安全拦截覆盖 (点击查看与裁决)", BrandAmber)
         isDisk && isSynced -> Pair("三端协同已对齐 (手机存储$nameInfo · Git云端已备份)", BrandEmerald)
         isDisk && isModified -> Pair("手机存储已落盘$nameInfo (待推送至Git云端)", BrandBlue)
         isDisk && isError -> Pair("手机存储已落盘$nameInfo (Git推送失败需重试)", BrandRose)
         !isDisk && isSynced -> Pair("Git 已同步 (云端一致 · 暂存于App内部)", BrandEmerald)
         !isDisk && isError -> Pair("Git 同步失败 (暂存于App内部)", BrandRose)
-        else -> Pair("本地数据库存储 (未同步至云端)", Color(0xFF64748B))
+        else -> Pair("本地数据库存储 (未同步至云端)", Color(0xFF787774))
     }
 
     Surface(
@@ -465,7 +479,7 @@ fun StorageStatusBadge(
                     onClick()
                 } else {
                     haptics.subtle()
-                    Toast.makeText(context, tooltipText, Toast.LENGTH_SHORT).show()
+                    onToast?.invoke(tooltipText) ?: Toast.makeText(context, tooltipText, Toast.LENGTH_SHORT).show()
                 }
             }
     ) {
@@ -535,7 +549,7 @@ fun StorageStatusMicroIcons(
                     Icon(
                         imageVector = AppIcons.Settings.Storage.outlined,
                         contentDescription = null,
-                        tint = Color(0xFF64748B),
+                        tint = Color(0xFF787774),
                         modifier = Modifier.size(11.5.dp)
                     )
                 }
@@ -553,7 +567,7 @@ fun StorageStatusMicroIcons(
                     Icon(
                         imageVector = AppIcons.Settings.Storage.outlined,
                         contentDescription = null,
-                        tint = Color(0xFF64748B),
+                        tint = Color(0xFF787774),
                         modifier = Modifier.size(11.5.dp)
                     )
                 }
@@ -584,6 +598,7 @@ fun UnifiedLanguageStatusCapsule(
     category: String,
     snippet: SnippetEntity,
     modifier: Modifier = Modifier,
+    onToast: ((String) -> Unit)? = null,
     onStatusClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -598,7 +613,7 @@ fun UnifiedLanguageStatusCapsule(
     val nameInfo = if (!snippet.localFileName.isNullOrBlank()) " (${snippet.localFileName})" else ""
 
     val tooltipText = when {
-        isConflict -> "⚠️ 检测到版本冲突，已安全拦截覆盖 (点击查看与裁决)"
+        isConflict -> "检测到版本冲突，已安全拦截覆盖 (点击查看与裁决)"
         isDisk && isSynced -> "三端协同已对齐 (手机存储$nameInfo · Git云端已备份)"
         isDisk && isModified -> "手机存储已落盘$nameInfo (待推送至Git云端)"
         isDisk && isError -> "手机存储已落盘$nameInfo (Git推送失败需重试)"
@@ -611,11 +626,11 @@ fun UnifiedLanguageStatusCapsule(
         shape = RoundedCornerShape(10.dp),
         color = langColor.copy(alpha = 0.10f),
         border = androidx.compose.foundation.BorderStroke(0.8.dp, langColor.copy(alpha = 0.25f)),
-        modifier = modifier.height(28.dp)
+        modifier = modifier.heightIn(min = 28.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxHeight()
+            modifier = Modifier.heightIn(min = 28.dp)
         ) {
             // 1. 左半段：语言类别文本
             Text(
@@ -623,7 +638,7 @@ fun UnifiedLanguageStatusCapsule(
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = langColor,
-                modifier = Modifier.padding(horizontal = 8.dp)
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
             )
 
             // 2. 中段：微晶细分割线
@@ -637,14 +652,14 @@ fun UnifiedLanguageStatusCapsule(
             // 3. 右半段：存储与 Git 状态微图标（可点击下钻）
             Box(
                 modifier = Modifier
-                    .fillMaxHeight()
+                    .heightIn(min = 28.dp)
                     .clickable {
                         if (onStatusClick != null) {
                             haptics.tick()
                             onStatusClick()
                         } else {
                             haptics.subtle()
-                            Toast.makeText(context, tooltipText, Toast.LENGTH_SHORT).show()
+                            onToast?.invoke(tooltipText) ?: Toast.makeText(context, tooltipText, Toast.LENGTH_SHORT).show()
                         }
                     }
                     .padding(horizontal = 7.dp),
@@ -657,12 +672,13 @@ fun UnifiedLanguageStatusCapsule(
 }
 
 /**
- * 针对 SnippetEntity 的便捷重载（支持透传自定义点击下钻）
+ * 针对 SnippetEntity 的便捷重载（支持透传自定义点击下钻与 Toast 回调）
  */
 @Composable
 fun StorageStatusBadge(
     snippet: SnippetEntity,
     modifier: Modifier = Modifier,
+    onToast: ((String) -> Unit)? = null,
     onClick: (() -> Unit)? = null
 ) {
     StorageStatusBadge(
@@ -670,6 +686,7 @@ fun StorageStatusBadge(
         gitSyncStatus = snippet.gitSyncStatus,
         localFileName = snippet.localFileName,
         modifier = modifier,
+        onToast = onToast,
         onClick = onClick
     )
 }

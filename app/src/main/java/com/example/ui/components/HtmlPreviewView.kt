@@ -70,6 +70,8 @@ import androidx.core.view.NestedScrollingChild3
 import androidx.core.view.NestedScrollingChildHelper
 import androidx.core.view.ViewCompat
 import com.example.ui.theme.BrandBlue
+import com.example.ui.theme.HyperNoteSubtleBgLight
+import com.example.ui.theme.HyperNoteSurfaceDark
 import com.example.ui.util.AppHapticFeedback
 import com.example.ui.util.bouncyPress
 import com.example.ui.util.rememberAppHaptics
@@ -450,9 +452,9 @@ fun HtmlPreviewView(
             .background(
                 when (previewBg) {
                     PreviewBackground.LIGHT -> Color(0xFFFFFFFF)
-                    PreviewBackground.DARK -> Color(0xFF0F172A)
+                    PreviewBackground.DARK -> HyperNoteSurfaceDark
                     PreviewBackground.OLED_BLACK -> Color(0xFF000000)
-                    PreviewBackground.TRANSPARENT -> Color(0xFFF1F5F9)
+                    PreviewBackground.TRANSPARENT -> HyperNoteSubtleBgLight
                 }
             )
             .testTag("html_preview_container")

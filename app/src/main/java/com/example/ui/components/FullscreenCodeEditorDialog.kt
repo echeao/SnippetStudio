@@ -1167,7 +1167,8 @@ fun FullscreenCodeEditorDialog(
             },
             onOpenSettings = {
                 notify("请前往主界面「设置」选项卡配置 AI 凭证")
-            }
+            },
+            onToast = notify
         )
     }
     } // 关闭 Column

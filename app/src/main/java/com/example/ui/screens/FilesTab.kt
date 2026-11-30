@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.asPaddingValues
@@ -116,6 +115,7 @@ import com.example.ui.theme.BrandRose
 import com.example.ui.theme.CardShapeSmall
 import com.example.ui.theme.CardShapePill
 import com.example.ui.theme.HyperNoteBorderDark
+import com.example.ui.theme.HyperNoteBorderLight
 import com.example.ui.theme.HyperNoteSearchBgDark
 import com.example.ui.theme.HyperNoteSearchBgLight
 import com.example.ui.theme.HyperNoteSurfaceDark
@@ -263,7 +263,7 @@ fun FilesTab(
     val filterOptions = remember {
         listOf(
             "all" to "全部",
-            "favorite" to "★ 仅收藏",
+            "favorite" to "仅收藏",
             "synced" to "Git 已同步",
             "Markdown" to "Markdown",
             "JavaScript" to "JavaScript",
@@ -478,9 +478,9 @@ fun FilesTab(
                         if (uiState.hasRemoteUpdate) {
                             Box(
                                 modifier = Modifier
-                                    .size(7.dp)
                                     .align(Alignment.TopEnd)
-                                    .offset(x = (-6).dp, y = 7.dp)
+                                    .padding(top = 7.dp, end = 6.dp)
+                                    .size(7.dp)
                                     .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.primary)
                             )
@@ -634,9 +634,9 @@ fun FilesTab(
                         if (isFilterTagSelected) {
                             Box(
                                 modifier = Modifier
-                                    .size(6.dp)
                                     .align(Alignment.TopEnd)
-                                    .offset(x = (-6).dp, y = 6.dp)
+                                    .padding(top = 6.dp, end = 6.dp)
+                                    .size(6.dp)
                                     .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.primary)
                             )
@@ -685,13 +685,26 @@ fun FilesTab(
                                 )
                                 .testTag("filter_pill_$tagKey")
                         ) {
-                            Text(
-                                text = tagLabel,
-                                fontSize = 12.sp,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = tagTextColor,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp)
-                            )
+                            ) {
+                                if (tagKey == "favorite") {
+                                    Icon(
+                                        imageVector = AppIcons.Action.Star.filled,
+                                        contentDescription = null,
+                                        tint = if (isSelected) tagTextColor else BrandAmber,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
+                                Text(
+                                    text = tagLabel,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = tagTextColor
+                                )
+                            }
                         }
                     }
                 }
@@ -1252,7 +1265,7 @@ private fun FolderFilterPill(
     val pillBorderColor = if (isSelected) {
         MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
     } else {
-        if (isDark) androidx.compose.ui.graphics.Color(0x1AFFFFFF) else androidx.compose.ui.graphics.Color(0xFFE2E8F0)
+        if (isDark) androidx.compose.ui.graphics.Color(0x1AFFFFFF) else HyperNoteBorderLight
     }
     val pillTextColor = if (isSelected) {
         MaterialTheme.colorScheme.primary

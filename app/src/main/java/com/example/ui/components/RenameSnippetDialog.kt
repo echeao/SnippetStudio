@@ -55,11 +55,17 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import com.example.ui.util.HyperOsSpringSpecs
 import kotlinx.coroutines.launch
 import com.example.data.model.CodeLanguage
 import com.example.data.model.SnippetEntity
-import com.example.ui.theme.BrandBlue
+import com.example.ui.theme.HyperNoteBorderDark
+import com.example.ui.theme.HyperNoteBorderLight
+import com.example.ui.theme.HyperNoteSubtleBgDark
+import com.example.ui.theme.HyperNoteSubtleBgLight
+import com.example.ui.theme.HyperNoteSurfaceDark
+import com.example.ui.theme.HyperNoteSurfaceLight
 import com.example.ui.util.bouncyPress
 import com.example.ui.util.rememberAppHaptics
 
@@ -91,6 +97,11 @@ fun RenameSnippetDialog(
     // 步骤一：创建触觉原语与焦点控制器
     val haptics = rememberAppHaptics()
     val focusRequester = remember { FocusRequester() }
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val dialogSurface = if (isDark) HyperNoteSurfaceDark else HyperNoteSurfaceLight
+    val dialogBorder = if (isDark) HyperNoteBorderDark else HyperNoteBorderLight
+    val subtleBg = if (isDark) HyperNoteSubtleBgDark else HyperNoteSubtleBgLight
+    val accentColor = MaterialTheme.colorScheme.primary
 
     // 步骤二：初始化文本输入框状态，自动框选全文本，方便用户直接键入新名称直接覆写
     var textFieldValue by remember(snippet.id) {
@@ -146,13 +157,13 @@ fun RenameSnippetDialog(
         )
     ) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
-            shadowElevation = 16.dp,
+            shape = RoundedCornerShape(26.dp),
+            color = dialogSurface,
+            tonalElevation = 0.dp,
+            shadowElevation = if (isDark) 0.dp else 12.dp,
             border = BorderStroke(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                width = 0.6.dp,
+                color = dialogBorder
             ),
             modifier = Modifier
                 .widthIn(max = 400.dp)
@@ -179,12 +190,13 @@ fun RenameSnippetDialog(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
                         // 英雄尺寸重命名图标徽章
                         AppIconBadge(
                             icon = AppIcons.Action.Rename.outlined,
-                            tint = BrandBlue,
+                            tint = accentColor,
                             size = IconBadgeSize.Hero
                         )
 
@@ -262,9 +274,9 @@ fun RenameSnippetDialog(
                         }
                     },
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = BrandBlue,
-                        focusedLabelColor = BrandBlue,
-                        cursorColor = BrandBlue
+                        focusedBorderColor = accentColor,
+                        focusedLabelColor = accentColor,
+                        cursorColor = accentColor
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -284,8 +296,8 @@ fun RenameSnippetDialog(
                     // 物理磁盘文件协同提示浮层
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
+                        color = subtleBg,
+                        border = BorderStroke(0.6.dp, dialogBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -296,7 +308,7 @@ fun RenameSnippetDialog(
                             Icon(
                                 imageVector = AppIcons.Settings.FolderOpen.outlined,
                                 contentDescription = null,
-                                tint = BrandBlue,
+                                tint = accentColor,
                                 modifier = Modifier.size(16.dp)
                             )
                             Column {
@@ -354,7 +366,10 @@ fun RenameSnippetDialog(
                         },
                         enabled = isTitleValid && hasChanged,
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = accentColor,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
                         modifier = Modifier
                             .bouncyPress()
                             .testTag("btn_confirm_rename")
@@ -362,8 +377,7 @@ fun RenameSnippetDialog(
                         Text(
                             text = "确认修改",
                             fontSize = 13.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }

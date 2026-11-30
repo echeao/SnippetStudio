@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -81,10 +80,7 @@ import com.example.data.model.ModernFolderStyle
 import com.example.data.model.SnippetEntity
 import com.example.ui.components.icon.AppIcons
 import com.example.ui.theme.BrandAmber
-import com.example.ui.theme.BrandBlue
-import com.example.ui.theme.BrandCyan
 import com.example.ui.theme.BrandEmerald
-import com.example.ui.theme.BrandPurple
 import com.example.ui.theme.BrandRose
 import com.example.ui.theme.CardShapeLarge
 import com.example.ui.theme.CardShapeMedium
@@ -419,7 +415,7 @@ fun ExplorerTreeView(
                                 shape = CircleShape,
                                 colors = IconButtonDefaults.filledIconButtonColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                    contentColor = BrandBlue
+                                    contentColor = MaterialTheme.colorScheme.primary
                                 ),
                                 modifier = Modifier
                                     .size(40.dp)
@@ -484,14 +480,14 @@ fun ExplorerTreeView(
                                         Text(
                                             text = "极客资源管理器树",
                                             fontWeight = FontWeight.Bold,
-                                            color = BrandBlue
+                                            color = MaterialTheme.colorScheme.primary
                                         )
                                     },
                                     leadingIcon = {
                                         Icon(
                                             AppIcons.Action.CreateFolder.outlined,
                                             contentDescription = null,
-                                            tint = BrandBlue,
+                                            tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     },
@@ -580,7 +576,7 @@ fun ExplorerTreeView(
                         Icon(
                             imageVector = AppIcons.Action.Search,
                             contentDescription = "搜索",
-                            tint = if (searchTextFieldValue.text.isNotEmpty()) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                            tint = if (searchTextFieldValue.text.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(
                                 alpha = 0.7f
                             ),
                             modifier = Modifier.size(20.dp)
@@ -602,7 +598,7 @@ fun ExplorerTreeView(
                                 color = MaterialTheme.colorScheme.onSurface
                             ),
                             singleLine = true,
-                            cursorBrush = SolidColor(BrandBlue),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                             decorationBox = { innerTextField ->
                                 Box(modifier = Modifier.fillMaxWidth()) {
                                     if (searchTextFieldValue.text.isEmpty()) {
@@ -760,7 +756,7 @@ fun ExplorerTreeView(
                 // 🌟 新建文件夹胶囊
                 Surface(
                     shape = CardShapePill,
-                    color = if (isDarkTheme) BrandBlue.copy(alpha = 0.16f) else Color.White,
+                    color = if (isDarkTheme) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.White,
                     shadowElevation = 0.dp,
                     modifier = Modifier
                         .then(
@@ -772,7 +768,7 @@ fun ExplorerTreeView(
                                     spotColor = SoftSpotShadowWarm
                                 )
                             } else {
-                                Modifier.border(0.5.dp, BrandBlue.copy(alpha = 0.35f), CardShapePill)
+                                Modifier.border(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), CardShapePill)
                             }
                         )
                         .clip(CardShapePill)
@@ -790,7 +786,7 @@ fun ExplorerTreeView(
                         Icon(
                             imageVector = AppIcons.Action.CreateFolder.outlined,
                             contentDescription = null,
-                            tint = BrandBlue,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
@@ -798,7 +794,7 @@ fun ExplorerTreeView(
                             text = "新建文件夹",
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = BrandBlue
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
@@ -819,14 +815,14 @@ fun ExplorerTreeView(
                 filterOptions.forEach { (tagKey, tagLabel) ->
                     val isSelected = uiState.selectedFilterTag.equals(tagKey, ignoreCase = true)
                     val tagBgColor = if (isSelected) {
-                        if (isDarkTheme) Color(0xFF312E81).copy(alpha = 0.7f) else Color(0xFF4F46E5)
+                        MaterialTheme.colorScheme.primary
                     } else {
                         if (isDarkTheme) Color(0x14FFFFFF) else Color.White
                     }
                     val tagTextColor = if (isSelected) {
-                        if (isDarkTheme) Color(0xFFA5B4FC) else Color.White
+                        MaterialTheme.colorScheme.onPrimary
                     } else {
-                        if (isDarkTheme) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF475569)
+                        MaterialTheme.colorScheme.onSurfaceVariant
                     }
 
                     val chipModifier = Modifier
@@ -835,8 +831,8 @@ fun ExplorerTreeView(
                                 Modifier.shadow(
                                     elevation = if (isDarkTheme) 0.dp else 4.dp,
                                     shape = CardShapePill,
-                                    ambientColor = Color(0x334F46E5),
-                                    spotColor = Color(0x204F46E5)
+                                    ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                                    spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
                                 )
                             } else {
                                 Modifier.shadow(
@@ -990,15 +986,16 @@ private fun TreeFolderRow(
     )
 
     // 🌟 展开态背景高奢微晶轻量化（消除卡片套卡片的臃肿堆叠感）
+    val accentColor = MaterialTheme.colorScheme.primary
     val rowBackground = if (folderNode.isExpanded) {
-        BrandBlue.copy(alpha = if (isDark) 0.08f else 0.035f)
+        accentColor.copy(alpha = if (isDark) 0.08f else 0.035f)
     } else {
         Color.Transparent
     }
 
     // 🌟 导轨颜色预缓存（remember 缓存，避免每一帧 Draw 阶段重复构造 Color 对象）
     val guideColor = remember(isDark) {
-        if (isDark) Color.White.copy(alpha = 0.22f) else Color(0xFF64748B).copy(alpha = 0.48f)
+        if (isDark) Color.White.copy(alpha = 0.22f) else Color(0xFF787774).copy(alpha = 0.45f)
     }
 
     Surface(
@@ -1017,7 +1014,7 @@ private fun TreeFolderRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(44.dp)
+                .heightIn(min = 44.dp)
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1067,7 +1064,7 @@ private fun TreeFolderRow(
                 Icon(
                     imageVector = AppIcons.Action.Forward,
                     contentDescription = if (folderNode.isExpanded) "折叠" else "展开",
-                    tint = if (folderNode.isExpanded) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                    tint = if (folderNode.isExpanded) accentColor else MaterialTheme.colorScheme.onSurfaceVariant.copy(
                         alpha = 0.7f
                     ),
                     modifier = Modifier
@@ -1085,7 +1082,7 @@ private fun TreeFolderRow(
             Icon(
                 imageVector = if (folderNode.isExpanded) AppIcons.Settings.FolderOpen.outlined else AppIcons.Settings.Folder.outlined,
                 contentDescription = null,
-                tint = if (folderNode.isExpanded) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (folderNode.isExpanded) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(19.dp)
             )
 
@@ -1108,7 +1105,7 @@ private fun TreeFolderRow(
             if (folderNode.snippetCount > 0) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = BrandBlue.copy(alpha = if (isDark) 0.14f else 0.08f),
+                    color = accentColor.copy(alpha = if (isDark) 0.14f else 0.08f),
                     modifier = Modifier.padding(horizontal = 4.dp)
                 ) {
                     Text(
@@ -1116,7 +1113,7 @@ private fun TreeFolderRow(
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.SemiBold,
-                        color = BrandBlue,
+                        color = accentColor,
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                     )
                 }
@@ -1247,7 +1244,7 @@ private fun TreeSnippetRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(44.dp)
+                .heightIn(min = 44.dp)
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1268,7 +1265,10 @@ private fun TreeSnippetRow(
                 if (snippet.isStarred) {
                     Box(
                         modifier = Modifier
-                            .offset(x = 3.dp, y = (-2).dp)
+                            .graphicsLayer {
+                                translationX = 3.dp.toPx()
+                                translationY = (-2).dp.toPx()
+                            }
                             .size(11.dp)
                             .clip(CircleShape)
                             .background(if (isDark) Color(0xFF1E1B18) else Color.White)
@@ -1400,7 +1400,7 @@ private fun TreeIndentGuides(
         if (isDark) {
             Color.White.copy(alpha = 0.22f)
         } else {
-            Color(0xFF64748B).copy(alpha = 0.48f)
+            Color(0xFF787774).copy(alpha = 0.45f)
         }
     }
 
@@ -1649,7 +1649,7 @@ private fun TreeEmptyFolderRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .heightIn(min = 44.dp)
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

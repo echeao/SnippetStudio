@@ -10,7 +10,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.WindowManager
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -103,6 +102,7 @@ import com.example.data.model.CodeThemeType
 import com.example.data.model.CodeThemes
 import com.example.data.model.CodeWhitespaceMode
 import com.example.data.model.SnippetEntity
+import com.example.ui.theme.HyperNoteSurfaceDark
 import com.example.ui.util.bouncyPress
 import com.example.ui.util.rememberAppHaptics
 import io.github.rosemoe.sora.widget.CodeEditor
@@ -472,7 +472,7 @@ fun FullscreenViewerModal(
         val canvasBg = if (isPreviewSupported && isPreviewActive) {
             when (previewBg) {
                 PreviewBackground.LIGHT -> Color(0xFFFFFFFF)
-                PreviewBackground.DARK -> Color(0xFF0F172A)
+                PreviewBackground.DARK -> HyperNoteSurfaceDark
                 PreviewBackground.OLED_BLACK -> Color(0xFF000000)
                 PreviewBackground.TRANSPARENT -> Color.Transparent
             }
@@ -581,15 +581,15 @@ fun FullscreenViewerModal(
                         SoraCodeEditorView(
                             content = currentContent,
                             language = codeLang,
-                            themeType = initialThemeType,
+                            themeType = effectiveThemeType,
                             codeFont = codeFont,
-                            isDarkTheme = isDarkTheme,
+                            isDarkTheme = effectiveThemeType != CodeThemeType.CLEAN_LIGHT,
                             isReadOnly = !isEditingMode,
                             isWordWrap = isWordWrap,
                             whitespaceMode = whitespaceMode,
                             hasBorder = false,
                             hasRoundedCorners = false,
-                            isNotePaperMode = isMarkdownSnippet,
+                            isNotePaperMode = false,
                             onContentChange = { newText ->
                                 currentContent = newText
                             },
@@ -622,15 +622,56 @@ fun FullscreenViewerModal(
 
                 // =======================================================================
                 // 步骤 2：原地全屏编辑专用输入辅助符号条 (Symbol Accessory Bar)
-                // 在进入编辑态时贴合软键盘顶部浮现，包含撤销重做历史栈与常用编程符号快速输入
+                // 在进入编辑态时贴合软键盘顶部浮现，透传与画布明暗同步的 EditorChromePalette
                 // =======================================================================
                 if (isEditingMode) {
-                    val barBg = if (isDarkCanvas) Color(0xFF0F172A) else Color(0xFFF1F5F9)
-                    val dividerColor = if (isDarkCanvas) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
+                    val hostPrimary = MaterialTheme.colorScheme.primary
+                    val isCodeCanvasDark = effectiveThemeType != CodeThemeType.CLEAN_LIGHT
+                    val editorChrome = remember(isCodeCanvasDark, isDarkTheme, hostPrimary) {
+                        if (!isCodeCanvasDark) {
+                            val resolvedAccent = if (!isDarkTheme) hostPrimary else Color(0xFFD97706)
+                            EditorChromePalette(
+                                background = Color.White,
+                                primaryText = Color(0xFF18181B),
+                                secondaryText = Color(0xFF3F3F46),
+                                mutedText = Color(0xFF6B7280),
+                                placeholderText = Color(0xFF9CA3AF),
+                                divider = Color(0x1818181B),
+                                pillBg = Color(0xFFF3F2EE),
+                                pillBorder = Color(0x1818181B),
+                                barBg = Color(0xFFF4F3EF),
+                                keyBg = Color.White,
+                                keyBorder = Color(0x1A18181B),
+                                menuBg = Color.White,
+                                menuBorder = Color(0x1A18181B),
+                                accent = resolvedAccent,
+                                onAccent = Color.White
+                            )
+                        } else {
+                            val resolvedAccent = if (isDarkTheme) hostPrimary else Color(0xFFFFB536)
+                            EditorChromePalette(
+                                background = Color.Black,
+                                primaryText = Color(0xFFF4F4F5),
+                                secondaryText = Color(0xFFD4D4D8),
+                                mutedText = Color(0xFFA1A1AA),
+                                placeholderText = Color(0xFF71717A),
+                                divider = Color(0x24FFFFFF),
+                                pillBg = Color(0xFF1F2024),
+                                pillBorder = Color(0x28FFFFFF),
+                                barBg = Color(0xFF141518),
+                                keyBg = Color(0xFF23252A),
+                                keyBorder = Color(0x26FFFFFF),
+                                menuBg = Color(0xFF1C1D21),
+                                menuBorder = Color(0x28FFFFFF),
+                                accent = resolvedAccent,
+                                onAccent = Color(0xFF2B1900)
+                            )
+                        }
+                    }
 
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        color = barBg
+                        color = editorChrome.barBg
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             // 顶部微晶分割线（清晰界定代码画卷与输入辅助区域）
@@ -638,7 +679,7 @@ fun FullscreenViewerModal(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(0.6.dp)
-                                    .background(dividerColor)
+                                    .background(editorChrome.divider)
                             )
 
                             // 快捷按键行（最小高度 48dp 自适应大字号，传入 snippet.category 启用 Markdown 专属符号）
@@ -651,6 +692,7 @@ fun FullscreenViewerModal(
                             ) {
                                 CodeSymbolAccessoryBar(
                                     category = snippet.category,
+                                    chrome = editorChrome,
                                     // 快速插入符号：优先向底层 Sora 文本引擎精确光标位置插入，降级向文本末尾追加
                                     onInsertSymbol = { sym ->
                                         haptics.tick()
@@ -739,7 +781,7 @@ fun FullscreenViewerModal(
                         if (wasPreviewBeforeEdit && isPreviewSupported) {
                             isPreviewActive = true
                         }
-                        showModalToast("✨ 已成功保存修改")
+                        showModalToast("已成功保存修改")
                     } else {
                         wasPreviewBeforeEdit = isPreviewActive
                         isPreviewActive = false
@@ -1118,7 +1160,7 @@ private fun WingMiniAction(
 
     Box(
         modifier = modifier
-            .height(28.dp)
+            .heightIn(min = 28.dp)
             .clip(chipShape)
             .background(backgroundBrush)
             .border(
@@ -1131,7 +1173,7 @@ private fun WingMiniAction(
         contentAlignment = Alignment.Center
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 5.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
@@ -1146,7 +1188,7 @@ private fun WingMiniAction(
                 text = label,
                 fontSize = 10.5.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = if (isPrimary) Color.White else Color(0xFFF1F5F9),
+                color = if (isPrimary) Color.White else Color(0xFFF4F4F5),
                 maxLines = 1
             )
         }

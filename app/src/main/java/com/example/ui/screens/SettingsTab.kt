@@ -107,6 +107,8 @@ import com.example.ui.theme.BrandRose
 import com.example.ui.theme.CardShapeIsland
 import com.example.ui.theme.HyperNoteBorderDark
 import com.example.ui.theme.HyperNoteBorderLight
+import com.example.ui.theme.HyperNoteSearchBgDark
+import com.example.ui.theme.HyperNoteSearchBgLight
 import com.example.ui.theme.HyperNoteSubtleBgDark
 import com.example.ui.theme.HyperNoteSubtleBgLight
 import com.example.ui.theme.HyperNoteSurfaceDark
@@ -1827,6 +1829,10 @@ fun SettingsTab(
                     }
 
                     // 自定义 Base URL（仅当选择自定义服务商时以平滑微晶输入条展开）
+                    val aiFieldBg = if (isDarkTheme) HyperNoteSearchBgDark else HyperNoteSearchBgLight
+                    val aiFieldBorder = if (isDarkTheme) HyperNoteBorderDark else HyperNoteBorderLight
+                    val aiAccentColor = MaterialTheme.colorScheme.primary
+
                     if (uiState.aiConfig.provider == AiProvider.CUSTOM) {
                         var customUrlInput by remember(uiState.aiConfig.customBaseUrl) { mutableStateOf(uiState.aiConfig.customBaseUrl) }
                         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -1840,12 +1846,10 @@ fun SettingsTab(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isDarkTheme) Color(0xFF131A26) else Color(0xFFF1F5F9))
+                                    .background(aiFieldBg)
                                     .border(
-                                        width = 1.dp,
-                                        color = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(
-                                            alpha = 0.08f
-                                        ),
+                                        width = 0.8.dp,
+                                        color = aiFieldBorder,
                                         shape = RoundedCornerShape(10.dp)
                                     )
                                     .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -1862,7 +1866,7 @@ fun SettingsTab(
                                         fontFamily = FontFamily.Monospace,
                                         color = MaterialTheme.colorScheme.onSurface
                                     ),
-                                    cursorBrush = SolidColor(BrandBlue),
+                                    cursorBrush = SolidColor(aiAccentColor),
                                     modifier = Modifier.weight(1f),
                                     decorationBox = { inner ->
                                         if (customUrlInput.isEmpty()) {
@@ -1897,7 +1901,7 @@ fun SettingsTab(
                             )
                             SettingChipBadge(
                                 text = uiState.aiConfig.modelName.ifBlank { "未指定" },
-                                tint = BrandCyan,
+                                tint = aiAccentColor,
                                 isMonospace = true
                             )
                         }
@@ -1918,12 +1922,10 @@ fun SettingsTab(
                                     val isSelected = uiState.aiConfig.modelName.equals(model, ignoreCase = true)
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
-                                        color = if (isSelected) BrandCyan.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant.copy(
-                                            alpha = 0.45f
-                                        ),
+                                        color = if (isSelected) aiAccentColor.copy(alpha = 0.14f) else aiFieldBg,
                                         border = androidx.compose.foundation.BorderStroke(
                                             0.8.dp,
-                                            if (isSelected) BrandCyan else Color.Transparent
+                                            if (isSelected) aiAccentColor else Color.Transparent
                                         ),
                                         modifier = Modifier.bouncyClickable(
                                             scaleDown = 0.94f,
@@ -1938,7 +1940,7 @@ fun SettingsTab(
                                             text = model,
                                             fontSize = 11.5.sp,
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (isSelected) BrandCyan else MaterialTheme.colorScheme.onSurface,
+                                            color = if (isSelected) aiAccentColor else MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                         )
                                     }
@@ -1947,12 +1949,10 @@ fun SettingsTab(
                                 // 其他模型入口微晶胶囊
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
-                                    color = if (isOtherSelected || isCustomModelExpanded) BrandBlue.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant.copy(
-                                        alpha = 0.35f
-                                    ),
+                                    color = if (isOtherSelected || isCustomModelExpanded) aiAccentColor.copy(alpha = 0.14f) else aiFieldBg,
                                     border = androidx.compose.foundation.BorderStroke(
                                         0.8.dp,
-                                        if (isOtherSelected || isCustomModelExpanded) BrandBlue else Color.Transparent
+                                        if (isOtherSelected || isCustomModelExpanded) aiAccentColor else Color.Transparent
                                     ),
                                     modifier = Modifier.bouncyClickable(
                                         scaleDown = 0.94f,
@@ -1966,7 +1966,7 @@ fun SettingsTab(
                                     Text(
                                         text = "其他模型",
                                         fontSize = 11.5.sp,
-                                        color = if (isOtherSelected || isCustomModelExpanded) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = if (isOtherSelected || isCustomModelExpanded) aiAccentColor else MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                     )
                                 }
@@ -1977,12 +1977,10 @@ fun SettingsTab(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(if (isDarkTheme) Color(0xFF131A26) else Color(0xFFF1F5F9))
+                                        .background(aiFieldBg)
                                         .border(
-                                            width = 1.dp,
-                                            color = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(
-                                                alpha = 0.08f
-                                            ),
+                                            width = 0.8.dp,
+                                            color = aiFieldBorder,
                                             shape = RoundedCornerShape(10.dp)
                                         )
                                         .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -1999,7 +1997,7 @@ fun SettingsTab(
                                             fontFamily = FontFamily.Monospace,
                                             color = MaterialTheme.colorScheme.onSurface
                                         ),
-                                        cursorBrush = SolidColor(BrandBlue),
+                                        cursorBrush = SolidColor(aiAccentColor),
                                         modifier = Modifier.weight(1f),
                                         decorationBox = { inner ->
                                             if (modelNameInput.isEmpty()) {
@@ -2020,12 +2018,10 @@ fun SettingsTab(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isDarkTheme) Color(0xFF131A26) else Color(0xFFF1F5F9))
+                                    .background(aiFieldBg)
                                     .border(
-                                        width = 1.dp,
-                                        color = if (isDarkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(
-                                            alpha = 0.08f
-                                        ),
+                                        width = 0.8.dp,
+                                        color = aiFieldBorder,
                                         shape = RoundedCornerShape(10.dp)
                                     )
                                     .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -2042,7 +2038,7 @@ fun SettingsTab(
                                         fontFamily = FontFamily.Monospace,
                                         color = MaterialTheme.colorScheme.onSurface
                                     ),
-                                    cursorBrush = SolidColor(BrandBlue),
+                                    cursorBrush = SolidColor(aiAccentColor),
                                     modifier = Modifier.weight(1f),
                                     decorationBox = { inner ->
                                         if (modelNameInput.isEmpty()) {
@@ -2071,10 +2067,10 @@ fun SettingsTab(
 
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = if (isDarkTheme) Color(0xFF101724) else Color(0xFFF8FAFC),
+                        color = if (isDarkTheme) HyperNoteSubtleBgDark else HyperNoteSubtleBgLight,
                         border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            if (isDarkTheme) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.06f)
+                            0.6.dp,
+                            aiFieldBorder
                         ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -2183,7 +2179,7 @@ fun SettingsTab(
                                             text = "更换",
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Medium,
-                                            color = BrandBlue,
+                                            color = aiAccentColor,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.5.dp)
                                         )
                                     }
@@ -2193,12 +2189,10 @@ fun SettingsTab(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(if (isDarkTheme) Color(0xFF131A26) else Color(0xFFF1F5F9))
+                                        .background(aiFieldBg)
                                         .border(
                                             width = 0.8.dp,
-                                            color = if (isDarkTheme) Color.White.copy(alpha = 0.1f) else Color.Black.copy(
-                                                alpha = 0.1f
-                                            ),
+                                            color = aiFieldBorder,
                                             shape = RoundedCornerShape(8.dp)
                                         )
                                         .padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
@@ -2216,7 +2210,7 @@ fun SettingsTab(
                                             color = MaterialTheme.colorScheme.onSurface
                                         ),
                                         visualTransformation = if (isApiKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                                        cursorBrush = SolidColor(BrandBlue),
+                                        cursorBrush = SolidColor(aiAccentColor),
                                         modifier = Modifier.weight(1f),
                                         decorationBox = { inner ->
                                             if (apiKeyInput.isEmpty()) {

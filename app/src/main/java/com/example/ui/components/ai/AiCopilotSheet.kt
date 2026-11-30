@@ -10,7 +10,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.WindowManager
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
@@ -102,12 +101,22 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.example.data.model.AiActionType
 import com.example.data.model.AiMessage
 import com.example.data.repository.AiActionRecommender
+import com.example.ui.components.AppToast
 import com.example.ui.components.icon.AppIcons
 import com.example.ui.theme.BrandAmber
-import com.example.ui.theme.BrandBlue
-import com.example.ui.theme.BrandCyan
 import com.example.ui.theme.BrandEmerald
 import com.example.ui.theme.BrandRose
+import com.example.ui.theme.CardShapeIsland
+import com.example.ui.theme.HyperNoteBgLight
+import com.example.ui.theme.HyperNoteBorderDark
+import com.example.ui.theme.HyperNoteBorderLight
+import com.example.ui.theme.HyperNoteSearchBgDark
+import com.example.ui.theme.HyperNoteSearchBgLight
+import com.example.ui.theme.HyperNoteSubtleBgDark
+import com.example.ui.theme.HyperNoteSubtleBgLight
+import com.example.ui.theme.HyperNoteSurfaceDark
+import com.example.ui.theme.HyperNoteSurfaceLight
+import com.example.ui.theme.PureOledBlack
 import com.example.ui.util.HyperOsSpringSpecs
 import com.example.ui.util.bouncyPress
 import com.example.ui.util.rememberAppHaptics
@@ -149,7 +158,8 @@ fun AiCopilotSheet(
     onMinimize: (() -> Unit)? = null, // 🌟 收起为微晶悬浮胶囊回调 (保持流式生成不中断)
     onInsertCode: (code: String) -> Unit,
     onReplaceCode: (newCode: String) -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onToast: ((String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val haptics = rememberAppHaptics()
@@ -171,15 +181,13 @@ fun AiCopilotSheet(
     // Diff 审查比对弹窗待审阅代码状态
     var codeForDiffReview by remember { mutableStateOf<String?>(null) }
 
-    // 🌟 启发式规则智能动作推荐列表（代码或语言变动时重新计算）
-    val recommendedActions = remember(currentCode, currentLanguage) {
-        AiActionRecommender.getRecommendedActions(currentCode, currentLanguage)
-    }
+    // 浮层内部顶部灵动岛提示状态，避免在独立 Window 下被底层宿主 Toast 遮挡
+    var localToastMessage by remember { mutableStateOf<String?>(null) }
+    val showSheetToast: (String) -> Unit = { msg -> localToastMessage = msg }
 
-    // 主底板与代码容器背景色
-    val surfaceBg = if (isDark) Color(0xFF0C111C) else Color(0xFFFFFFFF)
-    val inputBg = if (isDark) Color(0xFF131A26) else Color(0xFFF1F5F9)
-    val codeBlockBg = if (isDark) Color(0xFF070B12) else Color(0xFFF8FAFC)
+    // 主底板与容器背景色（对齐 HyperNote 暖阳纸感与 OLED 纯黑/中性炭黑令牌）
+    val surfaceBg = if (isDark) HyperNoteSurfaceDark else HyperNoteSurfaceLight
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     // 标准 M3 SheetState
     val sheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true
@@ -226,7 +234,7 @@ fun AiCopilotSheet(
 
     // 🌟 双视窗解耦架构（根除 M3 AnchoredDraggable 尺寸突变崩溃）：
     // 1. 全屏沉浸模式由全屏 Dialog 承载，拥有独立 Window，不与 BottomSheet 手势产生冲突；
-    // 2. 抽屉模式由标准 ModalBottomSheet 承载，尺寸稳定，永远不会丢失 Anchor。
+    // 2. 抽屉模式由四周闭合悬浮微晶浮岛承载，尺寸稳定且严格避让大 R 角与手势条。
     if (isFullscreen) {
         Dialog(
             onDismissRequest = {
@@ -275,8 +283,13 @@ fun AiCopilotSheet(
                     insetsController.isAppearanceLightStatusBars = !isDark
                     insetsController.isAppearanceLightNavigationBars = !isDark
 
-                    // 3. 突破前置挖孔屏限制（Display Cutout 允许覆盖刘海与微孔区域）
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    // 3. 突破前置挖孔屏限制（API 30+ 升级为 ALWAYS，低版本回退 SHORT_EDGES）
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        val lp = window.attributes
+                        lp.layoutInDisplayCutoutMode =
+                            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                        window.attributes = lp
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                         val lp = window.attributes
                         lp.layoutInDisplayCutoutMode =
                             WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -289,7 +302,7 @@ fun AiCopilotSheet(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(surfaceBg)
+                    .background(if (isDark) PureOledBlack else HyperNoteBgLight)
             ) {
                 AiCopilotSheetContent(
                     isFullscreen = true,
@@ -311,7 +324,14 @@ fun AiCopilotSheet(
                     onCustomInstructionChange = { customInstruction = it },
                     onInsertCode = onInsertCode,
                     onOpenSettings = onOpenSettings,
-                    onRequestDiffReview = { code -> codeForDiffReview = code }
+                    onRequestDiffReview = { code -> codeForDiffReview = code },
+                    onShowToast = showSheetToast
+                )
+
+                AppToast(
+                    message = localToastMessage,
+                    onDismiss = { localToastMessage = null },
+                    modifier = Modifier.align(Alignment.TopCenter)
                 )
             }
         }
@@ -319,56 +339,71 @@ fun AiCopilotSheet(
         ModalBottomSheet(
             onDismissRequest = onDismiss,
             sheetState = sheetState,
-            shape = RoundedCornerShape(
-                topStart = 28.dp,
-                topEnd = 28.dp,
-                bottomStart = 0.dp,
-                bottomEnd = 0.dp
-            ),
-            containerColor = surfaceBg,
-            tonalElevation = 2.dp,
-            scrimColor = if (isDark) Color.Black.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.35f),
-            dragHandle = {
-                // 统一微晶胶囊指示把手 (居中 38dp x 4.5dp，与 SettingsTab / SnippetActionSheet 规范一致)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 10.dp, bottom = 6.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(width = 38.dp, height = 4.5.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-                    )
-                }
-            }
+            containerColor = Color.Transparent,
+            tonalElevation = 0.dp,
+            dragHandle = null,
+            scrimColor = if (isDark) Color.Black.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.30f)
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(0.85f)
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = navBarBottom + 12.dp),
+                contentAlignment = Alignment.BottomCenter
             ) {
-                AiCopilotSheetContent(
-                    isFullscreen = false,
-                    onToggleFullscreen = {
-                        haptics.tick()
-                        isFullscreen = true
-                    },
-                    onDismiss = dismissWithAnimation,
-                    onMinimize = if (onMinimize != null) minimizeWithAnimation else null,
-                    viewModel = viewModel,
-                    fileName = fileName,
-                    currentCode = currentCode,
-                    currentLanguage = currentLanguage,
-                    isSelection = isSelection,
-                    customInstruction = customInstruction,
-                    onCustomInstructionChange = { customInstruction = it },
-                    onInsertCode = onInsertCode,
-                    onOpenSettings = onOpenSettings,
-                    onRequestDiffReview = { code -> codeForDiffReview = code }
-                )
+                Surface(
+                    shape = CardShapeIsland,
+                    color = surfaceBg,
+                    shadowElevation = if (isDark) 0.dp else 10.dp,
+                    border = if (isDark) BorderStroke(0.6.dp, HyperNoteBorderDark) else null,
+                    modifier = Modifier
+                        .widthIn(max = 420.dp)
+                        .fillMaxWidth()
+                        .fillMaxHeight(0.84f)
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            // 统一 36dp × 4dp 居中顶部拖拽指示条
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.CenterHorizontally)
+                                    .padding(top = 10.dp, bottom = 6.dp)
+                                    .size(width = 36.dp, height = 4.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.22f))
+                            )
+
+                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                AiCopilotSheetContent(
+                                    isFullscreen = false,
+                                    onToggleFullscreen = {
+                                        haptics.tick()
+                                        isFullscreen = true
+                                    },
+                                    onDismiss = dismissWithAnimation,
+                                    onMinimize = if (onMinimize != null) minimizeWithAnimation else null,
+                                    viewModel = viewModel,
+                                    fileName = fileName,
+                                    currentCode = currentCode,
+                                    currentLanguage = currentLanguage,
+                                    isSelection = isSelection,
+                                    customInstruction = customInstruction,
+                                    onCustomInstructionChange = { customInstruction = it },
+                                    onInsertCode = onInsertCode,
+                                    onOpenSettings = onOpenSettings,
+                                    onRequestDiffReview = { code -> codeForDiffReview = code },
+                                    onShowToast = showSheetToast
+                                )
+                            }
+                        }
+
+                        AppToast(
+                            message = localToastMessage,
+                            onDismiss = { localToastMessage = null },
+                            modifier = Modifier.align(Alignment.TopCenter)
+                        )
+                    }
+                }
             }
         }
     }
@@ -384,12 +419,12 @@ fun AiCopilotSheet(
             onApplyAccept = { accepted ->
                 codeForDiffReview = null
                 onReplaceCode(accepted)
+                onToast?.invoke("已成功采纳 AI 优化代码")
                 if (isFullscreen) {
                     onDismiss()
                 } else {
                     dismissWithAnimation()
                 }
-                Toast.makeText(context, "已成功采纳 AI 优化代码！", Toast.LENGTH_SHORT).show()
             }
         )
     }
@@ -414,7 +449,8 @@ private fun AiCopilotSheetContent(
     onCustomInstructionChange: (String) -> Unit,
     onInsertCode: (code: String) -> Unit,
     onOpenSettings: () -> Unit,
-    onRequestDiffReview: (code: String) -> Unit
+    onRequestDiffReview: (code: String) -> Unit,
+    onShowToast: (String) -> Unit
 ) {
     val context = LocalContext.current
     val haptics = rememberAppHaptics()
@@ -428,16 +464,19 @@ private fun AiCopilotSheetContent(
 
     // 判断当前主题深浅色
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val accentColor = MaterialTheme.colorScheme.primary
+    val onAccentColor = MaterialTheme.colorScheme.onPrimary
 
     // 🌟 启发式规则智能动作推荐列表（代码或语言变动时重新计算）
     val recommendedActions = remember(currentCode, currentLanguage) {
         AiActionRecommender.getRecommendedActions(currentCode, currentLanguage)
     }
 
-    // 主底板与代码容器背景色
-    val surfaceBg = if (isDark) Color(0xFF0C111C) else Color(0xFFFFFFFF)
-    val inputBg = if (isDark) Color(0xFF131A26) else Color(0xFFF1F5F9)
-    val codeBlockBg = if (isDark) Color(0xFF070B12) else Color(0xFFF8FAFC)
+    // 主底板与代码容器背景色（全部对齐 HyperNote 暖阳纸感与中性炭黑体系）
+    val surfaceBg = if (isDark) HyperNoteSurfaceDark else HyperNoteSurfaceLight
+    val inputBg = if (isDark) HyperNoteSearchBgDark else HyperNoteSearchBgLight
+    val codeBlockBg = if (isDark) PureOledBlack else HyperNoteSubtleBgLight
+    val borderSubtle = if (isDark) HyperNoteBorderDark else HyperNoteBorderLight
 
     Column(
         modifier = Modifier
@@ -486,13 +525,13 @@ private fun AiCopilotSheetContent(
                         modifier = Modifier
                             .size(34.dp)
                             .clip(CircleShape)
-                            .background(BrandCyan.copy(alpha = 0.15f)),
+                            .background(accentColor.copy(alpha = 0.14f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = AppIcons.Editor.Format.outlined,
+                            imageVector = AppIcons.Editor.AiSparkle,
                             contentDescription = null,
-                            tint = BrandCyan,
+                            tint = accentColor,
                             modifier = Modifier.size(17.dp)
                         )
                     }
@@ -513,16 +552,16 @@ private fun AiCopilotSheetContent(
                             maxLines = 1
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        // 语言徽章（深浅自适应科技蓝）
+                        // 语言徽章（跟随主题主色）
                         Text(
                             text = currentLanguage,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = BrandBlue,
+                            color = accentColor,
                             maxLines = 1,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(5.dp))
-                                .background(BrandBlue.copy(alpha = 0.12f))
+                                .background(accentColor.copy(alpha = 0.12f))
                                 .padding(horizontal = 5.dp, vertical = 1.5.dp)
                         )
                         // 模型供应商微晶标徽（简洁单标，避免多重胶囊争抢视觉重心）
@@ -533,11 +572,11 @@ private fun AiCopilotSheetContent(
                                 text = cleanProvider,
                                 fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = BrandCyan,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(5.dp))
-                                    .background(BrandCyan.copy(alpha = 0.10f))
+                                    .background(inputBg)
                                     .padding(horizontal = 5.dp, vertical = 1.5.dp)
                             )
                         }
@@ -592,14 +631,14 @@ private fun AiCopilotSheetContent(
                             expanded = isSessionMenuExpanded,
                             onDismissRequest = { isSessionMenuExpanded = false },
                             shape = RoundedCornerShape(16.dp),
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 6.dp,
-                            shadowElevation = 8.dp,
+                            containerColor = surfaceBg,
+                            tonalElevation = 0.dp,
+                            shadowElevation = if (isDark) 4.dp else 8.dp,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(16.dp))
                                 .border(
-                                    0.8.dp,
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                    0.6.dp,
+                                    borderSubtle,
                                     RoundedCornerShape(16.dp)
                                 )
                         ) {
@@ -610,7 +649,7 @@ private fun AiCopilotSheetContent(
                                     Icon(
                                         imageVector = AppIcons.Action.Copy.outlined,
                                         contentDescription = null,
-                                        tint = BrandCyan,
+                                        tint = accentColor,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 },
@@ -621,7 +660,7 @@ private fun AiCopilotSheetContent(
                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                     val clip = ClipData.newPlainText("AI Chat", fullMarkdown)
                                     clipboard.setPrimaryClip(clip)
-                                    Toast.makeText(context, "已复制整场多轮对话记录", Toast.LENGTH_SHORT).show()
+                                    onShowToast("已复制整场多轮对话记录")
                                 }
                             )
 
@@ -632,7 +671,7 @@ private fun AiCopilotSheetContent(
                                     Icon(
                                         imageVector = AppIcons.Action.ArrowDown,
                                         contentDescription = null,
-                                        tint = BrandBlue,
+                                        tint = accentColor,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 },
@@ -641,14 +680,14 @@ private fun AiCopilotSheetContent(
                                     isSessionMenuExpanded = false
                                     val fullMarkdown = formatChatHistoryToMarkdown(chatMessages, fileName)
                                     onInsertCode(fullMarkdown)
-                                    Toast.makeText(context, "已插入整场对话记录", Toast.LENGTH_SHORT).show()
+                                    onShowToast("已插入整场对话记录")
                                 }
                             )
 
                             // 导出动作与危险清空动作之间的视觉隔离
                             HorizontalDivider(
                                 thickness = 0.5.dp,
-                                color = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f),
+                                color = borderSubtle,
                                 modifier = Modifier.padding(vertical = 3.dp)
                             )
 
@@ -667,7 +706,7 @@ private fun AiCopilotSheetContent(
                                     haptics.tick()
                                     isSessionMenuExpanded = false
                                     viewModel.clearConversation()
-                                    Toast.makeText(context, "已清空会话记录", Toast.LENGTH_SHORT).show()
+                                    onShowToast("已清空会话记录")
                                 }
                             )
                         }
@@ -816,13 +855,13 @@ private fun AiCopilotSheetContent(
                                         modifier = Modifier
                                             .size(32.dp)
                                             .clip(RoundedCornerShape(8.dp))
-                                            .background(BrandCyan.copy(alpha = 0.15f)),
+                                            .background(accentColor.copy(alpha = 0.14f)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            imageVector = AppIcons.Editor.Format.outlined,
+                                            imageVector = AppIcons.Editor.AiSparkle,
                                             contentDescription = null,
-                                            tint = BrandCyan,
+                                            tint = accentColor,
                                             modifier = Modifier.size(17.dp)
                                         )
                                     }
@@ -892,10 +931,10 @@ private fun AiCopilotSheetContent(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    text = "💡 推荐：$heroAction",
+                                    text = "推荐：$heroAction",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = BrandCyan
+                                    color = accentColor
                                 )
                             }
                         }
@@ -942,7 +981,7 @@ private fun AiCopilotSheetContent(
                                     Icon(
                                         imageVector = AppIcons.Editor.Code.outlined,
                                         contentDescription = null,
-                                        tint = BrandBlue,
+                                        tint = accentColor,
                                         modifier = Modifier.size(13.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
@@ -984,10 +1023,10 @@ private fun AiCopilotSheetContent(
                                             bottomStart = 14.dp,
                                             bottomEnd = 14.dp
                                         ),
-                                        color = if (isDark) BrandBlue.copy(alpha = 0.20f) else BrandBlue.copy(alpha = 0.10f),
+                                        color = if (isDark) accentColor.copy(alpha = 0.18f) else accentColor.copy(alpha = 0.10f),
                                         border = BorderStroke(
                                             width = 0.8.dp,
-                                            color = BrandBlue.copy(alpha = 0.35f)
+                                            color = accentColor.copy(alpha = 0.35f)
                                         ),
                                         modifier = Modifier
                                             .widthIn(max = 300.dp)
@@ -997,7 +1036,7 @@ private fun AiCopilotSheetContent(
                                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                                     val clip = ClipData.newPlainText("User Prompt", message.text)
                                                     clipboard.setPrimaryClip(clip)
-                                                    Toast.makeText(context, "已复制提问文本", Toast.LENGTH_SHORT).show()
+                                                    onShowToast("已复制提问文本")
                                                 },
                                                 onClick = {}
                                             )
@@ -1008,7 +1047,7 @@ private fun AiCopilotSheetContent(
                                                     text = "指令：${message.action.title}",
                                                     fontSize = 10.5.sp,
                                                     fontWeight = FontWeight.SemiBold,
-                                                    color = BrandBlue
+                                                    color = accentColor
                                                 )
                                                 Spacer(modifier = Modifier.height(2.dp))
                                             }
@@ -1036,10 +1075,10 @@ private fun AiCopilotSheetContent(
                                             bottomStart = 14.dp,
                                             bottomEnd = 14.dp
                                         ),
-                                        color = if (isFullscreen) (if (isDark) Color(0xFF101623) else Color(0xFFF8FAFC)) else surfaceBg,
+                                        color = if (isFullscreen) surfaceBg else (if (isDark) HyperNoteSubtleBgDark else HyperNoteSurfaceLight),
                                         border = BorderStroke(
                                             width = 0.8.dp,
-                                            color = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f)
+                                            color = borderSubtle
                                         ),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
@@ -1081,7 +1120,7 @@ private fun AiCopilotSheetContent(
                                                     CircularProgressIndicator(
                                                         modifier = Modifier.size(10.dp),
                                                         strokeWidth = 1.8.dp,
-                                                        color = BrandBlue
+                                                        color = accentColor
                                                     )
                                                     Spacer(modifier = Modifier.width(6.dp))
                                                     Text(
@@ -1094,21 +1133,17 @@ private fun AiCopilotSheetContent(
                                                 // 🌟 静态生成完成状态：无缝启用 Markdown 富文本与代码块操作面板
                                                 MarkdownContent(
                                                     markdownText = message.content,
-                                                    onCopyCode = { code ->
-                                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                                        val clip = ClipData.newPlainText("Code", code)
-                                                        clipboard.setPrimaryClip(clip)
-                                                        Toast.makeText(context, "已复制代码", Toast.LENGTH_SHORT).show()
-                                                    },
+                                                    onCopyCode = { /* CodeBlockPanel 内部已写入剪贴板并触发 onShowToast */ },
                                                     onInsertCode = { code -> onInsertCode(code) },
-                                                    onReviewCode = { code -> onRequestDiffReview(code) }
+                                                    onReviewCode = { code -> onRequestDiffReview(code) },
+                                                    onToast = onShowToast
                                                 )
 
                                                 // 🌟 底部精致元数据与整篇回复操作栏 (支持一键复制整篇 / 插入整篇回复)
                                                 Spacer(modifier = Modifier.height(8.dp))
                                                 HorizontalDivider(
                                                     thickness = 0.6.dp,
-                                                    color = if (isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.05f)
+                                                    color = borderSubtle
                                                 )
                                                 Spacer(modifier = Modifier.height(6.dp))
 
@@ -1135,13 +1170,13 @@ private fun AiCopilotSheetContent(
                                                             onClick = {
                                                                 haptics.confirm()
                                                                 onInsertCode(message.content)
-                                                                Toast.makeText(context, "已插入整篇回复内容", Toast.LENGTH_SHORT).show()
+                                                                onShowToast("已插入整篇回复内容")
                                                             },
                                                             shape = RoundedCornerShape(7.dp),
-                                                            color = if (isDark) Color.White.copy(alpha = 0.07f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                                            color = if (isDark) Color.White.copy(alpha = 0.07f) else inputBg,
                                                             border = BorderStroke(
                                                                 width = 0.8.dp,
-                                                                color = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
+                                                                color = borderSubtle
                                                             ),
                                                             modifier = Modifier
                                                                 .bouncyPress(scaleDown = 0.92f)
@@ -1155,7 +1190,7 @@ private fun AiCopilotSheetContent(
                                                                 Icon(
                                                                     imageVector = AppIcons.Action.ArrowDown,
                                                                     contentDescription = "插入整篇内容",
-                                                                    tint = BrandBlue,
+                                                                    tint = accentColor,
                                                                     modifier = Modifier.size(12.dp)
                                                                 )
                                                                 Text(
@@ -1174,13 +1209,13 @@ private fun AiCopilotSheetContent(
                                                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                                                 val clip = ClipData.newPlainText("AI Reply", message.content)
                                                                 clipboard.setPrimaryClip(clip)
-                                                                Toast.makeText(context, "已复制整篇回复至剪贴板", Toast.LENGTH_SHORT).show()
+                                                                onShowToast("已复制整篇回复至剪贴板")
                                                             },
                                                             shape = RoundedCornerShape(7.dp),
-                                                            color = if (isDark) Color.White.copy(alpha = 0.07f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                                            color = if (isDark) Color.White.copy(alpha = 0.07f) else inputBg,
                                                             border = BorderStroke(
                                                                 width = 0.8.dp,
-                                                                color = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
+                                                                color = borderSubtle
                                                             ),
                                                             modifier = Modifier
                                                                 .bouncyPress(scaleDown = 0.92f)
@@ -1194,7 +1229,7 @@ private fun AiCopilotSheetContent(
                                                                 Icon(
                                                                     imageVector = AppIcons.Action.Copy.outlined,
                                                                     contentDescription = "复制整篇内容",
-                                                                    tint = BrandCyan,
+                                                                    tint = accentColor,
                                                                     modifier = Modifier.size(12.dp)
                                                                 )
                                                                 Text(
@@ -1234,10 +1269,9 @@ private fun AiCopilotSheetContent(
         } else {
             Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .imePadding()
                 .padding(horizontal = 14.dp)
-                .padding(top = 6.dp, bottom = 8.dp)
+                .padding(top = 6.dp, bottom = 14.dp)
         }
 
         Column(
@@ -1261,12 +1295,12 @@ private fun AiCopilotSheetContent(
                         AiActionType.CUSTOM_PROMPT -> AppIcons.Action.Search
                     }
                     val chipTint = when (action) {
-                        AiActionType.EXPLAIN -> BrandBlue
-                        AiActionType.REFACTOR -> BrandCyan
+                        AiActionType.EXPLAIN -> accentColor
+                        AiActionType.REFACTOR -> accentColor
                         AiActionType.FIX_BUG -> BrandRose
                         AiActionType.ADD_COMMENTS -> BrandEmerald
                         AiActionType.GENERATE_UNIT_TEST -> BrandAmber
-                        AiActionType.CUSTOM_PROMPT -> MaterialTheme.colorScheme.primary
+                        AiActionType.CUSTOM_PROMPT -> accentColor
                     }
 
                     ActionChip(
@@ -1297,7 +1331,7 @@ private fun AiCopilotSheetContent(
                     .background(inputBg)
                     .border(
                         width = 1.dp,
-                        color = if (customInstruction.isNotBlank()) BrandBlue.copy(alpha = 0.5f) else (if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f)),
+                        color = if (customInstruction.isNotBlank()) accentColor.copy(alpha = 0.5f) else borderSubtle,
                         shape = RoundedCornerShape(16.dp)
                     )
                     .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -1310,7 +1344,7 @@ private fun AiCopilotSheetContent(
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurface
                     ),
-                    cursorBrush = SolidColor(BrandBlue),
+                    cursorBrush = SolidColor(accentColor),
                     modifier = Modifier.weight(1f),
                     decorationBox = { innerTextField ->
                         if (customInstruction.isEmpty()) {
@@ -1389,14 +1423,14 @@ private fun AiCopilotSheetContent(
                             .size(30.dp)
                             .clip(CircleShape)
                             .background(
-                                if (isReadyToSend) BrandBlue else (if (isDark) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                                if (isReadyToSend) accentColor else (if (isDark) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
                             )
                             .bouncyPress(scaleDown = 0.88f)
                     ) {
                         Icon(
                             imageVector = AppIcons.Action.ArrowUp,
                             contentDescription = "发送指令",
-                            tint = if (isReadyToSend) Color.White else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                            tint = if (isReadyToSend) onAccentColor else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
                             modifier = Modifier.size(16.dp)
                         )
                     }

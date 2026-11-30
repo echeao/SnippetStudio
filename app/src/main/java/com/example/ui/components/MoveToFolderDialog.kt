@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,7 +38,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,7 +51,12 @@ import com.example.data.model.SnippetEntity
 import com.example.ui.components.icon.AppIcons
 import com.example.ui.components.icon.AppIconBadge
 import com.example.ui.components.icon.IconBadgeSize
-import com.example.ui.theme.BrandBlue
+import com.example.ui.theme.HyperNoteBorderDark
+import com.example.ui.theme.HyperNoteBorderLight
+import com.example.ui.theme.HyperNoteSubtleBgDark
+import com.example.ui.theme.HyperNoteSubtleBgLight
+import com.example.ui.theme.HyperNoteSurfaceDark
+import com.example.ui.theme.HyperNoteSurfaceLight
 import com.example.ui.util.HapticStyle
 import com.example.ui.util.bouncyClickable
 import com.example.ui.util.bouncyPress
@@ -81,8 +88,12 @@ fun MoveToFolderDialog(
     onDismiss: () -> Unit,
     onMoveToFolder: (targetFolder: String) -> Unit
 ) {
-    // 步骤一：创建触觉原语与新建目录折叠状态
+    // 步骤一：创建触觉原语、色彩令牌与新建目录折叠状态
     val haptics = rememberAppHaptics()
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val dialogSurface = if (isDark) HyperNoteSurfaceDark else HyperNoteSurfaceLight
+    val dialogBorder = if (isDark) HyperNoteBorderDark else HyperNoteBorderLight
+    val accentColor = MaterialTheme.colorScheme.primary
     var isCreatingNewFolder by remember { mutableStateOf(false) }
     var newFolderName by remember { mutableStateOf("") }
 
@@ -95,14 +106,16 @@ fun MoveToFolderDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
+            shape = RoundedCornerShape(26.dp),
+            color = dialogSurface,
+            tonalElevation = 0.dp,
+            shadowElevation = if (isDark) 0.dp else 12.dp,
+            border = BorderStroke(0.6.dp, dialogBorder),
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 400.dp)
                 .padding(horizontal = 20.dp)
+                .imePadding()
                 .testTag("dialog_move_to_folder")
         ) {
             Column(
@@ -110,7 +123,7 @@ fun MoveToFolderDialog(
                     .fillMaxWidth()
                     .padding(24.dp)
             ) {
-                // 步骤四：顶部标题栏（图标徽章 + 标题 + 当前目标片段信息 + 关闭按钮）
+                // 步骤四：顶部标题栏（图标徽章 + 标题 + 当前目标片段信息 + 关闭按钮，补足 weight 防长标题挤飞关闭钮）
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -118,15 +131,16 @@ fun MoveToFolderDialog(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
                         // 文件夹图标微徽章
                         AppIconBadge(
                             icon = AppIcons.Settings.Folder.outlined,
-                            tint = BrandBlue,
+                            tint = accentColor,
                             size = IconBadgeSize.SMALL
                         )
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "移动至文件夹",
                                 style = MaterialTheme.typography.titleMedium,
@@ -145,6 +159,8 @@ fun MoveToFolderDialog(
                         }
                     }
 
+                    Spacer(modifier = Modifier.width(8.dp))
+
                     // 关闭按钮
                     IconButton(
                         onClick = {
@@ -154,7 +170,7 @@ fun MoveToFolderDialog(
                         modifier = Modifier.size(32.dp)
                     ) {
                         Icon(
-                            imageVector = AppIcons.Action.Clear,
+                            imageVector = AppIcons.Action.Close,
                             contentDescription = "关闭",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
@@ -185,9 +201,11 @@ fun MoveToFolderDialog(
                         item {
                             val isCurrent = currentFolder.isEmpty()
                             FolderOptionRow(
-                                title = "📄 根目录 (未归类)",
+                                icon = AppIcons.Nav.Files.outlined,
+                                title = "根目录 (未归类)",
                                 subtitle = if (isCurrent) "当前所在位置" else "移出所有文件夹",
                                 isSelected = isCurrent,
+                                isDark = isDark,
                                 onClick = {
                                     haptics.confirm()
                                     onMoveToFolder("")
@@ -203,9 +221,11 @@ fun MoveToFolderDialog(
                         ) { folder ->
                             val isCurrent = currentFolder.equals(folder, ignoreCase = true)
                             FolderOptionRow(
-                                title = "📁 $folder",
+                                icon = AppIcons.Settings.Folder.outlined,
+                                title = folder,
                                 subtitle = if (isCurrent) "当前所在位置" else "移动至该文件夹",
                                 isSelected = isCurrent,
+                                isDark = isDark,
                                 onClick = {
                                     haptics.confirm()
                                     onMoveToFolder(folder)
@@ -217,8 +237,8 @@ fun MoveToFolderDialog(
                         item {
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = BrandBlue.copy(alpha = 0.08f),
-                                border = BorderStroke(1.dp, BrandBlue.copy(alpha = 0.25f)),
+                                color = accentColor.copy(alpha = 0.08f),
+                                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.28f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
@@ -238,7 +258,7 @@ fun MoveToFolderDialog(
                                     Icon(
                                         imageVector = AppIcons.Action.Add,
                                         contentDescription = null,
-                                        tint = BrandBlue,
+                                        tint = accentColor,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
@@ -246,7 +266,7 @@ fun MoveToFolderDialog(
                                         text = "新建文件夹并移入...",
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = BrandBlue
+                                        color = accentColor
                                     )
                                 }
                             }
@@ -271,8 +291,9 @@ fun MoveToFolderDialog(
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = BrandBlue,
-                                cursorColor = BrandBlue
+                                focusedBorderColor = accentColor,
+                                focusedLabelColor = accentColor,
+                                cursorColor = accentColor
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -293,7 +314,7 @@ fun MoveToFolderDialog(
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(42.dp)
+                                    .heightIn(min = 42.dp)
                             ) {
                                 Text("返回列表")
                             }
@@ -308,10 +329,13 @@ fun MoveToFolderDialog(
                                 },
                                 enabled = newFolderName.isNotBlank(),
                                 shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = accentColor,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                ),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(42.dp)
+                                    .heightIn(min = 42.dp)
                             ) {
                                 Text("确定移入", fontWeight = FontWeight.Bold)
                             }
@@ -325,18 +349,23 @@ fun MoveToFolderDialog(
 
 /**
  * 单个文件夹选项条目组件 (FolderOptionRow)
- * 支持选中态高亮与专属对勾徽标
+ * 支持矢量图标、选中态高亮与主题同步对勾徽标
  */
 @Composable
 private fun FolderOptionRow(
+    icon: ImageVector,
     title: String,
     subtitle: String,
     isSelected: Boolean,
+    isDark: Boolean,
     onClick: () -> Unit
 ) {
+    val accentColor = MaterialTheme.colorScheme.primary
+    val subtleBg = if (isDark) HyperNoteSubtleBgDark else HyperNoteSubtleBgLight
+    val subtleBorder = if (isDark) HyperNoteBorderDark else HyperNoteBorderLight
     // 步骤一：根据选中态动态切换背景底色与描边对比度
-    val bg = if (isSelected) BrandBlue.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-    val border = if (isSelected) BorderStroke(1.2.dp, BrandBlue.copy(alpha = 0.5f)) else BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
+    val bg = if (isSelected) accentColor.copy(alpha = 0.12f) else subtleBg
+    val border = if (isSelected) BorderStroke(1.2.dp, accentColor.copy(alpha = 0.5f)) else BorderStroke(0.6.dp, subtleBorder)
 
     Surface(
         shape = RoundedCornerShape(14.dp),
@@ -359,36 +388,49 @@ private fun FolderOptionRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // 步骤三：左侧文件夹名称与副标题描述
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    fontSize = 13.5.sp,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isSelected) BrandBlue else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+            // 步骤三：左侧矢量图标 + 文件夹名称与副标题描述
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (isSelected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
                 )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
-                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        fontSize = 13.5.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isSelected) accentColor else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                    )
+                }
             }
 
-            // 步骤四：若处于当前选中位置，右侧展示蓝色圆形对勾角标
+            // 步骤四：若处于当前选中位置，右侧展示主题色圆形对勾角标
             if (isSelected) {
+                Spacer(modifier = Modifier.width(8.dp))
                 Surface(
                     shape = CircleShape,
-                    color = BrandBlue,
+                    color = accentColor,
                     modifier = Modifier.size(20.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = AppIcons.Action.Check,
                             contentDescription = "当前选中",
-                            tint = Color.White,
+                            tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(13.dp)
                         )
                     }

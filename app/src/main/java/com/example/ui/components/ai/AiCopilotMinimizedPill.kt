@@ -18,17 +18,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -53,17 +48,16 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.icon.AppIcons
 import com.example.ui.theme.BrandAmber
-import com.example.ui.theme.BrandCyan
 import com.example.ui.theme.BrandEmerald
-import com.example.ui.theme.BrandRose
-import com.example.ui.util.HyperOsSpringSpecs
+import com.example.ui.theme.HyperNoteSurfaceDark
+import com.example.ui.theme.HyperNoteSurfaceLight
 import com.example.ui.util.bouncyPress
 import com.example.ui.util.rememberAppHaptics
 import com.example.ui.viewmodel.AiAssistantViewModel
@@ -140,19 +134,20 @@ fun AiCopilotMinimizedPill(
         }
     }
 
-    // 动态确定当前主色彩调性
+    // 动态确定当前主色彩调性（Streaming / Idle 跟随全局主题主色，告别强制荧光青撞色）
+    val themePrimary = MaterialTheme.colorScheme.primary
     val accentColor = when (streamState) {
-        is AiStreamState.Streaming -> BrandCyan
+        is AiStreamState.Streaming -> themePrimary
         is AiStreamState.Success -> BrandEmerald
         is AiStreamState.Error -> BrandAmber
-        is AiStreamState.Idle -> BrandCyan
+        is AiStreamState.Idle -> themePrimary
     }
 
-    // 微晶半透明底板色彩（支持纯黑关断像素与浅色毛玻璃）
+    // 微晶底板色彩（与暖阳纸感 & 中性炭黑体系对齐）
     val pillBgColor = if (isDark) {
-        Color(0xEE0D131F)
+        HyperNoteSurfaceDark.copy(alpha = 0.95f)
     } else {
-        Color(0xF5FFFFFF)
+        HyperNoteSurfaceLight.copy(alpha = 0.96f)
     }
 
     // 边框描边笔刷（仅在 accentColor 改变时生成，流式期间全生命周期仅分配 1 次，零高频 GC）
@@ -160,7 +155,7 @@ fun AiCopilotMinimizedPill(
         Brush.horizontalGradient(
             colors = listOf(
                 accentColor,
-                BrandCyan.copy(alpha = 0.7f)
+                accentColor.copy(alpha = 0.55f)
             )
         )
     }
@@ -168,9 +163,6 @@ fun AiCopilotMinimizedPill(
     Surface(
         modifier = modifier
             .bouncyPress(scaleDown = 0.94f)
-            .graphicsLayer {
-                shadowElevation = 10.dp.toPx()
-            }
             .drawWithContent {
                 drawContent()
                 // 🌟 Draw 阶段按 120Hz 满帧平滑读取 breathAnim.value，零组合重组、零 Brush 分配，彻底杜绝粗暴量化带来的频闪
@@ -189,13 +181,13 @@ fun AiCopilotMinimizedPill(
             },
         shape = RoundedCornerShape(22.dp),
         color = pillBgColor,
-        shadowElevation = 8.dp
+        shadowElevation = if (isDark) 0.dp else 8.dp
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .height(42.dp)
-                .padding(start = 12.dp, end = 6.dp)
+                .heightIn(min = 42.dp)
+                .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)
         ) {
             // 🌟 核心点击热区：点击图标与文字部分瞬时展开大视窗
             Row(
@@ -210,18 +202,18 @@ fun AiCopilotMinimizedPill(
                     }
                     .padding(vertical = 4.dp)
             ) {
-                // 左侧状态徽标
-                when (val state = streamState) {
+                // 左侧状态徽标（统一使用圆头细线 AppIcons）
+                when (streamState) {
                     is AiStreamState.Streaming -> {
                         CircularProgressIndicator(
                             modifier = Modifier.size(15.dp),
-                            color = BrandCyan,
+                            color = themePrimary,
                             strokeWidth = 2.dp
                         )
                     }
                     is AiStreamState.Success -> {
                         Icon(
-                            imageVector = Icons.Filled.CheckCircle,
+                            imageVector = AppIcons.Cloud.CheckCircle.outlined,
                             contentDescription = "已完成",
                             tint = BrandEmerald,
                             modifier = Modifier.size(16.dp)
@@ -229,7 +221,7 @@ fun AiCopilotMinimizedPill(
                     }
                     is AiStreamState.Error -> {
                         Icon(
-                            imageVector = Icons.Outlined.Warning,
+                            imageVector = AppIcons.State.Warning,
                             contentDescription = "出错",
                             tint = BrandAmber,
                             modifier = Modifier.size(16.dp)
@@ -237,9 +229,9 @@ fun AiCopilotMinimizedPill(
                     }
                     is AiStreamState.Idle -> {
                         Icon(
-                            imageVector = Icons.Outlined.AutoAwesome,
+                            imageVector = AppIcons.Editor.AiSparkle,
                             contentDescription = "待命",
-                            tint = BrandCyan,
+                            tint = themePrimary,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -247,8 +239,8 @@ fun AiCopilotMinimizedPill(
 
                 Spacer(modifier = Modifier.width(7.dp))
 
-                // 中间信息文本描述
-                val statusTitle = when (val state = streamState) {
+                // 中间信息文本描述（启用 tnum 等宽数字，消除生成字数递增时胶囊横向抽动）
+                val statusTitle = when (streamState) {
                     is AiStreamState.Streaming -> "生成中 · ${streamingCharCount}字"
                     is AiStreamState.Success -> "已生成完毕"
                     is AiStreamState.Error -> "生成中断"
@@ -257,7 +249,10 @@ fun AiCopilotMinimizedPill(
 
                 Text(
                     text = statusTitle,
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontSize = 12.sp,
+                        fontFeatureSettings = "tnum"
+                    ),
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -282,7 +277,7 @@ fun AiCopilotMinimizedPill(
                     }
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Close,
+                    imageVector = AppIcons.Action.Close,
                     contentDescription = "关闭微晶胶囊",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                     modifier = Modifier.size(14.dp)

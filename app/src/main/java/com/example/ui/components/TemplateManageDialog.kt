@@ -37,15 +37,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import com.example.ui.components.icon.AppIcons
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Article
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.DataObject
-import androidx.compose.material.icons.filled.Html
-import androidx.compose.material.icons.filled.Javascript
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -74,6 +65,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -86,6 +78,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.CodeLanguage
 import com.example.data.model.SnippetTemplateEntity
+import com.example.ui.theme.HyperNoteBorderDark
+import com.example.ui.theme.HyperNoteBorderLight
+import com.example.ui.theme.HyperNoteSurfaceDark
+import com.example.ui.theme.HyperNoteSurfaceLight
 import com.example.ui.util.HapticStyle
 import com.example.ui.util.bouncyClickable
 import com.example.ui.util.bouncyPress
@@ -115,24 +111,23 @@ private val PRESET_COLORS = listOf(
  * 包含通用代码符号、语言专属矢量徽标、命令行终端以及智能 Prompt 图标键值对
  */
 private val PRESET_ICONS = listOf(
-    "code" to Icons.Default.Code,
+    "code" to AppIcons.Editor.Code.outlined,
     "java" to AppIcons.Language.Java,
     "typescript" to AppIcons.Language.TypeScript,
-    "javascript" to Icons.Default.Javascript,
-    "terminal" to Icons.Default.Terminal,
-    "article" to Icons.AutoMirrored.Filled.Article,
-    "prompt" to Icons.Default.AutoAwesome,
-    "web" to Icons.Default.Html,
-    "data" to Icons.Default.DataObject,
-    "database" to Icons.Default.Storage
+    "javascript" to AppIcons.Language.JavaScript,
+    "terminal" to AppIcons.Language.Shell,
+    "article" to AppIcons.Language.Markdown,
+    "prompt" to AppIcons.Editor.AiSparkle,
+    "web" to AppIcons.Language.Html,
+    "data" to AppIcons.Language.Json,
+    "database" to AppIcons.Language.Sql
 )
 
 /**
  * 根据图标标识键获取对应的矢量 ImageVector
  *
- * 【教学要点】
  * 采用小写不区分大小写匹配 (key.lowercase())，并针对缩写别名提供兼容（如 ts 对应 TypeScript）。
- * 若无法识别则优雅降级返回通用通用代码图标 [Icons.Default.Code]。
+ * 若无法识别则优雅降级返回统一细线代码图标 [AppIcons.Editor.Code]。
  *
  * @param key 图标标识键字符串
  * @return 匹配的矢量图标对象
@@ -141,14 +136,14 @@ fun getTemplateIcon(key: String): ImageVector {
     return when (key.lowercase()) {
         "java" -> AppIcons.Language.Java
         "typescript", "ts" -> AppIcons.Language.TypeScript
-        "terminal" -> Icons.Default.Terminal
-        "article" -> Icons.AutoMirrored.Filled.Article
-        "prompt" -> Icons.Default.AutoAwesome
-        "web" -> Icons.Default.Html
-        "javascript" -> Icons.Default.Javascript
-        "data" -> Icons.Default.DataObject
-        "database" -> Icons.Default.Storage
-        else -> Icons.Default.Code
+        "terminal" -> AppIcons.Language.Shell
+        "article" -> AppIcons.Language.Markdown
+        "prompt" -> AppIcons.Editor.AiSparkle
+        "web" -> AppIcons.Language.Html
+        "javascript" -> AppIcons.Language.JavaScript
+        "data" -> AppIcons.Language.Json
+        "database" -> AppIcons.Language.Sql
+        else -> AppIcons.Editor.Code.outlined
     }
 }
 
@@ -252,6 +247,10 @@ fun TemplateManageDialog(
                 .clickable(onClick = onDismiss),
             contentAlignment = Alignment.Center
         ) {
+            val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+            val dialogSurface = if (isDark) HyperNoteSurfaceDark else HyperNoteSurfaceLight
+            val dialogBorder = if (isDark) HyperNoteBorderDark else HyperNoteBorderLight
+
             // 步骤二：弹窗内容主微晶卡片（最大宽度 520dp，高度自适应 85%）
             Surface(
                 modifier = modifier
@@ -266,15 +265,15 @@ fun TemplateManageDialog(
                     )
                     .clip(RoundedCornerShape(28.dp))
                     .border(
-                        width = 1.dp,
-                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
+                        width = 0.6.dp,
+                        color = dialogBorder,
                         shape = RoundedCornerShape(28.dp)
                     )
                     // 动态自适应软键盘弹出高度，防止表单输入框被输入法遮挡
                     .imePadding()
                     .testTag("template_manage_dialog"),
-                color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 8.dp
+                color = dialogSurface,
+                shadowElevation = if (isDark) 0.dp else 10.dp
             ) {
                 // 步骤三：视图流转动画容器（在列表视图与表单视图之间提供横向推入平移动效）
                 AnimatedContent(
@@ -347,9 +346,13 @@ fun TemplateManageDialog(
     }
 
     // 步骤四：恢复出厂默认预设模板确认弹窗（防呆高危操作拦截）
+    val alertDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val alertBg = if (alertDark) HyperNoteSurfaceDark else HyperNoteSurfaceLight
     if (showResetConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showResetConfirmDialog = false },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = alertBg,
             title = {
                 Text(
                     text = "恢复默认模板？",
@@ -389,6 +392,8 @@ fun TemplateManageDialog(
     templateToDelete?.let { template ->
         AlertDialog(
             onDismissRequest = { templateToDelete = null },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = alertBg,
             title = {
                 Text(
                     text = "删除模板「${template.title}」？",
@@ -520,7 +525,7 @@ private fun TemplateListView(
                 onClick = onNewTemplate,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                 shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.height(34.dp)
+                modifier = Modifier.heightIn(min = 34.dp)
             ) {
                 Icon(
                     imageVector = AppIcons.Action.Add,
@@ -815,7 +820,7 @@ private fun TemplateFormView(
                 },
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                 shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.height(34.dp)
+                modifier = Modifier.heightIn(min = 34.dp)
             ) {
                 Icon(
                     imageVector = AppIcons.Action.Check,

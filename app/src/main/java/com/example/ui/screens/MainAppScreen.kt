@@ -68,6 +68,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -86,6 +87,7 @@ import com.example.ui.components.RenameSnippetDialog
 import com.example.ui.components.SnapshotHistoryDialog
 import com.example.ui.components.TemplateManageDialog
 import com.example.ui.components.icon.AppIcons
+import com.example.ui.theme.BrandAmber
 import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.BrandCyan
 import com.example.ui.theme.BrandEmerald
@@ -646,6 +648,7 @@ fun MainAppScreen(
             MaterialTheme.colorScheme.background // 深度协同白昼流光背景自然调性，杜绝脏灰白斑
         }
         val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
         val topScrimBrush = remember(scrimBaseColor) {
             Brush.verticalGradient(
@@ -657,12 +660,33 @@ fun MainAppScreen(
             )
         }
 
+        val bottomScrimBrush = remember(scrimBaseColor) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    scrimBaseColor.copy(alpha = 0.72f),
+                    scrimBaseColor.copy(alpha = 0.94f)
+                )
+            )
+        }
+
         TopAdaptiveScrim(
             animatedAlphaState = animatedScrimAlphaState,
             statusBarTop = statusBarTop,
             topScrimBrush = topScrimBrush,
             modifier = Modifier.align(Alignment.TopCenter)
         )
+
+        // 底部全面屏手势横条静态梯度羽化层（零动画、零重组、零拦截触摸）
+        if (uiState.activeTab == 1 && !isImmersiveOverlayActive) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(navBarBottom + 24.dp)
+                    .background(bottomScrimBrush)
+            )
+        }
 
         // =======================================================================
         // 右下角 HyperOS 4 笔记式单手热区悬浮「+」新建按钮
@@ -671,7 +695,6 @@ fun MainAppScreen(
         // - 长按：弹出「快速创作悬浮浮岛」，直达快捷模板、剪贴板归档与新建文件夹；
         // - 避让 Xiaomi 17 物理大 R 角与全面屏手势横条（右边距 20dp，底边距 navBarBottom + 22dp）。
         // =======================================================================
-        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         AnimatedVisibility(
             visible = uiState.activeTab == 1 && !isImmersiveOverlayActive,
             enter = scaleIn(initialScale = 0.85f, animationSpec = spring(dampingRatio = 0.82f, stiffness = 460f)) + fadeIn(),
@@ -1105,11 +1128,27 @@ private fun QuickCreateMenuIsland(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    Text(
-                        text = "共 $totalCount 篇 · ★ $starredCount",
-                        fontSize = 11.5.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "共 $totalCount 篇 · ",
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                            style = TextStyle(fontFeatureSettings = "tnum")
+                        )
+                        Icon(
+                            imageVector = AppIcons.Action.Star.filled,
+                            contentDescription = "已收藏",
+                            tint = BrandAmber,
+                            modifier = Modifier.size(11.5.dp)
+                        )
+                        Spacer(modifier = Modifier.width(2.dp))
+                        Text(
+                            text = "$starredCount",
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                            style = TextStyle(fontFeatureSettings = "tnum")
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))

@@ -7,16 +7,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -32,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
@@ -44,8 +47,11 @@ import com.example.data.model.SnippetEntity
 import com.example.ui.components.icon.AppIcons
 import com.example.ui.components.icon.AppIconBadge
 import com.example.ui.components.icon.IconBadgeSize
-import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.BrandRose
+import com.example.ui.theme.HyperNoteBorderDark
+import com.example.ui.theme.HyperNoteBorderLight
+import com.example.ui.theme.HyperNoteSurfaceDark
+import com.example.ui.theme.HyperNoteSurfaceLight
 import com.example.ui.util.rememberAppHaptics
 
 /**
@@ -75,6 +81,10 @@ fun FolderEditDialog(
     // 步骤一：创建触觉原语与输入焦点控制器
     val haptics = rememberAppHaptics()
     val focusRequester = remember { FocusRequester() }
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val dialogSurface = if (isDark) HyperNoteSurfaceDark else HyperNoteSurfaceLight
+    val dialogBorder = if (isDark) HyperNoteBorderDark else HyperNoteBorderLight
+    val accentColor = MaterialTheme.colorScheme.primary
 
     // 步骤二：初始化输入框缓冲，自动全选历史文本方便一键修改
     var textFieldValue by remember(initialName) {
@@ -96,20 +106,22 @@ fun FolderEditDialog(
         focusRequester.requestFocus()
     }
 
-    // 步骤五：居中浮窗容器
+    // 步骤五：居中浮窗容器（补全 imePadding，防软键盘遮挡操作栏）
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
+            shape = RoundedCornerShape(26.dp),
+            color = dialogSurface,
+            tonalElevation = 0.dp,
+            shadowElevation = if (isDark) 0.dp else 12.dp,
+            border = BorderStroke(0.6.dp, dialogBorder),
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 380.dp)
                 .padding(horizontal = 24.dp)
+                .imePadding()
         ) {
             Column(
                 modifier = Modifier
@@ -124,12 +136,13 @@ fun FolderEditDialog(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
                         // 动态微徽章：重命名展示编辑笔，新建展示文件夹
                         AppIconBadge(
                             icon = if (isRename) AppIcons.Action.Rename.outlined else AppIcons.Settings.Folder.outlined,
-                            tint = BrandBlue,
+                            tint = accentColor,
                             size = IconBadgeSize.SMALL
                         )
                         Text(
@@ -149,7 +162,7 @@ fun FolderEditDialog(
                         modifier = Modifier.size(32.dp)
                     ) {
                         Icon(
-                            imageVector = AppIcons.Action.Clear,
+                            imageVector = AppIcons.Action.Close,
                             contentDescription = "关闭",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
@@ -175,8 +188,9 @@ fun FolderEditDialog(
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = BrandBlue,
-                        cursorColor = BrandBlue
+                        focusedBorderColor = accentColor,
+                        focusedLabelColor = accentColor,
+                        cursorColor = accentColor
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -200,7 +214,7 @@ fun FolderEditDialog(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(42.dp)
+                            .heightIn(min = 42.dp)
                     ) {
                         Text("取消")
                     }
@@ -216,10 +230,13 @@ fun FolderEditDialog(
                         },
                         enabled = isValid && hasChanged,
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = BrandBlue),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = accentColor,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
                         modifier = Modifier
                             .weight(1f)
-                            .height(42.dp)
+                            .heightIn(min = 42.dp)
                     ) {
                         Text(if (isRename) "保存修改" else "立即创建", fontWeight = FontWeight.Bold)
                     }
@@ -232,18 +249,9 @@ fun FolderEditDialog(
 /**
  * 文件夹删除与解散安全确认对话框 (DeleteFolderConfirmDialog)
  *
- * 【架构设计与现代 Android 教学定位】
- * 在具有资产归属层级的移动应用中，针对容器删除场景提供防呆保护：
- * 1. **双分支安全退出机制**：
- *    - **仅解散文件夹 (Dissolve Only)**：保留所有包含的代码片段实体，仅将它们的外键/路径清空移至根目录，零数据损失；
- *    - **级联彻底删除 (Cascade Delete)**：高危操作，连同内部所有代码文件一同彻底抹除；
- * 2. **触觉与视觉警示梯度 (Haptic & Visual Gradient)**：
- *    - 解散按钮使用主色（安全操作，轻触 `confirm` 微震）；
- *    - 彻底删除使用高警示 BrandRose 洋红警示色（高危操作，触发 `heavy` 强重击阻尼震动）。
- *
- * @param folderName 目标操作的文件夹名称
- * @param onDismiss 取消操作回调
- * @param onConfirm 确认回调，参数 deleteSnippets: true 表示连同代码彻底删除，false 表示仅解散目录保留文件
+ * 【架构设计与防误触重构】：
+ * 将「仅解散文件夹（保留内部代码）」「连同内部代码彻底删除」「取消」三态垂直清晰分离，
+ * 彻底杜绝原生 AlertDialog 把毁灭性删除放在取消位导致的高危误触陷阱。
  */
 @Composable
 fun DeleteFolderConfirmDialog(
@@ -251,72 +259,144 @@ fun DeleteFolderConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: (deleteSnippets: Boolean) -> Unit
 ) {
-    // 注入触觉反馈调度器
     val haptics = rememberAppHaptics()
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val dialogSurface = if (isDark) HyperNoteSurfaceDark else HyperNoteSurfaceLight
+    val dialogBorder = if (isDark) HyperNoteBorderDark else HyperNoteBorderLight
 
-    // 步骤一：使用 Material 3 原生 AlertDialog 容器构建模态确认框
-    AlertDialog(
-        // 点击空白处或物理返回键时的解散回调
+    Dialog(
         onDismissRequest = onDismiss,
-        // 步骤二：标题栏槽位（警告色图标徽标 + 动态高亮文件夹名称）
-        title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = dialogSurface,
+            tonalElevation = 0.dp,
+            shadowElevation = if (isDark) 0.dp else 12.dp,
+            border = BorderStroke(0.6.dp, dialogBorder),
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 400.dp)
+                .padding(horizontal = 20.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp, vertical = 20.dp)
             ) {
-                // 红色警示图标徽章：提示当前处于删除高危敏感区
-                AppIconBadge(
-                    icon = AppIcons.Action.Delete.outlined,
-                    tint = BrandRose,
-                    size = IconBadgeSize.SMALL
-                )
+                // 头部：警示徽标 + 标题 + 关闭按钮
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        AppIconBadge(
+                            icon = AppIcons.Action.Delete.outlined,
+                            tint = BrandRose,
+                            size = IconBadgeSize.SMALL
+                        )
+                        Text(
+                            text = "管理文件夹「$folderName」",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 17.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+
+                    IconButton(
+                        onClick = {
+                            haptics.tick()
+                            onDismiss()
+                        },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Action.Close,
+                            contentDescription = "关闭",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
                 Text(
-                    text = "管理文件夹「$folderName」",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp
+                    text = "选择「仅解散」将保留所有代码片段并安全移至根目录；选择「彻底删除」将连同目录内的全部代码片段一并移除且不可恢复。",
+                    fontSize = 13.5.sp,
+                    lineHeight = 20.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            }
-        },
-        // 步骤三：正文说明槽位（详尽解释两种删除模式的数据流向与安全性差异，防误删）
-        text = {
-            Text(
-                text = "您可以选择仅解散文件夹（文件夹内的代码片段将全部安全移至根目录），或彻底连同内部所有代码片段一并删除。",
-                fontSize = 13.5.sp,
-                lineHeight = 20.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        },
-        // 步骤四：主操作按钮槽位 —— 推荐选项：仅解散文件夹（非破坏性操作）
-        confirmButton = {
-            Button(
-                onClick = {
-                    // 触发标准确认触感反馈，保护资产数据
-                    haptics.confirm()
-                    // 参数传入 false，通知 ViewModel 仅清空父目录映射，不删除物理代码记录
-                    onConfirm(false)
-                },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary
-                ),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Text("仅解散文件夹", fontWeight = FontWeight.SemiBold)
-            }
-        },
-        // 步骤五：次操作/危险按钮槽位 —— 彻底连同内部代码物理抹除（破坏性操作）
-        dismissButton = {
-            TextButton(
-                onClick = {
-                    // 触发强震级 heavy 触感震动，向用户手指传达高危不可逆警告
-                    haptics.heavy()
-                    // 参数传入 true，指示 ViewModel 执行级联硬删除
-                    onConfirm(true)
-                },
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Text("连同代码彻底删除", color = BrandRose, fontWeight = FontWeight.Bold)
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                // 底部三态清晰分离垂直操作栈：安全操作 -> 高危操作 -> 中性取消
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    // 1. 推荐安全操作：仅解散文件夹
+                    Button(
+                        onClick = {
+                            haptics.confirm()
+                            onConfirm(false)
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 44.dp)
+                    ) {
+                        Text("仅解散文件夹（保留内部代码）", fontWeight = FontWeight.SemiBold)
+                    }
+
+                    // 2. 高危不可逆操作：连同内部代码彻底删除
+                    OutlinedButton(
+                        onClick = {
+                            haptics.heavy()
+                            onConfirm(true)
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, BrandRose.copy(alpha = 0.55f)),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = BrandRose,
+                            containerColor = BrandRose.copy(alpha = 0.08f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 44.dp)
+                    ) {
+                        Text("连同内部代码彻底删除", fontWeight = FontWeight.Bold)
+                    }
+
+                    // 3. 明确的中性取消入口
+                    TextButton(
+                        onClick = {
+                            haptics.tick()
+                            onDismiss()
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 42.dp)
+                    ) {
+                        Text(
+                            text = "取消",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
             }
         }
-    )
+    }
 }
 
