@@ -11,15 +11,22 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -45,6 +52,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -53,8 +61,6 @@ import androidx.compose.foundation.text.BasicTextField
 import com.example.ui.components.icon.AppIcons
 import com.example.ui.components.icon.AnimatedStateIcon
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -68,6 +74,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -84,6 +91,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -144,6 +153,7 @@ fun FullscreenCodeEditorDialog(
     onExportLocalFolder: ((SnippetEntity) -> Unit)? = null,
     onOpenConflict: ((SnippetEntity) -> Unit)? = null,
     onToast: ((String) -> Unit)? = null,
+    onUpdateCodeTheme: ((CodeThemeType) -> Unit)? = null,
     onSave: (id: Long, title: String, category: String, content: String, isStarred: Boolean, tags: String) -> Unit
 ) {
     // Android 上下文对象
@@ -154,9 +164,10 @@ fun FullscreenCodeEditorDialog(
     val preferences = remember { com.example.data.local.GitPreferences(context) }
     // 软件键盘控制器：用于点击收起键盘或特定操作时主动隐藏软键盘
     val keyboardController = LocalSoftwareKeyboardController.current
-    // 缓存当前选定代码主题的色彩方案（支持 AUTO_FOLLOW 自动跟随昼夜外观，实现通体纯白/纯黑纸面编辑）
-    val effectiveThemeType = remember(themeType, isAppDarkTheme) {
-        themeType.resolve(isAppDarkTheme)
+    // 编辑器内独立代码主题乐观状态：默认同步全局 themeType，同时允许用户在编辑页底浮岛随时手动独立切换暗色/浅色代码画布
+    var activeCodeTheme by remember(themeType) { mutableStateOf(themeType) }
+    val effectiveThemeType = remember(activeCodeTheme, isAppDarkTheme) {
+        activeCodeTheme.resolve(isAppDarkTheme)
     }
     val themeColors = remember(effectiveThemeType, isAppDarkTheme) {
         CodeThemes.getTheme(effectiveThemeType, isAppDarkTheme)
@@ -329,12 +340,23 @@ fun FullscreenCodeEditorDialog(
     val density = LocalDensity.current
     val isDark = (effectiveThemeType != CodeThemeType.CLEAN_LIGHT)
     val hostPrimaryColor = MaterialTheme.colorScheme.primary
-    // 编辑页自洽视觉色盘：完全由当前画布真实明暗（isDark）驱动前景/分割线/占位/符号栏配色，
-    // 彻底切断「深色背景配黑字、纯白纸面配浅灰字」的跨主题色差错位。
-    val editorPageBg = remember(isDark, themeType, themeColors) {
+    // 统一轻量反馈派发：优先透传全局 AppToast，仅在独立预览无回调时兜底系统 Toast
+    val notify: (String) -> Unit = { msg ->
+        onToast?.invoke(msg) ?: Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+    }
+    // 零延迟实时空态标志：由 Sora Editor ContentChangeEvent 同步维护，消除 250ms 防抖引起的占位符字符重叠
+    var isEditorEmpty by remember(snippet?.id) { mutableStateOf(content.isEmpty()) }
+    // 底部「更多选项」悬浮微晶浮岛显隐状态（提升到顶层便于配合遮罩淡入淡出与返回键拦截）
+    var isMoreMenuExpanded by remember { mutableStateOf(false) }
+    val byteSizeLabel = remember(byteCount) {
+        if (byteCount < 1024) "$byteCount B" else "${String.format("%.1f", byteCount / 1024f)} KB"
+    }
+    // 编辑页自洽视觉色盘：完全由当前画布真实明暗（isDark）驱动前景/分割线/菜单/浮岛/弹窗/符号栏配色，
+    // 彻底切断「深色背景配黑字、纯白纸面配浅灰字」以及「暗色画布弹出刺眼白菜单」的跨主题色差错位。
+    val editorPageBg = remember(isDark, activeCodeTheme, themeColors) {
         if (!isDark) {
             Color.White
-        } else if (themeType == CodeThemeType.AUTO_FOLLOW) {
+        } else if (activeCodeTheme == CodeThemeType.AUTO_FOLLOW) {
             Color.Black
         } else {
             themeColors.background
@@ -342,6 +364,7 @@ fun FullscreenCodeEditorDialog(
     }
     val chrome = remember(isDark, editorPageBg, isAppDarkTheme, hostPrimaryColor) {
         if (!isDark) {
+            val resolvedLightAccent = if (!isAppDarkTheme) hostPrimaryColor else Color(0xFFD97706)
             EditorChromePalette(
                 background = editorPageBg,
                 primaryText = Color(0xFF18181B),
@@ -354,9 +377,13 @@ fun FullscreenCodeEditorDialog(
                 barBg = Color(0xFFF4F3EF),
                 keyBg = Color.White,
                 keyBorder = Color(0x1A18181B),
-                accent = if (!isAppDarkTheme) hostPrimaryColor else Color(0xFFD97706)
+                menuBg = Color.White,
+                menuBorder = Color(0x1A18181B),
+                accent = resolvedLightAccent,
+                onAccent = Color.White
             )
         } else {
+            val resolvedDarkAccent = if (isAppDarkTheme) hostPrimaryColor else Color(0xFFFFB536)
             EditorChromePalette(
                 background = editorPageBg,
                 primaryText = Color(0xFFF4F4F5),
@@ -369,14 +396,21 @@ fun FullscreenCodeEditorDialog(
                 barBg = Color(0xFF141518),
                 keyBg = Color(0xFF23252A),
                 keyBorder = Color(0x26FFFFFF),
-                accent = if (isAppDarkTheme) hostPrimaryColor else Color(0xFFFFB536)
+                menuBg = Color(0xFF1C1D21),
+                menuBorder = Color(0x28FFFFFF),
+                accent = resolvedDarkAccent,
+                onAccent = if (isAppDarkTheme) Color(0xFF2B1900) else Color(0xFF2B1900)
             )
         }
     }
 
     // 拦截物理返回键与全面屏边缘手势返回（退出时优先触发物理回落动效）
-    BackHandler(enabled = !isDismissing) {
+    BackHandler(enabled = !isDismissing && !isMoreMenuExpanded) {
         handleExitWithAutoSave()
+    }
+    // 当「更多选项」底部浮岛展开时，系统返回手势优先平滑淡出关闭浮岛
+    BackHandler(enabled = isMoreMenuExpanded) {
+        isMoreMenuExpanded = false
     }
 
     // 🌟 沉浸式状态栏与导航栏图标风格协同：
@@ -445,7 +479,6 @@ fun FullscreenCodeEditorDialog(
                     .imePadding()
             ) {
                 // 1. HyperOS 4 笔记式极简顶栏（左侧返回自动保存，右侧：预览/编辑切换 + AI + 更多 + 轻完成勾）
-                val menuPrimaryColor = MaterialTheme.colorScheme.primary
                 val isExistingRecord = snippet != null && snippet.id > 0L
                 val hasUnsavedChanges = if (isExistingRecord) {
                     content != snippet!!.content ||
@@ -537,7 +570,7 @@ fun FullscreenCodeEditorDialog(
                                     haptics.success()
                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("code", content))
-                                    onToast?.invoke("已复制全文") ?: Toast.makeText(context, "已复制全文", Toast.LENGTH_SHORT).show()
+                                    notify("已复制全文")
                                 },
                                 modifier = Modifier
                                     .size(36.dp)
@@ -553,7 +586,7 @@ fun FullscreenCodeEditorDialog(
                             }
                         }
 
-                        // 2. AI 智能伴写
+                        // 2. AI 智能伴写（统一使用 1.65dp 圆头细线双星芒图标）
                         IconButton(
                             onClick = {
                                 haptics.quickRise()
@@ -566,342 +599,31 @@ fun FullscreenCodeEditorDialog(
                                 .testTag("editor_btn_ai_copilot")
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.AutoAwesome,
+                                imageVector = AppIcons.Editor.AiSparkle,
                                 contentDescription = "AI 智能伴写",
                                 tint = chrome.accent,
                                 modifier = Modifier.size(19.dp)
                             )
                         }
 
-                        // 3. 更多选项菜单（统一收纳格式化、星标、同步、导出、快照、标签、折行、空格）
-                        var isMoreMenuExpanded by remember { mutableStateOf(false) }
-                        Box {
-                            IconButton(
-                                onClick = {
-                                    haptics.tick()
-                                    isMoreMenuExpanded = true
-                                },
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .bouncyPress(scaleDown = 0.86f)
-                                    .testTag("editor_btn_more")
-                            ) {
-                                Icon(
-                                    imageVector = AppIcons.Action.More.outlined,
-                                    contentDescription = "更多选项",
-                                    tint = chrome.secondaryText,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-
-                            DropdownMenu(
-                                expanded = isMoreMenuExpanded,
-                                onDismissRequest = { isMoreMenuExpanded = false },
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(MaterialTheme.colorScheme.surface)
-                                    .border(0.6.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
-                            ) {
-                                // 收藏星标
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = if (isStarred) "取消星标收藏" else "标星收藏",
-                                            fontSize = 13.sp,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = AppIcons.Action.Star.select(isStarred),
-                                            contentDescription = null,
-                                            tint = if (isStarred) BrandAmber else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    },
-                                    onClick = {
-                                        isMoreMenuExpanded = false
-                                        haptics.confirm()
-                                        isStarred = !isStarred
-                                    }
-                                )
-
-                                // 一键代码排版格式化
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = "代码格式化排版",
-                                            fontSize = 13.sp,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = AppIcons.Editor.Format.outlined,
-                                            contentDescription = null,
-                                            tint = menuPrimaryColor,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    },
-                                    onClick = {
-                                        isMoreMenuExpanded = false
-                                        haptics.confirm()
-                                        val targetLang = CodeLanguage.fromDisplayName(selectedCategory)
-                                        val formatted = CodeFormatter.format(content, targetLang)
-                                        content = formatted
-                                        editorRef?.setText(formatted)
-                                        Toast.makeText(context, "代码已完成排版优化", Toast.LENGTH_SHORT).show()
-                                    }
-                                )
-
-                                // 复制全文
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = "复制全部内容",
-                                            fontSize = 13.sp,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = AppIcons.Action.Copy.outlined,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    },
-                                    onClick = {
-                                        isMoreMenuExpanded = false
-                                        haptics.success()
-                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("code", content))
-                                        onToast?.invoke("已复制全文") ?: Toast.makeText(context, "已复制全文", Toast.LENGTH_SHORT).show()
-                                    }
-                                )
-
-                                // 历史快照时光机
-                                if (snippet != null && snippet.id > 0 && onOpenSnapshotHistory != null) {
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                text = "历史快照时光机",
-                                                fontSize = 13.sp,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                        },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = AppIcons.State.History,
-                                                contentDescription = null,
-                                                tint = menuPrimaryColor,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        },
-                                        onClick = {
-                                            isMoreMenuExpanded = false
-                                            haptics.tick()
-                                            onOpenSnapshotHistory(snippet)
-                                        }
-                                    )
-                                }
-
-                                // 单文件 Git 同步
-                                if (snippet != null && snippet.id > 0 && onSyncGit != null) {
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                text = "同步到 Git 云端",
-                                                fontSize = 13.sp,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                        },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = AppIcons.Cloud.CloudSync.outlined,
-                                                contentDescription = null,
-                                                tint = menuPrimaryColor,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        },
-                                        onClick = {
-                                            isMoreMenuExpanded = false
-                                            haptics.confirm()
-                                            onSyncGit(snippet)
-                                        }
-                                    )
-                                }
-
-                                // 导出至本地 SAF 目录
-                                if (snippet != null && snippet.id > 0 && onExportLocalFolder != null) {
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                text = "导出至本地文件夹",
-                                                fontSize = 13.sp,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                        },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = AppIcons.Action.Export.outlined,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        },
-                                        onClick = {
-                                            isMoreMenuExpanded = false
-                                            haptics.confirm()
-                                            onExportLocalFolder(snippet)
-                                        }
-                                    )
-                                }
-
-                                // 自动折行切换
-                                DropdownMenuItem(
-                                    text = {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text("自动折行", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
-                                            Spacer(modifier = Modifier.width(16.dp))
-                                            Text(
-                                                text = if (isWordWrap) "开启" else "关闭",
-                                                fontSize = 11.5.sp,
-                                                color = if (isWordWrap) menuPrimaryColor else MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = AppIcons.Editor.WrapText,
-                                            contentDescription = null,
-                                            tint = if (isWordWrap) menuPrimaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    },
-                                    onClick = {
-                                        isMoreMenuExpanded = false
-                                        haptics.tick()
-                                        val next = !isWordWrap
-                                        if (onToggleWordWrap != null) {
-                                            onToggleWordWrap()
-                                        } else {
-                                            preferences.saveIsWordWrap(next)
-                                        }
-                                        Toast.makeText(
-                                            context,
-                                            if (next) "已开启自动折行" else "已开启横向滚动",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                )
-
-                                // 空格显示模式循环切换
-                                DropdownMenuItem(
-                                    text = {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text("空格显示", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
-                                            Spacer(modifier = Modifier.width(16.dp))
-                                            Text(
-                                                text = whitespaceMode.displayName,
-                                                fontSize = 11.5.sp,
-                                                color = if (whitespaceMode != CodeWhitespaceMode.NONE) menuPrimaryColor else MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    },
-                                    leadingIcon = {
-                                        val isWhitespaceActive = whitespaceMode != CodeWhitespaceMode.NONE
-                                        Icon(
-                                            imageVector = if (isWhitespaceActive) AppIcons.Editor.Whitespace.filled else AppIcons.Editor.Whitespace.outlined,
-                                            contentDescription = null,
-                                            tint = if (isWhitespaceActive) menuPrimaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    },
-                                    onClick = {
-                                        isMoreMenuExpanded = false
-                                        haptics.tick()
-                                        if (onCycleWhitespaceMode != null) {
-                                            onCycleWhitespaceMode()
-                                        } else {
-                                            val next = whitespaceMode.cycleNext()
-                                            preferences.saveWhitespaceMode(next)
-                                            Toast.makeText(
-                                                context,
-                                                "空格显示：${next.displayName}",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        }
-                                    }
-                                )
-
-                                // 全屏纯净网页/富文本预览
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = "沉浸全屏视图",
-                                            fontSize = 13.sp,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = AppIcons.Editor.Fullscreen.outlined,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    },
-                                    onClick = {
-                                        isMoreMenuExpanded = false
-                                        haptics.tick()
-                                        isFullscreenPreviewOpen = true
-                                    }
-                                )
-
-                                // 标签管理选项
-                                DropdownMenuItem(
-                                    text = {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text("片段标签", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
-                                            Spacer(modifier = Modifier.width(16.dp))
-                                            Text(
-                                                text = if (tags.isNotBlank()) tags else "未设置",
-                                                fontSize = 11.5.sp,
-                                                color = if (tags.isNotBlank()) menuPrimaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = AppIcons.Action.Edit.outlined,
-                                            contentDescription = null,
-                                            tint = if (tags.isNotBlank()) menuPrimaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    },
-                                    onClick = {
-                                        isMoreMenuExpanded = false
-                                        haptics.tick()
-                                        tempTagsInput = tags
-                                        isTagEditDialogOpen = true
-                                    }
-                                )
-                            }
+                        // 3. 更多选项（唤起底部悬浮微晶浮岛，替代旧 DropdownMenu）
+                        IconButton(
+                            onClick = {
+                                haptics.quickRise()
+                                keyboardController?.hide()
+                                isMoreMenuExpanded = true
+                            },
+                            modifier = Modifier
+                                .size(36.dp)
+                                .bouncyPress(scaleDown = 0.86f)
+                                .testTag("editor_btn_more")
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Action.More.outlined,
+                                contentDescription = "更多选项",
+                                tint = chrome.secondaryText,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
 
                         // 4. 轻量保存完成勾（有变更或新建时亮起主题色，无变更时保持清晰中性色）
@@ -992,7 +714,8 @@ fun FullscreenCodeEditorDialog(
                         Text(
                             text = "$displayTimestamp  ·  $charCount 字",
                             fontSize = 12.sp,
-                            color = chrome.mutedText
+                            color = chrome.mutedText,
+                            style = TextStyle(fontFeatureSettings = "tnum")
                         )
 
                         Text(
@@ -1036,8 +759,13 @@ fun FullscreenCodeEditorDialog(
                             DropdownMenu(
                                 expanded = isLanguageMenuExpanded,
                                 onDismissRequest = { isLanguageMenuExpanded = false },
+                                shape = RoundedCornerShape(16.dp),
+                                containerColor = chrome.menuBg,
+                                tonalElevation = 0.dp,
+                                shadowElevation = if (isDark) 6.dp else 8.dp,
+                                border = BorderStroke(0.6.dp, chrome.menuBorder),
                                 modifier = Modifier
-                                    .background(MaterialTheme.colorScheme.surface)
+                                    .widthIn(min = 160.dp, max = 220.dp)
                                     .heightIn(max = 320.dp)
                             ) {
                                 CodeLanguage.entries.forEach { lang ->
@@ -1048,7 +776,7 @@ fun FullscreenCodeEditorDialog(
                                                 text = lang.displayName,
                                                 fontSize = 13.sp,
                                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                                color = if (isSelected) menuPrimaryColor else MaterialTheme.colorScheme.onSurface
+                                                color = if (isSelected) chrome.accent else chrome.primaryText
                                             )
                                         },
                                         trailingIcon = if (isSelected) {
@@ -1056,7 +784,7 @@ fun FullscreenCodeEditorDialog(
                                                 Icon(
                                                     imageVector = AppIcons.Action.Check,
                                                     contentDescription = null,
-                                                    tint = menuPrimaryColor,
+                                                    tint = chrome.accent,
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                             }
@@ -1189,39 +917,46 @@ fun FullscreenCodeEditorDialog(
                             }
                         )
                     } else {
-                        // 模式 B：高性能原生代码编辑器（基于 Sora Editor 嵌入封装）
+                        // 模式 B：高性能原生代码编辑器（全语言保持行号可见，Markdown 额外启用舒展行距与自动折行）
                         val codeLang = remember(selectedCategory) {
                             CodeLanguage.fromDisplayName(selectedCategory)
                         }
-                        SoraCodeEditorView(
-                            content = content,
-                            language = codeLang,
-                            themeType = themeType,
-                            codeFont = codeFont,
-                            isDarkTheme = isDark,
-                            isReadOnly = false,
-                            isWordWrap = isWordWrap,
-                            whitespaceMode = whitespaceMode,
-                            hasBorder = false,
-                            hasRoundedCorners = false,
-                            // 用户键入变动回调：实时更新 Compose 状态机
-                            onContentChange = { newContent ->
-                                content = newContent
-                            },
-                            // 编辑器生命周期就绪回调：捕获底层原生 View 句柄用于高级操作
-                            onEditorReady = { editor ->
-                                editorRef = editor
-                            },
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        // 正文为空时显示极轻的引导占位提示（透传触摸事件，不阻挡 Sora Editor 落焦输入）
-                        if (content.isEmpty()) {
-                            Text(
-                                text = "输入正文或代码…",
-                                color = chrome.placeholderText,
-                                fontSize = 14.sp,
-                                modifier = Modifier.padding(start = 52.dp, top = 6.dp)
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            SoraCodeEditorView(
+                                content = content,
+                                language = codeLang,
+                                themeType = activeCodeTheme,
+                                codeFont = codeFont,
+                                isDarkTheme = isAppDarkTheme,
+                                isReadOnly = false,
+                                isWordWrap = isWordWrap,
+                                whitespaceMode = whitespaceMode,
+                                hasBorder = false,
+                                hasRoundedCorners = false,
+                                isNotePaperMode = isMarkdownSnippet,
+                                // 用户键入变动回调：实时更新 Compose 状态机
+                                onContentChange = { newContent ->
+                                    content = newContent
+                                },
+                                // 零延迟空态监听：输入首字符瞬间同步隐藏占位符，消除 250ms 防抖导致的字符重叠
+                                onEmptyStateChange = { empty ->
+                                    isEditorEmpty = empty
+                                },
+                                // 编辑器生命周期就绪回调：捕获底层原生 View 句柄用于高级操作
+                                onEditorReady = { editor ->
+                                    editorRef = editor
+                                },
+                                modifier = Modifier.fillMaxSize()
                             )
+                            // 正文为空时显示极轻的引导占位提示（透传触摸事件，不阻挡 Sora Editor 落焦输入）
+                            if (isEditorEmpty) {
+                                Text(
+                                    text = if (isMarkdownSnippet) "开始记录笔记或 Markdown…" else "输入正文或代码…",
+                                    color = chrome.placeholderText,
+                                    fontSize = 14.sp,
+                                    modifier = Modifier.padding(start = 46.dp, top = 6.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -1265,7 +1000,7 @@ fun FullscreenCodeEditorDialog(
                                         if (editorRef?.canUndo() == true) {
                                             editorRef?.undo()
                                         } else {
-                                            Toast.makeText(context, "已无更早撤销历史", Toast.LENGTH_SHORT).show()
+                                            notify("已无更早撤销历史")
                                         }
                                     } catch (_: Exception) {}
                                 },
@@ -1276,7 +1011,7 @@ fun FullscreenCodeEditorDialog(
                                         if (editorRef?.canRedo() == true) {
                                             editorRef?.redo()
                                         } else {
-                                            Toast.makeText(context, "已无重做历史", Toast.LENGTH_SHORT).show()
+                                            notify("已无重做历史")
                                         }
                                     } catch (_: Exception) {}
                                 },
@@ -1288,12 +1023,18 @@ fun FullscreenCodeEditorDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .background(chrome.barBg)
-                                    .padding(vertical = 4.dp)
+                                    .padding(vertical = 6.dp)
                             )
                         }
 
-                        // 步骤七：收起键盘时保留一行高可读状态提示（顶部辅以 0.6dp 极细分割线区分正文与底座）
+                        // 步骤七：收起键盘时保留一行高可读技术状态行（与顶部抬头互补去重，补充 tnum 等宽数字防抖动）
                         if (!isKeyboardVisible) {
+                            val layoutModeLabel = buildString {
+                                append(if (isMarkdownSnippet || isWordWrap) "自动折行" else "横向滚动")
+                                if (whitespaceMode != CodeWhitespaceMode.NONE) {
+                                    append(" · 空格:${whitespaceMode.displayName}")
+                                }
+                            }
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1309,12 +1050,13 @@ fun FullscreenCodeEditorDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "$charCount 字 · $lineCount 行 · $byteCount B",
+                                    text = "$lineCount 行 · $byteSizeLabel",
                                     fontSize = 11.5.sp,
-                                    color = chrome.mutedText
+                                    color = chrome.mutedText,
+                                    style = TextStyle(fontFeatureSettings = "tnum")
                                 )
                                 Text(
-                                    text = selectedCategory,
+                                    text = layoutModeLabel,
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = chrome.mutedText
@@ -1350,10 +1092,12 @@ fun FullscreenCodeEditorDialog(
 
         FullscreenViewerModal(
             snippet = previewSnippet,
-            initialThemeType = themeType,
+            initialThemeType = activeCodeTheme,
+            codeFont = codeFont,
             initialIsPreview = isPreviewSupported,
             isWordWrap = isWordWrap,
             onToggleWordWrap = onToggleWordWrap,
+            whitespaceMode = whitespaceMode,
             onDismiss = { isFullscreenPreviewOpen = false },
             onEdit = { isFullscreenPreviewOpen = false },
             onSave = { _, _, _, updated, _, _ ->
@@ -1362,7 +1106,7 @@ fun FullscreenCodeEditorDialog(
             },
             onToggleStar = { isStarred = !isStarred },
             onSyncGit = { },
-            onToast = { }
+            onToast = notify
         )
     }
 
@@ -1415,18 +1159,112 @@ fun FullscreenCodeEditorDialog(
                 } ?: run {
                     content += "\n$textToInsert"
                 }
-                Toast.makeText(context, "已插入 AI 生成内容", Toast.LENGTH_SHORT).show()
+                notify("已插入 AI 生成内容")
             },
             onReplaceCode = { newCode ->
                 content = newCode
                 editorRef?.setText(newCode)
             },
             onOpenSettings = {
-                Toast.makeText(context, "请前往主界面「设置」选项卡配置 AI 凭证", Toast.LENGTH_LONG).show()
+                notify("请前往主界面「设置」选项卡配置 AI 凭证")
             }
         )
     }
     } // 关闭 Column
+
+    // 🌟 编辑页「更多选项」底部悬浮微晶浮岛（伴随操作自动淡入淡出）
+    EditorMoreOptionsIsland(
+        visible = isMoreMenuExpanded,
+        isDark = isDark,
+        chrome = chrome,
+        navBottomInset = navBottomInsetDp,
+        isStarred = isStarred,
+        isWordWrap = isWordWrap,
+        whitespaceMode = whitespaceMode,
+        tags = tags,
+        selectedCategory = selectedCategory,
+        activeCodeTheme = activeCodeTheme,
+        canShowExistingActions = snippet != null && snippet.id > 0L,
+        hasSnapshotHistory = onOpenSnapshotHistory != null,
+        hasSyncGit = onSyncGit != null,
+        hasExportLocal = onExportLocalFolder != null,
+        onDismiss = { isMoreMenuExpanded = false },
+        onToggleStar = {
+            haptics.confirm()
+            isStarred = !isStarred
+        },
+        onCopyAll = {
+            haptics.success()
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("code", content))
+            notify("已复制全文")
+        },
+        onFormatCode = {
+            haptics.confirm()
+            val targetLang = CodeLanguage.fromDisplayName(selectedCategory)
+            val formatted = CodeFormatter.format(content, targetLang)
+            content = formatted
+            editorRef?.setText(formatted)
+            notify("代码已完成排版优化")
+        },
+        onOpenFullscreen = {
+            haptics.tick()
+            isFullscreenPreviewOpen = true
+        },
+        onSelectCodeTheme = { targetTheme ->
+            haptics.confirm()
+            activeCodeTheme = targetTheme
+            if (onUpdateCodeTheme != null) {
+                onUpdateCodeTheme(targetTheme)
+            } else {
+                preferences.saveTheme(targetTheme)
+            }
+            notify("代码主题已切至 ${targetTheme.displayName}")
+        },
+        onToggleWordWrap = {
+            haptics.tick()
+            val next = !isWordWrap
+            if (onToggleWordWrap != null) {
+                onToggleWordWrap()
+            } else {
+                preferences.saveIsWordWrap(next)
+            }
+            notify(if (next) "已开启自动折行" else "已开启横向滚动")
+        },
+        onCycleWhitespaceMode = {
+            haptics.tick()
+            if (onCycleWhitespaceMode != null) {
+                onCycleWhitespaceMode()
+            } else {
+                val next = whitespaceMode.cycleNext()
+                preferences.saveWhitespaceMode(next)
+                notify("空格显示：${next.displayName}")
+            }
+        },
+        onEditTags = {
+            haptics.tick()
+            tempTagsInput = tags
+            isTagEditDialogOpen = true
+        },
+        onOpenSnapshotHistory = {
+            snippet?.let {
+                haptics.tick()
+                onOpenSnapshotHistory?.invoke(it)
+            }
+        },
+        onSyncGit = {
+            snippet?.let {
+                haptics.confirm()
+                onSyncGit?.invoke(it)
+            }
+        },
+        onExportLocal = {
+            snippet?.let {
+                haptics.confirm()
+                onExportLocalFolder?.invoke(it)
+            }
+        }
+    )
 
     // 🌟 路线 2：微晶悬浮呼吸胶囊（当 AI 对话被最小化时，浮动在屏幕右下方）
     // 用户可在编辑器内自由滑动查看代码、验证改动；再次轻触瞬间满血恢复展开
@@ -1448,7 +1286,7 @@ fun FullscreenCodeEditorDialog(
         )
     }
 
-    // 🌟 片段标签管理弹窗（所见即所得，支持自由编辑与一键清空）
+    // 🌟 片段标签管理弹窗（严格遵循 chrome 自洽色盘，杜绝暗色画布弹出刺眼白窗）
     if (isTagEditDialogOpen) {
         AlertDialog(
             onDismissRequest = { isTagEditDialogOpen = false },
@@ -1457,7 +1295,7 @@ fun FullscreenCodeEditorDialog(
                     text = "片段标签管理",
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = chrome.primaryText
                 )
             },
             text = {
@@ -1465,17 +1303,32 @@ fun FullscreenCodeEditorDialog(
                     Text(
                         text = "多个标签请使用逗号分隔；若需移除标签，清空输入框并保存即可。",
                         fontSize = 12.5.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = chrome.mutedText,
                         lineHeight = 17.sp
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     OutlinedTextField(
                         value = tempTagsInput,
                         onValueChange = { tempTagsInput = it },
-                        placeholder = { Text("例如：CSS, 动画, 工具函数", fontSize = 13.sp) },
+                        placeholder = {
+                            Text(
+                                "例如：CSS, 动画, 工具函数",
+                                fontSize = 13.sp,
+                                color = chrome.placeholderText
+                            )
+                        },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = chrome.primaryText,
+                            unfocusedTextColor = chrome.primaryText,
+                            focusedBorderColor = chrome.accent,
+                            unfocusedBorderColor = chrome.divider,
+                            cursorColor = chrome.accent,
+                            focusedContainerColor = chrome.pillBg,
+                            unfocusedContainerColor = chrome.pillBg
+                        )
                     )
                 }
             },
@@ -1485,11 +1338,11 @@ fun FullscreenCodeEditorDialog(
                         haptics.confirm()
                         tags = tempTagsInput.trim()
                         isTagEditDialogOpen = false
-                        Toast.makeText(context, if (tags.isNotBlank()) "标签已更新" else "标签已清空", Toast.LENGTH_SHORT).show()
+                        notify(if (tags.isNotBlank()) "标签已更新" else "标签已清空")
                     },
                     colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
+                        containerColor = chrome.accent,
+                        contentColor = chrome.onAccent
                     ),
                     shape = RoundedCornerShape(10.dp)
                 ) {
@@ -1506,8 +1359,8 @@ fun FullscreenCodeEditorDialog(
                     Text("清空", fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
                 }
             },
-            containerColor = MaterialTheme.colorScheme.surface,
-            textContentColor = MaterialTheme.colorScheme.onSurface,
+            containerColor = chrome.menuBg,
+            textContentColor = chrome.primaryText,
             shape = RoundedCornerShape(20.dp)
         )
     }
@@ -1516,7 +1369,7 @@ fun FullscreenCodeEditorDialog(
 
 /**
  * 全屏编辑页自洽界面色盘
- * 与编辑画布真实明暗（[CodeThemeType] + 宿主深浅）绑定，确保顶栏、标题、元信息、分割线与键盘符号栏对比度始终清晰一致
+ * 与编辑画布真实明暗（[CodeThemeType] + 宿主深浅）绑定，确保顶栏、标题、元信息、菜单、弹窗与键盘符号栏对比度始终清晰一致
  */
 @Immutable
 data class EditorChromePalette(
@@ -1531,7 +1384,10 @@ data class EditorChromePalette(
     val barBg: Color,
     val keyBg: Color,
     val keyBorder: Color,
-    val accent: Color
+    val menuBg: Color,
+    val menuBorder: Color,
+    val accent: Color,
+    val onAccent: Color
 )
 
 /**
@@ -1614,14 +1470,15 @@ fun CodeSymbolAccessoryBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        // 撤销 Undo
+        // 撤销 Undo（扩至 38dp 防误触热区）
         Surface(
-            shape = RoundedCornerShape(8.dp),
+            shape = RoundedCornerShape(9.dp),
             color = keyBgColor,
             modifier = Modifier
-                .size(32.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .border(0.6.dp, keyBorderColor, RoundedCornerShape(8.dp))
+                .widthIn(min = 38.dp)
+                .heightIn(min = 38.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .border(0.6.dp, keyBorderColor, RoundedCornerShape(9.dp))
                 .clickable {
                     haptics.lightImpact()
                     onUndo()
@@ -1640,12 +1497,13 @@ fun CodeSymbolAccessoryBar(
 
         // 工具按键 2：重做 Redo 历史操作
         Surface(
-            shape = RoundedCornerShape(8.dp),
+            shape = RoundedCornerShape(9.dp),
             color = keyBgColor,
             modifier = Modifier
-                .size(32.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .border(0.6.dp, keyBorderColor, RoundedCornerShape(8.dp))
+                .widthIn(min = 38.dp)
+                .heightIn(min = 38.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .border(0.6.dp, keyBorderColor, RoundedCornerShape(9.dp))
                 .clickable {
                     // 轻触震动反馈
                     haptics.lightImpact()
@@ -1665,12 +1523,13 @@ fun CodeSymbolAccessoryBar(
 
         // 工具按键 3：主动隐藏收起系统软键盘（释放下方视野便于沉浸阅读）
         Surface(
-            shape = RoundedCornerShape(8.dp),
+            shape = RoundedCornerShape(9.dp),
             color = keyBgColor,
             modifier = Modifier
-                .size(32.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .border(0.6.dp, keyBorderColor, RoundedCornerShape(8.dp))
+                .widthIn(min = 38.dp)
+                .heightIn(min = 38.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .border(0.6.dp, keyBorderColor, RoundedCornerShape(9.dp))
                 .clickable {
                     // 微触感震动反馈
                     haptics.subtle()
@@ -1692,19 +1551,19 @@ fun CodeSymbolAccessoryBar(
         Box(
             modifier = Modifier
                 .width(1.dp)
-                .height(18.dp)
+                .height(20.dp)
                 .background(dividerLineColor)
         )
 
-        // 动态语法符号流水按钮组（敲击伴随清脆微动机械触感，如客制化机械键盘青轴回弹）
+        // 动态语法符号流水按钮组（最小高度 38dp 自适应大字号，防误触软键盘候选词条）
         symbols.forEach { sym ->
             Surface(
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(9.dp),
                 color = keyBgColor,
                 modifier = Modifier
-                    .height(32.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .border(0.6.dp, keyBorderColor, RoundedCornerShape(8.dp))
+                    .heightIn(min = 38.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .border(0.6.dp, keyBorderColor, RoundedCornerShape(9.dp))
                     .clickable {
                         // 触发高频机械打字清脆刻度微震 selectionTick
                         haptics.selectionTick()
@@ -1718,7 +1577,7 @@ fun CodeSymbolAccessoryBar(
                     .testTag("editor_sym_$sym")
             ) {
                 Box(
-                    modifier = Modifier.padding(horizontal = if (sym.length > 1) 9.dp else 11.dp),
+                    modifier = Modifier.padding(horizontal = if (sym.length > 1) 10.dp else 12.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -1733,4 +1592,517 @@ fun CodeSymbolAccessoryBar(
         }
         Spacer(modifier = Modifier.width(6.dp))
     }
+}
+
+/**
+ * 编辑页「更多选项」底部悬浮微晶浮岛 (EditorMoreOptionsIsland)
+ *
+ * 1. 遵循 Xiaomi 17 四周闭合 28dp 悬浮浮岛规范，底部避让手势横条与物理大 R 角，兼容自由小窗最大宽度 420dp；
+ * 2. 采用同窗 `AnimatedVisibility` 实现丝滑淡入淡出与轻滑入滑出，点击任一操作或代码主题后自动淡出关闭；
+ * 3. 内置「代码画布主题」独立横滑选择器，支持在浅色/暗色 App 下随时手动独立切换暗色或浅色代码主题。
+ */
+@Composable
+private fun EditorMoreOptionsIsland(
+    visible: Boolean,
+    isDark: Boolean,
+    chrome: EditorChromePalette,
+    navBottomInset: androidx.compose.ui.unit.Dp,
+    isStarred: Boolean,
+    isWordWrap: Boolean,
+    whitespaceMode: CodeWhitespaceMode,
+    tags: String,
+    selectedCategory: String,
+    activeCodeTheme: CodeThemeType,
+    canShowExistingActions: Boolean,
+    hasSnapshotHistory: Boolean,
+    hasSyncGit: Boolean,
+    hasExportLocal: Boolean,
+    onDismiss: () -> Unit,
+    onToggleStar: () -> Unit,
+    onCopyAll: () -> Unit,
+    onFormatCode: () -> Unit,
+    onOpenFullscreen: () -> Unit,
+    onSelectCodeTheme: (CodeThemeType) -> Unit,
+    onToggleWordWrap: () -> Unit,
+    onCycleWhitespaceMode: () -> Unit,
+    onEditTags: () -> Unit,
+    onOpenSnapshotHistory: () -> Unit,
+    onSyncGit: () -> Unit,
+    onExportLocal: () -> Unit
+) {
+    val configuration = LocalConfiguration.current
+    val screenHeight = configuration.screenHeightDp.dp
+    // 伴随任意动作执行后自动平滑淡出浮岛
+    val runAndFadeOut: (() -> Unit) -> Unit = { action ->
+        onDismiss()
+        action()
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // 1. 背景暗幕遮罩（独立淡入淡出）
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(animationSpec = tween(durationMillis = 180)),
+            exit = fadeOut(animationSpec = tween(durationMillis = 160))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        if (isDark) Color.Black.copy(alpha = 0.62f) else Color.Black.copy(alpha = 0.30f)
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss
+                    )
+            )
+        }
+
+        // 2. 底部悬浮微晶浮岛本体（淡入淡出 + 轻量物理微弹滑入滑出）
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(animationSpec = tween(durationMillis = 180)) +
+                slideInVertically(
+                    animationSpec = spring(dampingRatio = 0.88f, stiffness = 500f),
+                    initialOffsetY = { it / 4 }
+                ) +
+                scaleIn(
+                    initialScale = 0.96f,
+                    animationSpec = spring(dampingRatio = 0.88f, stiffness = 500f)
+                ),
+            exit = fadeOut(animationSpec = tween(durationMillis = 150)) +
+                slideOutVertically(
+                    animationSpec = tween(durationMillis = 160),
+                    targetOffsetY = { it / 5 }
+                ) +
+                scaleOut(
+                    targetScale = 0.97f,
+                    animationSpec = tween(durationMillis = 150)
+                ),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 16.dp)
+                .padding(bottom = maxOf(navBottomInset, 12.dp) + 12.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = chrome.menuBg,
+                shadowElevation = if (isDark) 0.dp else 12.dp,
+                border = if (isDark) BorderStroke(0.6.dp, chrome.menuBorder) else null,
+                modifier = Modifier
+                    .widthIn(max = 420.dp)
+                    .fillMaxWidth()
+                    .heightIn(max = screenHeight * 0.78f)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {} // 拦截空白区点击穿透至遮罩
+                    )
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 18.dp, vertical = 18.dp)
+                ) {
+                    // 头部：标题 + 语言微标 + 关闭图标
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "更多选项",
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = chrome.primaryText
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = chrome.pillBg
+                            ) {
+                                Text(
+                                    text = selectedCategory,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = chrome.mutedText,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Action.Close,
+                                contentDescription = "关闭更多选项",
+                                tint = chrome.mutedText,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // 区域 1：4 宫格高频快捷操作（点击即自动淡出）
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        EditorIslandQuickTile(
+                            icon = AppIcons.Action.Star.select(isStarred),
+                            label = if (isStarred) "已星标" else "标星",
+                            iconTint = if (isStarred) BrandAmber else chrome.primaryText,
+                            isHighlighted = isStarred,
+                            highlightColor = BrandAmber,
+                            chrome = chrome,
+                            onClick = { runAndFadeOut(onToggleStar) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        EditorIslandQuickTile(
+                            icon = AppIcons.Action.Copy.outlined,
+                            label = "复制全文",
+                            iconTint = chrome.primaryText,
+                            isHighlighted = false,
+                            highlightColor = chrome.accent,
+                            chrome = chrome,
+                            onClick = { runAndFadeOut(onCopyAll) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        EditorIslandQuickTile(
+                            icon = AppIcons.Editor.Format.outlined,
+                            label = "排版",
+                            iconTint = chrome.accent,
+                            isHighlighted = false,
+                            highlightColor = chrome.accent,
+                            chrome = chrome,
+                            onClick = { runAndFadeOut(onFormatCode) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        EditorIslandQuickTile(
+                            icon = AppIcons.Editor.Fullscreen.outlined,
+                            label = "全屏视图",
+                            iconTint = chrome.primaryText,
+                            isHighlighted = false,
+                            highlightColor = chrome.accent,
+                            chrome = chrome,
+                            onClick = { runAndFadeOut(onOpenFullscreen) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 区域 2：代码画布主题横滑切换栏（支持任意浅/暗 App 下独立切换暗色/浅色代码画布）
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "代码画布主题",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = chrome.accent
+                        )
+                        Text(
+                            text = activeCodeTheme.displayName,
+                            fontSize = 11.sp,
+                            color = chrome.mutedText
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CodeThemeType.entries.forEach { option ->
+                            val isSelected = activeCodeTheme == option
+                            val previewColors = CodeThemes.getTheme(option, isDark)
+                            val swatchBg = when (option) {
+                                CodeThemeType.AUTO_FOLLOW -> if (isDark) Color.Black else Color.White
+                                else -> previewColors.background
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (isSelected) chrome.accent.copy(alpha = 0.14f) else chrome.pillBg,
+                                border = if (isSelected) {
+                                    BorderStroke(1.dp, chrome.accent)
+                                } else {
+                                    BorderStroke(0.6.dp, chrome.pillBorder)
+                                },
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .bouncyClickable(
+                                        scaleDown = 0.95f,
+                                        hapticStyle = HapticStyle.TICK,
+                                        onClick = { runAndFadeOut { onSelectCodeTheme(option) } }
+                                    )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    // 双色迷你画布色标：外底色 + 内关键字点缀
+                                    Box(
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .clip(CircleShape)
+                                            .background(swatchBg)
+                                            .border(0.6.dp, chrome.pillBorder, CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(previewColors.keyword)
+                                        )
+                                    }
+                                    Text(
+                                        text = option.displayName,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) chrome.accent else chrome.primaryText
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 区域 3：排版与文档工具分组卡
+                    Text(
+                        text = "排版与文档工具",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = chrome.accent,
+                        modifier = Modifier.padding(start = 2.dp, bottom = 8.dp)
+                    )
+
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = chrome.pillBg,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            EditorIslandRowItem(
+                                icon = AppIcons.Editor.WrapText,
+                                iconTint = if (isWordWrap) chrome.accent else chrome.mutedText,
+                                title = "自动折行",
+                                trailingText = if (isWordWrap) "开启" else "关闭",
+                                trailingAccent = isWordWrap,
+                                chrome = chrome,
+                                onClick = { runAndFadeOut(onToggleWordWrap) }
+                            )
+
+                            EditorIslandDivider(chrome = chrome)
+
+                            val isWhitespaceActive = whitespaceMode != CodeWhitespaceMode.NONE
+                            EditorIslandRowItem(
+                                icon = if (isWhitespaceActive) AppIcons.Editor.Whitespace.filled else AppIcons.Editor.Whitespace.outlined,
+                                iconTint = if (isWhitespaceActive) chrome.accent else chrome.mutedText,
+                                title = "空格显示",
+                                trailingText = whitespaceMode.displayName,
+                                trailingAccent = isWhitespaceActive,
+                                chrome = chrome,
+                                onClick = { runAndFadeOut(onCycleWhitespaceMode) }
+                            )
+
+                            EditorIslandDivider(chrome = chrome)
+
+                            EditorIslandRowItem(
+                                icon = AppIcons.Action.Edit.outlined,
+                                iconTint = if (tags.isNotBlank()) chrome.accent else chrome.mutedText,
+                                title = "片段标签",
+                                trailingText = if (tags.isNotBlank()) tags else "未设置",
+                                trailingAccent = tags.isNotBlank(),
+                                chrome = chrome,
+                                onClick = { runAndFadeOut(onEditTags) }
+                            )
+
+                            if (canShowExistingActions && hasSnapshotHistory) {
+                                EditorIslandDivider(chrome = chrome)
+                                EditorIslandRowItem(
+                                    icon = AppIcons.State.History,
+                                    iconTint = chrome.accent,
+                                    title = "历史快照时光机",
+                                    trailingText = null,
+                                    trailingAccent = false,
+                                    chrome = chrome,
+                                    onClick = { runAndFadeOut(onOpenSnapshotHistory) }
+                                )
+                            }
+
+                            if (canShowExistingActions && hasSyncGit) {
+                                EditorIslandDivider(chrome = chrome)
+                                EditorIslandRowItem(
+                                    icon = AppIcons.Cloud.CloudSync.outlined,
+                                    iconTint = chrome.accent,
+                                    title = "同步到 Git 云端",
+                                    trailingText = null,
+                                    trailingAccent = false,
+                                    chrome = chrome,
+                                    onClick = { runAndFadeOut(onSyncGit) }
+                                )
+                            }
+
+                            if (canShowExistingActions && hasExportLocal) {
+                                EditorIslandDivider(chrome = chrome)
+                                EditorIslandRowItem(
+                                    icon = AppIcons.Action.Export.outlined,
+                                    iconTint = chrome.mutedText,
+                                    title = "导出至本地文件夹",
+                                    trailingText = null,
+                                    trailingAccent = false,
+                                    chrome = chrome,
+                                    onClick = { runAndFadeOut(onExportLocal) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorIslandQuickTile(
+    icon: ImageVector,
+    label: String,
+    iconTint: Color,
+    isHighlighted: Boolean,
+    highlightColor: Color,
+    chrome: EditorChromePalette,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (isHighlighted) highlightColor.copy(alpha = 0.14f) else chrome.pillBg,
+        border = if (isHighlighted) BorderStroke(0.8.dp, highlightColor.copy(alpha = 0.45f)) else null,
+        modifier = modifier
+            .heightIn(min = 64.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .bouncyClickable(
+                scaleDown = 0.94f,
+                hapticStyle = HapticStyle.TICK,
+                onClick = onClick
+            )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = iconTint,
+                modifier = Modifier.size(19.dp)
+            )
+            Spacer(modifier = Modifier.height(5.dp))
+            Text(
+                text = label,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (isHighlighted) highlightColor else chrome.primaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun EditorIslandRowItem(
+    icon: ImageVector,
+    iconTint: Color,
+    title: String,
+    trailingText: String?,
+    trailingAccent: Boolean,
+    chrome: EditorChromePalette,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .bouncyClickable(
+                scaleDown = 0.985f,
+                hapticStyle = HapticStyle.TICK,
+                onClick = onClick
+            )
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(11.dp))
+            Text(
+                text = title,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = chrome.primaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!trailingText.isNullOrBlank()) {
+                Text(
+                    text = trailingText,
+                    fontSize = 12.sp,
+                    fontWeight = if (trailingAccent) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (trailingAccent) chrome.accent else chrome.mutedText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 120.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            Icon(
+                imageVector = AppIcons.Action.Forward,
+                contentDescription = null,
+                tint = chrome.mutedText.copy(alpha = 0.45f),
+                modifier = Modifier.size(12.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun EditorIslandDivider(chrome: EditorChromePalette) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 43.dp, end = 14.dp)
+            .height(0.6.dp)
+            .background(chrome.divider)
+    )
 }

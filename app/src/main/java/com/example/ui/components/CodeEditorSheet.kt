@@ -49,6 +49,7 @@ fun CodeEditorSheet(
     onExportLocalFolder: ((SnippetEntity) -> Unit)? = null,
     onOpenConflict: ((SnippetEntity) -> Unit)? = null,
     onToast: ((String) -> Unit)? = null,
+    onUpdateCodeTheme: ((CodeThemeType) -> Unit)? = null,
     onSave: (id: Long, title: String, category: String, content: String, isStarred: Boolean, tags: String) -> Unit
 ) {
     FullscreenCodeEditorDialog(
@@ -67,6 +68,7 @@ fun CodeEditorSheet(
         onExportLocalFolder = onExportLocalFolder,
         onOpenConflict = onOpenConflict,
         onToast = onToast,
+        onUpdateCodeTheme = onUpdateCodeTheme,
         onSave = onSave
     )
 }

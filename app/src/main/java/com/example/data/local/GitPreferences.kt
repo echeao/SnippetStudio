@@ -225,6 +225,15 @@ class GitPreferences(context: Context) {
     }
 
     private fun loadTheme(): CodeThemeType {
+        // 一次性迁移旧版覆盖安装残留的静态暗色代码主题至 AUTO_FOLLOW，使浅色/暗色 App 默认保持同色温；
+        // 迁移完成后永久尊重用户后续手动切换的独立暗色或浅色代码主题。
+        if (!prefs.getBoolean("code_theme_auto_follow_migrated_v1", false)) {
+            prefs.edit()
+                .putString("app_code_theme", CodeThemeType.AUTO_FOLLOW.name)
+                .putBoolean("code_theme_auto_follow_migrated_v1", true)
+                .apply()
+            return CodeThemeType.AUTO_FOLLOW
+        }
         val themeStr = prefs.getString("app_code_theme", CodeThemeType.AUTO_FOLLOW.name)
         return try {
             CodeThemeType.valueOf(themeStr ?: CodeThemeType.AUTO_FOLLOW.name)
@@ -270,7 +279,10 @@ class GitPreferences(context: Context) {
      * 保存代码语法高亮主题偏好
      */
     fun saveTheme(theme: CodeThemeType) {
-        prefs.edit().putString("app_code_theme", theme.name).apply()
+        prefs.edit()
+            .putString("app_code_theme", theme.name)
+            .putBoolean("code_theme_auto_follow_migrated_v1", true)
+            .apply()
         _themeFlow.value = theme
     }
 
