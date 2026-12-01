@@ -1,6 +1,9 @@
-# Snippet Studio Web 端设计与工程规范
+# Snippet Studio Web 端设计与工程规范（已废弃归档）
 
-本项目 Web 端基于 **React 19 + TypeScript + Vite 8 + HeroUI + TailwindCSS v4 + Monaco Editor** 构建，深度贯彻 **Local-First（本地优先）** 架构。后续所有前端组件开发与状态管理必须严格遵守以下规范。
+> [!CAUTION]
+> **废弃与冻结声明**：`web/` 目录已整体废弃，桌面端已由独立项目 **SnippetStudio-WinUI** 取代。后续不再对 `web/` 做任何功能更新、Bug 修复、依赖升级或联动适配；日常检索与修改请默认排除 `web/`，本文件仅作历史规范归档留存。
+
+本项目原 Web 端基于 **React 19 + TypeScript + Vite 8 + HeroUI + TailwindCSS v4 + Monaco Editor** 构建，深度贯彻 **Local-First（本地优先）** 架构。以下内容为历史参考规范：
 
 > **运行形态红线**：Web 端**只作为浏览器项目存在**，按需 `npm run dev` 手动启动，用完即停。禁止再引入任何桌面化外挂：VBS/BAT 启动脚本、自建静态微核（如 `desktop_server.cjs`）、窗口尺寸预处理脚本、独立浏览器沙盒目录（如 `.desktop_profile`）、以及指向它们的桌面/任务栏快捷方式。需要独立窗口时，一律使用浏览器自带的「安装为应用」（PWA）。
 

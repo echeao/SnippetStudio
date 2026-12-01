@@ -147,6 +147,7 @@ fun CodeViewerModal(
     isWordWrap: Boolean = false,
     onToggleWordWrap: (() -> Unit)? = null,
     whitespaceMode: CodeWhitespaceMode = CodeWhitespaceMode.NONE,
+    htmlDefaultOpenPreview: Boolean = true,
     onDismiss: () -> Unit,
     onEdit: (SnippetEntity) -> Unit,
     onSave: ((id: Long, title: String, category: String, content: String, isStarred: Boolean, tags: String) -> Unit)? = null,
@@ -185,9 +186,16 @@ fun CodeViewerModal(
         mutableStateOf(snippet.content)
     }
 
-    // 标记当前激活的视窗视图（默认如果支持预览则优先进入富文本预览，提升观感）
+    // 标记当前激活的视窗视图：Markdown 默认渲染预览，HTML 依据用户偏好决定默认网页预览或代码查看
     var isPreviewActive by remember(snippet.id) {
-        mutableStateOf(isPreviewSupported)
+        mutableStateOf(
+            resolveInitialPreviewMode(
+                isExistingSnippet = true,
+                category = snippet.category,
+                content = snippet.content,
+                htmlDefaultOpenPreview = htmlDefaultOpenPreview
+            )
+        )
     }
 
     // 动态亮度检测：根据 Surface 颜色亮度反算当前是否处于暗色模式

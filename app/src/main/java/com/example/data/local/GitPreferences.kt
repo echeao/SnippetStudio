@@ -85,6 +85,10 @@ class GitPreferences(context: Context) {
     private val _whitespaceModeFlow = MutableStateFlow(loadWhitespaceMode())
     val whitespaceModeFlow: StateFlow<CodeWhitespaceMode> = _whitespaceModeFlow.asStateFlow()
 
+    /** 点击展开 HTML 卡片时默认是否直接进入网页预览（true: 网页预览，false: 代码查看） */
+    private val _htmlDefaultOpenPreviewFlow = MutableStateFlow(loadHtmlDefaultOpenPreview())
+    val htmlDefaultOpenPreviewFlow: StateFlow<Boolean> = _htmlDefaultOpenPreviewFlow.asStateFlow()
+
     // Material You 动态壁纸取色开关（Android 12+ 专属）
     private val _isDynamicColorFlow = MutableStateFlow(loadIsDynamicColor())
     val isDynamicColorFlow: StateFlow<Boolean> = _isDynamicColorFlow.asStateFlow()
@@ -150,6 +154,14 @@ class GitPreferences(context: Context) {
     private fun loadWhitespaceMode(): CodeWhitespaceMode {
         val modeStr = prefs.getString("code_editor_whitespace_mode", CodeWhitespaceMode.NONE.id)
         return CodeWhitespaceMode.fromId(modeStr)
+    }
+
+    /**
+     * 读取 HTML 卡片默认打开方式偏好
+     * 默认返回 true（直接进入网页预览），与现有默认交互保持向后兼容
+     */
+    private fun loadHtmlDefaultOpenPreview(): Boolean {
+        return prefs.getBoolean("html_default_open_preview", true)
     }
 
     private fun loadFolderLayoutMode(): FolderLayoutMode {
@@ -396,6 +408,16 @@ class GitPreferences(context: Context) {
     fun saveWhitespaceMode(mode: CodeWhitespaceMode) {
         prefs.edit().putString("code_editor_whitespace_mode", mode.id).apply()
         _whitespaceModeFlow.value = mode
+    }
+
+    /**
+     * 持久化保存 HTML 卡片默认打开方式偏好
+     *
+     * @param openPreview true 默认直接进入网页预览，false 默认直接进入代码查看
+     */
+    fun saveHtmlDefaultOpenPreview(openPreview: Boolean) {
+        prefs.edit().putBoolean("html_default_open_preview", openPreview).apply()
+        _htmlDefaultOpenPreviewFlow.value = openPreview
     }
 
     /**

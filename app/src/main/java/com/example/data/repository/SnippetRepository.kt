@@ -109,6 +109,9 @@ class SnippetRepository(
     val isWordWrapFlow: Flow<Boolean> = gitPreferences.isWordWrapFlow
     val whitespaceModeFlow: Flow<CodeWhitespaceMode> = gitPreferences.whitespaceModeFlow
 
+    /** HTML 卡片默认打开方式 Flow（true: 网页预览，false: 代码查看） */
+    val htmlDefaultOpenPreviewFlow: Flow<Boolean> = gitPreferences.htmlDefaultOpenPreviewFlow
+
     /** Material You 动态壁纸取色开关 Flow */
     val isDynamicColorFlow: Flow<Boolean> = gitPreferences.isDynamicColorFlow
 
@@ -161,6 +164,15 @@ class SnippetRepository(
 
     suspend fun updateWhitespaceMode(mode: CodeWhitespaceMode) = withContext(Dispatchers.IO) {
         gitPreferences.saveWhitespaceMode(mode)
+    }
+
+    /**
+     * 持久化设置点击展开 HTML 卡片时的默认打开方式
+     *
+     * @param openPreview true 默认进入网页预览，false 默认进入代码查看
+     */
+    fun setHtmlDefaultOpenPreview(openPreview: Boolean) {
+        gitPreferences.saveHtmlDefaultOpenPreview(openPreview)
     }
 
     /**

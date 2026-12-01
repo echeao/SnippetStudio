@@ -201,6 +201,7 @@ fun SettingsTab(
     onUpdateTheme: (CodeThemeType) -> Unit,
     onUpdateCodeFont: (CodeFontType) -> Unit = {},
     onUpdateWhitespaceMode: (CodeWhitespaceMode) -> Unit = {},
+    onSetHtmlDefaultOpenPreview: (Boolean) -> Unit = {},
     onSetFolderLayoutMode: (FolderLayoutMode) -> Unit = {},
     onSetDynamicColor: (Boolean) -> Unit = {},
     onSetAppColorTheme: (AppColorTheme) -> Unit = {},
@@ -468,6 +469,54 @@ fun SettingsTab(
                     onClick = { activeSheet = SettingsActiveSheet.WHITESPACE_MODE },
                     modifier = Modifier.testTag("btn_open_whitespace_mode")
                 )
+
+                SettingDivider()
+
+                // 3. HTML 卡片默认打开方式（控制点击展开 HTML 卡片时直接进入网页预览或代码查看）
+                Column(
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .testTag("setting_html_default_open_mode")
+                ) {
+                    Text(
+                        text = "HTML 卡片默认打开方式",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "点击展开 HTML 卡片时默认进入网页预览或代码查看",
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    val htmlOpenModes = listOf(
+                        true to "网页预览",
+                        false to "代码查看"
+                    )
+                    val selectedOpenIndex = if (uiState.htmlDefaultOpenPreview) 0 else 1
+
+                    AppSegmentedControl(
+                        items = htmlOpenModes,
+                        selectedIndex = selectedOpenIndex,
+                        onItemSelected = { idx ->
+                            val target = htmlOpenModes[idx].first
+                            if (target != uiState.htmlDefaultOpenPreview) {
+                                onSetHtmlDefaultOpenPreview(target)
+                            }
+                        },
+                        itemLabel = { it.second },
+                        itemIcon = { item ->
+                            if (item.first) {
+                                AppIcons.Editor.Preview.outlined
+                            } else {
+                                AppIcons.Editor.Code.outlined
+                            }
+                        }
+                    )
+                }
             }
         }
 

@@ -591,6 +591,10 @@ fun MainAppScreen(
                             haptics.tick()
                             viewModel.updateWhitespaceMode(mode)
                         },
+                        onSetHtmlDefaultOpenPreview = { openPreview ->
+                            haptics.tick()
+                            viewModel.setHtmlDefaultOpenPreview(openPreview)
+                        },
                         onSetFolderLayoutMode = { mode ->
                             haptics.confirm()
                             viewModel.setFolderLayoutMode(mode)
@@ -798,6 +802,7 @@ fun MainAppScreen(
                 onToggleWordWrap = { viewModel.toggleWordWrap() },
                 whitespaceMode = uiState.whitespaceMode,
                 onCycleWhitespaceMode = { viewModel.cycleWhitespaceMode() },
+                htmlDefaultOpenPreview = uiState.htmlDefaultOpenPreview,
                 onDismiss = { viewModel.closeEditor() },
                 onOpenSnapshotHistory = { snippet ->
                     viewModel.openSnapshotHistory(snippet)
@@ -840,6 +845,7 @@ fun MainAppScreen(
                 isWordWrap = uiState.isWordWrap,
                 onToggleWordWrap = { viewModel.toggleWordWrap() },
                 whitespaceMode = uiState.whitespaceMode,
+                htmlDefaultOpenPreview = uiState.htmlDefaultOpenPreview,
                 onDismiss = { viewModel.closeViewer() },
                 onEdit = { snippet ->
                     viewModel.openEditEditor(snippet)

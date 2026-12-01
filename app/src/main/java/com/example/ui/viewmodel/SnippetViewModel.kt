@@ -199,6 +199,8 @@ data class SnippetUiState(
     val isWordWrap: Boolean = false,
     /** 代码查看器与编辑器的空格渲染显示模式 (对标 VS Code) */
     val whitespaceMode: CodeWhitespaceMode = CodeWhitespaceMode.NONE,
+    /** 点击展开 HTML 卡片时默认是否直接进入网页预览（true: 网页预览，false: 代码查看） */
+    val htmlDefaultOpenPreview: Boolean = true,
     /** AI 智能伴写配置实体 */
     val aiConfig: AiConfig = AiConfig(),
     /** 远端 Git Commit 轻量检查状态 (IDLE, CHECKING, UP_TO_DATE, BEHIND, EMPTY_REPO, ERROR) */
@@ -438,6 +440,15 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             initialValue = AppColorTheme.HYPER_WARM
         )
 
+    /** HTML 卡片默认打开方式独立状态流（避免超过 combine 16 参数限制） */
+    val htmlDefaultOpenPreviewStateFlow: StateFlow<Boolean> = repository.htmlDefaultOpenPreviewFlow
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = true
+        )
+
     private data class ModalState(
         val isEditorOpen: Boolean = false,
         val editingSnippet: SnippetEntity? = null,
@@ -569,7 +580,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         _selectedFilterTag,
         _sortOption,
         colorThemeStateFlow,
-        isMasonryViewStateFlow
+        isMasonryViewStateFlow,
+        htmlDefaultOpenPreviewStateFlow
     ) { args: Array<Any?> ->
         val filteredData = args[0] as FilteredData
         val prefs = args[1] as PreferencesState
@@ -587,6 +599,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
         val sort = args[10] as SortOption
         val colorTheme = args[11] as AppColorTheme
         val isMasonryView = args[12] as Boolean
+        val htmlDefaultOpenPreview = args[13] as Boolean
 
         SnippetUiState(
             snippets = filteredData.allSnippets,
@@ -644,6 +657,7 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
             isHapticFeedbackEnabled = prefs.isHapticEnabled,
             isWordWrap = prefs.isWordWrap,
             whitespaceMode = prefs.whitespaceMode,
+            htmlDefaultOpenPreview = htmlDefaultOpenPreview,
             aiConfig = prefs.aiConfig
         )
     }.stateIn(
@@ -1849,6 +1863,18 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
      */
     fun updateWhitespaceMode(mode: CodeWhitespaceMode) {
         setWhitespaceMode(mode)
+    }
+
+    /**
+     * 设置点击展开 HTML 卡片时的默认打开方式并持久化
+     *
+     * @param openPreview true 默认进入网页预览，false 默认进入代码查看
+     */
+    fun setHtmlDefaultOpenPreview(openPreview: Boolean) {
+        viewModelScope.launch {
+            repository.setHtmlDefaultOpenPreview(openPreview)
+            showToast(if (openPreview) "HTML 卡片默认：网页预览" else "HTML 卡片默认：代码查看")
+        }
     }
 
     fun showToast(msg: String) {

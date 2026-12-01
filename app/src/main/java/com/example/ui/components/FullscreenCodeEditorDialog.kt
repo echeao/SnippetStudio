@@ -136,6 +136,37 @@ import androidx.compose.runtime.rememberCoroutineScope
 import com.example.ui.util.HyperOsSpringSpecs
 import kotlinx.coroutines.launch
 
+/**
+ * 判定代码片段展开时的初始视图模式（渲染预览 vs 代码查看/编辑）
+ *
+ * 规则说明：
+ * 1. 新建片段（非已存片段）始终直接进入代码编辑态；
+ * 2. Markdown 片段维持默认进入渲染预览态（即使正文包含 `<div>` 示例也不误判为 HTML）；
+ * 3. HTML 片段（分类为 HTML 或正文包含 `<html` / `<!DOCTYPE` / `<div` 标签特征）
+ *    依据用户偏好 [htmlDefaultOpenPreview] 决定直接进入网页预览还是代码查看；
+ * 4. 其余编程语言片段始终进入代码查看/编辑态。
+ *
+ * @param isExistingSnippet 是否为已存在的历史片段（id > 0L）
+ * @param category 片段语言分类名称
+ * @param content 片段正文内容
+ * @param htmlDefaultOpenPreview 用户设置的 HTML 默认打开方式（true: 网页预览，false: 代码查看）
+ * @return true 表示初始进入预览态，false 表示初始进入代码态
+ */
+internal fun resolveInitialPreviewMode(
+    isExistingSnippet: Boolean,
+    category: String,
+    content: String,
+    htmlDefaultOpenPreview: Boolean
+): Boolean {
+    if (!isExistingSnippet) return false
+    if (category.equals("Markdown", ignoreCase = true)) return true
+    val isHtml = category.equals("HTML", ignoreCase = true) ||
+        content.contains("<html", ignoreCase = true) ||
+        content.contains("<!DOCTYPE", ignoreCase = true) ||
+        content.contains("<div", ignoreCase = true)
+    return isHtml && htmlDefaultOpenPreview
+}
+
 @Composable
 fun FullscreenCodeEditorDialog(
     snippet: SnippetEntity?,
@@ -147,6 +178,7 @@ fun FullscreenCodeEditorDialog(
     onToggleWordWrap: (() -> Unit)? = null,
     whitespaceMode: CodeWhitespaceMode = CodeWhitespaceMode.NONE,
     onCycleWhitespaceMode: (() -> Unit)? = null,
+    htmlDefaultOpenPreview: Boolean = true,
     onDismiss: () -> Unit,
     onOpenSnapshotHistory: ((SnippetEntity) -> Unit)? = null,
     onSyncGit: ((SnippetEntity) -> Unit)? = null,
@@ -220,18 +252,17 @@ fun FullscreenCodeEditorDialog(
     // 🌟 原生 Sora 编辑器句柄（提前至自动保存逻辑之前声明，供退出时防抖兜底最终正文）
     var editorRef by remember { mutableStateOf<CodeEditor?>(null) }
 
-    // 🌟 编辑器/详情预览模式：已有 Markdown / HTML 片段默认先以清爽渲染态直达阅读，支持一键切换编辑
+    // 🌟 编辑器/详情预览模式：Markdown 默认渲染预览，HTML 依据用户偏好决定直达网页预览或代码查看
     val isExistingSnippetInit = snippet != null && snippet.id > 0L
-    val initialPreviewSupported = remember(snippet?.id, selectedCategory) {
-        isExistingSnippetInit && (
-            selectedCategory.equals("Markdown", ignoreCase = true) ||
-                selectedCategory.equals("HTML", ignoreCase = true) ||
-                content.contains("<html", ignoreCase = true) ||
-                content.contains("<!DOCTYPE", ignoreCase = true) ||
-                content.contains("<div", ignoreCase = true)
-            )
+    val initialPreviewActive = remember(snippet?.id, selectedCategory, htmlDefaultOpenPreview) {
+        resolveInitialPreviewMode(
+            isExistingSnippet = isExistingSnippetInit,
+            category = selectedCategory,
+            content = content,
+            htmlDefaultOpenPreview = htmlDefaultOpenPreview
+        )
     }
-    var isEditorPreviewMode by remember(snippet?.id) { mutableStateOf(initialPreviewSupported) }
+    var isEditorPreviewMode by remember(snippet?.id) { mutableStateOf(initialPreviewActive) }
 
     // 🌟 退出自动保存函数：若存在变动或新建有效内容则自动落盘并排队触发静默推送备份，绝不丢数据
     val handleExitWithAutoSave: () -> Unit = {
@@ -416,15 +447,19 @@ fun FullscreenCodeEditorDialog(
     // 🌟 沉浸式状态栏与导航栏图标风格协同：
     // 根据当前编辑器的代码主题类型（亮/暗）动态调度状态栏图标亮暗模式；
     // 退出全屏编辑器时在 onDispose 中自动将宿主 Activity 恢复为原始状态
-    DisposableEffect(view, isDark) {
+    // 以 isDismissing 作为 key：退场动画一开始就触发旧 effect 的 onDispose 恢复系统栏图标色，
+    // 让图标色切换与退场位移动画同步，而不是等浮层移除后才跳变；新 effect 在退场态下不再覆写图标色
+    DisposableEffect(view, isDark, isDismissing) {
         val activity = context as? Activity ?: (view.context as? Activity)
         val window = activity?.window
         val insetsController = window?.let { WindowCompat.getInsetsController(it, view) }
         val originalLightStatus = insetsController?.isAppearanceLightStatusBars
         val originalLightNav = insetsController?.isAppearanceLightNavigationBars
 
-        insetsController?.isAppearanceLightStatusBars = !isDark
-        insetsController?.isAppearanceLightNavigationBars = !isDark
+        if (!isDismissing) {
+            insetsController?.isAppearanceLightStatusBars = !isDark
+            insetsController?.isAppearanceLightNavigationBars = !isDark
+        }
 
         onDispose {
             if (originalLightStatus != null) {
@@ -456,10 +491,11 @@ fun FullscreenCodeEditorDialog(
                 val progress = animProgress.value
                 val transY = (1f - progress) * size.height * 0.22f
                 translationY = transY
-                val s = 0.94f + 0.06f * progress
+                // 退场阶段只做纯位移：不缩放、不淡出，画布始终铺满，避免边缘露出窗口底色造成闪边
+                val s = if (isDismissing) 1f else 0.94f + 0.06f * progress
                 scaleX = s
                 scaleY = s
-                alpha = progress.coerceIn(0f, 1f)
+                alpha = if (isDismissing) 1f else progress.coerceIn(0f, 1f)
             }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -1094,7 +1130,7 @@ fun FullscreenCodeEditorDialog(
             snippet = previewSnippet,
             initialThemeType = activeCodeTheme,
             codeFont = codeFont,
-            initialIsPreview = isPreviewSupported,
+            initialIsPreview = isPreviewSupported && isEditorPreviewMode,
             isWordWrap = isWordWrap,
             onToggleWordWrap = onToggleWordWrap,
             whitespaceMode = whitespaceMode,

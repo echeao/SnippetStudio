@@ -28,6 +28,7 @@ import com.example.data.model.SnippetEntity
  * @param onToggleWordWrap 切换自动换行状态回调
  * @param whitespaceMode 代码空格渲染显示模式 (对标 VS Code)
  * @param onCycleWhitespaceMode 快捷循环切换空格显示模式回调
+ * @param htmlDefaultOpenPreview 点击展开 HTML 卡片时默认是否直接进入网页预览
  * @param onDismiss 退出编辑态回调
  * @param onOpenSnapshotHistory 打开版本时光机历史快照列表
  * @param onSave 保存代码修改（包含 id、标题、分类、内容、收藏态、标签）
@@ -43,6 +44,7 @@ fun CodeEditorSheet(
     onToggleWordWrap: (() -> Unit)? = null,
     whitespaceMode: CodeWhitespaceMode = CodeWhitespaceMode.NONE,
     onCycleWhitespaceMode: (() -> Unit)? = null,
+    htmlDefaultOpenPreview: Boolean = true,
     onDismiss: () -> Unit,
     onOpenSnapshotHistory: ((SnippetEntity) -> Unit)? = null,
     onSyncGit: ((SnippetEntity) -> Unit)? = null,
@@ -62,6 +64,7 @@ fun CodeEditorSheet(
         onToggleWordWrap = onToggleWordWrap,
         whitespaceMode = whitespaceMode,
         onCycleWhitespaceMode = onCycleWhitespaceMode,
+        htmlDefaultOpenPreview = htmlDefaultOpenPreview,
         onDismiss = onDismiss,
         onOpenSnapshotHistory = onOpenSnapshotHistory,
         onSyncGit = onSyncGit,
