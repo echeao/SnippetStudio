@@ -468,6 +468,22 @@ fun FullscreenViewerModal(
             }
         }
 
+        // 退场动画一开始就恢复状态栏，使 insets 重排与退场位移同步完成，
+        // 而不是等 Dialog 销毁（onDispose）后才突然弹出造成撕裂
+        LaunchedEffect(isExiting) {
+            if (isExiting) {
+                var p = view.parent
+                while (p != null) {
+                    if (p is DialogWindowProvider) {
+                        WindowCompat.getInsetsController(p.window, p.window.decorView)
+                            .show(WindowInsetsCompat.Type.statusBars())
+                        break
+                    }
+                    p = p.parent
+                }
+            }
+        }
+
         // 视口背景色调动态选取：支持 OLED 纯黑极度省电关断像素
         val canvasBg = if (isPreviewSupported && isPreviewActive) {
             when (previewBg) {
@@ -506,9 +522,11 @@ fun FullscreenViewerModal(
                     val progress = animProgress.value
                     // Xiaomi 17 物理流体展开与下潜：进场时由 0.92f 展开至 1.0f，Y 轴由 240dp 回弹归位；退场时高阻尼顺滑下潜
                     translationY = (1f - progress) * 240.dp.toPx()
-                    scaleX = 0.92f + 0.08f * progress
-                    scaleY = 0.92f + 0.08f * progress
-                    alpha = progress.coerceIn(0f, 1f)
+                    // 退场阶段只做纯位移：不缩放、不淡出，避免边缘露出窗口底色造成闪边
+                    val s = if (isExiting) 1f else 0.92f + 0.08f * progress
+                    scaleX = s
+                    scaleY = s
+                    alpha = if (isExiting) 1f else progress.coerceIn(0f, 1f)
                 }
                 .background(canvasBg)
                 .testTag("fullscreen_viewer_container")

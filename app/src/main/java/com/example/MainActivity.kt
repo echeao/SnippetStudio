@@ -9,6 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -91,6 +92,14 @@ class MainActivity : ComponentActivity() {
         dynamicColor = uiState.isDynamicColor,
         colorTheme = colorTheme
       ) {
+        // 窗口底色与当前应用主题背景保持一致：
+        // Theme.DeviceDefault 为深色基底，浅色模式下全屏浮层退场/系统栏显隐重排的空档帧会露出深色窗口底（黑边闪动）
+        val windowBgColor = androidx.compose.material3.MaterialTheme.colorScheme.background
+        androidx.compose.runtime.SideEffect {
+          window.setBackgroundDrawable(
+            android.graphics.drawable.ColorDrawable(windowBgColor.toArgb())
+          )
+        }
         MainAppScreen(
           viewModel = viewModel,
           isDarkTheme = isDark

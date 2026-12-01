@@ -37,7 +37,7 @@ object HyperOsSpringSpecs {
      * 特点：紧致高阻尼，迅速向下潜回消失（约 150ms），决绝利落无拖泥带水。
      */
     val WindowExit = spring<Float>(
-        dampingRatio = 0.94f,
+        dampingRatio = 1.0f, // 临界阻尼：退场零过冲，不产生回弹空档
         stiffness = 560f
     )
 
