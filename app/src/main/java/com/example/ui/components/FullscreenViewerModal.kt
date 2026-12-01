@@ -514,19 +514,26 @@ fun FullscreenViewerModal(
             label = "canvas_translation_y"
         )
 
-        // 🌟 核心视口：真正 100% 满屏代码画卷 (Pure Bleed-to-Edge Canvas + GPU 物理流体展开下潜)
+        // 🌟 核心视口：真正 100% 满屏代码画卷 (Pure Bleed-to-Edge Canvas + GPU 物理流体展开与圆角微缩消融)
+        val transitionCardShape = remember { RoundedCornerShape(28.dp) }
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val progress = animProgress.value
-                    // Xiaomi 17 物理流体展开与下潜：进场时由 0.92f 展开至 1.0f，Y 轴由 240dp 回弹归位；退场时高阻尼顺滑下潜
-                    translationY = (1f - progress) * 240.dp.toPx()
-                    // 退场阶段只做纯位移：不缩放、不淡出，避免边缘露出窗口底色造成闪边
-                    val s = if (isExiting) 1f else 0.92f + 0.08f * progress
+                    val rawProgress = animProgress.value
+                    val clamped = rawProgress.coerceIn(0f, 1f)
+                    // 进/退场统一走轻盈位移 + 0.92f <-> 1.0f 微缩 + 缓存圆角裁剪 + 非线性淡出，杜绝硬切消失
+                    translationY = (1f - rawProgress) * 120.dp.toPx()
+                    val s = 0.92f + 0.08f * rawProgress
                     scaleX = s
                     scaleY = s
-                    alpha = if (isExiting) 1f else progress.coerceIn(0f, 1f)
+                    shape = transitionCardShape
+                    clip = clamped < 0.995f
+                    alpha = if (isExiting) {
+                        ((clamped - 0.08f) / 0.92f).coerceIn(0f, 1f)
+                    } else {
+                        (clamped * 1.35f).coerceIn(0f, 1f)
+                    }
                 }
                 .background(canvasBg)
                 .testTag("fullscreen_viewer_container")

@@ -54,9 +54,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -251,33 +253,50 @@ fun MainAppScreen(
             label = "top_scrim_alpha_spring"
         )
 
-        // 🌟 HyperOS 景深层级联动：全屏编辑器或全屏查看器激活时，底层主屏卡片轻微下沉与微缩景深
-        val isImmersiveOverlayActive = uiState.isEditorOpen || (uiState.isViewerOpen && uiState.viewingSnippet != null)
-        val mainContentScale by animateFloatAsState(
-            targetValue = if (isImmersiveOverlayActive) 0.965f else 1.0f,
-            animationSpec = spring(
-                dampingRatio = 0.88f,
-                stiffness = 420f
-            ),
-            label = "main_content_scale_depth"
-        )
-        val mainContentAlpha by animateFloatAsState(
-            targetValue = if (isImmersiveOverlayActive) 0.82f else 1.0f,
+        // 🌟 HyperOS 景深层级同帧联动（零根重组架构）：
+        // 1. 全屏编辑器/详情页的进退场进度通过 [editorTransitionProgress] 逐帧直传至底层主屏 GPU 图层，
+        //    退场第 1 帧底层主屏即同步从 0.965f -> 1.0f 迎面浮出，彻底消灭「浮层先消失、主屏再滞后回弹」的割裂感；
+        // 2. 不使用 `by` 委托在 MainAppScreen 顶层解包动画浮点值，仅在 graphicsLayer 闭包内读取 .value/.floatValue，
+        //    确保 120Hz 进退场动画期间 0 次 MainAppScreen / FilesTab 根树重组。
+        val editorTransitionProgress = remember { mutableFloatStateOf(0f) }
+        var isEditorDismissing by remember { mutableStateOf(false) }
+
+        // 当编辑器完全关闭或重新打开时重置状态，防止异常中断导致底层缩放残留
+        LaunchedEffect(uiState.isEditorOpen) {
+            if (!uiState.isEditorOpen) {
+                editorTransitionProgress.floatValue = 0f
+                isEditorDismissing = false
+            } else {
+                isEditorDismissing = false
+            }
+        }
+
+        // 兼容旧版 CodeViewerModal 的景深进度（保持 State 引用，避免根重组）
+        val isViewerModalActive = uiState.isViewerOpen && uiState.viewingSnippet != null
+        val viewerDepthProgressState = animateFloatAsState(
+            targetValue = if (isViewerModalActive) 1f else 0f,
             animationSpec = spring(
                 dampingRatio = 1.0f,
-                stiffness = 500f
+                stiffness = 460f
             ),
-            label = "main_content_alpha_depth"
+            label = "viewer_depth_progress"
         )
+        // 控制底部手势羽化条与悬浮「+」按钮显隐：浮层一旦开始退场即提前同步恢复，避免退场结束后滞后弹出
+        val isImmersiveOverlayActive = (uiState.isEditorOpen && !isEditorDismissing) || isViewerModalActive
 
         // Main Tab Content - 具 HyperOS 自然物理弹性阻尼的方向性感应横向过场动画
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    scaleX = mainContentScale
-                    scaleY = mainContentScale
-                    alpha = mainContentAlpha
+                    val overlayProgress = maxOf(
+                        editorTransitionProgress.floatValue,
+                        viewerDepthProgressState.value
+                    ).coerceIn(0f, 1f)
+                    val s = 1f - 0.035f * overlayProgress
+                    scaleX = s
+                    scaleY = s
+                    alpha = 1f - 0.16f * overlayProgress
                 }
         ) {
             AnimatedContent(
@@ -803,6 +822,8 @@ fun MainAppScreen(
                 whitespaceMode = uiState.whitespaceMode,
                 onCycleWhitespaceMode = { viewModel.cycleWhitespaceMode() },
                 htmlDefaultOpenPreview = uiState.htmlDefaultOpenPreview,
+                externalTransitionProgress = editorTransitionProgress,
+                onDismissStart = { isEditorDismissing = true },
                 onDismiss = { viewModel.closeEditor() },
                 onOpenSnapshotHistory = { snippet ->
                     viewModel.openSnapshotHistory(snippet)

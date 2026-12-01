@@ -226,9 +226,14 @@ fun SoraCodeEditorView(
             }
         },
         onRelease = { editor ->
-            // 【生命周期安全管理】：当编辑器组件离开 Compose 组合树时，显式调用 release()
-            // 及时注销内部事件监听器并释放后台词法分析线程与大文本缓冲区，杜绝内存泄漏
-            editor.release()
+            // 【生命周期安全管理 + 120Hz 退场防卡顿】：
+            // 1. 立即摘除触摸监听器阻断残余事件；
+            // 2. 将较重的词法分析器与文本缓冲区释放 (editor.release()) 投递至下一主线程空闲周期执行，
+            //    避免与浏览/编辑页退场落位帧抢占主线程造成掉帧毛刺，同时确保零内存泄漏。
+            editor.setOnTouchListener(null)
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                editor.release()
+            }
         },
         modifier = modifier
             .fillMaxSize()

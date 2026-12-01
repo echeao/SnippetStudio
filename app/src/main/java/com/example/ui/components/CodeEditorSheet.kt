@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableFloatState
 import com.example.data.model.CodeFontType
 import com.example.data.model.CodeThemeType
 import com.example.data.model.CodeWhitespaceMode
@@ -29,6 +30,8 @@ import com.example.data.model.SnippetEntity
  * @param whitespaceMode 代码空格渲染显示模式 (对标 VS Code)
  * @param onCycleWhitespaceMode 快捷循环切换空格显示模式回调
  * @param htmlDefaultOpenPreview 点击展开 HTML 卡片时默认是否直接进入网页预览
+ * @param externalTransitionProgress 外部主屏共享的浮层进退场进度状态（0f~1f），用于 120Hz 零重组同步驱动底层景深
+ * @param onDismissStart 退场动画启动瞬间回调，用于提前联动主屏悬浮控件平滑恢复
  * @param onDismiss 退出编辑态回调
  * @param onOpenSnapshotHistory 打开版本时光机历史快照列表
  * @param onSave 保存代码修改（包含 id、标题、分类、内容、收藏态、标签）
@@ -45,6 +48,8 @@ fun CodeEditorSheet(
     whitespaceMode: CodeWhitespaceMode = CodeWhitespaceMode.NONE,
     onCycleWhitespaceMode: (() -> Unit)? = null,
     htmlDefaultOpenPreview: Boolean = true,
+    externalTransitionProgress: MutableFloatState? = null,
+    onDismissStart: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onOpenSnapshotHistory: ((SnippetEntity) -> Unit)? = null,
     onSyncGit: ((SnippetEntity) -> Unit)? = null,
@@ -65,6 +70,8 @@ fun CodeEditorSheet(
         whitespaceMode = whitespaceMode,
         onCycleWhitespaceMode = onCycleWhitespaceMode,
         htmlDefaultOpenPreview = htmlDefaultOpenPreview,
+        externalTransitionProgress = externalTransitionProgress,
+        onDismissStart = onDismissStart,
         onDismiss = onDismiss,
         onOpenSnapshotHistory = onOpenSnapshotHistory,
         onSyncGit = onSyncGit,

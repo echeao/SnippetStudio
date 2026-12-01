@@ -2,8 +2,10 @@ package com.example.ui.util
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -22,23 +24,29 @@ import androidx.compose.ui.unit.IntOffset
 object HyperOsSpringSpecs {
 
     /**
+     * HyperOS 退场专用流体贝塞尔曲线 (Emphasized Exit Easing)
+     * 快起柔收：前 40% 迅速脱离视觉焦点响应手势，后 60% 丝滑减速消融，无临界阻尼弹簧的长尾空等感。
+     */
+    val WindowExitEasing = CubicBezierEasing(0.22f, 0.0f, 0.12f, 1.0f)
+
+    /**
      * 全屏与浮岛视窗流体进场弹簧 (Window Enter Spring)
-     * 刚度 420f，阻尼比 0.84f
-     * 特点：初速度敏捷爆发，从按压锚点快速拉升展开，末端带有极为克制的高级微弱回弹（约 200ms）。
+     * 刚度 400f，阻尼比 0.88f，收敛阈值 0.002f
+     * 特点：初速度敏捷爆发，大视窗展开克制稳健、无明显晃动感，并在接近终点时精准收敛以协助 LTPO 降频。
      */
     val WindowEnter = spring<Float>(
-        dampingRatio = 0.84f,
-        stiffness = 420f
+        dampingRatio = 0.88f,
+        stiffness = 400f,
+        visibilityThreshold = 0.002f
     )
 
     /**
-     * 全屏与浮岛视窗干脆退场弹簧 (Window Exit Spring)
-     * 刚度 560f，阻尼比 0.94f
-     * 特点：紧致高阻尼，迅速向下潜回消失（约 150ms），决绝利落无拖泥带水。
+     * 全屏与浮岛视窗干脆退场动效 (Window Exit Spec)
+     * 220ms 流体贝塞尔曲线：快起柔收，配合圆角微缩与非线性淡出，彻底消除临界阻尼尾段拖尾与终点硬切感。
      */
-    val WindowExit = spring<Float>(
-        dampingRatio = 1.0f, // 临界阻尼：退场零过冲，不产生回弹空档
-        stiffness = 560f
+    val WindowExit: AnimationSpec<Float> = tween(
+        durationMillis = 220,
+        easing = WindowExitEasing
     )
 
     /**

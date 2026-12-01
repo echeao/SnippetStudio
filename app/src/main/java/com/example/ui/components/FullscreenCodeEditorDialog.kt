@@ -80,6 +80,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -179,6 +180,8 @@ fun FullscreenCodeEditorDialog(
     whitespaceMode: CodeWhitespaceMode = CodeWhitespaceMode.NONE,
     onCycleWhitespaceMode: (() -> Unit)? = null,
     htmlDefaultOpenPreview: Boolean = true,
+    externalTransitionProgress: MutableFloatState? = null,
+    onDismissStart: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onOpenSnapshotHistory: ((SnippetEntity) -> Unit)? = null,
     onSyncGit: ((SnippetEntity) -> Unit)? = null,
@@ -210,24 +213,39 @@ fun FullscreenCodeEditorDialog(
     val animProgress = remember { Animatable(0f) }
     var isDismissing by remember { mutableStateOf(false) }
 
-    // 🚀 挂载后立即激发流体进场动画（Xiaomi 17 120Hz LTPO 满帧渲染，动画结束后LTPO降频至1Hz）
+    // 🚀 挂载后立即激发流体进场动画，并逐帧同步驱动底层主屏景深（Xiaomi 17 120Hz LTPO 满帧零重组）
     LaunchedEffect(Unit) {
         animProgress.animateTo(
             targetValue = 1f,
             animationSpec = HyperOsSpringSpecs.WindowEnter
-        )
+        ) {
+            externalTransitionProgress?.floatValue = value.coerceIn(0f, 1f)
+        }
+        externalTransitionProgress?.floatValue = 1f
     }
 
-    // 统一退场动效接管函数：先播放向下滑入消失与微缩退场，动画完成后安全执行对应业务回调，彻底告别闪退硬切
-    val dismissWithAnimation: (onEndAction: () -> Unit) -> Unit = remember(isDismissing) {
+    // 异常卸载兜底：离开组合树时保证底层主屏景深进度归零
+    DisposableEffect(externalTransitionProgress) {
+        onDispose {
+            externalTransitionProgress?.floatValue = 0f
+        }
+    }
+
+    // 统一退场动效接管函数：先同步通知主屏迎面浮起，再以 220ms 流体曲线微缩圆角淡出，动画结束后执行业务回调
+    val dismissWithAnimation: (onEndAction: () -> Unit) -> Unit = remember(isDismissing, externalTransitionProgress, onDismissStart) {
         { onEndAction ->
             if (!isDismissing) {
                 isDismissing = true
+                keyboardController?.hide()
+                onDismissStart?.invoke()
                 coroutineScope.launch {
                     animProgress.animateTo(
                         targetValue = 0f,
                         animationSpec = HyperOsSpringSpecs.WindowExit
-                    )
+                    ) {
+                        externalTransitionProgress?.floatValue = value.coerceIn(0f, 1f)
+                    }
+                    externalTransitionProgress?.floatValue = 0f
                     onEndAction()
                 }
             }
@@ -288,19 +306,23 @@ fun FullscreenCodeEditorDialog(
         val hasMeaningfulContent = content.isNotBlank()
         val hasContentOnNew = !isExistingSnippet && (hasMeaningfulContent || hasExplicitTitleChange)
 
-        // 步骤 3：播放平滑弹簧收起退出动画，动画结束后再真正执行落盘或退出逻辑
+        // 步骤 3：触发返回瞬间立即给予轻触感反馈（指尖零延迟响应），再播放平滑归位退场动画
+        if (!isDismissing) {
+            if (hasContentOnNew) {
+                haptics.confirm()
+            } else {
+                haptics.subtle()
+            }
+        }
         dismissWithAnimation {
             if (hasChangesOnExisting) {
-                // 已有代码修改：轻触 tick 反馈并触发保存落盘
-                haptics.tick()
+                // 已有代码修改：退场完成后异步落盘，避免动画中途触发列表重组掉帧
                 onSave(snippet!!.id, title, selectedCategory, content, isStarred, tags)
             } else if (hasContentOnNew) {
-                // 新建有效代码：confirm 触感确认并提交新建（id 传 0L 由 Room 自增生成）
-                haptics.confirm()
+                // 新建有效代码：退场完成后提交新建（id 传 0L 由 Room 自增生成）
                 onSave(0L, title, selectedCategory, content, isStarred, tags)
             } else {
-                // 无效空内容退出：直接销毁退场，不产生物理空文件
-                haptics.tick()
+                // 无效空内容或只读浏览退出：直接销毁退场，不产生物理空文件
                 onDismiss()
             }
         }
@@ -480,31 +502,51 @@ fun FullscreenCodeEditorDialog(
     val gestureBottomPadding = if (isKeyboardVisible) 0.dp else maxOf(navBottomInsetDp, 20.dp)
 
     // 🌟 沉浸式同窗全景浮层根容器 (In-Window Overlay)：
-    // 100% 充满宿主 Activity Window，与宿主共享同一个 Edge-to-Edge Window，
-    // 完全涂覆 surface 纯净背景色，从物理根源彻底消灭原生 DialogWindow 带来的状态栏色差与镂空透视！
+    // 100% 充满宿主 Activity Window，与宿主共享同一个 Edge-to-Edge Window；
+    // 预分配圆角对象实现零 GC 动态圆角裁剪，配合联动暗幕与非线性淡出，呈现出卡片归位的高级物理质感。
+    val transitionCardShape = remember { RoundedCornerShape(28.dp) }
     Box(modifier = Modifier.fillMaxSize()) {
+        // 联动背景暗幕：纯 GPU alpha 变换，退场时自然散开衔接同步浮起的底层主屏
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    alpha = animProgress.value.coerceIn(0f, 1f) * 0.34f
+                }
+                .background(Color.Black)
+        )
+
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-            .graphicsLayer {
-                // 🚀 120Hz 满帧零 GC：纯 GPU 硬件图层位移、缩放与透明度变换，不触发 Compose Measure/Layout
-                val progress = animProgress.value
-                val transY = (1f - progress) * size.height * 0.22f
-                translationY = transY
-                // 退场阶段只做纯位移：不缩放、不淡出，画布始终铺满，避免边缘露出窗口底色造成闪边
-                val s = if (isDismissing) 1f else 0.94f + 0.06f * progress
-                scaleX = s
-                scaleY = s
-                alpha = if (isDismissing) 1f else progress.coerceIn(0f, 1f)
-            }
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = {} // 彻底阻断任何空白区域手势穿透到底层界面
-            ),
-        color = chrome.background,
-        contentColor = chrome.primaryText
-    ) {
+                .graphicsLayer {
+                    // 🚀 120Hz 满帧零 GC：纯 GPU 硬件图层位移、微缩、圆角裁剪与非线性透明度变换
+                    val rawProgress = animProgress.value
+                    val clamped = rawProgress.coerceIn(0f, 1f)
+                    // 轻盈克制的垂直位移（12% 屏高），配合微缩呈现卡片归位层次
+                    translationY = (1f - rawProgress) * size.height * 0.12f
+                    // 进/退场均执行 0.92f <-> 1.0f 缩放，退场时自然收拢回列表层级
+                    val s = 0.92f + 0.08f * rawProgress
+                    scaleX = s
+                    scaleY = s
+                    // 仅在运动帧启用缓存的 28dp 圆角裁剪，满屏静止时关闭裁剪零额外 GPU 开销
+                    shape = transitionCardShape
+                    clip = clamped < 0.995f
+                    // 退场非线性消融：前段保持实体感，后段顺滑淡至 0f，彻底根除终点硬切消失
+                    alpha = if (isDismissing) {
+                        ((clamped - 0.08f) / 0.92f).coerceIn(0f, 1f)
+                    } else {
+                        (clamped * 1.35f).coerceIn(0f, 1f)
+                    }
+                }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {} // 彻底阻断任何空白区域手势穿透到底层界面
+                ),
+            color = chrome.background,
+            contentColor = chrome.primaryText
+        ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier

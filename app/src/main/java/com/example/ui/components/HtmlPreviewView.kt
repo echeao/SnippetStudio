@@ -393,12 +393,21 @@ fun HtmlPreviewView(
 
     DisposableEffect(Unit) {
         onDispose {
-            webViewRef?.let {
-                it.removeJavascriptInterface("AndroidBridge")
-                it.stopLoading()
-                it.destroy()
-            }
+            val targetWebView = webViewRef
             webViewRef = null
+            if (targetWebView != null) {
+                // 步骤 1：同步轻量解绑桥接与监听器并立即隐身，阻断残留回调
+                (targetWebView as? NestedScrollWebView)?.onScrollListener = null
+                targetWebView.removeJavascriptInterface("AndroidBridge")
+                targetWebView.stopLoading()
+                targetWebView.visibility = View.GONE
+                // 步骤 2：将重耗时的 Chromium WebView.destroy()（典型耗时 15~50ms）推迟至当前退场落位帧渲染完毕后执行，
+                // 避免在 120Hz 动画最后一帧阻塞主线程产生掉帧毛刺
+                Handler(Looper.getMainLooper()).post {
+                    (targetWebView.parent as? ViewGroup)?.removeView(targetWebView)
+                    targetWebView.destroy()
+                }
+            }
         }
     }
 
