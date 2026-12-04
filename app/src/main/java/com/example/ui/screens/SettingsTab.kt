@@ -66,9 +66,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import com.example.ui.theme.BrandAmber
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -103,6 +103,7 @@ import com.example.ui.components.settings.SettingsFloatingIslandSheet
 import com.example.ui.components.settings.SettingsMiniCodePreviewCard
 import com.example.ui.components.settings.SettingsQuickStatusBento
 import com.example.ui.components.settings.SettingsStickyTopBar
+import com.example.ui.theme.LocalAppBackdropState
 import com.example.ui.theme.hyperOsBackdropSource
 import com.example.ui.theme.rememberHyperOsBackdropState
 import com.example.ui.components.SettingSwitchRow
@@ -154,7 +155,6 @@ private enum class SettingsActiveSheet {
     THEME,
     FONT,
     WHITESPACE_MODE,
-    FOLDER_LAYOUT,
     EXPORT,
     AI_CONFIG, // 🌟 步骤 1：新增 AI 伴写大模型配置与凭据安全抽屉
     COLOR_THEME, // 🌟 全局品牌配色方案选择器抽屉
@@ -234,16 +234,7 @@ fun SettingsTab(
     var isHapticLabExpanded by remember { mutableStateOf(false) }
     // 底部半屏弹窗统一互斥状态机（保证同一时刻至多只有一个面板处于激活状态，杜绝多弹窗并发冲突）
     var activeSheet by remember { mutableStateOf(SettingsActiveSheet.NONE) }
-    val themeHubSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val atmosphereSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val themeSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val fontSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val whitespaceSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val folderLayoutSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val exportSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val aiConfigSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val colorThemeSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val themeBundleSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
 
     // SAF 导出 Markdown 物理文件选择器 Launcher (彻底杜绝 Binder 内存溢出与闪退)
     val exportDocumentLauncher = rememberLauncherForActivityResult(
@@ -549,27 +540,7 @@ fun SettingsTab(
                     )
                 }
 
-                SettingDivider()
 
-                // 2. 文件仓库排布风格
-                SettingRowItem(
-                    title = "文件仓库排布风格",
-                    subtitle = when (uiState.folderLayoutMode) {
-                        FolderLayoutMode.MODERN -> "现代化层叠画廊"
-                        FolderLayoutMode.CLASSIC_TREE -> "极客树形资源管理器"
-                    },
-                    icon = AppIcons.Settings.Folder.outlined,
-                    iconTint = BrandEmerald,
-                    trailingContent = {
-                        SettingChipBadge(
-                            text = if (uiState.folderLayoutMode == FolderLayoutMode.MODERN) "现代化" else "树形视图",
-                            tint = BrandEmerald
-                        )
-                    },
-                    showChevron = true,
-                    onClick = { activeSheet = SettingsActiveSheet.FOLDER_LAYOUT },
-                    modifier = Modifier.testTag("btn_open_folder_layout")
-                )
 
                 SettingDivider()
 
@@ -704,42 +675,6 @@ fun SettingsTab(
             SettingGroupCard(isDarkTheme = isDarkTheme) {
                 val primary = MaterialTheme.colorScheme.primary
                 SettingRowItem(
-                    title = "代码仓库与同步",
-                    subtitle = "GitHub 云端与本地磁盘同步",
-                    icon = AppIcons.Nav.GitSync.outlined,
-                    iconTint = primary,
-                    showChevron = true,
-                    onClick = onNavigateToSync,
-                    modifier = Modifier.testTag("btn_navigate_to_sync")
-                )
-
-                SettingDivider()
-
-                SettingRowItem(
-                    title = "导出全部片段",
-                    subtitle = "打包为标准 .md 文档",
-                    icon = AppIcons.Action.Export.outlined,
-                    iconTint = primary,
-                    trailingContent = {
-                        SettingChipBadge(
-                            text = ".md",
-                            tint = primary,
-                            isMonospace = true
-                        )
-                    },
-                    onClick = {
-                        if (uiState.snippets.isEmpty()) {
-                            onToast("当前本地暂无可导出的代码片段")
-                        } else {
-                            activeSheet = SettingsActiveSheet.EXPORT
-                        }
-                    },
-                    modifier = Modifier.testTag("btn_export_all_markdown")
-                )
-
-                SettingDivider()
-
-                SettingRowItem(
                     title = "载入官方示例",
                     subtitle = "预置多语言常用代码样例",
                     icon = AppIcons.Cloud.Download.outlined,
@@ -847,23 +782,28 @@ fun SettingsTab(
         backdropState = settingsBackdropState,
         modifier = Modifier.align(Alignment.TopCenter)
     )
-    }
 
     // =======================================================================
-    // 步骤 5：独立半屏抽屉挂载区 (Modular Modal Bottom Sheets)
-    // 基于 SettingsActiveSheet 单一状态机原子调度，避免多个 ModalBottomSheet 同时存在
-    // 涵盖：氛围流光壁纸、代码着色方案、编程等宽字体、文件夹排版、全量数据导出
+    // 步骤 5：同级实时毛玻璃悬浮岛挂载区 (HyperOS 4 Glass Floating Island)
+    // 挂载于 settingsBackdropState 同级 Box 内，确保所有二级弹窗共享实时透底模糊与弹簧进退场
     // =======================================================================
-    when (activeSheet) {
-        SettingsActiveSheet.NONE -> {}
+    var cachedSheet by remember { mutableStateOf(SettingsActiveSheet.NONE) }
+    if (activeSheet != SettingsActiveSheet.NONE) {
+        cachedSheet = activeSheet
+    }
+    val displaySheet = if (activeSheet != SettingsActiveSheet.NONE) activeSheet else cachedSheet
+
+    CompositionLocalProvider(LocalAppBackdropState provides settingsBackdropState) {
+        SettingsFloatingIslandSheet(
+            visible = activeSheet != SettingsActiveSheet.NONE,
+            onDismissRequest = { activeSheet = SettingsActiveSheet.NONE },
+            isDarkTheme = isDarkTheme
+        ) {
+            when (displaySheet) {
+                SettingsActiveSheet.NONE -> {}
 
         // 🌟 核心聚合抽屉：个性化与主题中枢全景浮岛抽屉 (Personalization Hub)
         SettingsActiveSheet.THEME_HUB -> {
-            SettingsFloatingIslandSheet(
-                onDismissRequest = { activeSheet = SettingsActiveSheet.NONE },
-                sheetState = themeHubSheetState,
-                isDarkTheme = isDarkTheme
-            ) {
                 PersonalizationHubContent(
                     uiState = uiState,
                     isDarkTheme = isDarkTheme,
@@ -874,16 +814,10 @@ fun SettingsTab(
                     onApplyThemeBundle = onApplyThemeBundle,
                     onClose = { activeSheet = SettingsActiveSheet.NONE }
                 )
-            }
         }
 
         // 抽屉 1：全景环境流光氛围切换底纸 (Atmosphere Sheet)
         SettingsActiveSheet.ATMOSPHERE -> {
-            SettingsFloatingIslandSheet(
-                onDismissRequest = { activeSheet = SettingsActiveSheet.NONE },
-                sheetState = atmosphereSheetState,
-                isDarkTheme = isDarkTheme
-            ) {
                 Text(
                     text = "环境流光氛围",
                     fontSize = 18.sp,
@@ -998,15 +932,9 @@ fun SettingsTab(
                         }
                     }
                 }
-            }
         }
 
         SettingsActiveSheet.THEME -> {
-            SettingsFloatingIslandSheet(
-                onDismissRequest = { activeSheet = SettingsActiveSheet.NONE },
-                sheetState = themeSheetState,
-                isDarkTheme = isDarkTheme
-            ) {
                 Text(
                     text = "代码着色引擎主题",
                     fontSize = 18.sp,
@@ -1084,603 +1012,381 @@ fun SettingsTab(
                         }
                     }
                 }
-            }
         }
 
         SettingsActiveSheet.FONT -> {
-            SettingsFloatingIslandSheet(
-                onDismissRequest = { activeSheet = SettingsActiveSheet.NONE },
-                sheetState = fontSheetState,
+            Text(
+                text = "代码展示与编辑字体",
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = "选择编辑器排版字体，全端同步生效",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            SettingsMiniCodePreviewCard(
+                codeThemeType = uiState.currentTheme,
+                codeFont = uiState.codeFont,
+                whitespaceMode = uiState.whitespaceMode,
                 isDarkTheme = isDarkTheme
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            val groupShape = RoundedCornerShape(18.dp)
+            val groupFill = if (isDarkTheme) Color.White.copy(alpha = 0.055f) else Color.White.copy(alpha = 0.58f)
+            val groupBorder = if (isDarkTheme) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f)
+            val dividerColor = if (isDarkTheme) Color(0x16FFFFFF) else Color(0x0D000000)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .clip(groupShape)
+                    .background(groupFill)
+                    .border(0.6.dp, groupBorder, groupShape)
             ) {
-                Text(
-                    text = "代码展示与编辑字体",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "选择编辑器排版字体，全端同步生效",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                SettingsMiniCodePreviewCard(
-                    codeThemeType = uiState.currentTheme,
-                    codeFont = uiState.codeFont,
-                    whitespaceMode = uiState.whitespaceMode,
-                    isDarkTheme = isDarkTheme
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    CodeFontType.entries.forEach { font ->
-                        val isSelected = uiState.codeFont == font
-
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
-                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                            border = androidx.compose.foundation.BorderStroke(
-                                1.dp,
-                                if (isSelected) BrandCyan else MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .bouncyClickable(
-                                    scaleDown = 0.98f,
-                                    hapticStyle = HapticStyle.NONE,
-                                    onClick = {
-                                        haptics.confirm()
-                                        onUpdateCodeFont(font)
-                                        activeSheet = SettingsActiveSheet.NONE
-                                    }
-                                )
-                                .testTag("font_item_${font.id.lowercase()}")
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 13.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        if (isSelected) {
-                                            Icon(
-                                                imageVector = AppIcons.Action.Check,
-                                                contentDescription = "已选择",
-                                                tint = BrandCyan,
-                                                modifier = Modifier.size(17.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(10.dp))
-                                        }
-                                        Text(
-                                            text = font.displayName,
-                                            fontSize = 14.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isSelected) BrandCyan else MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.height(3.dp))
-                                Text(
-                                    text = font.subtitle,
-                                    fontSize = 11.5.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-
-                                Spacer(modifier = Modifier.height(8.dp))
-                                // 字体字样实时微晶预览框
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
-                                    border = androidx.compose.foundation.BorderStroke(
-                                        0.5.dp,
-                                        if (isSelected) BrandCyan.copy(alpha = 0.3f) else MaterialTheme.colorScheme.outline.copy(
-                                            alpha = 0.15f
-                                        )
-                                    ),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = font.previewCode,
-                                        fontFamily = font.toFontFamily(),
-                                        fontWeight = font.toFontWeight(),
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 抽屉 3.5：代码空格显示模式底纸 (Whitespace Mode Sheet)
-        // 对标桌面级 VS Code 的 editor.renderWhitespace 配置项
-        SettingsActiveSheet.WHITESPACE_MODE -> {
-            SettingsFloatingIslandSheet(
-                onDismissRequest = { activeSheet = SettingsActiveSheet.NONE },
-                sheetState = whitespaceSheetState,
-                isDarkTheme = isDarkTheme
-            ) {
-                Text(
-                    text = "代码空格显示模式",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "控制缩进与空格的可见性（同 VS Code）",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                SettingsMiniCodePreviewCard(
-                    codeThemeType = uiState.currentTheme,
-                    codeFont = uiState.codeFont,
-                    whitespaceMode = uiState.whitespaceMode,
-                    isDarkTheme = isDarkTheme
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    CodeWhitespaceMode.entries.forEach { mode ->
-                        val isSelected = uiState.whitespaceMode == mode
-
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
-                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                            border = androidx.compose.foundation.BorderStroke(
-                                1.dp,
-                                if (isSelected) BrandBlue else MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .bouncyClickable(
-                                    scaleDown = 0.98f,
-                                    hapticStyle = HapticStyle.NONE,
-                                    onClick = {
-                                        haptics.confirm()
-                                        onUpdateWhitespaceMode(mode)
-                                        activeSheet = SettingsActiveSheet.NONE
-                                    }
-                                )
-                                .testTag("whitespace_item_${mode.id.lowercase()}")
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 13.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        if (isSelected) {
-                                            Icon(
-                                                imageVector = AppIcons.Action.Check,
-                                                contentDescription = "已选择",
-                                                tint = BrandBlue,
-                                                modifier = Modifier.size(17.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(10.dp))
-                                        }
-                                        Text(
-                                            text = mode.displayName,
-                                            fontSize = 14.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isSelected) BrandBlue else MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-
-                                    SettingChipBadge(
-                                        text = mode.vsCodeKey,
-                                        tint = if (isSelected) BrandBlue else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        isMonospace = true
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = mode.subtitle,
-                                    fontSize = 11.5.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 抽屉 4：文件仓库排布风格切换底纸 (Folder Layout Sheet)
-        // 允许用户在“现代层叠画廊 (Modern Gallery)”与“极客经典树形 (Classic Tree)”之间随心选择
-        SettingsActiveSheet.FOLDER_LAYOUT -> {
-            SettingsFloatingIslandSheet(
-                onDismissRequest = { activeSheet = SettingsActiveSheet.NONE },
-                sheetState = folderLayoutSheetState,
-                isDarkTheme = isDarkTheme
-            ) {
-                Text(
-                    text = "文件仓库展示风格",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "选择文件仓库的展示风格",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    // 选项 1：现代化多视图模式（画廊卡片网格 + 面包屑下钻，为单手大屏优化）
-                    val isModernSelected = uiState.folderLayoutMode == FolderLayoutMode.MODERN
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (isModernSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
-                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            if (isModernSelected) BrandBlue else MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
-                        ),
+                CodeFontType.entries.forEachIndexed { idx, font ->
+                    val isSelected = uiState.codeFont == font
+                    val accent = MaterialTheme.colorScheme.primary
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
+                            .heightIn(min = 52.dp)
                             .bouncyClickable(
-                                scaleDown = 0.98f,
-                                hapticStyle = HapticStyle.NONE,
-                                onClick = {
-                                    haptics.confirm()
-                                    onSetFolderLayoutMode(FolderLayoutMode.MODERN)
-                                    activeSheet = SettingsActiveSheet.NONE
-                                }
-                            )
-                            .testTag("folder_layout_option_modern")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            AppIconBadge(
-                                icon = AppIcons.Nav.Dashboard.outlined,
-                                tint = BrandBlue,
-                                size = IconBadgeSize.REGULAR
-                            )
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = "现代化层叠画廊",
-                                        fontSize = 14.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Surface(
-                                        shape = RoundedCornerShape(4.dp),
-                                        color = BrandEmerald.copy(alpha = 0.15f)
-                                    ) {
-                                        Text(
-                                            text = "推荐",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = BrandEmerald,
-                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(3.dp))
-                                Text(
-                                    text = "卡片网格布局，单手操作友好",
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    lineHeight = 16.sp
-                                )
-                            }
-                            if (isModernSelected) {
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Icon(
-                                    imageVector = AppIcons.Action.Check,
-                                    contentDescription = "已选择",
-                                    tint = BrandBlue,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    // 选项 2：极客树形视图模式（经典缩进式目录树，适合复杂工程结构）
-                    val isTreeSelected = uiState.folderLayoutMode == FolderLayoutMode.CLASSIC_TREE
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (isTreeSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
-                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            if (isTreeSelected) BrandBlue else MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .bouncyClickable(
-                                scaleDown = 0.98f,
-                                hapticStyle = HapticStyle.NONE,
-                                onClick = {
-                                    haptics.confirm()
-                                    onSetFolderLayoutMode(FolderLayoutMode.CLASSIC_TREE)
-                                    activeSheet = SettingsActiveSheet.NONE
-                                }
-                            )
-                            .testTag("folder_layout_option_tree")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            AppIconBadge(
-                                icon = AppIcons.Settings.Folder.outlined,
-                                tint = BrandPurple,
-                                size = IconBadgeSize.REGULAR
-                            )
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "极客树形视图模式",
-                                    fontSize = 14.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Spacer(modifier = Modifier.height(3.dp))
-                                Text(
-                                    text = "经典树形目录，层次清晰，适合深度结构浏览",
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    lineHeight = 16.sp
-                                )
-                            }
-                            if (isTreeSelected) {
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Icon(
-                                    imageVector = AppIcons.Action.Check,
-                                    contentDescription = "已选择",
-                                    tint = BrandBlue,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 抽屉 5：全量代码数据资产离线导出底纸 (Export Sheet)
-        // 遵循 Android SAF (Storage Access Framework) 规范，支持本地物理文件落盘与系统多渠道安全分享
-        SettingsActiveSheet.EXPORT -> {
-            SettingsFloatingIslandSheet(
-                onDismissRequest = { activeSheet = SettingsActiveSheet.NONE },
-                sheetState = exportSheetState,
-                isDarkTheme = isDarkTheme
-            ) {
-                Text(
-                    text = "数据资产导出与备份",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "共 ${uiState.snippets.size} 个片段，支持存文件或分享至其他应用",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    // 1. 另存为 Markdown 文件（推荐）
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .bouncyClickable(
-                                scaleDown = 0.98f,
+                                scaleDown = 0.985f,
                                 hapticStyle = HapticStyle.CONFIRM,
                                 onClick = {
+                                    onUpdateCodeFont(font)
                                     activeSheet = SettingsActiveSheet.NONE
-                                    val timeTag = SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).format(Date())
-                                    exportDocumentLauncher.launch("SnippetStudio_Backup_$timeTag.md")
                                 }
                             )
-                            .testTag("btn_export_save_file")
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .testTag("font_item_${font.id.lowercase()}"),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            AppIconBadge(
-                                icon = AppIcons.Action.Export.outlined,
-                                tint = BrandBlue,
-                                size = IconBadgeSize.Hero
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = font.displayName,
+                                fontSize = 14.5.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (isSelected) accent else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "另存为 Markdown 文件 (.md)",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = "系统文件选择器选择保存位置",
-                                    fontSize = 11.5.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                            Spacer(modifier = Modifier.height(1.dp))
+                            Text(
+                                text = font.subtitle,
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.70f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "01Aa",
+                            fontFamily = font.toFontFamily(),
+                            fontWeight = font.toFontWeight(),
+                            fontSize = 12.sp,
+                            color = if (isSelected) accent.copy(alpha = 0.9f) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                        )
+                        if (isSelected) {
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Icon(
+                                imageVector = AppIcons.Action.Check,
+                                contentDescription = "已选择",
+                                tint = accent,
+                                modifier = Modifier.size(17.dp)
+                            )
                         }
                     }
+                    if (idx < CodeFontType.entries.lastIndex) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .height(0.5.dp)
+                                .background(dividerColor)
+                        )
+                    }
+                }
+            }
+        }
 
-                    // 2. 安全分享至外部应用
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
-                        ),
+        SettingsActiveSheet.WHITESPACE_MODE -> {
+            Text(
+                text = "代码空格显示模式",
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = "控制缩进与空格的可见性（同 VS Code）",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            SettingsMiniCodePreviewCard(
+                codeThemeType = uiState.currentTheme,
+                codeFont = uiState.codeFont,
+                whitespaceMode = uiState.whitespaceMode,
+                isDarkTheme = isDarkTheme
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            val groupShape = RoundedCornerShape(18.dp)
+            val groupFill = if (isDarkTheme) Color.White.copy(alpha = 0.055f) else Color.White.copy(alpha = 0.58f)
+            val groupBorder = if (isDarkTheme) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f)
+            val dividerColor = if (isDarkTheme) Color(0x16FFFFFF) else Color(0x0D000000)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .clip(groupShape)
+                    .background(groupFill)
+                    .border(0.6.dp, groupBorder, groupShape)
+            ) {
+                CodeWhitespaceMode.entries.forEachIndexed { idx, mode ->
+                    val isSelected = uiState.whitespaceMode == mode
+                    val accent = MaterialTheme.colorScheme.primary
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .heightIn(min = 48.dp)
                             .bouncyClickable(
-                                scaleDown = 0.98f,
-                                hapticStyle = HapticStyle.TICK,
+                                scaleDown = 0.985f,
+                                hapticStyle = HapticStyle.CONFIRM,
                                 onClick = {
+                                    onUpdateWhitespaceMode(mode)
                                     activeSheet = SettingsActiveSheet.NONE
-                                    performSafeExportShare(
-                                        context = context,
-                                        snippets = uiState.snippets,
-                                        onToast = onToast,
-                                        coroutineScope = coroutineScope
-                                    )
                                 }
                             )
-                            .testTag("btn_export_share_app")
+                            .padding(horizontal = 16.dp, vertical = 11.dp)
+                            .testTag("whitespace_item_${mode.id.lowercase()}"),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            AppIconBadge(
-                                icon = AppIcons.Action.Share.outlined,
-                                tint = BrandEmerald,
-                                size = IconBadgeSize.Hero
+                        Text(
+                            text = mode.displayName,
+                            fontSize = 14.5.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (isSelected) accent else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        SettingChipBadge(
+                            text = mode.vsCodeKey,
+                            tint = if (isSelected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                            isMonospace = true
+                        )
+                        if (isSelected) {
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Icon(
+                                imageVector = AppIcons.Action.Check,
+                                contentDescription = "已选择",
+                                tint = accent,
+                                modifier = Modifier.size(17.dp)
                             )
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "安全分享至其他应用",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = "通过系统分享面板发送至其他应用",
-                                    fontSize = 11.5.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
                         }
                     }
+                    if (idx < CodeWhitespaceMode.entries.lastIndex) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .height(0.5.dp)
+                                .background(dividerColor)
+                        )
+                    }
+                }
+            }
+        }
 
-                    // 3. 复制全部 Markdown 到剪贴板
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .bouncyClickable(
-                                scaleDown = 0.98f,
-                                hapticStyle = HapticStyle.NONE,
-                                onClick = {
-                                    activeSheet = SettingsActiveSheet.NONE
-                                    coroutineScope.launch(Dispatchers.IO) {
-                                        val bundle = buildExportMarkdown(uiState.snippets)
-                                        withContext(Dispatchers.Main) {
-                                            val clipboard =
-                                                context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                            val clip = ClipData.newPlainText("snippets_backup", bundle)
-                                            clipboard.setPrimaryClip(clip)
-                                            haptics.confirm()
-                                            onToast("已将全部代码片段聚合文本安全复制到剪贴板！")
-                                        }
+        SettingsActiveSheet.EXPORT -> {
+            Text(
+                text = "数据资产导出与备份",
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = "共 ${uiState.snippets.size} 个片段，支持存文件或分享至其他应用",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            val groupShape = RoundedCornerShape(18.dp)
+            val groupFill = if (isDarkTheme) Color.White.copy(alpha = 0.055f) else Color.White.copy(alpha = 0.58f)
+            val groupBorder = if (isDarkTheme) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f)
+            val dividerColor = if (isDarkTheme) Color(0x16FFFFFF) else Color(0x0D000000)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(groupShape)
+                    .background(groupFill)
+                    .border(0.6.dp, groupBorder, groupShape)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 54.dp)
+                        .bouncyClickable(
+                            scaleDown = 0.985f,
+                            hapticStyle = HapticStyle.CONFIRM,
+                            onClick = {
+                                activeSheet = SettingsActiveSheet.NONE
+                                val timeTag = SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).format(Date())
+                                exportDocumentLauncher.launch("SnippetStudio_Backup_$timeTag.md")
+                            }
+                        )
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .testTag("btn_export_save_file"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Action.Export.outlined,
+                        contentDescription = null,
+                        tint = BrandBlue,
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "另存为 Markdown 文件 (.md)",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "系统文件选择器选择保存位置",
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.70f)
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 47.dp, end = 16.dp)
+                        .height(0.5.dp)
+                        .background(dividerColor)
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 54.dp)
+                        .bouncyClickable(
+                            scaleDown = 0.985f,
+                            hapticStyle = HapticStyle.TICK,
+                            onClick = {
+                                activeSheet = SettingsActiveSheet.NONE
+                                performSafeExportShare(
+                                    context = context,
+                                    snippets = uiState.snippets,
+                                    onToast = onToast,
+                                    coroutineScope = coroutineScope
+                                )
+                            }
+                        )
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .testTag("btn_export_share_app"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Action.Share.outlined,
+                        contentDescription = null,
+                        tint = BrandEmerald,
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "安全分享至其他应用",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "通过系统分享面板发送",
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.70f)
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 47.dp, end = 16.dp)
+                        .height(0.5.dp)
+                        .background(dividerColor)
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 54.dp)
+                        .bouncyClickable(
+                            scaleDown = 0.985f,
+                            hapticStyle = HapticStyle.CONFIRM,
+                            onClick = {
+                                activeSheet = SettingsActiveSheet.NONE
+                                coroutineScope.launch(Dispatchers.IO) {
+                                    val bundle = buildExportMarkdown(uiState.snippets)
+                                    withContext(Dispatchers.Main) {
+                                        val clipboard =
+                                            context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        val clip = ClipData.newPlainText("snippets_backup", bundle)
+                                        clipboard.setPrimaryClip(clip)
+                                        onToast("已将全部代码片段聚合文本安全复制到剪贴板！")
                                     }
                                 }
-                            )
-                            .testTag("btn_export_copy_clipboard")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            AppIconBadge(
-                                icon = AppIcons.Action.Copy.outlined,
-                                tint = BrandPurple,
-                                size = IconBadgeSize.Hero
-                            )
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "复制全部 Markdown 到剪贴板",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = "将全部代码复制至剪贴板，随处粘贴",
-                                    fontSize = 11.5.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
                             }
-                        }
+                        )
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .testTag("btn_export_copy_clipboard"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Action.Copy.outlined,
+                        contentDescription = null,
+                        tint = BrandPurple,
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "复制全部 Markdown 到剪贴板",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "纯文本聚合副本，即贴即用",
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.70f)
+                        )
                     }
                 }
             }
@@ -1688,11 +1394,6 @@ fun SettingsTab(
 
         // 抽屉 7：AI 智能伴写中枢全量配置底纸 (AiConfig Floating Island Sheet)
         SettingsActiveSheet.AI_CONFIG -> {
-            SettingsFloatingIslandSheet(
-                onDismissRequest = { activeSheet = SettingsActiveSheet.NONE },
-                sheetState = aiConfigSheetState,
-                isDarkTheme = isDarkTheme
-            ) {
                 // 顶部标题栏与完成按键
                 Row(
                     modifier = Modifier
@@ -1727,14 +1428,10 @@ fun SettingsTab(
                         )
                     }
 
-                    // 右上角微晶“完成”按键
+                    // 右上角轻透微晶“完成”胶囊
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = BrandCyan.copy(alpha = 0.12f),
-                        border = androidx.compose.foundation.BorderStroke(
-                            0.8.dp,
-                            BrandCyan.copy(alpha = 0.3f)
-                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        color = BrandCyan.copy(alpha = if (isDarkTheme) 0.16f else 0.10f),
                         modifier = Modifier.bouncyClickable(
                             scaleDown = 0.92f,
                             hapticStyle = HapticStyle.CONFIRM,
@@ -1760,17 +1457,12 @@ fun SettingsTab(
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     // 0. AI 伴写服务总开关微晶卡片 (Master Switch Card)
+                    val aiPanelFill = if (isDarkTheme) Color.White.copy(alpha = 0.055f) else Color.White.copy(alpha = 0.58f)
+                    val aiPanelBorder = if (isDarkTheme) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f)
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = if (isDarkTheme) Color(0xFF141A24) else MaterialTheme.colorScheme.surfaceVariant.copy(
-                            alpha = 0.45f
-                        ),
-                        border = androidx.compose.foundation.BorderStroke(
-                            0.8.dp,
-                            if (uiState.aiConfig.isEnabled) BrandCyan.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outline.copy(
-                                alpha = 0.12f
-                            )
-                        ),
+                        color = aiPanelFill,
+                        border = androidx.compose.foundation.BorderStroke(0.6.dp, aiPanelBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         SettingSwitchRow(
@@ -1922,18 +1614,20 @@ fun SettingsTab(
                                 )
                             }
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 uiState.aiConfig.provider.supportedModels.forEach { model ->
                                     val isSelected = uiState.aiConfig.modelName.equals(model, ignoreCase = true)
                                     Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = if (isSelected) aiAccentColor.copy(alpha = 0.14f) else aiFieldBg,
+                                        shape = RoundedCornerShape(9.dp),
+                                        color = if (isSelected) aiAccentColor.copy(alpha = 0.12f) else aiPanelFill,
                                         border = androidx.compose.foundation.BorderStroke(
                                             0.8.dp,
-                                            if (isSelected) aiAccentColor else Color.Transparent
+                                            if (isSelected) aiAccentColor.copy(alpha = 0.55f) else aiPanelBorder
                                         ),
                                         modifier = Modifier.bouncyClickable(
                                             scaleDown = 0.94f,
@@ -1947,35 +1641,39 @@ fun SettingsTab(
                                         Text(
                                             text = model,
                                             fontSize = 11.5.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                                             color = if (isSelected) aiAccentColor else MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
                                         )
                                     }
                                 }
 
-                                // 其他模型入口微晶胶囊
+                                // 自定义模型入口微晶胶囊（单行防折行）
                                 Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (isOtherSelected || isCustomModelExpanded) aiAccentColor.copy(alpha = 0.14f) else aiFieldBg,
+                                    shape = RoundedCornerShape(9.dp),
+                                    color = if (isOtherSelected || isCustomModelExpanded) aiAccentColor.copy(alpha = 0.12f) else aiPanelFill,
                                     border = androidx.compose.foundation.BorderStroke(
                                         0.8.dp,
-                                        if (isOtherSelected || isCustomModelExpanded) aiAccentColor else Color.Transparent
+                                        if (isOtherSelected || isCustomModelExpanded) aiAccentColor.copy(alpha = 0.55f) else aiPanelBorder
                                     ),
                                     modifier = Modifier.bouncyClickable(
                                         scaleDown = 0.94f,
                                         hapticStyle = HapticStyle.TICK,
                                         onClick = {
-                                            haptics.tick()
                                             isCustomModelExpanded = !isCustomModelExpanded
                                         }
                                     )
                                 ) {
                                     Text(
-                                        text = "其他模型",
+                                        text = "自定义",
                                         fontSize = 11.5.sp,
+                                        fontWeight = if (isOtherSelected || isCustomModelExpanded) FontWeight.SemiBold else FontWeight.Normal,
                                         color = if (isOtherSelected || isCustomModelExpanded) aiAccentColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
                                     )
                                 }
                             }
@@ -2074,12 +1772,9 @@ fun SettingsTab(
                     var isTestSuccess by remember { mutableStateOf(false) }
 
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (isDarkTheme) HyperNoteSubtleBgDark else HyperNoteSubtleBgLight,
-                        border = androidx.compose.foundation.BorderStroke(
-                            0.6.dp,
-                            aiFieldBorder
-                        ),
+                        shape = RoundedCornerShape(16.dp),
+                        color = aiPanelFill,
+                        border = androidx.compose.foundation.BorderStroke(0.6.dp, aiPanelBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -2404,16 +2099,10 @@ fun SettingsTab(
                         }
                     }
                 }
-            }
         }
 
         // 抽屉 N：全局品牌配色方案色板选择器 (Color Theme Sheet)
         SettingsActiveSheet.COLOR_THEME -> {
-            SettingsFloatingIslandSheet(
-                onDismissRequest = { activeSheet = SettingsActiveSheet.NONE },
-                sheetState = colorThemeSheetState,
-                isDarkTheme = isDarkTheme
-            ) {
                 Text(
                     text = "品牌配色主题",
                     fontSize = 18.sp,
@@ -2521,16 +2210,10 @@ fun SettingsTab(
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
-            }
         }
 
         // 抽屉 N+1：主题套装联动一键切换抽屉 (Theme Bundle Sheet)
         SettingsActiveSheet.THEME_BUNDLE -> {
-            SettingsFloatingIslandSheet(
-                onDismissRequest = { activeSheet = SettingsActiveSheet.NONE },
-                sheetState = themeBundleSheetState,
-                isDarkTheme = isDarkTheme
-            ) {
                 Text(
                     text = "精选主题套装",
                     fontSize = 18.sp,
@@ -2685,6 +2368,8 @@ fun SettingsTab(
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }
+    }
+    }
     }
 }
 
@@ -2893,14 +2578,10 @@ private fun PersonalizationHubContent(
             )
         }
 
-        // 右上角微晶“完成”按键
+        // 右上角轻透微晶“完成”胶囊
         Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-            border = androidx.compose.foundation.BorderStroke(
-                0.8.dp,
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
-            ),
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.primary.copy(alpha = if (isDarkTheme) 0.16f else 0.10f),
             modifier = Modifier.bouncyClickable(
                 scaleDown = 0.92f,
                 hapticStyle = HapticStyle.CONFIRM,
@@ -2966,42 +2647,42 @@ private fun PersonalizationHubContent(
                         )
                     }
 
-                    // 套装列表（垂直整行紧凑卡片，单手操作极其舒适）
-                    ThemeBundle.PRESETS.forEach { bundle ->
-                        val isSelected = !uiState.isDynamicColor &&
-                            uiState.appColorTheme == bundle.colorTheme &&
-                            uiState.atmosphereTheme == bundle.atmosphereTheme &&
-                            uiState.currentTheme == bundle.codeTheme
+                    // 套装统一微晶分组列表（去除套娃边框与 1.8dp 粗彩框，与字体/空格浮岛完全同源）
+                    val presetGroupShape = RoundedCornerShape(18.dp)
+                    val presetGroupFill = if (isDarkTheme) Color.White.copy(alpha = 0.055f) else Color.White.copy(alpha = 0.58f)
+                    val presetGroupBorder = if (isDarkTheme) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f)
+                    val presetDividerColor = if (isDarkTheme) Color(0x16FFFFFF) else Color(0x0D000000)
 
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (isSelected) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = if (isDarkTheme) 0.12f else 0.08f)
-                            } else if (isDarkTheme) {
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                            } else {
-                                MaterialTheme.colorScheme.surface
-                            },
-                            border = androidx.compose.foundation.BorderStroke(
-                                width = if (isSelected) 1.8.dp else 0.8.dp,
-                                color = if (isSelected) bundle.previewPrimary else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .bouncyClickable(
-                                    scaleDown = 0.97f,
-                                    hapticStyle = HapticStyle.CONFIRM,
-                                    onClick = {
-                                        onApplyThemeBundle(bundle)
-                                    }
-                                )
-                        ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(presetGroupShape)
+                            .background(presetGroupFill)
+                            .border(0.6.dp, presetGroupBorder, presetGroupShape)
+                    ) {
+                        ThemeBundle.PRESETS.forEachIndexed { idx, bundle ->
+                            val isSelected = !uiState.isDynamicColor &&
+                                uiState.appColorTheme == bundle.colorTheme &&
+                                uiState.atmosphereTheme == bundle.atmosphereTheme &&
+                                uiState.currentTheme == bundle.codeTheme
+
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    .background(
+                                        if (isSelected) bundle.previewPrimary.copy(alpha = if (isDarkTheme) 0.14f else 0.08f)
+                                        else Color.Transparent
+                                    )
+                                    .bouncyClickable(
+                                        scaleDown = 0.985f,
+                                        hapticStyle = HapticStyle.CONFIRM,
+                                        onClick = {
+                                            onApplyThemeBundle(bundle)
+                                        }
+                                    )
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(11.dp)
                             ) {
                                 // 双色微晶流光预览块
                                 Box(
@@ -3012,7 +2693,7 @@ private fun PersonalizationHubContent(
                                             Brush.linearGradient(listOf(bundle.previewPrimary, bundle.previewSecondary))
                                         )
                                         .border(
-                                            0.8.dp,
+                                            0.6.dp,
                                             if (isDarkTheme) Color(0x33FFFFFF) else Color(0x18000000),
                                             RoundedCornerShape(6.dp)
                                         )
@@ -3025,8 +2706,8 @@ private fun PersonalizationHubContent(
                                     ) {
                                         Text(
                                             text = bundle.displayName,
-                                            fontSize = 13.5.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                            fontSize = 14.sp,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                                             color = if (isSelected) bundle.previewPrimary else MaterialTheme.colorScheme.onSurface
                                         )
                                         bundle.tags.take(2).forEach { tag ->
@@ -3036,8 +2717,8 @@ private fun PersonalizationHubContent(
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = bundle.description,
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontSize = 11.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -3048,15 +2729,24 @@ private fun PersonalizationHubContent(
                                         imageVector = AppIcons.Action.Check,
                                         contentDescription = "当前已应用",
                                         tint = bundle.previewPrimary,
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(17.dp)
                                     )
                                 }
+                            }
+
+                            if (idx < ThemeBundle.PRESETS.lastIndex) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 57.dp, end = 14.dp)
+                                        .height(0.5.dp)
+                                        .background(presetDividerColor)
+                                )
                             }
                         }
                     }
 
-                    // 底部手势条安全避让
-                    Spacer(modifier = Modifier.height(32.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                 }
             }
             PersonalizationHubTab.CUSTOMIZE -> {
@@ -3071,13 +2761,12 @@ private fun PersonalizationHubContent(
                 ) {
                     // 1. Material You 动态壁纸取色开关（仅 Android 12+ 设备可用）
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        val customTileFill = if (isDarkTheme) Color.White.copy(alpha = 0.055f) else Color.White.copy(alpha = 0.58f)
+                        val customTileBorder = if (isDarkTheme) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f)
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (isDarkTheme) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surface,
-                            border = androidx.compose.foundation.BorderStroke(
-                                0.8.dp,
-                                MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
-                            ),
+                            shape = RoundedCornerShape(16.dp),
+                            color = customTileFill,
+                            border = androidx.compose.foundation.BorderStroke(0.6.dp, customTileBorder),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             SettingSwitchRow(
@@ -3127,13 +2816,15 @@ private fun PersonalizationHubContent(
                                 rowThemes.forEach { theme ->
                                     val isSelected = !uiState.isDynamicColor && uiState.appColorTheme == theme
                                     Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = if (isSelected) theme.previewPrimary.copy(alpha = 0.12f)
-                                        else if (isDarkTheme) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-                                        else MaterialTheme.colorScheme.surface,
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (isSelected) theme.previewPrimary.copy(alpha = if (isDarkTheme) 0.16f else 0.10f)
+                                        else if (isDarkTheme) Color.White.copy(alpha = 0.055f)
+                                        else Color.White.copy(alpha = 0.58f),
                                         border = androidx.compose.foundation.BorderStroke(
-                                            width = if (isSelected) 1.5.dp else 0.6.dp,
-                                            color = if (isSelected) theme.previewPrimary else MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)
+                                            width = if (isSelected) 1.0.dp else 0.6.dp,
+                                            color = if (isSelected) theme.previewPrimary.copy(alpha = 0.72f)
+                                            else if (isDarkTheme) Color.White.copy(alpha = 0.09f)
+                                            else Color.Black.copy(alpha = 0.06f)
                                         ),
                                         modifier = Modifier
                                             .weight(1f)
@@ -3209,13 +2900,15 @@ private fun PersonalizationHubContent(
                             AtmosphereTheme.entries.forEach { theme ->
                                 val isSelected = uiState.atmosphereTheme == theme
                                 Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (isSelected) theme.previewPrimary.copy(alpha = 0.12f)
-                                    else if (isDarkTheme) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-                                    else MaterialTheme.colorScheme.surface,
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (isSelected) theme.previewPrimary.copy(alpha = if (isDarkTheme) 0.16f else 0.10f)
+                                    else if (isDarkTheme) Color.White.copy(alpha = 0.055f)
+                                    else Color.White.copy(alpha = 0.58f),
                                     border = androidx.compose.foundation.BorderStroke(
-                                        width = if (isSelected) 1.5.dp else 0.8.dp,
-                                        color = if (isSelected) theme.previewPrimary else MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)
+                                        width = if (isSelected) 1.0.dp else 0.6.dp,
+                                        color = if (isSelected) theme.previewPrimary.copy(alpha = 0.72f)
+                                        else if (isDarkTheme) Color.White.copy(alpha = 0.09f)
+                                        else Color.Black.copy(alpha = 0.06f)
                                     ),
                                     modifier = Modifier
                                         .width(116.dp)
@@ -3310,13 +3003,15 @@ private fun PersonalizationHubContent(
                                 val colors = CodeThemes.getTheme(theme)
 
                                 Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (isSelected) BrandPurple.copy(alpha = 0.12f)
-                                    else if (isDarkTheme) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-                                    else MaterialTheme.colorScheme.surface,
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (isSelected) BrandPurple.copy(alpha = if (isDarkTheme) 0.16f else 0.10f)
+                                    else if (isDarkTheme) Color.White.copy(alpha = 0.055f)
+                                    else Color.White.copy(alpha = 0.58f),
                                     border = androidx.compose.foundation.BorderStroke(
-                                        width = if (isSelected) 1.5.dp else 0.8.dp,
-                                        color = if (isSelected) BrandPurple else MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)
+                                        width = if (isSelected) 1.0.dp else 0.6.dp,
+                                        color = if (isSelected) BrandPurple.copy(alpha = 0.72f)
+                                        else if (isDarkTheme) Color.White.copy(alpha = 0.09f)
+                                        else Color.Black.copy(alpha = 0.06f)
                                     ),
                                     modifier = Modifier
                                         .width(128.dp)

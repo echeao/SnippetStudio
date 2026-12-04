@@ -81,6 +81,8 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.example.ui.util.HapticStyle
+import com.example.ui.util.CardTransitionAnchor
+import com.example.ui.util.LocalCardTransitionHandoff
 import com.example.ui.util.LocalTransitionAnchorRecorder
 import com.example.ui.util.formatFileSize
 import com.example.ui.util.bouncyClickable
@@ -219,6 +221,7 @@ fun SnippetCard(
     val langColor = remember(snippet.category) { getLanguageColor(snippet.category) }
     val haptics = rememberAppHaptics()
     val anchorRecorder = LocalTransitionAnchorRecorder.current
+    val cardTransitionHandoff = LocalCardTransitionHandoff.current
     var cardCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val cardInteractionSource = remember { MutableInteractionSource() }
     val cardShape = remember { RoundedCornerShape(20.dp) }
@@ -229,6 +232,15 @@ fun SnippetCard(
         modifier = modifier
             .fillMaxWidth()
             .onGloballyPositioned { coords -> cardCoordinates = coords }
+            .graphicsLayer {
+                val handoff = cardTransitionHandoff?.invoke()
+                if (handoff != null && handoff.first == snippet.id) {
+                    val p = handoff.second.coerceIn(0f, 1f)
+                    alpha = (1f - ((p - 0.06f) / 0.14f)).coerceIn(0f, 1f)
+                } else {
+                    alpha = 1f
+                }
+            }
             .bouncyPress(
                 scaleDown = 0.985f,
                 interactionSource = cardInteractionSource
@@ -242,7 +254,7 @@ fun SnippetCard(
                 indication = ripple(bounded = true),
                 onClick = {
                     cardCoordinates?.takeIf { it.isAttached }?.let { coords ->
-                        anchorRecorder?.invoke(coords.boundsInWindow().center)
+                        anchorRecorder?.invoke(CardTransitionAnchor(boundsInWindow = coords.boundsInWindow(), cornerRadiusDp = 20f, snippetId = snippet.id))
                     }
                     haptics.tick()
                     onClick()

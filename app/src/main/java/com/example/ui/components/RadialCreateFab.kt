@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -80,6 +81,7 @@ import com.example.ui.theme.HyperNoteSurfaceLight
 import com.example.ui.theme.hyperOsBackdropGlass
 import com.example.ui.util.HapticStyle
 import com.example.ui.util.HyperOsSpringSpecs
+import com.example.ui.util.CardTransitionAnchor
 import com.example.ui.util.LocalTransitionAnchorRecorder
 import com.example.ui.util.bouncyClickable
 import com.example.ui.util.rememberAppHaptics
@@ -402,7 +404,7 @@ fun RadialCreateFab(
         }
         val offsetPx = innerOffsetsPx.getOrNull(index) ?: Offset.Zero
         fabCoords?.takeIf { it.isAttached }?.let { coords ->
-            latestAnchorRecorder?.invoke(coords.boundsInWindow().center + offsetPx)
+            val c = coords.boundsInWindow().center + offsetPx; val half = 28f * density.density; latestAnchorRecorder?.invoke(CardTransitionAnchor(boundsInWindow = Rect(c.x - half, c.y - half, c.x + half, c.y + half), cornerRadiusDp = 28f, snippetId = null))
         }
         isOpen = false
         isOuterRingExpanded = false
@@ -414,7 +416,7 @@ fun RadialCreateFab(
         val action = latestOuterActions.getOrNull(index) ?: return
         val offsetPx = outerOffsetsPx.getOrNull(index) ?: Offset.Zero
         fabCoords?.takeIf { it.isAttached }?.let { coords ->
-            latestAnchorRecorder?.invoke(coords.boundsInWindow().center + offsetPx)
+            val c = coords.boundsInWindow().center + offsetPx; val half = 28f * density.density; latestAnchorRecorder?.invoke(CardTransitionAnchor(boundsInWindow = Rect(c.x - half, c.y - half, c.x + half, c.y + half), cornerRadiusDp = 28f, snippetId = null))
         }
         isOpen = false
         isOuterRingExpanded = false

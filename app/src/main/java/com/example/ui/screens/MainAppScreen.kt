@@ -10,6 +10,8 @@ import com.example.ui.theme.LocalAppBackdropState
 import com.example.ui.theme.LocalGlassBlurEnabled
 import com.example.ui.theme.hyperOsBackdropSource
 import com.example.ui.theme.rememberHyperOsBackdropState
+import com.example.ui.util.CardTransitionAnchor
+import com.example.ui.util.LocalCardTransitionHandoff
 import com.example.ui.util.LocalTransitionAnchorRecorder
 import kotlinx.coroutines.launch
 import androidx.compose.animation.AnimatedContent
@@ -168,7 +170,7 @@ fun MainAppScreen(
     val coroutineScope = rememberCoroutineScope()
     // 根视窗尺寸与卡片/按钮视觉锚点（归一化 0f..1f），用于全屏编辑页从点击位置自然展开与归位
     var rootWindowSize by remember { mutableStateOf(IntSize.Zero) }
-    var editorAnchorOrigin by remember { mutableStateOf<Offset?>(null) }
+    var transitionAnchor by remember { mutableStateOf<CardTransitionAnchor?>(null) }
 
     // 二级子页（Git 同步中心 / 设置页）预测性返回跟手状态（仅在 graphicsLayer 读取，0 重组）
     val tabBackProgress = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -205,15 +207,8 @@ fun MainAppScreen(
     // 真正沉浸式全屏画卷 (True Full-Bleed Edge-to-Edge)
     // 状态栏与手势条全通透，背景与流光氛围直接穿透屏幕边界
     val anchorRecorder = remember {
-        { centerPx: Offset ->
-            val w = rootWindowSize.width.toFloat()
-            val h = rootWindowSize.height.toFloat()
-            if (w > 1f && h > 1f) {
-                editorAnchorOrigin = Offset(
-                    x = (centerPx.x / w).coerceIn(0.15f, 0.85f),
-                    y = (centerPx.y / h).coerceIn(0.18f, 0.88f)
-                )
-            }
+        { anchor: CardTransitionAnchor ->
+            transitionAnchor = anchor
         }
     }
 
@@ -347,20 +342,35 @@ fun MainAppScreen(
             }
         }
 
-        // 兼容旧版 CodeViewerModal 的景深进度（保持 State 引用，避免根重组）
+        // 同窗 CodeViewerModal 逐帧直传景深进度（与编辑器完全同源）
+        val viewerTransitionProgress = remember { mutableFloatStateOf(0f) }
+        var isViewerDismissing by remember { mutableStateOf(false) }
         val isViewerModalActive = uiState.isViewerOpen && uiState.viewingSnippet != null
-        val viewerDepthProgressState = animateFloatAsState(
-            targetValue = if (isViewerModalActive) 1f else 0f,
-            animationSpec = spring(
-                dampingRatio = 1.0f,
-                stiffness = 460f
-            ),
-            label = "viewer_depth_progress"
-        )
+        LaunchedEffect(isViewerModalActive) {
+            if (!isViewerModalActive) {
+                viewerTransitionProgress.floatValue = 0f
+                isViewerDismissing = false
+            } else {
+                isViewerDismissing = false
+            }
+        }
         // 控制底部手势羽化条与悬浮「+」按钮显隐：浮层一旦开始退场即提前同步恢复，避免退场结束后滞后弹出
-        val isImmersiveOverlayActive = (uiState.isEditorOpen && !isEditorDismissing) || isViewerModalActive
+        val isImmersiveOverlayActive = (uiState.isEditorOpen && !isEditorDismissing) || (isViewerModalActive && !isViewerDismissing)
+
+        val cardHandoffProvider = remember(uiState.isEditorOpen, uiState.editingSnippet?.id, uiState.isViewerOpen, uiState.viewingSnippet?.id) {
+            {
+                when {
+                    uiState.isEditorOpen && (uiState.editingSnippet?.id ?: 0L) > 0L ->
+                        uiState.editingSnippet?.id to editorTransitionProgress.floatValue
+                    uiState.isViewerOpen && (uiState.viewingSnippet?.id ?: 0L) > 0L ->
+                        uiState.viewingSnippet?.id to viewerTransitionProgress.floatValue
+                    else -> null to 0f
+                }
+            }
+        }
 
         // Main Tab Content - 具 HyperOS 自然物理弹性阻尼的方向性感应横向过场动画 + 全局实时毛玻璃 GPU 采样源
+        CompositionLocalProvider(LocalCardTransitionHandoff provides cardHandoffProvider) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -368,7 +378,7 @@ fun MainAppScreen(
                 .graphicsLayer {
                     val overlayProgress = maxOf(
                         editorTransitionProgress.floatValue,
-                        viewerDepthProgressState.value
+                        viewerTransitionProgress.floatValue
                     ).coerceIn(0f, 1f)
                     val backP = tabBackProgress.value
                     val drawerP = drawerTransitionProgress.floatValue.coerceIn(0f, 1f)
@@ -758,6 +768,8 @@ fun MainAppScreen(
             }
         }
 
+        }
+
         // =======================================================================
         // 顶部状态栏自适应空气感流光微晕体系 (Dynamic Scrim Mesh)
         // 1. 静态未滚动状态下 alpha = 0f，顶部完全通透，展现全等深四曲面屏纯净视觉；
@@ -968,7 +980,7 @@ fun MainAppScreen(
                 onCycleWhitespaceMode = { viewModel.cycleWhitespaceMode() },
                 htmlDefaultOpenPreview = uiState.htmlDefaultOpenPreview,
                 externalTransitionProgress = editorTransitionProgress,
-                anchorOrigin = editorAnchorOrigin,
+                anchor = transitionAnchor,
                 onDismissStart = { isEditorDismissing = true },
                 onDismiss = { viewModel.closeEditor() },
                 onOpenSnapshotHistory = { snippet ->
@@ -1013,6 +1025,9 @@ fun MainAppScreen(
                 onToggleWordWrap = { viewModel.toggleWordWrap() },
                 whitespaceMode = uiState.whitespaceMode,
                 htmlDefaultOpenPreview = uiState.htmlDefaultOpenPreview,
+                anchor = transitionAnchor,
+                externalTransitionProgress = viewerTransitionProgress,
+                onDismissStart = { isViewerDismissing = true },
                 onDismiss = { viewModel.closeViewer() },
                 onEdit = { snippet ->
                     viewModel.openEditEditor(snippet)

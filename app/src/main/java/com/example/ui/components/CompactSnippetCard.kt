@@ -70,6 +70,8 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.example.ui.util.AppleSpringSpecs
+import com.example.ui.util.CardTransitionAnchor
+import com.example.ui.util.LocalCardTransitionHandoff
 import com.example.ui.util.LocalTransitionAnchorRecorder
 import com.example.ui.util.bouncyPress
 import com.example.ui.util.rememberAppHaptics
@@ -127,6 +129,7 @@ fun CompactSnippetCard(
     val density = LocalDensity.current
     val haptics = rememberAppHaptics()
     val anchorRecorder = LocalTransitionAnchorRecorder.current
+    val cardTransitionHandoff = LocalCardTransitionHandoff.current
     var cardCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val interactionSource = remember { MutableInteractionSource() }
 
@@ -315,6 +318,13 @@ fun CompactSnippetCard(
                 .onGloballyPositioned { coords -> cardCoordinates = coords }
                 .graphicsLayer {
                     translationX = offsetX.value
+                    val handoff = cardTransitionHandoff?.invoke()
+                    if (handoff != null && handoff.first == snippet.id) {
+                        val p = handoff.second.coerceIn(0f, 1f)
+                        alpha = (1f - ((p - 0.06f) / 0.14f)).coerceIn(0f, 1f)
+                    } else {
+                        alpha = 1f
+                    }
                 }
                 .hyperNoteCardSurface(
                     isDark = isDark,
@@ -411,7 +421,7 @@ fun CompactSnippetCard(
                         } else {
                             // 卡片处于完全闭合状态，上报锚点并触发点击进入代码详情或编辑页
                             cardCoordinates?.takeIf { it.isAttached }?.let { coords ->
-                                anchorRecorder?.invoke(coords.boundsInWindow().center)
+                                anchorRecorder?.invoke(CardTransitionAnchor(boundsInWindow = coords.boundsInWindow(), cornerRadiusDp = 16f, snippetId = snippet.id))
                             }
                             haptics.tick()
                             onClick()

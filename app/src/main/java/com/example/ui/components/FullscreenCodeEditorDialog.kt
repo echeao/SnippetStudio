@@ -89,6 +89,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.getValue
@@ -151,7 +152,10 @@ import io.github.rosemoe.sora.widget.CodeEditor
  * 5. 一键格式化代码排版与 HTML 实时预览集成。
  */
 import androidx.compose.runtime.rememberCoroutineScope
+import com.example.ui.util.CardContainerTransformClipShape
+import com.example.ui.util.CardTransitionAnchor
 import com.example.ui.util.HyperOsSpringSpecs
+import com.example.ui.util.hyperOsCardContainerTransform
 import kotlinx.coroutines.launch
 
 /**
@@ -198,7 +202,7 @@ fun FullscreenCodeEditorDialog(
     onCycleWhitespaceMode: (() -> Unit)? = null,
     htmlDefaultOpenPreview: Boolean = true,
     externalTransitionProgress: MutableFloatState? = null,
-    anchorOrigin: Offset? = null,
+    anchor: CardTransitionAnchor? = null,
     onDismissStart: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onOpenSnapshotHistory: ((SnippetEntity) -> Unit)? = null,
@@ -476,27 +480,32 @@ fun FullscreenCodeEditorDialog(
     }
 
     // 拦截物理返回键与全面屏边缘手势返回（退出时优先触发物理回落动效）
-    // 🌟 HyperOS 预测性返回手势状态（仅在 graphicsLayer 内读取，0 重组）
-    val predictiveBackProgress = remember { mutableFloatStateOf(0f) }
+    // 🌟 HyperOS 预测性返回手势状态（Animatable 驱动，松手提交退出时平滑归零，彻底消除锚点瞬移跳变）
+    val predictiveBackAnim = remember { Animatable(0f) }
     val predictiveSwipeEdge = remember { mutableFloatStateOf(1f) }
 
     PredictiveBackHandler(enabled = !isDismissing && !isMoreMenuExpanded) { progressFlow ->
         try {
             progressFlow.collect { backEvent ->
                 val p = backEvent.progress.coerceIn(0f, 1f)
-                predictiveBackProgress.floatValue = p
+                predictiveBackAnim.snapTo(p)
                 predictiveSwipeEdge.floatValue =
                     if (backEvent.swipeEdge == BackEventCompat.EDGE_LEFT) 1f else -1f
                 // 手势跟手微缩并同步驱动底层主屏迎面浮起，消除松手后的突兀跳变
-                val mappedProgress = (1f - p * 0.42f).coerceIn(0.55f, 1f)
+                val mappedProgress = (1f - p * 0.36f).coerceIn(0.60f, 1f)
                 animProgress.snapTo(mappedProgress)
                 externalTransitionProgress?.floatValue = mappedProgress
             }
-            predictiveBackProgress.floatValue = 0f
+            // 松手提交退出时并行平滑归零横向侧滑偏移，避免 1 帧内突跳
+            coroutineScope.launch {
+                predictiveBackAnim.animateTo(0f, animationSpec = HyperOsSpringSpecs.WindowExit)
+            }
             handleExitWithAutoSave()
         } catch (_: kotlinx.coroutines.CancellationException) {
-            predictiveBackProgress.floatValue = 0f
             coroutineScope.launch {
+                launch {
+                    predictiveBackAnim.animateTo(0f, animationSpec = HyperOsSpringSpecs.WindowEnter)
+                }
                 animProgress.animateTo(
                     targetValue = 1f,
                     animationSpec = HyperOsSpringSpecs.WindowEnter
@@ -550,7 +559,21 @@ fun FullscreenCodeEditorDialog(
     // 🌟 沉浸式同窗全景浮层根容器 (In-Window Overlay)：
     // 100% 充满宿主 Activity Window，与宿主共享同一个 Edge-to-Edge Window；
     // 预分配圆角对象实现零 GC 动态圆角裁剪，配合联动暗幕与非线性淡出，呈现出卡片归位的高级物理质感。
-    val transitionCardShape = remember { RoundedCornerShape(28.dp) }
+    val transitionClipShape = remember(anchor) {
+        CardContainerTransformClipShape(
+            progressProvider = { animProgress.value },
+            anchor = anchor,
+            screenCornerRadiusDp = 36f
+        )
+    }
+    // 首帧零卡顿错峰挂载：前 2 帧先以极轻量纯 Compose 过渡层锁住 120Hz 容器生长，随后无感挂载重型编辑器/WebView
+    var isHeavyCanvasReady by remember(snippet?.id) { mutableStateOf(false) }
+    LaunchedEffect(snippet?.id) {
+        withFrameNanos { }
+        withFrameNanos { }
+        isHeavyCanvasReady = true
+    }
+
     val editorBackdropState = rememberHyperOsBackdropState()
     Box(modifier = Modifier.fillMaxSize()) {
         // 联动背景暗幕：纯 GPU alpha 变换，退场时自然散开衔接同步浮起的底层主屏
@@ -558,7 +581,7 @@ fun FullscreenCodeEditorDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    alpha = animProgress.value.coerceIn(0f, 1f) * 0.34f
+                    alpha = animProgress.value.coerceIn(0f, 1f) * 0.28f
                 }
                 .background(Color.Black)
         )
@@ -566,43 +589,14 @@ fun FullscreenCodeEditorDialog(
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer {
-                    // 🚀 120Hz 满帧零 GC：视觉锚点生长/归位 + 预测性返回手势实时跟手 + 圆角裁剪
-                    val rawProgress = animProgress.value
-                    val clamped = rawProgress.coerceIn(0f, 1f)
-                    val backP = predictiveBackProgress.floatValue
-                    val pivotX = (anchorOrigin?.x ?: 0.5f).coerceIn(0.16f, 0.84f)
-                    val pivotY = (anchorOrigin?.y ?: 0.58f).coerceIn(0.18f, 0.88f)
-                    transformOrigin = if (backP > 0.001f) {
-                        TransformOrigin.Center
-                    } else {
-                        TransformOrigin(pivotX, pivotY)
-                    }
-                    // 锚点方向轻盈位移 + 边缘预测性返回横向阻尼跟手
-                    val anchorOffsetX = (1f - rawProgress) * (pivotX - 0.5f) * size.width * 0.14f
-                    val anchorOffsetY = if (anchorOrigin != null) {
-                        (1f - rawProgress) * ((pivotY - 0.5f) * size.height * 0.18f + size.height * 0.03f)
-                    } else {
-                        (1f - rawProgress) * size.height * 0.10f
-                    }
-                    translationX = anchorOffsetX + backP * predictiveSwipeEdge.floatValue * size.width * 0.08f
-                    translationY = anchorOffsetY
-                    // 进/退场均执行 0.89f <-> 1.0f 物理缩放，呈现卡片原地展开与归位层次
-                    val s = 0.89f + 0.11f * rawProgress
-                    scaleX = s
-                    scaleY = s
-                    // 仅在运动帧启用缓存的 28dp 圆角裁剪，满屏静止时关闭裁剪零额外 GPU 开销
-                    shape = transitionCardShape
-                    clip = clamped < 0.995f || backP > 0.001f
-                    // 退场非线性消融：前段保持实体感，后段顺滑淡至 0f，彻底根除终点硬切消失
-                    alpha = if (isDismissing) {
-                        ((clamped - 0.08f) / 0.92f).coerceIn(0f, 1f)
-                    } else if (backP > 0.001f) {
-                        1f
-                    } else {
-                        (clamped * 1.45f).coerceIn(0f, 1f)
-                    }
-                }
+                .hyperOsCardContainerTransform(
+                    progressProvider = { animProgress.value },
+                    anchor = anchor,
+                    clipShape = transitionClipShape,
+                    predictiveBackProgressProvider = { predictiveBackAnim.value },
+                    predictiveSwipeEdgeProvider = { predictiveSwipeEdge.floatValue },
+                    isDismissingProvider = { isDismissing }
+                )
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -1039,7 +1033,22 @@ fun FullscreenCodeEditorDialog(
                         .fillMaxWidth()
                         .weight(1f)
                 ) {
-                    if (isPreviewSupported && isEditorPreviewMode) {
+                    if (!isHeavyCanvasReady) {
+                        // 首 2 帧轻量纯 Compose 过渡骨架：0 阻塞保证 120Hz 卡片展开满帧起飞
+                        val previewSnippetLines = remember(content) {
+                            content.lineSequence().take(18).joinToString("\n")
+                        }
+                        Text(
+                            text = previewSnippetLines,
+                            fontFamily = codeFont.toFontFamily(),
+                            fontSize = 13.5.sp,
+                            lineHeight = 21.sp,
+                            color = chrome.secondaryText.copy(alpha = 0.72f),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 18.dp, vertical = 10.dp)
+                        )
+                    } else if (isPreviewSupported && isEditorPreviewMode) {
                         // 模式 A：富文本 / Markdown / HTML 离线沙箱安全预览
                         HtmlPreviewView(
                             htmlContent = content,

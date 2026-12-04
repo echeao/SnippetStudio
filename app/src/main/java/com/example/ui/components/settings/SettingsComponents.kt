@@ -6,7 +6,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,7 +29,28 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import com.example.ui.util.HyperOsSpringSpecs
+import kotlinx.coroutines.launch
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -457,14 +477,13 @@ fun SettingsMiniCodePreviewCard(
 }
 
 /**
- * 设置页统一微晶悬浮底抽屉容器 (SettingsFloatingIslandSheet)
- * 支持手势下滑阻尼关闭、原生预测性返回与全面屏手势安全区避让。
+ * 设置页统一 HyperOS 4 实时毛玻璃悬浮岛容器 (SettingsFloatingIslandSheet)
+ * 挂载在同级 BackdropSource 之上，支持 Android 12+ 实时 GPU 透底模糊、120Hz 跟手下拉关闭与原生返回拦截。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsFloatingIslandSheet(
+    visible: Boolean,
     onDismissRequest: () -> Unit,
-    sheetState: SheetState,
     isDarkTheme: Boolean,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
@@ -472,33 +491,126 @@ fun SettingsFloatingIslandSheet(
     val configuration = LocalConfiguration.current
     val screenHeight = configuration.screenHeightDp.dp
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val islandBg = if (isDarkTheme) HyperNoteSurfaceDark else HyperNoteSurfaceLight
-    val islandBorder = if (isDarkTheme) HyperNoteBorderDark else HyperNoteBorderLight
+    val haptics = rememberAppHaptics()
+    val coroutineScope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val dismissThresholdPx = with(density) { 72.dp.toPx() }
+    val dragOffsetY = remember { Animatable(0f) }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
-        sheetState = sheetState,
-        containerColor = Color.Transparent,
-        tonalElevation = 0.dp,
-        dragHandle = null,
-        scrimColor = if (isDarkTheme) Color.Black.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.35f)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = navBarBottom + 14.dp),
-            contentAlignment = Alignment.Center
+    LaunchedEffect(visible) {
+        if (visible) {
+            dragOffsetY.snapTo(0f)
+        }
+    }
+
+    BackHandler(enabled = visible) {
+        haptics.subtle()
+        onDismissRequest()
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        // 1. 轻盈暗幕：保持适度通透度，让浮岛背后实时模糊的设置页清晰可感
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(animationSpec = spring(dampingRatio = 1.0f, stiffness = 520f)),
+            exit = fadeOut(animationSpec = spring(dampingRatio = 1.0f, stiffness = 620f))
         ) {
-            Surface(
-                shape = CardShapeIsland,
-                color = islandBg,
-                shadowElevation = if (isDarkTheme) 0.dp else 10.dp,
-                border = BorderStroke(0.6.dp, islandBorder),
-                modifier = modifier
-                    .fillMaxWidth()
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Color.Black.copy(alpha = if (isDarkTheme) 0.48f else 0.22f)
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {
+                            haptics.subtle()
+                            onDismissRequest()
+                        }
+                    )
+            )
+        }
+
+        // 2. 底部澎湃实时毛玻璃悬浮岛
+        AnimatedVisibility(
+            visible = visible,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .imePadding(),
+            enter = slideInVertically(
+                animationSpec = spring<IntOffset>(dampingRatio = 0.92f, stiffness = 440f),
+                initialOffsetY = { (it * 0.34f).toInt() }
+            ) + scaleIn(
+                animationSpec = HyperOsSpringSpecs.WindowEnter,
+                initialScale = 0.94f,
+                transformOrigin = TransformOrigin(0.5f, 1f)
+            ) + fadeIn(animationSpec = spring(dampingRatio = 1.0f, stiffness = 520f)),
+            exit = slideOutVertically(
+                animationSpec = spring<IntOffset>(dampingRatio = 1.0f, stiffness = 560f),
+                targetOffsetY = { (it * 0.28f).toInt() }
+            ) + scaleOut(
+                animationSpec = spring(dampingRatio = 1.0f, stiffness = 560f),
+                targetScale = 0.95f,
+                transformOrigin = TransformOrigin(0.5f, 1f)
+            ) + fadeOut(animationSpec = spring(dampingRatio = 1.0f, stiffness = 620f))
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = navBarBottom + 14.dp)
                     .widthIn(max = 420.dp)
+                    .fillMaxWidth()
                     .heightIn(max = screenHeight * 0.80f)
+                    .graphicsLayer {
+                        translationY = dragOffsetY.value
+                    }
+                    .hyperOsBackdropGlass(
+                        shape = CardShapeIsland,
+                        isDark = isDarkTheme,
+                        blurRadius = 26.dp,
+                        tintAlphaLight = 0.86f,
+                        tintAlphaDark = 0.78f,
+                        shadowElevation = 18.dp
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+                    .pointerInput(Unit) {
+                        detectVerticalDragGestures(
+                            onVerticalDrag = { change, dragAmount ->
+                                if (dragAmount > 0f || dragOffsetY.value > 0f) {
+                                    change.consume()
+                                    coroutineScope.launch {
+                                        dragOffsetY.snapTo((dragOffsetY.value + dragAmount).coerceAtLeast(0f))
+                                    }
+                                }
+                            },
+                            onDragEnd = {
+                                if (dragOffsetY.value >= dismissThresholdPx) {
+                                    haptics.subtle()
+                                    onDismissRequest()
+                                } else {
+                                    coroutineScope.launch {
+                                        dragOffsetY.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(dampingRatio = 1.0f, stiffness = 520f)
+                                        )
+                                    }
+                                }
+                            },
+                            onDragCancel = {
+                                coroutineScope.launch {
+                                    dragOffsetY.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = spring(dampingRatio = 1.0f, stiffness = 520f)
+                                    )
+                                }
+                            }
+                        )
+                    }
             ) {
                 Column(
                     modifier = Modifier
@@ -509,9 +621,9 @@ fun SettingsFloatingIslandSheet(
                         modifier = Modifier
                             .align(Alignment.CenterHorizontally)
                             .padding(bottom = 12.dp)
-                            .size(width = 36.dp, height = 4.dp)
+                            .size(width = 34.dp, height = 3.5.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.24f))
+                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.22f))
                     )
                     content()
                 }

@@ -6,6 +6,25 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import com.example.ui.util.CardContainerTransformClipShape
+import com.example.ui.util.CardTransitionAnchor
+import com.example.ui.util.HyperOsSpringSpecs
+import com.example.ui.util.hyperOsCardContainerTransform
+import kotlinx.coroutines.launch
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -148,6 +167,9 @@ fun CodeViewerModal(
     onToggleWordWrap: (() -> Unit)? = null,
     whitespaceMode: CodeWhitespaceMode = CodeWhitespaceMode.NONE,
     htmlDefaultOpenPreview: Boolean = true,
+    anchor: CardTransitionAnchor? = null,
+    externalTransitionProgress: MutableFloatState? = null,
+    onDismissStart: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onEdit: (SnippetEntity) -> Unit,
     onSave: ((id: Long, title: String, category: String, content: String, isStarred: Boolean, tags: String) -> Unit)? = null,
@@ -163,7 +185,55 @@ fun CodeViewerModal(
 
     val context = LocalContext.current
     val preferences = remember { com.example.data.local.GitPreferences(context) }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val coroutineScope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val animProgress = remember { Animatable(0f) }
+    val predictiveBackAnim = remember { Animatable(0f) }
+    val predictiveSwipeEdge = remember { mutableFloatStateOf(1f) }
+    val dragDismissOffsetY = remember { Animatable(0f) }
+    var isDismissing by remember { mutableStateOf(false) }
+    var isHeavyViewerReady by remember(snippet.id) { mutableStateOf(false) }
+
+    LaunchedEffect(snippet.id) {
+        withFrameNanos { }
+        withFrameNanos { }
+        isHeavyViewerReady = true
+    }
+
+    LaunchedEffect(Unit) {
+        animProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = HyperOsSpringSpecs.WindowEnter
+        ) {
+            externalTransitionProgress?.floatValue = value.coerceIn(0f, 1f)
+        }
+        externalTransitionProgress?.floatValue = 1f
+    }
+
+    DisposableEffect(externalTransitionProgress) {
+        onDispose {
+            externalTransitionProgress?.floatValue = 0f
+        }
+    }
+
+    val dismissWithAnimation: () -> Unit = remember(isDismissing, externalTransitionProgress, onDismissStart, onDismiss) {
+        {
+            if (!isDismissing) {
+                isDismissing = true
+                onDismissStart?.invoke()
+                coroutineScope.launch {
+                    animProgress.animateTo(
+                        targetValue = 0f,
+                        animationSpec = HyperOsSpringSpecs.WindowExit
+                    ) {
+                        externalTransitionProgress?.floatValue = value.coerceIn(0f, 1f)
+                    }
+                    externalTransitionProgress?.floatValue = 0f
+                    onDismiss()
+                }
+            }
+        }
+    }
 
     // 步骤一：双模渲染支持检测（推断 Markdown 语法）
     val isMarkdownSnippet = remember(snippet.category) {
@@ -244,6 +314,36 @@ fun CodeViewerModal(
     BackHandler(enabled = isMenuExpanded) {
         isMenuExpanded = false
     }
+    PredictiveBackHandler(enabled = !isDismissing && !isMenuExpanded && !isFullscreenOpen && !isAiCopilotOpen) { progressFlow ->
+        try {
+            progressFlow.collect { backEvent ->
+                val p = backEvent.progress.coerceIn(0f, 1f)
+                predictiveBackAnim.snapTo(p)
+                predictiveSwipeEdge.floatValue =
+                    if (backEvent.swipeEdge == BackEventCompat.EDGE_LEFT) 1f else -1f
+                val mappedProgress = (1f - p * 0.36f).coerceIn(0.60f, 1f)
+                animProgress.snapTo(mappedProgress)
+                externalTransitionProgress?.floatValue = mappedProgress
+            }
+            coroutineScope.launch {
+                predictiveBackAnim.animateTo(0f, animationSpec = HyperOsSpringSpecs.WindowExit)
+            }
+            dismissWithAnimation()
+        } catch (_: kotlinx.coroutines.CancellationException) {
+            coroutineScope.launch {
+                launch {
+                    predictiveBackAnim.animateTo(0f, animationSpec = HyperOsSpringSpecs.WindowEnter)
+                }
+                animProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = HyperOsSpringSpecs.WindowEnter
+                ) {
+                    externalTransitionProgress?.floatValue = value.coerceIn(0f, 1f)
+                }
+                externalTransitionProgress?.floatValue = 1f
+            }
+        }
+    }
 
     // 缓存格式化后的修改时间戳
     val formattedDate = remember(snippet.updatedAt) {
@@ -276,38 +376,108 @@ fun CodeViewerModal(
     val sheetSurfaceBg = if (isDark) HyperNoteSurfaceDark else HyperNoteSurfaceLight
     val navBarBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    // 步骤三：构建 Material 3 底部模态抽屉容器（暖阳净面容器）
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = sheetSurfaceBg,
-        tonalElevation = 0.dp,
-        scrimColor = if (isDark) Color.Black.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.30f),
-        // 自定义顶部拖拽指示胶囊条
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 12.dp, bottom = 10.dp)
-                    .width(36.dp)
-                    .height(4.5.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f))
-            )
-        }
-    ) {
+    // 步骤三：同窗 HyperOS 4 真·卡片矩形容器变换（与全屏编辑器 100% 统一开合手感）
+    val viewerClipShape = remember(anchor) {
+        CardContainerTransformClipShape(
+            progressProvider = { animProgress.value },
+            anchor = anchor,
+            screenCornerRadiusDp = 36f
+        )
+    }
+    val dragDismissThresholdPx = with(density) { 84.dp.toPx() }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // 联动背景暗幕
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.92f)
+                .fillMaxSize()
+                .graphicsLayer {
+                    alpha = animProgress.value.coerceIn(0f, 1f) * if (isDark) 0.42f else 0.24f
+                }
+                .background(Color.Black)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {
+                        haptics.subtle()
+                        dismissWithAnimation()
+                    }
+                )
+        )
+
+        Surface(
+            color = sheetSurfaceBg,
+            tonalElevation = 0.dp,
+            modifier = Modifier
+                .fillMaxSize()
+                .hyperOsCardContainerTransform(
+                    progressProvider = { animProgress.value },
+                    anchor = anchor,
+                    clipShape = viewerClipShape,
+                    predictiveBackProgressProvider = { predictiveBackAnim.value },
+                    predictiveSwipeEdgeProvider = { predictiveSwipeEdge.floatValue },
+                    isDismissingProvider = { isDismissing }
+                )
+                .graphicsLayer {
+                    translationY = dragDismissOffsetY.value
+                }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                )
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 14.dp)
-                    .padding(bottom = 8.dp)
-            ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 14.dp)
+                        .padding(bottom = 8.dp)
+                ) {
+                    // 顶部跟手下拉关闭指示条
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .pointerInput(snippet.id) {
+                                detectVerticalDragGestures(
+                                    onVerticalDrag = { change, dragAmount ->
+                                        if (dragAmount > 0f || dragDismissOffsetY.value > 0f) {
+                                            change.consume()
+                                            coroutineScope.launch {
+                                                dragDismissOffsetY.snapTo((dragDismissOffsetY.value + dragAmount).coerceAtLeast(0f))
+                                            }
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        if (dragDismissOffsetY.value >= dragDismissThresholdPx) {
+                                            haptics.subtle()
+                                            dismissWithAnimation()
+                                        } else {
+                                            coroutineScope.launch {
+                                                dragDismissOffsetY.animateTo(0f, animationSpec = HyperOsSpringSpecs.WindowEnter)
+                                            }
+                                        }
+                                    },
+                                    onDragCancel = {
+                                        coroutineScope.launch {
+                                            dragDismissOffsetY.animateTo(0f, animationSpec = HyperOsSpringSpecs.WindowEnter)
+                                        }
+                                    }
+                                )
+                            }
+                            .padding(top = 8.dp, bottom = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(36.dp)
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.26f))
+                        )
+                    }
                 // 极简顶栏布局：[UnifiedLanguageStatusCapsule] ---------------- [○ AI] [○ ⛶] [⬭ 编辑] [○ ⋮]
                 // 遵循 Apple Design 秩序美学与 HyperOS 微晶质感：左右对称，基线严密对齐，纯粹留白呼吸感
                 Row(
@@ -637,7 +807,22 @@ fun CodeViewerModal(
                 // =======================================================================
                 // 步骤 4.6：核心内容区动态挂载 (Content Renderer View)
                 // =======================================================================
-                if (isPreviewSupported && isPreviewActive) {
+                if (!isHeavyViewerReady) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .padding(horizontal = 6.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            text = remember(currentContent) { currentContent.lineSequence().take(18).joinToString("\n") },
+                            fontFamily = codeFont.toFontFamily(),
+                            fontSize = 13.sp,
+                            lineHeight = 20.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                        )
+                    }
+                } else if (isPreviewSupported && isPreviewActive) {
                     HtmlPreviewView(
                         htmlContent = currentContent,
                         previewBg = previewBg,
@@ -809,6 +994,7 @@ fun CodeViewerModal(
                     onToast(if (isDesktopMode) "已切换至电脑桌面视口 (1280px)" else "已切换至手机移动视口")
                 }
             )
+        }
         }
     }
 
