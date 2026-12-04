@@ -1349,7 +1349,7 @@ fun FilesTab(
     HyperOsCascadingMenu(
         visible = isTopRightMenuOpen,
         isDark = isDarkTheme,
-        topAnchorPadding = statusBarTop + 56.dp,
+        topAnchorPadding = statusBarTop + 12.dp,
         items = mainMenuItems,
         onDismiss = { isTopRightMenuOpen = false }
     )

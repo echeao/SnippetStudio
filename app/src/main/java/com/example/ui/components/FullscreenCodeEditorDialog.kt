@@ -616,6 +616,7 @@ fun FullscreenCodeEditorDialog(
                 modifier = Modifier
                     .fillMaxSize()
                     .hyperOsBackdropSource(editorBackdropState)
+                    .background(chrome.background)
                     .windowInsetsPadding(
                         WindowInsets.statusBars.union(WindowInsets.displayCutout)
                     )
@@ -1953,7 +1954,7 @@ private fun EditorMoreOptionsIsland(
     HyperOsCascadingMenu(
         visible = visible,
         isDark = isDark,
-        topAnchorPadding = statusBarTop + 52.dp,
+        topAnchorPadding = statusBarTop + 12.dp,
         menuWidth = 236.dp,
         quickActions = quickActions,
         items = menuItems,

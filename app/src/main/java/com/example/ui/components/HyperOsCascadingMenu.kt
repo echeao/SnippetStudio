@@ -122,10 +122,10 @@ fun HyperOsGlassCard(
         modifier = modifier.hyperOsBackdropGlass(
             shape = shape,
             isDark = isDark,
-            blurRadius = 22.dp,
-            tintAlphaLight = 0.72f,
-            tintAlphaDark = 0.68f,
-            shadowElevation = if (isDark) 14.dp else 12.dp
+            blurRadius = 26.dp,
+            tintAlphaLight = 0.88f,
+            tintAlphaDark = 0.78f,
+            shadowElevation = if (isDark) 18.dp else 22.dp
         ),
         content = content
     )
@@ -145,8 +145,8 @@ fun HyperOsCascadingMenu(
     visible: Boolean,
     isDark: Boolean,
     topAnchorPadding: Dp,
-    endAnchorPadding: Dp = 14.dp,
-    menuWidth: Dp = 232.dp,
+    endAnchorPadding: Dp = 16.dp,
+    menuWidth: Dp = 214.dp,
     quickActions: List<CascadingQuickIconAction> = emptyList(),
     items: List<CascadingMenuItem>,
     onDismiss: () -> Unit,
@@ -181,7 +181,7 @@ fun HyperOsCascadingMenu(
     var cachedSubMenuTopOffsetDp by remember { mutableStateOf(0.dp) }
     val quickHeaderOffsetDp = if (quickActions.isNotEmpty()) 54.dp else 0.dp
     val subMenuTopOffsetDp = if (activeSubIndex >= 0) {
-        (quickHeaderOffsetDp + (activeSubIndex * 54).dp).coerceAtMost(168.dp)
+        (8.dp + quickHeaderOffsetDp + (activeSubIndex * 56).dp).coerceAtMost(184.dp)
     } else {
         cachedSubMenuTopOffsetDp
     }
@@ -190,20 +190,20 @@ fun HyperOsCascadingMenu(
         cachedSubMenuTopOffsetDp = subMenuTopOffsetDp
     }
 
-    val parentScaleState = animateFloatAsState(
-        targetValue = if (hasSubOpen) 0.95f else 1f,
+    val parentScaleXState = animateFloatAsState(
+        targetValue = if (hasSubOpen) 0.935f else 1f,
         animationSpec = spring(dampingRatio = 1.0f, stiffness = 480f),
-        label = "cascading_parent_scale"
+        label = "cascading_parent_scale_x"
     )
-    val parentAlphaState = animateFloatAsState(
-        targetValue = if (hasSubOpen) 0.42f else 1f,
+    val parentScaleYState = animateFloatAsState(
+        targetValue = if (hasSubOpen) 0.965f else 1f,
         animationSpec = spring(dampingRatio = 1.0f, stiffness = 480f),
-        label = "cascading_parent_alpha"
+        label = "cascading_parent_scale_y"
     )
-    val parentBlurDp by animateDpAsState(
-        targetValue = if (hasSubOpen) 2.5.dp else 0.dp,
+    val parentContentAlphaState = animateFloatAsState(
+        targetValue = if (hasSubOpen) 0.46f else 1f,
         animationSpec = spring(dampingRatio = 1.0f, stiffness = 480f),
-        label = "cascading_parent_blur"
+        label = "cascading_parent_content_alpha"
     )
 
     val textPrimary = if (isDark) Color(0xFFF4F4F5) else Color(0xFF18181B)
@@ -221,7 +221,7 @@ fun HyperOsCascadingMenu(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = if (isDark) 0.36f else 0.16f))
+                    .background(if (isDark) Color.Black.copy(alpha = 0.24f) else Color.Transparent)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -254,24 +254,17 @@ fun HyperOsCascadingMenu(
                 .align(Alignment.TopEnd)
                 .padding(top = topAnchorPadding, end = endAnchorPadding)
         ) {
-            Box(contentAlignment = Alignment.TopEnd) {
-                // 2.1 一级主菜单卡（展开二级子卡时自动微缩压暗 + Android 12+ 原生 GPU 模糊退居景深）
-                val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && parentBlurDp > 0.1.dp) {
-                    Modifier.blur(parentBlurDp)
-                } else {
-                    Modifier
-                }
+            Box(contentAlignment = Alignment.TopCenter) {
+                // 2.1 一级主菜单卡（展开二级子卡时对称居中微缩退居后层，保持文字清晰微淡而不糊成脏斑）
                 HyperOsGlassCard(
                     isDark = isDark,
                     modifier = Modifier
                         .width(menuWidth)
                         .graphicsLayer {
-                            val s = parentScaleState.value
-                            scaleX = s
-                            scaleY = s
-                            alpha = parentAlphaState.value
+                            scaleX = parentScaleXState.value
+                            scaleY = parentScaleYState.value
+                            transformOrigin = TransformOrigin(0.5f, 0f)
                         }
-                        .then(blurModifier)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
@@ -287,6 +280,13 @@ fun HyperOsCascadingMenu(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .background(
+                                if (hasSubOpen) Color.Black.copy(alpha = if (isDark) 0.14f else 0.025f)
+                                else Color.Transparent
+                            )
+                            .graphicsLayer {
+                                alpha = parentContentAlphaState.value
+                            }
                             .padding(vertical = 8.dp)
                     ) {
                         // 可选顶部紧凑快捷图标条（编辑页：标星 / 复制 / 排版 / 全屏）
@@ -453,7 +453,7 @@ fun HyperOsCascadingMenu(
                         HyperOsGlassCard(
                             isDark = isDark,
                             modifier = Modifier
-                                .width(menuWidth + 10.dp)
+                                .width(menuWidth)
                                 .heightIn(max = 360.dp)
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
@@ -477,7 +477,7 @@ fun HyperOsCascadingMenu(
                                 Icon(
                                     imageVector = sub.icon,
                                     contentDescription = null,
-                                    tint = accentColor,
+                                    tint = textPrimary.copy(alpha = 0.88f),
                                     modifier = Modifier.size(19.dp)
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))

@@ -122,17 +122,23 @@ fun Modifier.hyperOsBackdropGlass(
     }
     var myRootOffset by remember { mutableStateOf(Offset.Zero) }
 
+    val opaqueBackdropBase = if (isDark) {
+        Color(0xFF0A0B0E)
+    } else {
+        Color(0xFFF3F4F6)
+    }
+
     val tintOverlayColor = if (isDark) {
         Color(0xFF1A1C22).copy(alpha = tintAlphaDark)
     } else {
-        Color(0xFFFCFBF8).copy(alpha = tintAlphaLight)
+        Color(0xFFFFFFFF).copy(alpha = tintAlphaLight)
     }
 
     val fallbackFill = remember(isDark) {
         if (isDark) {
             Brush.verticalGradient(listOf(Color(0xF522242A), Color(0xFA16181D)))
         } else {
-            Brush.verticalGradient(listOf(Color(0xFCFFFFFF), Color(0xFAF7F5F0)))
+            Brush.verticalGradient(listOf(Color(0xFCFFFFFF), Color(0xFAF9FAFB)))
         }
     }
 
@@ -190,8 +196,8 @@ fun Modifier.hyperOsBackdropGlass(
             elevation = shadowElevation,
             shape = shape,
             clip = false,
-            ambientColor = Color.Black.copy(alpha = if (isDark) 0.44f else 0.14f),
-            spotColor = Color.Black.copy(alpha = if (isDark) 0.54f else 0.18f)
+            ambientColor = Color.Black.copy(alpha = if (isDark) 0.44f else 0.10f),
+            spotColor = Color.Black.copy(alpha = if (isDark) 0.54f else 0.14f)
         )
     }
     mod = mod.clip(shape)
@@ -211,10 +217,15 @@ fun Modifier.hyperOsBackdropGlass(
                         blurLayer.renderEffect = blurEffect
                     }
                     blurLayer.record {
+                        // 先用不透明基底填满采样画布，杜绝 sourceLayer 透明区域在模糊后残留透明通道，
+                        // 避免底层未模糊的锐利文字（如编辑页标题、主屏搜索框）穿透 1-tintAlpha 漏出
+                        drawRect(color = opaqueBackdropBase)
                         translate(left = -dx, top = -dy) {
                             drawLayer(backdropState.sourceLayer)
                         }
                     }
+                    // 确保毛玻璃层最终输出 alpha = 1.0，彻底消除边缘/首帧锐利穿透
+                    drawRect(color = opaqueBackdropBase)
                     drawLayer(blurLayer)
                     drawRect(color = tintOverlayColor)
                     if (liquidSheenBrush != null) {

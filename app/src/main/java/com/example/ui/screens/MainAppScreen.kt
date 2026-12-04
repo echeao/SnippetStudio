@@ -101,6 +101,9 @@ import com.example.ui.components.QuickCreateSheet
 import com.example.ui.components.RadialCreateFab
 import com.example.ui.components.RenameSnippetDialog
 import com.example.ui.components.SnapshotHistoryDialog
+import com.example.ui.components.LocalSnippetActionSheetHost
+import com.example.ui.components.SnippetActionSheetHostOverlay
+import com.example.ui.components.rememberSnippetActionSheetHost
 import com.example.ui.components.TemplateManageDialog
 import com.example.ui.components.icon.AppIcons
 import com.example.ui.theme.BrandAmber
@@ -214,10 +217,13 @@ fun MainAppScreen(
         }
     }
 
+    val snippetActionSheetHost = rememberSnippetActionSheetHost()
+
     CompositionLocalProvider(
         LocalTransitionAnchorRecorder provides anchorRecorder,
         LocalAppBackdropState provides appBackdropState,
-        LocalGlassBlurEnabled provides isGlassBlurEnabled
+        LocalGlassBlurEnabled provides isGlassBlurEnabled,
+        LocalSnippetActionSheetHost provides snippetActionSheetHost
     ) {
     Box(
         modifier = Modifier
@@ -921,6 +927,15 @@ fun MainAppScreen(
                 }
             )
         }
+
+        // =======================================================================
+        // 卡片快捷操作真毛玻璃浮岛宿主层 (SnippetActionSheetHostOverlay)
+        // 与 appBackdropState 同级挂载，实现 Android 12+ 实时 GPU 透底模糊
+        // =======================================================================
+        SnippetActionSheetHostOverlay(
+            host = snippetActionSheetHost,
+            modifier = Modifier.fillMaxSize()
+        )
 
         // =======================================================================
         // 全局浮动胶囊通知通知器 (Global App Toast)
