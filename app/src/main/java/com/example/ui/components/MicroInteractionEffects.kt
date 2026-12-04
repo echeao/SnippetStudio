@@ -81,12 +81,13 @@ fun BurstStarButton(
     size: Dp = 30.dp,
     iconSize: Dp = 16.5.dp
 ) {
-    // 步骤一：创建触觉原语与动画爆发开关
+    // 步骤一：创建触觉原语与动画爆发开关（记录上一次收藏状态，避免列表复用已收藏卡片进入视口时误播爆发动画）
     val haptics = rememberAppHaptics()
-    var isTriggeredBurst by remember { mutableStateOf(false) }
+    var previousStarred by remember(snippetId) { mutableStateOf(isStarred) }
+    var isTriggeredBurst by remember(snippetId) { mutableStateOf(false) }
 
-    // 步骤二：五角星本体物理弹簧 Pop 缩放动效（点亮时弹出至 1.32x）
-    val starScale by animateFloatAsState(
+    // 步骤二：五角星本体物理弹簧 Pop 缩放动效（保持 State 引用，延迟至 graphicsLayer 读取实现 0 重组）
+    val starScaleState = animateFloatAsState(
         targetValue = if (isTriggeredBurst) 1.32f else 1.0f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
@@ -97,12 +98,14 @@ fun BurstStarButton(
     )
 
     // 步骤三：外部扩散波纹光环状态控制器 (仅在点亮收藏瞬间激活并自释放)
-    val ringAlpha = remember { Animatable(0f) }
-    val ringScale = remember { Animatable(0.5f) }
+    val ringAlpha = remember(snippetId) { Animatable(0f) }
+    val ringScale = remember(snippetId) { Animatable(0.5f) }
 
-    // 步骤四：通过 LaunchedEffect 监听收藏状态跃迁并启动并发波纹动画
-    LaunchedEffect(isStarred) {
-        if (isStarred) {
+    // 步骤四：仅在 false -> true 真实点亮跃迁时触发并发波纹动画
+    LaunchedEffect(snippetId, isStarred) {
+        val transitionedToStarred = !previousStarred && isStarred
+        previousStarred = isStarred
+        if (transitionedToStarred) {
             isTriggeredBurst = true
             // 并发协程分支 A：透明度从 0.85 衰减至 0（耗时 180ms，符合 baseline-ui <=200ms 约束）
             launch {
@@ -146,20 +149,20 @@ fun BurstStarButton(
             contentAlignment = Alignment.Center,
             modifier = Modifier.fillMaxSize()
         ) {
-            // 步骤六：Canvas 脉冲波纹环渲染（仅在透明度 > 0.01 时执行绘制，规避静止时 GPU 负载）
-            if (ringAlpha.value > 0.01f) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    // 显式 DrawScope receiver：外层 Dp 参数 size 会遮蔽作用域名称
+            // 步骤六：Canvas 脉冲波纹环渲染（状态读取严格下沉到 DrawScope，动画帧期间 0 次组合重组）
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val alpha = ringAlpha.value
+                if (alpha > 0.01f) {
                     val maxRadius = min(this.size.width, this.size.height) / 2f
                     drawCircle(
-                        color = BrandAmber.copy(alpha = ringAlpha.value),
+                        color = BrandAmber.copy(alpha = alpha),
                         radius = maxRadius * ringScale.value,
                         style = burstStroke
                     )
                 }
             }
 
-            // 步骤七：五角星主体渲染（通过 graphicsLayer 硬件加速缩放，零重排）
+            // 步骤七：五角星主体渲染（在 graphicsLayer 内延迟读取 State，零重组零重排）
             Icon(
                 imageVector = if (isStarred) AppIcons.Action.Star.filled else AppIcons.Action.Star.outlined,
                 contentDescription = if (isStarred) "已收藏" else "收藏",
@@ -167,8 +170,9 @@ fun BurstStarButton(
                 modifier = Modifier
                     .size(iconSize)
                     .graphicsLayer {
-                        scaleX = starScale
-                        scaleY = starScale
+                        val s = starScaleState.value
+                        scaleX = s
+                        scaleY = s
                     }
             )
         }
@@ -283,9 +287,9 @@ fun SyncGlowTrack(
     // 步骤一：未同步时立即快速返回，彻底终止无限动画，保障 LTPO 1Hz 降频节能
     if (!isSyncing) return
 
-    // 步骤二：驱动 0f..1f 的归一化无间断循环进度
+    // 步骤二：驱动 0f..1f 的归一化无间断循环进度（保留 State 引用，延迟至 graphicsLayer 读取实现 0 重组）
     val infiniteTransition = rememberInfiniteTransition(label = "sync_glow_infinite")
-    val cycleProgress by infiniteTransition.animateFloat(
+    val cycleProgressState = infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -327,7 +331,7 @@ fun SyncGlowTrack(
                     .fillMaxHeight()
                     .graphicsLayer {
                         // 从左侧视口外 (-beamWidthPx) 平滑滑行至右侧视口外 (+totalWidthPx)
-                        translationX = -beamWidthPx + (totalWidthPx + beamWidthPx) * cycleProgress
+                        translationX = -beamWidthPx + (totalWidthPx + beamWidthPx) * cycleProgressState.value
                     }
                     .background(glowBrush)
             )

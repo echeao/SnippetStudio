@@ -1,6 +1,17 @@
 package com.example.ui.screens
 
-import androidx.activity.compose.BackHandler
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
+import com.example.ui.theme.LocalAppBackdropState
+import com.example.ui.theme.LocalGlassBlurEnabled
+import com.example.ui.theme.hyperOsBackdropSource
+import com.example.ui.theme.rememberHyperOsBackdropState
+import com.example.ui.util.LocalTransitionAnchorRecorder
+import kotlinx.coroutines.launch
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -83,8 +94,11 @@ import com.example.ui.components.CodeViewerModal
 import com.example.ui.components.ConflictResolutionDialog
 import com.example.ui.components.DeleteFolderConfirmDialog
 import com.example.ui.components.FolderEditDialog
+import com.example.ui.components.FolderNavigationDrawer
 import com.example.ui.components.MoveToFolderDialog
+import com.example.data.model.CodeLanguage
 import com.example.ui.components.QuickCreateSheet
+import com.example.ui.components.RadialCreateFab
 import com.example.ui.components.RenameSnippetDialog
 import com.example.ui.components.SnapshotHistoryDialog
 import com.example.ui.components.TemplateManageDialog
@@ -132,14 +146,51 @@ fun MainAppScreen(
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
+    val isGlassBlurEnabled by viewModel.isGlassBlurEnabledStateFlow.collectAsState()
+    val appBackdropState = rememberHyperOsBackdropState()
     val haptics = rememberAppHaptics()
     // 右下角 FAB 长按呼出的快速创作悬浮浮岛（剪贴板归档 / 模板新建 / 新建文件夹）
     var isQuickMenuOpen by remember { mutableStateOf(false) }
+    // 左侧悬浮目录侧边栏状态与 GPU 景深进度（仅在 graphicsLayer 读取，0 重组）
+    var isFolderDrawerOpen by remember { mutableStateOf(false) }
+    val drawerTransitionProgress = remember { mutableFloatStateOf(0f) }
+    // 列表上滑自动收起 FAB 与搜索框的联动标志
+    var isFabHiddenByScroll by remember { mutableStateOf(false) }
+    var isTopRightMenuOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(uiState.activeTab) {
+        if (uiState.activeTab != 1) {
+            isFabHiddenByScroll = false
+        }
+    }
+    val coroutineScope = rememberCoroutineScope()
+    // 根视窗尺寸与卡片/按钮视觉锚点（归一化 0f..1f），用于全屏编辑页从点击位置自然展开与归位
+    var rootWindowSize by remember { mutableStateOf(IntSize.Zero) }
+    var editorAnchorOrigin by remember { mutableStateOf<Offset?>(null) }
 
-    // 处于二级子页（Git 同步中心 / 设置页）时，系统返回手势平滑退回主笔记流
-    BackHandler(enabled = uiState.activeTab != 1 && !uiState.isEditorOpen && !uiState.isViewerOpen) {
-        haptics.tick()
-        viewModel.setActiveTab(1)
+    // 二级子页（Git 同步中心 / 设置页）预测性返回跟手状态（仅在 graphicsLayer 读取，0 重组）
+    val tabBackProgress = remember { androidx.compose.animation.core.Animatable(0f) }
+    val tabBackSwipeEdge = remember { mutableFloatStateOf(1f) }
+    val tabBackShape = remember { RoundedCornerShape(24.dp) }
+
+    // 处于二级子页（Git 同步中心 / 设置页）时，接入原生预测性返回手势，跟手微缩侧移并平滑退回主笔记流
+    PredictiveBackHandler(enabled = uiState.activeTab != 1 && !uiState.isEditorOpen && !uiState.isViewerOpen && !isFolderDrawerOpen) { progressFlow ->
+        try {
+            progressFlow.collect { backEvent ->
+                tabBackSwipeEdge.floatValue =
+                    if (backEvent.swipeEdge == BackEventCompat.EDGE_LEFT) 1f else -1f
+                tabBackProgress.snapTo(backEvent.progress.coerceIn(0f, 1f))
+            }
+            haptics.tick()
+            tabBackProgress.snapTo(0f)
+            viewModel.setActiveTab(1)
+        } catch (_: kotlinx.coroutines.CancellationException) {
+            coroutineScope.launch {
+                tabBackProgress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(dampingRatio = 1.0f, stiffness = 520f)
+                )
+            }
+        }
     }
 
     // 🌟 Xiaomi 17 OLED 极致纯黑深度省电与环境流光氛围动态联动
@@ -150,9 +201,28 @@ fun MainAppScreen(
 
     // 真正沉浸式全屏画卷 (True Full-Bleed Edge-to-Edge)
     // 状态栏与手势条全通透，背景与流光氛围直接穿透屏幕边界
+    val anchorRecorder = remember {
+        { centerPx: Offset ->
+            val w = rootWindowSize.width.toFloat()
+            val h = rootWindowSize.height.toFloat()
+            if (w > 1f && h > 1f) {
+                editorAnchorOrigin = Offset(
+                    x = (centerPx.x / w).coerceIn(0.15f, 0.85f),
+                    y = (centerPx.y / h).coerceIn(0.18f, 0.88f)
+                )
+            }
+        }
+    }
+
+    CompositionLocalProvider(
+        LocalTransitionAnchorRecorder provides anchorRecorder,
+        LocalAppBackdropState provides appBackdropState,
+        LocalGlassBlurEnabled provides isGlassBlurEnabled
+    ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .onSizeChanged { rootWindowSize = it }
             .background(backgroundBrush)
     ) {
         // 旗舰级环境柔光微光场 (Ambient Atmospheric Glow Orbs) - 深度利用 Xiaomi 17 P3 广色域面板
@@ -284,18 +354,28 @@ fun MainAppScreen(
         // 控制底部手势羽化条与悬浮「+」按钮显隐：浮层一旦开始退场即提前同步恢复，避免退场结束后滞后弹出
         val isImmersiveOverlayActive = (uiState.isEditorOpen && !isEditorDismissing) || isViewerModalActive
 
-        // Main Tab Content - 具 HyperOS 自然物理弹性阻尼的方向性感应横向过场动画
+        // Main Tab Content - 具 HyperOS 自然物理弹性阻尼的方向性感应横向过场动画 + 全局实时毛玻璃 GPU 采样源
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .hyperOsBackdropSource(appBackdropState)
                 .graphicsLayer {
                     val overlayProgress = maxOf(
                         editorTransitionProgress.floatValue,
                         viewerDepthProgressState.value
                     ).coerceIn(0f, 1f)
-                    val s = 1f - 0.035f * overlayProgress
+                    val backP = tabBackProgress.value
+                    val drawerP = drawerTransitionProgress.floatValue.coerceIn(0f, 1f)
+                    val s = (1f - 0.035f * overlayProgress) * (1f - 0.045f * backP) * (1f - 0.025f * drawerP)
                     scaleX = s
                     scaleY = s
+                    translationX = backP * tabBackSwipeEdge.floatValue * size.width * 0.06f + drawerP * 14.dp.toPx()
+                    if (backP > 0.001f) {
+                        shape = tabBackShape
+                        clip = true
+                    } else {
+                        clip = false
+                    }
                     alpha = 1f - 0.16f * overlayProgress
                 }
         ) {
@@ -474,6 +554,15 @@ fun MainAppScreen(
                             haptics.tick()
                             viewModel.setActiveTab(3)
                         },
+                        onOpenFolderDrawer = {
+                            isFolderDrawerOpen = true
+                        },
+                        onChromeCollapsedChange = { collapsed ->
+                            isFabHiddenByScroll = collapsed
+                        },
+                        onTopRightMenuOpenChange = { open ->
+                            isTopRightMenuOpen = open
+                        },
                         onOpenQuickCreateMenu = {
                             haptics.quickRise()
                             isQuickMenuOpen = true
@@ -614,6 +703,10 @@ fun MainAppScreen(
                             haptics.tick()
                             viewModel.setHtmlDefaultOpenPreview(openPreview)
                         },
+                        isGlassBlurEnabled = isGlassBlurEnabled,
+                        onSetGlassBlurEnabled = { enabled ->
+                            viewModel.setGlassBlurEnabled(enabled)
+                        },
                         onSetFolderLayoutMode = { mode ->
                             haptics.confirm()
                             viewModel.setFolderLayoutMode(mode)
@@ -718,47 +811,34 @@ fun MainAppScreen(
         // - 长按：弹出「快速创作悬浮浮岛」，直达快捷模板、剪贴板归档与新建文件夹；
         // - 避让 Xiaomi 17 物理大 R 角与全面屏手势横条（右边距 20dp，底边距 navBarBottom + 22dp）。
         // =======================================================================
-        AnimatedVisibility(
-            visible = uiState.activeTab == 1 && !isImmersiveOverlayActive,
-            enter = scaleIn(initialScale = 0.85f, animationSpec = spring(dampingRatio = 0.82f, stiffness = 460f)) + fadeIn(),
-            exit = scaleOut(targetScale = 0.85f, animationSpec = spring(dampingRatio = 1.0f, stiffness = 500f)) + fadeOut(),
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = navBarBottom + 22.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(54.dp)
-                    .shadow(
-                        elevation = if (isDarkTheme) 4.dp else 8.dp,
-                        shape = CircleShape,
-                        spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.32f),
-                        ambientColor = Color.Black.copy(alpha = 0.14f)
-                    )
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
-                    .bouncyClickable(
-                        scaleDown = 0.90f,
-                        hapticStyle = HapticStyle.CONFIRM,
-                        onLongClick = {
-                            haptics.quickRise()
-                            isQuickMenuOpen = true
-                        },
-                        onClick = {
-                            viewModel.openNewEditor()
-                        }
-                    )
-                    .testTag("fab_create_snippet"),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = AppIcons.Nav.Create,
-                    contentDescription = "新建代码或笔记（长按打开模板与剪贴板菜单）",
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
+        // 动态推算用户最近新建/编辑的常用代码语言（非 Markdown），默认回退 HTML
+        val recentCodeLanguage = remember(uiState.snippets) {
+            uiState.snippets
+                .firstOrNull { !it.category.equals("Markdown", ignoreCase = true) }
+                ?.let { CodeLanguage.fromDisplayName(it.category) }
+                ?.takeIf { it != CodeLanguage.MARKDOWN }
+                ?: CodeLanguage.HTML
         }
+
+        // HyperOS 4 扇形弧光创作按钮（单击展开 90° 四槽位扇形 + 按住一指划选直达）
+        RadialCreateFab(
+            visible = uiState.activeTab == 1 && !isImmersiveOverlayActive && !isFabHiddenByScroll && !isFolderDrawerOpen && !isTopRightMenuOpen,
+            isDark = isDarkTheme,
+            recentCodeLanguage = recentCodeLanguage,
+            navBarBottom = navBarBottom,
+            onCreateMarkdown = {
+                viewModel.openNewEditor(CodeLanguage.MARKDOWN)
+            },
+            onCreateCode = { lang ->
+                viewModel.openNewEditor(lang)
+            },
+            onClipboardQuickCreate = {
+                viewModel.openQuickCreateFromClipboard(context)
+            },
+            onCreateFolder = {
+                viewModel.openCreateFolderDialog()
+            }
+        )
 
         // 长按右下角「+」呼出的快速创作悬浮微晶浮岛
         if (isQuickMenuOpen) {
@@ -792,6 +872,56 @@ fun MainAppScreen(
         }
 
 
+        // 左侧悬浮目录侧边栏（点击主屏「全部笔记」标题唤起）
+        if (isFolderDrawerOpen) {
+            FolderNavigationDrawer(
+                uiState = uiState,
+                isDark = isDarkTheme,
+                externalDrawerProgress = drawerTransitionProgress,
+                onDismiss = { isFolderDrawerOpen = false },
+                onSelectAll = {
+                    isFolderDrawerOpen = false
+                    viewModel.setFolderLayoutMode(com.example.data.model.FolderLayoutMode.MODERN)
+                    viewModel.selectFolder(null)
+                    viewModel.setFilterTag("all")
+                },
+                onSelectFavorites = {
+                    isFolderDrawerOpen = false
+                    viewModel.setFolderLayoutMode(com.example.data.model.FolderLayoutMode.MODERN)
+                    viewModel.selectFolder(null)
+                    viewModel.setFilterTag("favorite")
+                },
+                onSelectUnfiled = {
+                    isFolderDrawerOpen = false
+                    viewModel.setFolderLayoutMode(com.example.data.model.FolderLayoutMode.MODERN)
+                    viewModel.setFilterTag("all")
+                    viewModel.selectFolder("")
+                },
+                onSelectFolder = { folder ->
+                    isFolderDrawerOpen = false
+                    viewModel.setFolderLayoutMode(com.example.data.model.FolderLayoutMode.MODERN)
+                    viewModel.setFilterTag("all")
+                    viewModel.selectFolder(folder)
+                },
+                onSwitchToTree = {
+                    isFolderDrawerOpen = false
+                    viewModel.setFolderLayoutMode(com.example.data.model.FolderLayoutMode.CLASSIC_TREE)
+                },
+                onCreateFolder = {
+                    isFolderDrawerOpen = false
+                    viewModel.openCreateFolderDialog()
+                },
+                onRenameFolder = { folder ->
+                    isFolderDrawerOpen = false
+                    viewModel.openRenameFolderDialog(folder)
+                },
+                onDeleteFolder = { folder ->
+                    isFolderDrawerOpen = false
+                    viewModel.openDeleteFolderDialog(folder)
+                }
+            )
+        }
+
         // =======================================================================
         // 全局浮动胶囊通知通知器 (Global App Toast)
         // 位于顶部正中央安全视口内弹出，具备 Spring 阻尼回弹与自动计时消隐
@@ -823,6 +953,7 @@ fun MainAppScreen(
                 onCycleWhitespaceMode = { viewModel.cycleWhitespaceMode() },
                 htmlDefaultOpenPreview = uiState.htmlDefaultOpenPreview,
                 externalTransitionProgress = editorTransitionProgress,
+                anchorOrigin = editorAnchorOrigin,
                 onDismissStart = { isEditorDismissing = true },
                 onDismiss = { viewModel.closeEditor() },
                 onOpenSnapshotHistory = { snippet ->
@@ -1052,6 +1183,7 @@ fun MainAppScreen(
                 }
             )
         }
+    }
     }
 }
 

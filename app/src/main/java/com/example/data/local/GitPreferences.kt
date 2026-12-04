@@ -89,6 +89,10 @@ class GitPreferences(context: Context) {
     private val _htmlDefaultOpenPreviewFlow = MutableStateFlow(loadHtmlDefaultOpenPreview())
     val htmlDefaultOpenPreviewFlow: StateFlow<Boolean> = _htmlDefaultOpenPreviewFlow.asStateFlow()
 
+    /** 全局实时透底毛玻璃特效开关（默认开启，Android 12+ 走硬件 RenderEffect） */
+    private val _isGlassBlurEnabledFlow = MutableStateFlow(loadIsGlassBlurEnabled())
+    val isGlassBlurEnabledFlow: StateFlow<Boolean> = _isGlassBlurEnabledFlow.asStateFlow()
+
     // Material You 动态壁纸取色开关（Android 12+ 专属）
     private val _isDynamicColorFlow = MutableStateFlow(loadIsDynamicColor())
     val isDynamicColorFlow: StateFlow<Boolean> = _isDynamicColorFlow.asStateFlow()
@@ -418,6 +422,15 @@ class GitPreferences(context: Context) {
     fun saveHtmlDefaultOpenPreview(openPreview: Boolean) {
         prefs.edit().putBoolean("html_default_open_preview", openPreview).apply()
         _htmlDefaultOpenPreviewFlow.value = openPreview
+    }
+
+    fun loadIsGlassBlurEnabled(): Boolean {
+        return prefs.getBoolean("is_glass_blur_enabled", true)
+    }
+
+    fun saveIsGlassBlurEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("is_glass_blur_enabled", enabled).apply()
+        _isGlassBlurEnabledFlow.value = enabled
     }
 
     /**

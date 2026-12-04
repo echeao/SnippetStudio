@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableFloatState
+import androidx.compose.ui.geometry.Offset
 import com.example.data.model.CodeFontType
 import com.example.data.model.CodeThemeType
 import com.example.data.model.CodeWhitespaceMode
@@ -49,6 +50,7 @@ fun CodeEditorSheet(
     onCycleWhitespaceMode: (() -> Unit)? = null,
     htmlDefaultOpenPreview: Boolean = true,
     externalTransitionProgress: MutableFloatState? = null,
+    anchorOrigin: Offset? = null,
     onDismissStart: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onOpenSnapshotHistory: ((SnippetEntity) -> Unit)? = null,
@@ -71,6 +73,7 @@ fun CodeEditorSheet(
         onCycleWhitespaceMode = onCycleWhitespaceMode,
         htmlDefaultOpenPreview = htmlDefaultOpenPreview,
         externalTransitionProgress = externalTransitionProgress,
+        anchorOrigin = anchorOrigin,
         onDismissStart = onDismissStart,
         onDismiss = onDismiss,
         onOpenSnapshotHistory = onOpenSnapshotHistory,

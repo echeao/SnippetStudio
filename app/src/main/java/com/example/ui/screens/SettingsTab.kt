@@ -97,7 +97,14 @@ import com.example.ui.components.SettingChipBadge
 import com.example.ui.components.SettingDivider
 import com.example.ui.components.SettingGroupCard
 import com.example.ui.components.SettingRowItem
+import androidx.compose.runtime.derivedStateOf
 import com.example.ui.components.SettingSectionHeader
+import com.example.ui.components.settings.SettingsFloatingIslandSheet
+import com.example.ui.components.settings.SettingsMiniCodePreviewCard
+import com.example.ui.components.settings.SettingsQuickStatusBento
+import com.example.ui.components.settings.SettingsStickyTopBar
+import com.example.ui.theme.hyperOsBackdropSource
+import com.example.ui.theme.rememberHyperOsBackdropState
 import com.example.ui.components.SettingSwitchRow
 import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.BrandCyan
@@ -202,6 +209,8 @@ fun SettingsTab(
     onUpdateCodeFont: (CodeFontType) -> Unit = {},
     onUpdateWhitespaceMode: (CodeWhitespaceMode) -> Unit = {},
     onSetHtmlDefaultOpenPreview: (Boolean) -> Unit = {},
+    isGlassBlurEnabled: Boolean = true,
+    onSetGlassBlurEnabled: (Boolean) -> Unit = {},
     onSetFolderLayoutMode: (FolderLayoutMode) -> Unit = {},
     onSetDynamicColor: (Boolean) -> Unit = {},
     onSetAppColorTheme: (AppColorTheme) -> Unit = {},
@@ -289,66 +298,69 @@ fun SettingsTab(
 
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val showStickyTitle by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 48
+        }
+    }
 
-    LazyColumn(
-        state = listState,
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .testTag("screen_settings"),
+            .testTag("screen_settings")
+    ) {
+    val settingsBackdropState = rememberHyperOsBackdropState()
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize().hyperOsBackdropSource(settingsBackdropState),
         contentPadding = PaddingValues(
             start = 18.dp,
             end = 18.dp,
-            top = statusBarTop + 14.dp,
+            top = statusBarTop + 56.dp,
             bottom = navBarBottom + 28.dp
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 顶部二级子页极简返回栏（与 GitSyncTab 严格对齐：44dp 热区 + 22sp Bold 标题）
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (onNavigateBack != null) {
-                    IconButton(
-                        onClick = {
-                            haptics.tick()
-                            onNavigateBack()
-                        },
-                        modifier = Modifier
-                            .size(44.dp)
-                            .bouncyPress(scaleDown = 0.88f)
-                            .testTag("btn_settings_back")
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.Action.Back,
-                            contentDescription = "返回",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(2.dp))
-                }
+        // 首行大标题 + 首屏工作台状态 Bento 胶囊卡（0 滚动直达云同步 / AI 伴写 / 本地资产）
+        item(key = "settings_hero_header") {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = "设置",
-                    fontSize = 22.sp,
+                    fontSize = 28.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
-                    letterSpacing = (-0.5).sp
+                    letterSpacing = (-0.6).sp,
+                    modifier = Modifier.padding(start = 2.dp, bottom = 12.dp)
+                )
+
+                SettingsQuickStatusBento(
+                    uiState = uiState,
+                    isDarkTheme = isDarkTheme,
+                    onOpenSync = onNavigateToSync,
+                    onOpenAiConfig = {
+                        haptics.tick()
+                        activeSheet = SettingsActiveSheet.AI_CONFIG
+                    },
+                    onOpenExport = {
+                        if (uiState.snippets.isEmpty()) {
+                            onToast("当前本地暂无可导出的代码片段")
+                        } else {
+                            activeSheet = SettingsActiveSheet.EXPORT
+                        }
+                    }
                 )
             }
         }
 
         // ==========================================
+        // 分组一：外观与排版 (Appearance & Typography)
+        // 整合外观模式、主题与个性化、代码字体与空格显示模式
         // ==========================================
-        // 分组一：外观与个性化 (Appearance & Themes)
-        // ==========================================
-        item {
-            SettingSectionHeader(title = "外观")
+        item(key = "settings_group_appearance") {
+            SettingSectionHeader(title = "外观与排版")
 
-            SettingGroupCard {
+            SettingGroupCard(isDarkTheme = isDarkTheme) {
+                val primary = MaterialTheme.colorScheme.primary
                 // 1. 应用外观模式分段选择器
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Text(
@@ -385,7 +397,7 @@ fun SettingsTab(
 
                 SettingDivider()
 
-                // 2. 🌟 主题与个性化中枢单行入口 (全维度聚合，微晶胶囊指示，呼出专属浮岛抽屉)
+                // 2. 主题与个性化中枢单行入口
                 val matchingBundle = ThemeBundle.PRESETS.firstOrNull { bundle ->
                     !uiState.isDynamicColor &&
                         uiState.appColorTheme == bundle.colorTheme &&
@@ -403,15 +415,14 @@ fun SettingsTab(
                     title = "主题与个性化",
                     subtitle = themeSummarySubtitle,
                     icon = AppIcons.Settings.Palette.outlined,
-                    iconTint = if (uiState.isDynamicColor) MaterialTheme.colorScheme.primary else uiState.appColorTheme.previewPrimary,
+                    iconTint = if (uiState.isDynamicColor) primary else uiState.appColorTheme.previewPrimary,
                     showChevron = true,
                     trailingContent = {
-                        // 组合微晶双色指示与代码微色标
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            SwatchCircle(if (uiState.isDynamicColor) MaterialTheme.colorScheme.primary else uiState.appColorTheme.previewPrimary)
+                            SwatchCircle(if (uiState.isDynamicColor) primary else uiState.appColorTheme.previewPrimary)
                             SwatchCircle(uiState.atmosphereTheme.previewSecondary)
                             SwatchCircle(currentColors.keyword)
                         }
@@ -422,18 +433,10 @@ fun SettingsTab(
                     },
                     modifier = Modifier.testTag("btn_open_theme_hub")
                 )
-            }
-        }
 
-        // ==========================================
-        // 分组二：代码编辑器偏好 (Editor Preferences)
-        // ==========================================
-        item {
-            SettingSectionHeader(title = "代码编辑器")
+                SettingDivider()
 
-            SettingGroupCard(isDarkTheme = isDarkTheme) {
-                // 1. 代码显示字体（单行入口，支持系统等宽、现代无衬线、典雅衬线与粗体等宽切换）
-                val primary = MaterialTheme.colorScheme.primary
+                // 3. 代码显示字体
                 SettingRowItem(
                     title = "代码显示字体",
                     subtitle = "当前：${uiState.codeFont.displayName}",
@@ -452,7 +455,7 @@ fun SettingsTab(
 
                 SettingDivider()
 
-                // 2. 代码空格显示模式 (对标 VS Code)
+                // 4. 代码空格显示模式 (对标 VS Code)
                 SettingRowItem(
                     title = "代码空格显示模式",
                     subtitle = "当前：${uiState.whitespaceMode.displayName}",
@@ -472,7 +475,35 @@ fun SettingsTab(
 
                 SettingDivider()
 
-                // 3. HTML 卡片默认打开方式（控制点击展开 HTML 卡片时直接进入网页预览或代码查看）
+                // 5. 全局实时透底毛玻璃总开关（Android 12+ 硬件 RenderEffect，零重启生效）
+                SettingSwitchRow(
+                    title = "毛玻璃通透特效",
+                    subtitle = if (isGlassBlurEnabled) "浮层与顶栏启用实时局部模糊" else "已切换为纯净微晶底板",
+                    icon = AppIcons.Settings.Palette.outlined,
+                    iconTint = primary,
+                    checked = isGlassBlurEnabled,
+                    enabled = true,
+                    onCheckedChange = { checked ->
+                        haptics.switchToggle(checked = checked)
+                        onSetGlassBlurEnabled(checked)
+                    },
+                    modifier = Modifier.testTag("switch_glass_blur")
+                )
+            }
+        }
+
+        // ==========================================
+        // 分组二：交互与习惯 (Interactions & Habits)
+        // 整合 HTML 默认打开方式、仓库默认排布与仿生触觉反馈
+        // ==========================================
+        item(key = "settings_group_interactions") {
+            SettingSectionHeader(title = "交互与习惯")
+
+            SettingGroupCard(
+                isDarkTheme = isDarkTheme,
+                modifier = Modifier.testTag("card_haptic_settings")
+            ) {
+                // 1. HTML 卡片默认打开方式
                 Column(
                     modifier = Modifier
                         .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -517,20 +548,10 @@ fun SettingsTab(
                         }
                     )
                 }
-            }
-        }
 
-        // ==========================================
-        // 分组三：视图与仿生触觉 (View & Interactions)
-        // ==========================================
-        item {
-            SettingSectionHeader(title = "视图与仿生触觉")
+                SettingDivider()
 
-            SettingGroupCard(
-                isDarkTheme = isDarkTheme,
-                modifier = Modifier.testTag("card_haptic_settings")
-            ) {
-                // 1. 文件仓库排布风格
+                // 2. 文件仓库排布风格
                 SettingRowItem(
                     title = "文件仓库排布风格",
                     subtitle = when (uiState.folderLayoutMode) {
@@ -551,11 +572,12 @@ fun SettingsTab(
                 )
 
                 SettingDivider()
-                // 系统仿生触觉反馈总开关
+
+                // 3. 系统仿生触觉反馈总开关
                 SettingSwitchRow(
                     title = "系统触觉反馈",
                     subtitle = if (uiState.isHapticFeedbackEnabled) {
-                        "触觉反馈已启用"
+                        "CyberEngine 线性马达已启用"
                     } else {
                         "触觉反馈已关闭"
                     },
@@ -565,7 +587,6 @@ fun SettingsTab(
                     enabled = true,
                     onCheckedChange = {
                         if (!uiState.isHapticFeedbackEnabled) {
-                            // 若当前为关闭即将开启，触发一次实体机械吸合触感
                             haptics.switchToggle(checked = true)
                         }
                         onToggleHapticFeedback()
@@ -573,7 +594,7 @@ fun SettingsTab(
                     modifier = Modifier.testTag("switch_haptic_feedback")
                 )
 
-                // 按需折叠触觉原语试音舱（默认收起以降低日常设置页视觉噪音，点击轻展开体验）
+                // 按需折叠触觉原语试音舱
                 AnimatedVisibility(
                     visible = uiState.isHapticFeedbackEnabled,
                     enter = expandVertically() + fadeIn(),
@@ -606,7 +627,7 @@ fun SettingsTab(
                                 horizontalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 Text(
-                                    text = if (isHapticLabExpanded) "收起" else "体验原语",
+                                    text = if (isHapticLabExpanded) "收起" else "试震体验",
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.primary
@@ -625,55 +646,44 @@ fun SettingsTab(
                             enter = expandVertically() + fadeIn(),
                             exit = shrinkVertically() + fadeOut()
                         ) {
-                            Column(
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 65.dp, end = 16.dp, bottom = 12.dp)
+                                    .padding(start = 65.dp, end = 16.dp, bottom = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text(
-                                    text = "轻按体验高精度 X 轴线性马达物理原语",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                                val hapticDemos = listOf(
+                                    Triple("刻度", HapticStyle.TICK) { haptics.tick() },
+                                    Triple("吸合", HapticStyle.CONFIRM) { haptics.confirm() },
+                                    Triple("升起", HapticStyle.QUICK_RISE) { haptics.quickRise() },
+                                    Triple("阻尼", HapticStyle.SPIN) { haptics.spin() }
                                 )
-                                Spacer(modifier = Modifier.height(8.dp))
+                                val demoBg = if (isDarkTheme) HyperNoteSubtleBgDark else HyperNoteSubtleBgLight
 
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    val hapticDemos = listOf(
-                                        Triple("刻度", HapticStyle.TICK) { haptics.tick() },
-                                        Triple("吸合", HapticStyle.CONFIRM) { haptics.confirm() },
-                                        Triple("升起", HapticStyle.QUICK_RISE) { haptics.quickRise() },
-                                        Triple("阻尼", HapticStyle.SPIN) { haptics.spin() }
-                                    )
-                                    val demoBg = if (isDarkTheme) HyperNoteSubtleBgDark else HyperNoteSubtleBgLight
-
-                                    hapticDemos.forEach { (label, _, action) ->
-                                        Surface(
-                                            shape = RoundedCornerShape(10.dp),
-                                            color = demoBg,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .heightIn(min = 36.dp)
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .bouncyClickable(
-                                                    scaleDown = 0.92f,
-                                                    hapticStyle = HapticStyle.NONE,
-                                                    onClick = action
-                                                )
+                                hapticDemos.forEach { (label, _, action) ->
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = demoBg,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 36.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .bouncyClickable(
+                                                scaleDown = 0.92f,
+                                                hapticStyle = HapticStyle.NONE,
+                                                onClick = action
+                                            )
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.padding(vertical = 8.dp),
+                                            contentAlignment = Alignment.Center
                                         ) {
-                                            Box(
-                                                modifier = Modifier.padding(vertical = 8.dp),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text(
-                                                    text = label,
-                                                    fontSize = 11.5.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = MaterialTheme.colorScheme.onSurface
-                                                )
-                                            }
+                                            Text(
+                                                text = label,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
                                         }
                                     }
                                 }
@@ -685,15 +695,14 @@ fun SettingsTab(
         }
 
         // ==========================================
-        // 分组三：数据资产与同步中枢 (Data Assets & Hub)
-        // 涵盖 Git 远端同步接入、离线全量 Markdown 导出与官方预设示例导入
+        // 分组三：数据与安全 (Data, Backup & Safety)
+        // 收敛同步入口、Markdown 导出、示例载入与克制隔离的清空操作
         // ==========================================
-        item {
-            SettingSectionHeader(title = "数据资产与同步")
+        item(key = "settings_group_data") {
+            SettingSectionHeader(title = "数据与安全")
 
             SettingGroupCard(isDarkTheme = isDarkTheme) {
                 val primary = MaterialTheme.colorScheme.primary
-                // 1. 代码仓库与同步导航项
                 SettingRowItem(
                     title = "代码仓库与同步",
                     subtitle = "GitHub 云端与本地磁盘同步",
@@ -706,7 +715,6 @@ fun SettingsTab(
 
                 SettingDivider()
 
-                // 2. 导出全部代码片段为 Markdown 文档（通过 SAF 避免 Binder 事务溢出）
                 SettingRowItem(
                     title = "导出全部片段",
                     subtitle = "打包为标准 .md 文档",
@@ -731,7 +739,6 @@ fun SettingsTab(
 
                 SettingDivider()
 
-                // 3. 载入官方精选示例代码（多语言工程化样例起步）
                 SettingRowItem(
                     title = "载入官方示例",
                     subtitle = "预置多语言常用代码样例",
@@ -741,94 +748,9 @@ fun SettingsTab(
                     onClick = onLoadSampleSnippets,
                     modifier = Modifier.testTag("btn_load_sample_snippets")
                 )
-            }
-        }
 
-        // ==========================================
-        // 分组四：AI 智能伴写中枢 (AI Copilot Hub)
-        // 涵盖模型服务商切换、API Key 安全持久化与一键连通性测试
-        // ==========================================
-        item {
-            SettingSectionHeader(title = "AI 智能伴写 (Copilot)")
+                SettingDivider()
 
-            SettingGroupCard(isDarkTheme = isDarkTheme) {
-                val providerShortName = uiState.aiConfig.provider.displayName.substringBefore(" (")
-                val isEnabled = uiState.aiConfig.isEnabled
-                val isReady = uiState.aiConfig.isReady
-
-                // 状态指示灯颜色动态判定：翡翠绿（就绪）、琥珀金（待填 Key）、次级轮廓灰（暂停）
-                val statusColor = when {
-                    !isEnabled -> MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                    isReady -> BrandEmerald
-                    else -> BrandAmber
-                }
-
-                // 🌟 方案 3：状态微晶胶囊单行（状态指示与抽屉入口二合一，绝对 58dp 单行）
-                SettingRowItem(
-                    title = "AI 智能伴写",
-                    subtitle = when {
-                        !isEnabled -> "服务已暂停 · 轻触配置"
-                        isReady -> "代码补全与排错"
-                        else -> "未配置密钥 · 轻触设置"
-                    },
-                    icon = AppIcons.Editor.AiSparkle,
-                    iconTint = if (isEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                    showChevron = true,
-                    trailingContent = {
-                        // 微晶状态药丸胶囊
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = statusColor.copy(alpha = if (isDarkTheme) 0.14f else 0.10f),
-                            border = androidx.compose.foundation.BorderStroke(
-                                0.8.dp,
-                                statusColor.copy(alpha = if (isDarkTheme) 0.35f else 0.25f)
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                // 状态微光指示灯小圆点 (6dp)
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .background(statusColor, CircleShape)
-                                )
-                                // 状态标签或模型名称
-                                Text(
-                                    text = when {
-                                        !isEnabled -> "已暂停"
-                                        isReady -> uiState.aiConfig.modelName.ifBlank { "已就绪" }
-                                        else -> "待配置"
-                                    },
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontFamily = if (isEnabled && isReady) FontFamily.Monospace else FontFamily.Default,
-                                    color = statusColor,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    },
-                    onClick = {
-                        haptics.tick()
-                        activeSheet = SettingsActiveSheet.AI_CONFIG
-                    },
-                    modifier = Modifier.testTag("btn_open_ai_config_sheet")
-                )
-            }
-        }
-
-        // ==========================================
-        // 分组四：危险操作专属舱 (Danger Zone Glass)
-        // 采用破坏性红色警示色与两阶段二次确认弹窗进行防御，规避误触
-        // ==========================================
-        item {
-            SettingSectionHeader(title = "危险专区 (安全隔离)")
-
-            com.example.ui.components.DangerGroupCard(isDarkTheme = isDarkTheme) {
-                // 清空所有本地数据（触发高危操作确认对话框）
                 SettingRowItem(
                     title = "清空所有本地代码片段",
                     subtitle = "删除本地数据库中的所有代码，不可撤销",
@@ -889,7 +811,7 @@ fun SettingsTab(
                         hapticStyle = HapticStyle.CONFIRM,
                         onClick = {
                             val diagnosticInfo =
-                                "SnippetStudio v${com.example.BuildConfig.APP_VERSION_NAME} | HyperOS 3 & Xiaomi 17 | Theme: ${uiState.currentTheme.name} | Font: ${uiState.codeFont.name} | Snippets: ${uiState.snippets.size}"
+                                "SnippetStudio v${com.example.BuildConfig.APP_VERSION_NAME} | HyperOS 4 & Xiaomi 17 | Theme: ${uiState.currentTheme.name} | Font: ${uiState.codeFont.name} | Snippets: ${uiState.snippets.size}"
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             clipboard.setPrimaryClip(ClipData.newPlainText("snippet_diag", diagnosticInfo))
                             onToast("已复制系统诊断信息至剪贴板")
@@ -906,6 +828,25 @@ fun SettingsTab(
                 }
             }
         }
+    }
+
+    // 顶部固定吸顶返回栏（滚离大标题后渐显紧凑标题与底分割线，轻触空白区平滑回顶）
+    SettingsStickyTopBar(
+        showCompactTitle = showStickyTitle,
+        statusBarTop = statusBarTop,
+        isDarkTheme = isDarkTheme,
+        onNavigateBack = onNavigateBack,
+        onScrollToTop = {
+            if (showStickyTitle) {
+                haptics.tick()
+                coroutineScope.launch {
+                    listState.animateScrollToItem(0)
+                }
+            }
+        },
+        backdropState = settingsBackdropState,
+        modifier = Modifier.align(Alignment.TopCenter)
+    )
     }
 
     // =======================================================================
@@ -1165,7 +1106,16 @@ fun SettingsTab(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(12.dp))
+
+                SettingsMiniCodePreviewCard(
+                    codeThemeType = uiState.currentTheme,
+                    codeFont = uiState.codeFont,
+                    whitespaceMode = uiState.whitespaceMode,
+                    isDarkTheme = isDarkTheme
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
 
                 Column(
                     modifier = Modifier
@@ -1285,7 +1235,16 @@ fun SettingsTab(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(12.dp))
+
+                SettingsMiniCodePreviewCard(
+                    codeThemeType = uiState.currentTheme,
+                    codeFont = uiState.codeFont,
+                    whitespaceMode = uiState.whitespaceMode,
+                    isDarkTheme = isDarkTheme
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
 
                 Column(
                     modifier = Modifier
@@ -2850,84 +2809,6 @@ private fun SwatchCircle(
             .background(color)
             .border(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f), CircleShape)
     )
-}
-
-/**
- * 设置页统一微晶底抽屉弹窗容器 (SettingsFloatingIslandSheet)
- *
- * 【移动端全等深屏幕与手势工效学调优】
- * 1. 顶部连续超椭圆大圆角 (topStart = 28dp, topEnd = 28dp)，契合全曲面屏幕的工业质感；
- * 2. 消除多余的全局 Insets 重复堆垫，底部平整对接全面屏手势安全区，彻底根除弹窗半空悬挂的视觉断层；
- * 3. 严格限制视窗最大高度为 78% 屏幕高度 (`screenHeight * 0.78f`)：
- *    - 为前置居中挖孔微孔摄像头预留充足物理视野，100% 根除弹窗顶部内容被微孔遮挡的痛点；
- *    - 留出充足顶部背景透光区，给用户明确的“随时向下轻滑退出”的心理安全感；
- * 4. 内嵌精致的扁平胶囊拖拽指示条与手势阻尼回弹，支持任意时刻无级手势滑动打断。
- *
- * @param onDismissRequest 弹窗关闭或向下滑动脱离视口时的触发回调
- * @param sheetState 托管 BottomSheet 展开收起动效与高度状态
- * @param isDarkTheme 当前应用主题深浅模式，用于计算背景蒙层暗度
- * @param modifier 外部布局修饰符
- * @param content 抽屉内部承载的设置业务内容 Composable 槽位
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SettingsFloatingIslandSheet(
-    onDismissRequest: () -> Unit,
-    sheetState: androidx.compose.material3.SheetState,
-    isDarkTheme: Boolean,
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    val configuration = LocalConfiguration.current
-    val screenHeight = configuration.screenHeightDp.dp
-    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val islandBg = if (isDarkTheme) HyperNoteSurfaceDark else HyperNoteSurfaceLight
-    val islandBorder = if (isDarkTheme) HyperNoteBorderDark else HyperNoteBorderLight
-
-    ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
-        sheetState = sheetState,
-        containerColor = Color.Transparent,
-        tonalElevation = 0.dp,
-        dragHandle = null,
-        scrimColor = if (isDarkTheme) Color.Black.copy(alpha = 0.65f) else Color.Black.copy(alpha = 0.35f)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = navBarBottom + 14.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Surface(
-                shape = CardShapeIsland,
-                color = islandBg,
-                shadowElevation = if (isDarkTheme) 0.dp else 10.dp,
-                border = androidx.compose.foundation.BorderStroke(0.6.dp, islandBorder),
-                modifier = modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 420.dp)
-                    .heightIn(max = screenHeight * 0.78f)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 14.dp)
-                ) {
-                    // 统一 36dp × 4dp 居中顶把手
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .padding(bottom = 12.dp)
-                            .size(width = 36.dp, height = 4.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.22f))
-                    )
-                    content()
-                }
-            }
-        }
-    }
 }
 
 /**

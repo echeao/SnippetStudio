@@ -77,7 +77,11 @@ import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.BrandEmerald
 import com.example.ui.theme.BrandRose
 import com.example.ui.theme.CodeTypography
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import com.example.ui.util.HapticStyle
+import com.example.ui.util.LocalTransitionAnchorRecorder
 import com.example.ui.util.formatFileSize
 import com.example.ui.util.bouncyClickable
 import com.example.ui.util.bouncyPress
@@ -92,51 +96,27 @@ import java.util.Locale
  * 遵循现代移动系统设计哲学（当天仅显 HH:mm，昨天显 昨天 HH:mm，年内显 MM-dd HH:mm，跨年显 yyyy-MM-dd）
  * 彻底消除 ERP 数据库全量时间戳的厚重感，同时零 GC 分配
  */
-private val threadLocalTimeFormat = object : ThreadLocal<SimpleDateFormat>() {
-    override fun initialValue() = SimpleDateFormat("HH:mm", Locale.getDefault())
-}
-
-private val threadLocalYesterdayFormat = object : ThreadLocal<SimpleDateFormat>() {
-    override fun initialValue() = SimpleDateFormat("昨天 HH:mm", Locale.getDefault())
-}
-
-private val threadLocalMonthDayFormat = object : ThreadLocal<SimpleDateFormat>() {
-    override fun initialValue() = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
-}
-
-private val threadLocalFullDateFormat = object : ThreadLocal<SimpleDateFormat>() {
-    override fun initialValue() = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-}
+private val timeFormatter: java.time.format.DateTimeFormatter =
+    java.time.format.DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
+private val yesterdayFormatter: java.time.format.DateTimeFormatter =
+    java.time.format.DateTimeFormatter.ofPattern("'昨天' HH:mm", Locale.getDefault())
+private val monthDayFormatter: java.time.format.DateTimeFormatter =
+    java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm", Locale.getDefault())
+private val fullDateFormatter: java.time.format.DateTimeFormatter =
+    java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.getDefault())
 
 fun formatSnippetDate(timestamp: Long): String {
     if (timestamp <= 0L) return ""
-    val now = System.currentTimeMillis()
-    val diff = now - timestamp
-    val date = Date(timestamp)
-
-    val calNow = java.util.Calendar.getInstance().apply { timeInMillis = now }
-    val calTarget = java.util.Calendar.getInstance().apply { timeInMillis = timestamp }
-
-    val isSameYear = calNow.get(java.util.Calendar.YEAR) == calTarget.get(java.util.Calendar.YEAR)
-    val dayDiff = calNow.get(java.util.Calendar.DAY_OF_YEAR) - calTarget.get(java.util.Calendar.DAY_OF_YEAR)
+    val zone = java.time.ZoneId.systemDefault()
+    val targetDateTime = java.time.Instant.ofEpochMilli(timestamp).atZone(zone)
+    val nowDate = java.time.LocalDate.now(zone)
+    val targetDate = targetDateTime.toLocalDate()
 
     return when {
-        // 今天 (同一年且同一天)
-        isSameYear && dayDiff == 0 -> {
-            threadLocalTimeFormat.get()?.format(date) ?: ""
-        }
-        // 昨天 (同一年且相隔 1 天，或跨年自然日相差 1 天)
-        (isSameYear && dayDiff == 1) || (!isSameYear && diff in 0..(48 * 3600 * 1000L) && dayDiff < 0) -> {
-            threadLocalYesterdayFormat.get()?.format(date) ?: ""
-        }
-        // 年内其他日期 (例如 09-07 21:10)
-        isSameYear -> {
-            threadLocalMonthDayFormat.get()?.format(date) ?: ""
-        }
-        // 跨年历史旧记录
-        else -> {
-            threadLocalFullDateFormat.get()?.format(date) ?: ""
-        }
+        targetDate == nowDate -> timeFormatter.format(targetDateTime)
+        targetDate == nowDate.minusDays(1) -> yesterdayFormatter.format(targetDateTime)
+        targetDate.year == nowDate.year -> monthDayFormatter.format(targetDateTime)
+        else -> fullDateFormatter.format(targetDateTime)
     }
 }
 
@@ -238,6 +218,8 @@ fun SnippetCard(
 
     val langColor = remember(snippet.category) { getLanguageColor(snippet.category) }
     val haptics = rememberAppHaptics()
+    val anchorRecorder = LocalTransitionAnchorRecorder.current
+    var cardCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val cardInteractionSource = remember { MutableInteractionSource() }
     val cardShape = remember { RoundedCornerShape(20.dp) }
     val contentPaddingDp = if (isMasonryStyle) 14.dp else 17.dp
@@ -246,6 +228,11 @@ fun SnippetCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .onGloballyPositioned { coords -> cardCoordinates = coords }
+            .bouncyPress(
+                scaleDown = 0.985f,
+                interactionSource = cardInteractionSource
+            )
             .hyperNoteCardSurface(
                 isDark = isDark,
                 shape = cardShape
@@ -254,6 +241,9 @@ fun SnippetCard(
                 interactionSource = cardInteractionSource,
                 indication = ripple(bounded = true),
                 onClick = {
+                    cardCoordinates?.takeIf { it.isAttached }?.let { coords ->
+                        anchorRecorder?.invoke(coords.boundsInWindow().center)
+                    }
                     haptics.tick()
                     onClick()
                 },

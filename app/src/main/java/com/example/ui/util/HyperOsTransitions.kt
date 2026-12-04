@@ -7,8 +7,10 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntOffset
 
@@ -120,4 +122,24 @@ object HyperOsSpringSpecs {
         dampingRatio = dampingRatio,
         stiffness = stiffness
     )
+
+    /**
+     * 列表项重排临界阻尼弹簧 (List Item Placement Spring)
+     * 筛选、切换目录或排序时卡片无晃动平滑归位，契合 120Hz 高刷列表质感。
+     */
+    val ListItemPlacement = spring<IntOffset>(
+        dampingRatio = 1.0f,
+        stiffness = 460f
+    )
+
+    val ListItemFade = spring<Float>(
+        dampingRatio = 1.0f,
+        stiffness = 520f
+    )
 }
+
+/**
+ * 卡片/按钮视觉锚点上报器 (Window 坐标系像素中心点)：
+ * 点击卡片时零滚动开销上报自身窗口中心，用于驱动全屏详情/编辑页从原卡片位置自然展开与归位。
+ */
+val LocalTransitionAnchorRecorder = compositionLocalOf<((Offset) -> Unit)?> { null }

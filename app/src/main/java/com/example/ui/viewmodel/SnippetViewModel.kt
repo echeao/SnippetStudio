@@ -231,6 +231,13 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
 
     private val database = AppDatabase.getDatabase(application, viewModelScope)
     private val preferences = GitPreferences(application)
+
+    /** 全局实时毛玻璃特效开关状态流 */
+    val isGlassBlurEnabledStateFlow: StateFlow<Boolean> = preferences.isGlassBlurEnabledFlow
+
+    fun setGlassBlurEnabled(enabled: Boolean) {
+        preferences.saveIsGlassBlurEnabled(enabled)
+    }
     private val localDiskService = LocalDiskStorageService(application)
     private val repository = SnippetRepository(
         snippetDao = database.snippetDao(),

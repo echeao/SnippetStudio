@@ -1,22 +1,38 @@
 package com.example.ui.util
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.SuspendingPointerInputModifierNode
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.DelegatingNode
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.SemanticsModifierNode
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.unit.Constraints
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /**
  * 遵循 Apple WWDC Fluid Interfaces 物理动效标准的弹簧规格预设
@@ -110,113 +126,366 @@ enum class HapticStyle {
 }
 
 /**
- * 物理弹簧微动效修饰符 (Physics-based Bouncy Press Modifier)
- * 当用户按压组件时，以逼真的质量与阻尼将组件微缩（如 0.95x），
- * 松手时伴随弹簧物理学回弹（Spring Physics），赋予组件生动的机械手感。
+ * 物理弹簧微动效修饰符 (Physics-based Bouncy Press Modifier - Modifier.Node 零子组合实现)
  *
- * 核心流畅度与 120Hz 优化：
- * 1. 严格使用非解包 State 并在 graphicsLayer lambda 内部按需消费，将动画形变彻底限定在 GPU 渲染图层；
- * 2. 避免每一帧形变触发父级容器的 Measure / Layout 与重组，保障高刷下绝对满帧；
- * 3. 内存与 GC 零压力，适配 Xiaomi 17 LTPO 快速状态复位。
+ * 相比旧版 `Modifier.composed`，完全消除每次挂载/重组时的子组合开销与 State 分配：
+ * 1. 若传入 [interactionSource]，在 Node 协程中直接收集 PressInteraction 驱动 GPU 缩放；
+ * 2. 若未传入，则在 PointerEventPass.Initial 无侵入旁路监听按下/抬起，不抢占子组件或外部点击事件；
+ * 3. 通过 `placeWithLayer` 将 scaleX/scaleY 彻底隔离在 GPU 图层，120Hz 满帧且 0 重组。
  */
 fun Modifier.bouncyPress(
     scaleDown: Float = 0.95f,
     interactionSource: MutableInteractionSource? = null
-): Modifier = composed {
-    val source = interactionSource ?: remember { MutableInteractionSource() }
-    val isPressed by source.collectIsPressedAsState()
+): Modifier = this.then(BouncyPressElement(scaleDown, interactionSource))
 
-    // 弹簧动画状态（保持为 State 引用，禁止在外部顶层解包）
-    val scaleState = animateFloatAsState(
-        targetValue = if (isPressed) scaleDown else 1f,
-        animationSpec = AppleSpringSpecs.BouncyPress,
-        label = "bouncy_press_scale"
+private data class BouncyPressElement(
+    val scaleDown: Float,
+    val interactionSource: MutableInteractionSource?
+) : ModifierNodeElement<BouncyPressNode>() {
+    override fun create(): BouncyPressNode = BouncyPressNode(scaleDown, interactionSource)
+
+    override fun update(node: BouncyPressNode) {
+        node.updateParams(scaleDown, interactionSource)
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "bouncyPress"
+        properties["scaleDown"] = scaleDown
+        properties["interactionSource"] = interactionSource
+    }
+}
+
+private class BouncyPressNode(
+    private var scaleDown: Float,
+    private var interactionSource: MutableInteractionSource?
+) : DelegatingNode(), LayoutModifierNode {
+
+    private val scaleAnim = Animatable(1f)
+    private var interactionJob: Job? = null
+    private var scaleJob: Job? = null
+
+    private val pointerInputNode = delegate(
+        SuspendingPointerInputModifierNode {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                if (interactionSource == null) {
+                    animateScaleTo(scaleDown)
+                    waitForUpOrCancellation(pass = PointerEventPass.Initial)
+                    animateScaleTo(1f)
+                }
+            }
+        }
     )
 
-    this.graphicsLayer {
-        val scale = scaleState.value
-        scaleX = scale
-        scaleY = scale
+    override fun onAttach() {
+        super.onAttach()
+        startCollectingInteractions()
+    }
+
+    override fun onDetach() {
+        interactionJob?.cancel()
+        interactionJob = null
+        scaleJob?.cancel()
+        scaleJob = null
+        super.onDetach()
+    }
+
+    fun updateParams(newScaleDown: Float, newInteractionSource: MutableInteractionSource?) {
+        val sourceChanged = interactionSource !== newInteractionSource
+        scaleDown = newScaleDown
+        interactionSource = newInteractionSource
+        if (sourceChanged && isAttached) {
+            startCollectingInteractions()
+        }
+    }
+
+    private fun startCollectingInteractions() {
+        interactionJob?.cancel()
+        interactionJob = null
+        val source = interactionSource ?: return
+        interactionJob = coroutineScope.launch {
+            var activePressCount = 0
+            source.interactions.collect { interaction ->
+                when (interaction) {
+                    is PressInteraction.Press -> {
+                        activePressCount++
+                        animateScaleTo(scaleDown)
+                    }
+                    is PressInteraction.Release, is PressInteraction.Cancel -> {
+                        activePressCount = (activePressCount - 1).coerceAtLeast(0)
+                        if (activePressCount == 0) {
+                            animateScaleTo(1f)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun animateScaleTo(target: Float) {
+        if (!isAttached) return
+        scaleJob?.cancel()
+        scaleJob = coroutineScope.launch {
+            scaleAnim.animateTo(
+                targetValue = target,
+                animationSpec = AppleSpringSpecs.BouncyPress
+            )
+        }
+    }
+
+    override fun MeasureScope.measure(
+        measurable: Measurable,
+        constraints: Constraints
+    ): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        return layout(placeable.width, placeable.height) {
+            placeable.placeWithLayer(0, 0) {
+                val s = scaleAnim.value
+                scaleX = s
+                scaleY = s
+            }
+        }
     }
 }
 
 /**
- * 整合了 Apple WWDC Fluid Interfaces 物理弹簧按压反馈与 Xiaomi 17 CyberEngine 仿生触觉系统：
- * 1. 【物理视觉跟随】：按压时通过 GPU graphicsLayer 瞬态微缩沉降，松手弹性回弹，120Hz 零重组；
- * 2. 【滑动零误震 (Zero Phantom Haptics)】：彻底剥离 Pointer-Down 盲目震动，列表滑动时马达保持绝对物理静默；
- * 3. 【单点单震利落闭环】：当且仅当发生有效点击确认 (onClick) 时发射单次清脆机械卡扣，彻底消灭双重“打嗝”连震；
- * 4. 【全链路仲裁协同】：DUAL_PHASE 在触控屏上智能收敛为单次精密机械卡扣 (Confirm)，干净利落、急刹到位。
+ * 整合了 Apple WWDC Fluid Interfaces 物理弹簧按压反馈与 Xiaomi 17 CyberEngine 仿生触觉系统
+ * （Modifier.Node 零子组合重构版）：
+ * 1. 【零子组合开销】：全项目近 200 处调用不再经过 `Modifier.composed`，大幅降低列表滚动首帧组合耗时；
+ * 2. 【物理视觉跟随】：按压时通过 GPU `placeWithLayer` 瞬态微缩沉降，松手或被父级滚动接管时弹性回弹，120Hz 零重组；
+ * 3. 【滑动零误震】：仅在 `detectTapGestures` 有效点击确认时发射单次机械卡扣，滚动时马达保持绝对静默；
+ * 4. 【完整无障碍与测试语义】：通过 `SemanticsModifierNode` 暴露 `Role.Button`、`onClick` 与 `onLongClick`。
  */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun Modifier.bouncyClickable(
     enabled: Boolean = true,
     scaleDown: Float = 0.95f,
     hapticStyle: HapticStyle = HapticStyle.LIGHT_IMPACT,
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit
-): Modifier = composed {
-    val haptics = rememberAppHaptics()
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
+): Modifier = this.then(
+    BouncyClickableElement(
+        enabled = enabled,
+        scaleDown = scaleDown,
+        hapticStyle = hapticStyle,
+        onLongClick = onLongClick,
+        onClick = onClick
+    )
+)
 
-    // 保持 State 引用，延迟到 Draw/GraphicsLayer 阶段消费，彻底隔离重组与 GC
-    val scaleState = animateFloatAsState(
-        targetValue = if (isPressed && enabled) scaleDown else 1f,
-        animationSpec = AppleSpringSpecs.BouncyPress,
-        label = "bouncy_clickable_scale"
+private class BouncyClickableElement(
+    val enabled: Boolean,
+    val scaleDown: Float,
+    val hapticStyle: HapticStyle,
+    val onLongClick: (() -> Unit)?,
+    val onClick: () -> Unit
+) : ModifierNodeElement<BouncyClickableNode>() {
+    override fun create(): BouncyClickableNode = BouncyClickableNode(
+        enabled = enabled,
+        scaleDown = scaleDown,
+        hapticStyle = hapticStyle,
+        onLongClick = onLongClick,
+        onClick = onClick
     )
 
-    val layeredModifier = this.graphicsLayer {
-        val s = scaleState.value
-        scaleX = s
-        scaleY = s
+    override fun update(node: BouncyClickableNode) {
+        node.updateParams(
+            enabled = enabled,
+            scaleDown = scaleDown,
+            hapticStyle = hapticStyle,
+            onLongClick = onLongClick,
+            onClick = onClick
+        )
     }
 
-    // 🌟 核心调优：有效点击单次机械卡扣触发中枢（消灭滑动走火误震与内外重复连震）
-    val performClickHaptic = {
-        if (enabled && hapticStyle != HapticStyle.NONE) {
-            when (hapticStyle) {
-                HapticStyle.SELECTION_TICK -> haptics.selectionTick()
-                HapticStyle.LIGHT_IMPACT -> haptics.lightImpact()
-                HapticStyle.TICK -> haptics.tick()
-                HapticStyle.SUBTLE -> haptics.subtle()
-                HapticStyle.CONFIRM -> haptics.confirm()
-                // 触控表面收敛为单次干脆扎实的机械轴体触底确认，告别按下抬起双震拖沓
-                HapticStyle.DUAL_PHASE -> haptics.confirm()
-                HapticStyle.SPIN -> haptics.spin()
-                HapticStyle.QUICK_RISE -> haptics.quickRise()
-                HapticStyle.HEAVY -> haptics.heavy()
-                HapticStyle.SUCCESS -> haptics.success()
-                HapticStyle.NONE -> Unit
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is BouncyClickableElement) return false
+        return enabled == other.enabled &&
+            scaleDown == other.scaleDown &&
+            hapticStyle == other.hapticStyle &&
+            onLongClick == other.onLongClick &&
+            onClick == other.onClick
+    }
+
+    override fun hashCode(): Int {
+        var result = enabled.hashCode()
+        result = 31 * result + scaleDown.hashCode()
+        result = 31 * result + hapticStyle.hashCode()
+        result = 31 * result + (onLongClick?.hashCode() ?: 0)
+        result = 31 * result + onClick.hashCode()
+        return result
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "bouncyClickable"
+        properties["enabled"] = enabled
+        properties["scaleDown"] = scaleDown
+        properties["hapticStyle"] = hapticStyle
+        properties["hasLongClick"] = onLongClick != null
+    }
+}
+
+private class BouncyClickableNode(
+    private var enabled: Boolean,
+    private var scaleDown: Float,
+    private var hapticStyle: HapticStyle,
+    private var onLongClick: (() -> Unit)?,
+    private var onClick: () -> Unit
+) : DelegatingNode(),
+    LayoutModifierNode,
+    SemanticsModifierNode,
+    CompositionLocalConsumerModifierNode {
+
+    private val scaleAnim = Animatable(1f)
+    private var scaleJob: Job? = null
+    private var cachedHaptics: AppHapticFeedback? = null
+
+    private val pointerInputNode = delegate(
+        SuspendingPointerInputModifierNode {
+            val hasLongPress = onLongClick != null
+            detectTapGestures(
+                onPress = {
+                    if (!enabled) return@detectTapGestures
+                    animateScaleTo(scaleDown)
+                    try {
+                        tryAwaitRelease()
+                    } finally {
+                        animateScaleTo(1f)
+                    }
+                },
+                onLongPress = if (hasLongPress) {
+                    {
+                        if (enabled) {
+                            triggerLongClick()
+                        }
+                    }
+                } else {
+                    null
+                },
+                onTap = {
+                    if (enabled) {
+                        triggerClick()
+                    }
+                }
+            )
+        }
+    )
+
+    override fun onDetach() {
+        scaleJob?.cancel()
+        scaleJob = null
+        cachedHaptics = null
+        super.onDetach()
+    }
+
+    fun updateParams(
+        enabled: Boolean,
+        scaleDown: Float,
+        hapticStyle: HapticStyle,
+        onLongClick: (() -> Unit)?,
+        onClick: () -> Unit
+    ) {
+        val longClickPresenceChanged = (this.onLongClick != null) != (onLongClick != null)
+        val disabledNow = this.enabled && !enabled
+        this.enabled = enabled
+        this.scaleDown = scaleDown
+        this.hapticStyle = hapticStyle
+        this.onLongClick = onLongClick
+        this.onClick = onClick
+        if (disabledNow && isAttached) {
+            animateScaleTo(1f)
+        }
+        if (longClickPresenceChanged) {
+            pointerInputNode.resetPointerInputHandler()
+        }
+    }
+
+    private fun resolveHaptics(): AppHapticFeedback? {
+        if (!isAttached) return null
+        return cachedHaptics ?: AppHapticFeedback(
+            context = currentValueOf(LocalContext),
+            composeHaptics = currentValueOf(LocalHapticFeedback)
+        ).also { cachedHaptics = it }
+    }
+
+    private fun performClickHaptic() {
+        if (!enabled || hapticStyle == HapticStyle.NONE) return
+        val haptics = resolveHaptics() ?: return
+        when (hapticStyle) {
+            HapticStyle.SELECTION_TICK -> haptics.selectionTick()
+            HapticStyle.LIGHT_IMPACT -> haptics.lightImpact()
+            HapticStyle.TICK -> haptics.tick()
+            HapticStyle.SUBTLE -> haptics.subtle()
+            HapticStyle.CONFIRM -> haptics.confirm()
+            // 触控表面收敛为单次干脆扎实的机械轴体触底确认，告别按下抬起双震拖沓
+            HapticStyle.DUAL_PHASE -> haptics.confirm()
+            HapticStyle.SPIN -> haptics.spin()
+            HapticStyle.QUICK_RISE -> haptics.quickRise()
+            HapticStyle.HEAVY -> haptics.heavy()
+            HapticStyle.SUCCESS -> haptics.success()
+            HapticStyle.NONE -> Unit
+        }
+    }
+
+    private fun triggerClick() {
+        performClickHaptic()
+        onClick()
+    }
+
+    private fun triggerLongClick() {
+        resolveHaptics()?.heavy()
+        onLongClick?.invoke()
+    }
+
+    private fun animateScaleTo(target: Float) {
+        if (!isAttached) return
+        scaleJob?.cancel()
+        scaleJob = coroutineScope.launch {
+            scaleAnim.animateTo(
+                targetValue = target,
+                animationSpec = AppleSpringSpecs.BouncyPress
+            )
+        }
+    }
+
+    override fun MeasureScope.measure(
+        measurable: Measurable,
+        constraints: Constraints
+    ): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        return layout(placeable.width, placeable.height) {
+            placeable.placeWithLayer(0, 0) {
+                val s = scaleAnim.value
+                scaleX = s
+                scaleY = s
             }
         }
     }
 
-    if (onLongClick != null) {
-        layeredModifier.combinedClickable(
-            interactionSource = interactionSource,
-            indication = null,
-            enabled = enabled,
-            onLongClick = {
+    override val shouldMergeDescendantSemantics: Boolean = true
+
+    override fun SemanticsPropertyReceiver.applySemantics() {
+        role = Role.Button
+        if (!enabled) {
+            disabled()
+        }
+        onClick(action = {
+            if (enabled) {
+                triggerClick()
+                true
+            } else {
+                false
+            }
+        })
+        if (onLongClick != null) {
+            onLongClick(action = {
                 if (enabled) {
-                    haptics.heavy()
-                    onLongClick()
+                    triggerLongClick()
+                    true
+                } else {
+                    false
                 }
-            },
-            onClick = {
-                performClickHaptic()
-                onClick()
-            }
-        )
-    } else {
-        layeredModifier.clickable(
-            interactionSource = interactionSource,
-            indication = null, // 使用物理缩放作为主触控形变反馈，避免与原生水波纹冲突
-            enabled = enabled,
-            onClick = {
-                performClickHaptic()
-                onClick()
-            }
-        )
+            })
+        }
     }
 }

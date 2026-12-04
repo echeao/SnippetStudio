@@ -97,7 +97,15 @@ import com.example.ui.components.SettingChipBadge
 import com.example.ui.components.SettingDivider
 import com.example.ui.components.SettingGroupCard
 import com.example.ui.components.SettingRowItem
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import com.example.ui.components.SettingSectionHeader
+import com.example.ui.components.sync.GitSyncPrimaryActionButton
+import com.example.ui.components.sync.GitSyncStickyTopBar
+import com.example.ui.theme.hyperOsBackdropSource
+import com.example.ui.theme.rememberHyperOsBackdropState
+import kotlinx.coroutines.launch
 import com.example.ui.components.SettingSwitchRow
 import com.example.ui.theme.BrandAmber
 import com.example.ui.theme.BrandBlue
@@ -447,174 +455,47 @@ fun GitSyncTab(
     }
 
     val isConnected = uiState.gitConfig.isAuthenticated
+    val coroutineScope = rememberCoroutineScope()
+    val showStickyTitle by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 48
+        }
+    }
 
-    LazyColumn(
-        state = listState,
+    // 切换「云端漫游」与「本地仓库」时自动复位至顶部，杜绝切页后停在半屏错位
+    LaunchedEffect(selectedMode) {
+        if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+            listState.scrollToItem(0)
+        }
+    }
+
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .testTag("screen_git_sync"),
+            .testTag("screen_git_sync")
+    ) {
+    val syncBackdropState = rememberHyperOsBackdropState()
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize().hyperOsBackdropSource(syncBackdropState),
         contentPadding = PaddingValues(
             start = 18.dp,
             end = 18.dp,
-            top = statusBarTop + 14.dp,
+            top = statusBarTop + 56.dp,
             bottom = navBarBottom + 28.dp
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 顶部二级子页极简返回栏（与 SettingsTab 严格对齐：44dp 热区 + 22sp Bold 标题）
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 10.dp)
-                ) {
-                    if (onNavigateBack != null) {
-                        IconButton(
-                            onClick = {
-                                haptics.tick()
-                                onNavigateBack()
-                            },
-                            modifier = Modifier
-                                .size(44.dp)
-                                .bouncyPress(scaleDown = 0.88f)
-                                .testTag("btn_git_sync_back")
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.Action.Back,
-                                contentDescription = "返回",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(2.dp))
-                    }
-                    Text(
-                        text = "云同步与存储",
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        letterSpacing = (-0.5).sp
-                    )
-                }
-
-                // 右上角状态胶囊：根据当前模式自适应
-                // 1. CLOUD_GIT 模式：以 HyperOS 极简灵动微晶胶囊呈现同步状态与时间戳；未连接时呈现微透离线徽标。
-                // 2. LOCAL_VAULT 模式：基于本地物理目录是否存在及自动化落盘开关，展示微型三色指示灯胶囊（已就绪/未激活/未绑定）。
-                if (selectedMode == RepoCenterMode.CLOUD_GIT) {
-                    if (isConnected && formattedLastSync.isNotBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(100.dp),
-                            color = BrandEmerald.copy(alpha = if (isDark) 0.14f else 0.09f),
-                            modifier = Modifier.border(
-                                width = 0.8.dp,
-                                color = BrandEmerald.copy(alpha = if (isDark) 0.32f else 0.22f),
-                                shape = RoundedCornerShape(100.dp)
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.5.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(5.5.dp)
-                                        .clip(CircleShape)
-                                        .background(BrandEmerald)
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = if (formattedLastSync == "尚未同步") "尚未同步" else "上次 $formattedLastSync",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = if (isDark) Color(0xFFE2E8F0) else Color(0xFF334155),
-                                    letterSpacing = (-0.2).sp
-                                )
-                            }
-                        }
-                    } else if (!isConnected) {
-                        Surface(
-                            shape = RoundedCornerShape(100.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.25f else 0.45f),
-                            modifier = Modifier.border(
-                                width = 0.8.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f),
-                                shape = RoundedCornerShape(100.dp)
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(5.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-                                )
-                                Spacer(modifier = Modifier.width(4.5.dp))
-                                Text(
-                                    text = "未连接",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    // 本地物理仓库状态徽标 (三色指示灯胶囊系统，与云端胶囊保持完全一致的 100.dp 全圆角规范)
-                    Surface(
-                        shape = RoundedCornerShape(100.dp),
-                        color = (if (hasLocalFolder && uiState.isLocalFolderEnabled) BrandEmerald else MaterialTheme.colorScheme.surfaceVariant).copy(
-                            alpha = if (isDark) 0.16f else 0.22f
-                        ),
-                        modifier = Modifier.border(
-                            width = 0.8.dp,
-                            color = (if (hasLocalFolder && uiState.isLocalFolderEnabled) BrandEmerald else MaterialTheme.colorScheme.outlineVariant).copy(
-                                alpha = 0.35f
-                            ),
-                            shape = RoundedCornerShape(100.dp)
-                        )
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.5.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(5.5.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        when {
-                                            hasLocalFolder && uiState.isLocalFolderEnabled -> BrandEmerald
-                                            hasLocalFolder -> BrandAmber
-                                            else -> MaterialTheme.colorScheme.outline
-                                        }
-                                    )
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = when {
-                                    hasLocalFolder && uiState.isLocalFolderEnabled -> "已就绪"
-                                    hasLocalFolder -> "未激活"
-                                    else -> "未绑定"
-                                },
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (hasLocalFolder && uiState.isLocalFolderEnabled) BrandEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
-                                letterSpacing = (-0.2).sp
-                            )
-                        }
-                    }
-                }
-            }
+        // HyperOS 4 舒展首行大标题（滚离后由顶部吸顶栏平滑接管）
+        item(key = "git_sync_hero_title") {
+            Text(
+                text = "云同步与存储",
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                letterSpacing = (-0.6).sp,
+                modifier = Modifier.padding(start = 2.dp, bottom = 2.dp)
+            )
         }
 
         // 🌟 顶部二级分段控制器：GitHub 云端漫游中枢 vs 手机本地物理磁盘仓库
@@ -1270,53 +1151,17 @@ fun GitSyncTab(
                 // 业务流水线调度：
                 // 1. 同步流程包含：远端拉取增量(Pull) -> 差异树合并(Diff & Merge) -> 本地修改批次推送(Push)。
                 // 2. 防重保护：通过 uiState.isSyncing 实施全局互斥锁，禁用按钮并切换至转圈进度指示，杜绝竞态条件。
-                item {
-                    Button(
-                        onClick = onSyncAll,
-                        enabled = !uiState.isSyncing,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .shadow(
-                                elevation = if (!uiState.isSyncing) 4.dp else 0.dp,
-                                shape = RoundedCornerShape(14.dp)
-                            )
-                            .testTag("btn_sync_all_now")
-                    ) {
-                        if (uiState.isSyncing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                strokeWidth = 2.2.dp
-                            )
-                            Spacer(modifier = Modifier.width(9.dp))
-                            Text(
-                                text = "正在同步代码库...",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
-                        } else {
-                            Icon(
-                                imageVector = AppIcons.Cloud.CloudSync.outlined,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "立即双向同步 (Push & Pull)",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
-                        }
-                    }
+                item(key = "git_sync_primary_cta") {
+                    val ctaErrorCount = uiState.snippets.count { it.gitSyncStatus == "ERROR" }
+                    val ctaPendingCount = uiState.snippets.count {
+                        it.gitSyncStatus == "MODIFIED" || it.gitSyncStatus == "LOCAL_ONLY" || it.gitSyncStatus == "ERROR"
+                    } + uiState.pendingDeletions.size
+                    GitSyncPrimaryActionButton(
+                        isSyncing = uiState.isSyncing,
+                        pendingCount = ctaPendingCount,
+                        errorCount = ctaErrorCount,
+                        onSyncAll = onSyncAll
+                    )
                 }
 
                 // 3. 同步策略配置分组卡片 (Settings Inset Group)
@@ -2085,7 +1930,7 @@ fun GitSyncTab(
                         }
                     }
 
-                    // 未绑定时的轻量引导行
+                    // 未绑定时的轻量引导行；已绑定时以克制红字行收敛解绑入口，去掉孤岛危险专区
                     if (!hasLocalFolder) {
                         SettingDivider()
                         SettingRowItem(
@@ -2096,19 +1941,8 @@ fun GitSyncTab(
                             onClick = { folderPickerLauncher.launch(null) },
                             modifier = Modifier.testTag("btn_select_local_folder")
                         )
-                    }
-                }
-            }
-
-            // 3. 危险专区 (安全隔离)
-            // 工业级防护设计：
-            // - 采用独立 DangerGroupCard 红色轮廓容器，与普通设置项形成鲜明视觉警示隔离。
-            // - 解除本地绑定仅撤销 SAF 目录授权并切回内置 Room 模式，绝不会触碰或删除物理存储中的已有代码。
-            if (hasLocalFolder) {
-                item {
-                    SettingSectionHeader(title = "危险专区 (安全隔离)")
-
-                    DangerGroupCard(isDarkTheme = isDark) {
+                    } else {
+                        SettingDivider()
                         SettingRowItem(
                             title = "解除本地目录绑定",
                             subtitle = "断开与本地文件夹的绑定，不删除文件",
@@ -2123,6 +1957,31 @@ fun GitSyncTab(
                 }
             }
         }
+    }
+
+    // 顶部吸顶返回栏 + 常驻状态胶囊 + 同步中 2dp GPU 微光流
+    GitSyncStickyTopBar(
+        showCompactTitle = showStickyTitle,
+        statusBarTop = statusBarTop,
+        isDark = isDark,
+        isCloudMode = selectedMode == RepoCenterMode.CLOUD_GIT,
+        isConnected = isConnected,
+        isSyncing = uiState.isSyncing,
+        formattedLastSync = formattedLastSync,
+        hasLocalFolder = hasLocalFolder,
+        isLocalFolderEnabled = uiState.isLocalFolderEnabled,
+        onNavigateBack = onNavigateBack,
+        onScrollToTop = {
+            if (showStickyTitle) {
+                haptics.tick()
+                coroutineScope.launch {
+                    listState.animateScrollToItem(0)
+                }
+            }
+        },
+        backdropState = syncBackdropState,
+        modifier = Modifier.align(Alignment.TopCenter)
+    )
     }
 
     // =======================================================================

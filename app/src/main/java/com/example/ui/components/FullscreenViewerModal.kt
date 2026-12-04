@@ -11,13 +11,16 @@ import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -505,7 +508,7 @@ fun FullscreenViewerModal(
         val gestureBottomPadding = if (isKeyboardVisible) 0.dp else maxOf(navBottomInsetDp, 20.dp)
 
         val targetCanvasOffsetPx = if (isAtTop && !isEditingMode) with(density) { 44.dp.toPx() } else 0f
-        val canvasTranslationY by animateFloatAsState(
+        val canvasTranslationYState = animateFloatAsState(
             targetValue = targetCanvasOffsetPx,
             animationSpec = spring(
                 dampingRatio = 1.0f,
@@ -550,7 +553,7 @@ fun FullscreenViewerModal(
                         .fillMaxWidth()
                         .padding(top = if (isEditingMode) 44.dp else 0.dp)
                         .graphicsLayer {
-                            translationY = if (isEditingMode) 0f else canvasTranslationY
+                            translationY = if (isEditingMode) 0f else canvasTranslationYState.value
                         }
                 ) {
                     if (isPreviewSupported && isPreviewActive) {
@@ -893,24 +896,16 @@ private fun DynamicIslandSystem(
     onToggleDesktopMode: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    // 动态尺寸与圆角弹性插值：从 126dp 单行横向拉长至 320dp，高度仅轻微变动为 40dp
-    val islandWidth by animateDpAsState(
-        targetValue = if (isExpanded) 320.dp else 126.dp,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
-        label = "island_width"
+    // 单一物理弹簧进度驱动灵动岛尺寸插值 + 静态 CircleShape（零逐帧 Shape 分配）
+    val islandProgress by animateFloatAsState(
+        targetValue = if (isExpanded) 1f else 0f,
+        animationSpec = HyperOsSpringSpecs.IslandWing,
+        label = "island_expand_progress"
     )
-    val islandHeight by animateDpAsState(
-        targetValue = if (isExpanded) 40.dp else 36.dp,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
-        label = "island_height"
-    )
-    val islandCorner by animateDpAsState(
-        targetValue = if (isExpanded) 20.dp else 18.dp,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
-        label = "island_corner"
-    )
-
-    val islandShape = RoundedCornerShape(islandCorner)
+    val clampedProgress = islandProgress.coerceIn(0f, 1.05f)
+    val islandWidth = (126f + (320f - 126f) * clampedProgress).dp
+    val islandHeight = (36f + (40f - 36f) * clampedProgress).dp
+    val islandShape = CircleShape
 
     // 🌟 黑曜石流体暗晶双层渐变（86% ~ 95% 深邃暗晶，滚动时背后彩色代码透出霓虹流光，100% 锁死硬件微孔隐形）
     val obsidianBackgroundBrush = remember {
@@ -951,7 +946,15 @@ private fun DynamicIslandSystem(
             )
             .testTag("dynamic_island_container")
     ) {
-        if (!isExpanded) {
+        AnimatedContent(
+            targetState = isExpanded,
+            transitionSpec = {
+                fadeIn(tween(durationMillis = 150, delayMillis = 35)) togetherWith
+                    fadeOut(tween(durationMillis = 90))
+            },
+            label = "dynamic_island_content"
+        ) { expanded ->
+        if (!expanded) {
             // 🌟 方案C默认形态：灵动岛精致收起态小胶囊 (Compact Island Pill)
             Row(
                 modifier = Modifier
@@ -1126,6 +1129,7 @@ private fun DynamicIslandSystem(
                     }
                 }
             }
+        }
         }
     }
 }

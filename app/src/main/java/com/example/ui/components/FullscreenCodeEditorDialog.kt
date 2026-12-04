@@ -6,7 +6,9 @@ import com.example.ui.components.ai.AiCopilotSheet
 import com.example.ui.components.ai.AiCopilotMinimizedPill
 import android.os.Build
 import android.widget.Toast
+import androidx.activity.BackEventCompat
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -58,6 +60,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import com.example.ui.components.CascadingMenuItem
+import com.example.ui.components.CascadingQuickIconAction
+import com.example.ui.components.CascadingSubOption
+import com.example.ui.components.CascadingSubSwitchRow
+import com.example.ui.components.HyperOsCascadingMenu
 import com.example.ui.components.icon.AppIcons
 import com.example.ui.components.icon.AnimatedStateIcon
 import androidx.compose.foundation.layout.PaddingValues
@@ -71,6 +78,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
@@ -81,6 +90,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -89,8 +99,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
@@ -114,7 +127,11 @@ import com.example.data.model.CodeThemes
 import com.example.data.model.CodeWhitespaceMode
 import com.example.data.model.SnippetEntity
 import com.example.ui.syntax.CodeFormatter
+import androidx.compose.runtime.CompositionLocalProvider
 import com.example.ui.theme.BrandAmber
+import com.example.ui.theme.LocalAppBackdropState
+import com.example.ui.theme.hyperOsBackdropSource
+import com.example.ui.theme.rememberHyperOsBackdropState
 import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.BrandCyan
 import com.example.ui.util.HapticStyle
@@ -181,6 +198,7 @@ fun FullscreenCodeEditorDialog(
     onCycleWhitespaceMode: (() -> Unit)? = null,
     htmlDefaultOpenPreview: Boolean = true,
     externalTransitionProgress: MutableFloatState? = null,
+    anchorOrigin: Offset? = null,
     onDismissStart: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onOpenSnapshotHistory: ((SnippetEntity) -> Unit)? = null,
@@ -458,8 +476,36 @@ fun FullscreenCodeEditorDialog(
     }
 
     // 拦截物理返回键与全面屏边缘手势返回（退出时优先触发物理回落动效）
-    BackHandler(enabled = !isDismissing && !isMoreMenuExpanded) {
-        handleExitWithAutoSave()
+    // 🌟 HyperOS 预测性返回手势状态（仅在 graphicsLayer 内读取，0 重组）
+    val predictiveBackProgress = remember { mutableFloatStateOf(0f) }
+    val predictiveSwipeEdge = remember { mutableFloatStateOf(1f) }
+
+    PredictiveBackHandler(enabled = !isDismissing && !isMoreMenuExpanded) { progressFlow ->
+        try {
+            progressFlow.collect { backEvent ->
+                val p = backEvent.progress.coerceIn(0f, 1f)
+                predictiveBackProgress.floatValue = p
+                predictiveSwipeEdge.floatValue =
+                    if (backEvent.swipeEdge == BackEventCompat.EDGE_LEFT) 1f else -1f
+                // 手势跟手微缩并同步驱动底层主屏迎面浮起，消除松手后的突兀跳变
+                val mappedProgress = (1f - p * 0.42f).coerceIn(0.55f, 1f)
+                animProgress.snapTo(mappedProgress)
+                externalTransitionProgress?.floatValue = mappedProgress
+            }
+            predictiveBackProgress.floatValue = 0f
+            handleExitWithAutoSave()
+        } catch (_: kotlinx.coroutines.CancellationException) {
+            predictiveBackProgress.floatValue = 0f
+            coroutineScope.launch {
+                animProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = HyperOsSpringSpecs.WindowEnter
+                ) {
+                    externalTransitionProgress?.floatValue = value.coerceIn(0f, 1f)
+                }
+                externalTransitionProgress?.floatValue = 1f
+            }
+        }
     }
     // 当「更多选项」底部浮岛展开时，系统返回手势优先平滑淡出关闭浮岛
     BackHandler(enabled = isMoreMenuExpanded) {
@@ -505,6 +551,7 @@ fun FullscreenCodeEditorDialog(
     // 100% 充满宿主 Activity Window，与宿主共享同一个 Edge-to-Edge Window；
     // 预分配圆角对象实现零 GC 动态圆角裁剪，配合联动暗幕与非线性淡出，呈现出卡片归位的高级物理质感。
     val transitionCardShape = remember { RoundedCornerShape(28.dp) }
+    val editorBackdropState = rememberHyperOsBackdropState()
     Box(modifier = Modifier.fillMaxSize()) {
         // 联动背景暗幕：纯 GPU alpha 变换，退场时自然散开衔接同步浮起的底层主屏
         Box(
@@ -520,23 +567,40 @@ fun FullscreenCodeEditorDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    // 🚀 120Hz 满帧零 GC：纯 GPU 硬件图层位移、微缩、圆角裁剪与非线性透明度变换
+                    // 🚀 120Hz 满帧零 GC：视觉锚点生长/归位 + 预测性返回手势实时跟手 + 圆角裁剪
                     val rawProgress = animProgress.value
                     val clamped = rawProgress.coerceIn(0f, 1f)
-                    // 轻盈克制的垂直位移（12% 屏高），配合微缩呈现卡片归位层次
-                    translationY = (1f - rawProgress) * size.height * 0.12f
-                    // 进/退场均执行 0.92f <-> 1.0f 缩放，退场时自然收拢回列表层级
-                    val s = 0.92f + 0.08f * rawProgress
+                    val backP = predictiveBackProgress.floatValue
+                    val pivotX = (anchorOrigin?.x ?: 0.5f).coerceIn(0.16f, 0.84f)
+                    val pivotY = (anchorOrigin?.y ?: 0.58f).coerceIn(0.18f, 0.88f)
+                    transformOrigin = if (backP > 0.001f) {
+                        TransformOrigin.Center
+                    } else {
+                        TransformOrigin(pivotX, pivotY)
+                    }
+                    // 锚点方向轻盈位移 + 边缘预测性返回横向阻尼跟手
+                    val anchorOffsetX = (1f - rawProgress) * (pivotX - 0.5f) * size.width * 0.14f
+                    val anchorOffsetY = if (anchorOrigin != null) {
+                        (1f - rawProgress) * ((pivotY - 0.5f) * size.height * 0.18f + size.height * 0.03f)
+                    } else {
+                        (1f - rawProgress) * size.height * 0.10f
+                    }
+                    translationX = anchorOffsetX + backP * predictiveSwipeEdge.floatValue * size.width * 0.08f
+                    translationY = anchorOffsetY
+                    // 进/退场均执行 0.89f <-> 1.0f 物理缩放，呈现卡片原地展开与归位层次
+                    val s = 0.89f + 0.11f * rawProgress
                     scaleX = s
                     scaleY = s
                     // 仅在运动帧启用缓存的 28dp 圆角裁剪，满屏静止时关闭裁剪零额外 GPU 开销
                     shape = transitionCardShape
-                    clip = clamped < 0.995f
+                    clip = clamped < 0.995f || backP > 0.001f
                     // 退场非线性消融：前段保持实体感，后段顺滑淡至 0f，彻底根除终点硬切消失
                     alpha = if (isDismissing) {
                         ((clamped - 0.08f) / 0.92f).coerceIn(0f, 1f)
+                    } else if (backP > 0.001f) {
+                        1f
                     } else {
-                        (clamped * 1.35f).coerceIn(0f, 1f)
+                        (clamped * 1.45f).coerceIn(0f, 1f)
                     }
                 }
                 .clickable(
@@ -551,6 +615,7 @@ fun FullscreenCodeEditorDialog(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .hyperOsBackdropSource(editorBackdropState)
                     .windowInsetsPadding(
                         WindowInsets.statusBars.union(WindowInsets.displayCutout)
                     )
@@ -1252,6 +1317,7 @@ fun FullscreenCodeEditorDialog(
     } // 关闭 Column
 
     // 🌟 编辑页「更多选项」底部悬浮微晶浮岛（伴随操作自动淡入淡出）
+    CompositionLocalProvider(LocalAppBackdropState provides editorBackdropState) {
     EditorMoreOptionsIsland(
         visible = isMoreMenuExpanded,
         isDark = isDark,
@@ -1344,6 +1410,7 @@ fun FullscreenCodeEditorDialog(
             }
         }
     )
+    }
 
     // 🌟 路线 2：微晶悬浮呼吸胶囊（当 AI 对话被最小化时，浮动在屏幕右下方）
     // 用户可在编辑器内自由滑动查看代码、验证改动；再次轻触瞬间满血恢复展开
@@ -1709,354 +1776,189 @@ private fun EditorMoreOptionsIsland(
     onSyncGit: () -> Unit,
     onExportLocal: () -> Unit
 ) {
-    val configuration = LocalConfiguration.current
-    val screenHeight = configuration.screenHeightDp.dp
-    // 伴随任意动作执行后自动平滑淡出浮岛
-    val runAndFadeOut: (() -> Unit) -> Unit = { action ->
-        onDismiss()
-        action()
-    }
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val quickActions = listOf(
+        CascadingQuickIconAction(
+            id = "star",
+            label = if (isStarred) "已星标" else "标星",
+            icon = AppIcons.Action.Star.select(isStarred),
+            isHighlighted = isStarred,
+            highlightColor = BrandAmber,
+            onClick = onToggleStar
+        ),
+        CascadingQuickIconAction(
+            id = "copy",
+            label = "复制全文",
+            icon = AppIcons.Action.Copy.outlined,
+            onClick = onCopyAll
+        ),
+        CascadingQuickIconAction(
+            id = "format",
+            label = "排版",
+            icon = AppIcons.Editor.Format.outlined,
+            onClick = onFormatCode
+        ),
+        CascadingQuickIconAction(
+            id = "fullscreen",
+            label = "全屏视图",
+            icon = AppIcons.Editor.Fullscreen.outlined,
+            onClick = onOpenFullscreen
+        )
+    )
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        // 1. 背景暗幕遮罩（独立淡入淡出）
-        AnimatedVisibility(
-            visible = visible,
-            enter = fadeIn(animationSpec = tween(durationMillis = 180)),
-            exit = fadeOut(animationSpec = tween(durationMillis = 160))
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        if (isDark) Color.Black.copy(alpha = 0.62f) else Color.Black.copy(alpha = 0.30f)
+    val wrapAndWsSummary = "${if (isWordWrap) "折行开" else "折行关"} · ${whitespaceMode.displayName.substringBefore(" (")}"
+
+    val menuItems = buildList {
+        // 1. 画布主题级联子菜单（选完即时透视背后代码变色）
+        add(
+            CascadingMenuItem(
+                id = "code_theme",
+                title = "代码画布主题",
+                subtitle = activeCodeTheme.displayName,
+                icon = AppIcons.Settings.Palette.outlined,
+                subItems = CodeThemeType.entries.map { option ->
+                    val previewColors = CodeThemes.getTheme(option, isDark)
+                    val swatchBg = if (option == CodeThemeType.AUTO_FOLLOW) {
+                        if (isDark) Color.Black else Color.White
+                    } else {
+                        previewColors.background
+                    }
+                    val swatchDot = if (option == CodeThemeType.AUTO_FOLLOW) {
+                        chrome.accent
+                    } else {
+                        previewColors.keyword
+                    }
+                    CascadingSubOption(
+                        id = "theme_${option.name.lowercase()}",
+                        label = option.displayName,
+                        isSelected = activeCodeTheme == option,
+                        swatchBg = swatchBg,
+                        swatchDot = swatchDot,
+                        onSelect = { onSelectCodeTheme(option) }
                     )
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss
-                    )
+                }
             )
-        }
+        )
 
-        // 2. 底部悬浮微晶浮岛本体（淡入淡出 + 轻量物理微弹滑入滑出）
-        AnimatedVisibility(
-            visible = visible,
-            enter = fadeIn(animationSpec = tween(durationMillis = 180)) +
-                slideInVertically(
-                    animationSpec = spring(dampingRatio = 0.88f, stiffness = 500f),
-                    initialOffsetY = { it / 4 }
-                ) +
-                scaleIn(
-                    initialScale = 0.96f,
-                    animationSpec = spring(dampingRatio = 0.88f, stiffness = 500f)
-                ),
-            exit = fadeOut(animationSpec = tween(durationMillis = 150)) +
-                slideOutVertically(
-                    animationSpec = tween(durationMillis = 160),
-                    targetOffsetY = { it / 5 }
-                ) +
-                scaleOut(
-                    targetScale = 0.97f,
-                    animationSpec = tween(durationMillis = 150)
-                ),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = 16.dp)
-                .padding(bottom = maxOf(navBottomInset, 12.dp) + 12.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(28.dp),
-                color = chrome.menuBg,
-                shadowElevation = if (isDark) 0.dp else 12.dp,
-                border = if (isDark) BorderStroke(0.6.dp, chrome.menuBorder) else null,
-                modifier = Modifier
-                    .widthIn(max = 420.dp)
-                    .fillMaxWidth()
-                    .heightIn(max = screenHeight * 0.78f)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {} // 拦截空白区点击穿透至遮罩
+        // 2. 排版与空格级联子菜单（内嵌原生 Switch + 空格显示选项）
+        add(
+            CascadingMenuItem(
+                id = "editor_layout",
+                title = "排版与空格",
+                subtitle = wrapAndWsSummary,
+                icon = AppIcons.Editor.WrapText,
+                customSubContent = { _, _ ->
+                    CascadingSubSwitchRow(
+                        title = "自动折行",
+                        checked = isWordWrap,
+                        isDark = isDark,
+                        onToggle = onToggleWordWrap
                     )
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 18.dp, vertical = 18.dp)
-                ) {
-                    // 头部：标题 + 语言微标 + 关闭图标
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "更多选项",
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = chrome.primaryText
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = chrome.pillBg
-                            ) {
-                                Text(
-                                    text = selectedCategory,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = chrome.mutedText,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-
-                        IconButton(
-                            onClick = onDismiss,
-                            modifier = Modifier.size(30.dp)
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.Action.Close,
-                                contentDescription = "关闭更多选项",
-                                tint = chrome.mutedText,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // 区域 1：4 宫格高频快捷操作（点击即自动淡出）
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        EditorIslandQuickTile(
-                            icon = AppIcons.Action.Star.select(isStarred),
-                            label = if (isStarred) "已星标" else "标星",
-                            iconTint = if (isStarred) BrandAmber else chrome.primaryText,
-                            isHighlighted = isStarred,
-                            highlightColor = BrandAmber,
-                            chrome = chrome,
-                            onClick = { runAndFadeOut(onToggleStar) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        EditorIslandQuickTile(
-                            icon = AppIcons.Action.Copy.outlined,
-                            label = "复制全文",
-                            iconTint = chrome.primaryText,
-                            isHighlighted = false,
-                            highlightColor = chrome.accent,
-                            chrome = chrome,
-                            onClick = { runAndFadeOut(onCopyAll) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        EditorIslandQuickTile(
-                            icon = AppIcons.Editor.Format.outlined,
-                            label = "排版",
-                            iconTint = chrome.accent,
-                            isHighlighted = false,
-                            highlightColor = chrome.accent,
-                            chrome = chrome,
-                            onClick = { runAndFadeOut(onFormatCode) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        EditorIslandQuickTile(
-                            icon = AppIcons.Editor.Fullscreen.outlined,
-                            label = "全屏视图",
-                            iconTint = chrome.primaryText,
-                            isHighlighted = false,
-                            highlightColor = chrome.accent,
-                            chrome = chrome,
-                            onClick = { runAndFadeOut(onOpenFullscreen) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // 区域 2：代码画布主题横滑切换栏（支持任意浅/暗 App 下独立切换暗色/浅色代码画布）
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "代码画布主题",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = chrome.accent
-                        )
-                        Text(
-                            text = activeCodeTheme.displayName,
-                            fontSize = 11.sp,
-                            color = chrome.mutedText
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            .bouncyClickable(
+                                scaleDown = 0.97f,
+                                hapticStyle = HapticStyle.TICK,
+                                onClick = onCycleWhitespaceMode
+                            )
+                            .padding(horizontal = 18.dp, vertical = 11.dp)
                     ) {
-                        CodeThemeType.entries.forEach { option ->
-                            val isSelected = activeCodeTheme == option
-                            val previewColors = CodeThemes.getTheme(option, isDark)
-                            val swatchBg = when (option) {
-                                CodeThemeType.AUTO_FOLLOW -> if (isDark) Color.Black else Color.White
-                                else -> previewColors.background
+                        Text(
+                            text = "空格显示",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (isDark) Color(0xFFF4F4F5) else Color(0xFF18181B)
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (whitespaceMode != CodeWhitespaceMode.NONE) {
+                                chrome.accent.copy(alpha = 0.16f)
+                            } else {
+                                if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
                             }
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (isSelected) chrome.accent.copy(alpha = 0.14f) else chrome.pillBg,
-                                border = if (isSelected) {
-                                    BorderStroke(1.dp, chrome.accent)
-                                } else {
-                                    BorderStroke(0.6.dp, chrome.pillBorder)
-                                },
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .bouncyClickable(
-                                        scaleDown = 0.95f,
-                                        hapticStyle = HapticStyle.TICK,
-                                        onClick = { runAndFadeOut { onSelectCodeTheme(option) } }
-                                    )
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    // 双色迷你画布色标：外底色 + 内关键字点缀
-                                    Box(
-                                        modifier = Modifier
-                                            .size(16.dp)
-                                            .clip(CircleShape)
-                                            .background(swatchBg)
-                                            .border(0.6.dp, chrome.pillBorder, CircleShape),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(6.dp)
-                                                .clip(CircleShape)
-                                                .background(previewColors.keyword)
-                                        )
-                                    }
-                                    Text(
-                                        text = option.displayName,
-                                        fontSize = 12.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isSelected) chrome.accent else chrome.primaryText
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // 区域 3：排版与文档工具分组卡
-                    Text(
-                        text = "排版与文档工具",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = chrome.accent,
-                        modifier = Modifier.padding(start = 2.dp, bottom = 8.dp)
-                    )
-
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = chrome.pillBg,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            EditorIslandRowItem(
-                                icon = AppIcons.Editor.WrapText,
-                                iconTint = if (isWordWrap) chrome.accent else chrome.mutedText,
-                                title = "自动折行",
-                                trailingText = if (isWordWrap) "开启" else "关闭",
-                                trailingAccent = isWordWrap,
-                                chrome = chrome,
-                                onClick = { runAndFadeOut(onToggleWordWrap) }
+                        ) {
+                            Text(
+                                text = whitespaceMode.displayName.substringBefore(" ("),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = if (whitespaceMode != CodeWhitespaceMode.NONE) chrome.accent else chrome.mutedText,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                             )
-
-                            EditorIslandDivider(chrome = chrome)
-
-                            val isWhitespaceActive = whitespaceMode != CodeWhitespaceMode.NONE
-                            EditorIslandRowItem(
-                                icon = if (isWhitespaceActive) AppIcons.Editor.Whitespace.filled else AppIcons.Editor.Whitespace.outlined,
-                                iconTint = if (isWhitespaceActive) chrome.accent else chrome.mutedText,
-                                title = "空格显示",
-                                trailingText = whitespaceMode.displayName,
-                                trailingAccent = isWhitespaceActive,
-                                chrome = chrome,
-                                onClick = { runAndFadeOut(onCycleWhitespaceMode) }
-                            )
-
-                            EditorIslandDivider(chrome = chrome)
-
-                            EditorIslandRowItem(
-                                icon = AppIcons.Action.Edit.outlined,
-                                iconTint = if (tags.isNotBlank()) chrome.accent else chrome.mutedText,
-                                title = "片段标签",
-                                trailingText = if (tags.isNotBlank()) tags else "未设置",
-                                trailingAccent = tags.isNotBlank(),
-                                chrome = chrome,
-                                onClick = { runAndFadeOut(onEditTags) }
-                            )
-
-                            if (canShowExistingActions && hasSnapshotHistory) {
-                                EditorIslandDivider(chrome = chrome)
-                                EditorIslandRowItem(
-                                    icon = AppIcons.State.History,
-                                    iconTint = chrome.accent,
-                                    title = "历史快照时光机",
-                                    trailingText = null,
-                                    trailingAccent = false,
-                                    chrome = chrome,
-                                    onClick = { runAndFadeOut(onOpenSnapshotHistory) }
-                                )
-                            }
-
-                            if (canShowExistingActions && hasSyncGit) {
-                                EditorIslandDivider(chrome = chrome)
-                                EditorIslandRowItem(
-                                    icon = AppIcons.Cloud.CloudSync.outlined,
-                                    iconTint = chrome.accent,
-                                    title = "同步到 Git 云端",
-                                    trailingText = null,
-                                    trailingAccent = false,
-                                    chrome = chrome,
-                                    onClick = { runAndFadeOut(onSyncGit) }
-                                )
-                            }
-
-                            if (canShowExistingActions && hasExportLocal) {
-                                EditorIslandDivider(chrome = chrome)
-                                EditorIslandRowItem(
-                                    icon = AppIcons.Action.Export.outlined,
-                                    iconTint = chrome.mutedText,
-                                    title = "导出至本地文件夹",
-                                    trailingText = null,
-                                    trailingAccent = false,
-                                    chrome = chrome,
-                                    onClick = { runAndFadeOut(onExportLocal) }
-                                )
-                            }
                         }
                     }
                 }
+            )
+        )
+
+        // 3. 片段标签
+        add(
+            CascadingMenuItem(
+                id = "tags",
+                title = "片段标签",
+                subtitle = if (tags.isNotBlank()) tags else "未设置",
+                icon = AppIcons.Action.Edit.outlined,
+                onClick = onEditTags
+            )
+        )
+
+        // 4. 历史快照时光机
+        if (canShowExistingActions && hasSnapshotHistory) {
+            add(
+                CascadingMenuItem(
+                    id = "snapshots",
+                    title = "历史快照时光机",
+                    icon = AppIcons.State.History,
+                    onClick = onOpenSnapshotHistory
+                )
+            )
+        }
+
+        // 5. 同步与导出（合并为单行级联子卡，保持一级菜单极致精简）
+        if (canShowExistingActions && (hasSyncGit || hasExportLocal)) {
+            val exportSubs = buildList {
+                if (hasSyncGit) {
+                    add(
+                        CascadingSubOption(
+                            id = "sync_git",
+                            label = "同步到 Git 云端",
+                            onSelect = onSyncGit
+                        )
+                    )
+                }
+                if (hasExportLocal) {
+                    add(
+                        CascadingSubOption(
+                            id = "export_local",
+                            label = "导出至本地文件夹",
+                            onSelect = onExportLocal
+                        )
+                    )
+                }
             }
+            add(
+                CascadingMenuItem(
+                    id = "sync_export",
+                    title = "同步与导出",
+                    subtitle = if (hasSyncGit && hasExportLocal) "云端与本地" else if (hasSyncGit) "Git 云端" else "本地目录",
+                    icon = AppIcons.Cloud.CloudSync.outlined,
+                    subItems = exportSubs
+                )
+            )
         }
     }
+
+    HyperOsCascadingMenu(
+        visible = visible,
+        isDark = isDark,
+        topAnchorPadding = statusBarTop + 52.dp,
+        menuWidth = 236.dp,
+        quickActions = quickActions,
+        items = menuItems,
+        onDismiss = onDismiss
+    )
 }
 
 @Composable
@@ -2117,6 +2019,8 @@ private fun EditorIslandRowItem(
     trailingText: String?,
     trailingAccent: Boolean,
     chrome: EditorChromePalette,
+    showChevron: Boolean = true,
+    trailingAsPill: Boolean = false,
     onClick: () -> Unit
 ) {
     Row(
@@ -2154,23 +2058,47 @@ private fun EditorIslandRowItem(
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (!trailingText.isNullOrBlank()) {
-                Text(
-                    text = trailingText,
-                    fontSize = 12.sp,
-                    fontWeight = if (trailingAccent) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (trailingAccent) chrome.accent else chrome.mutedText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 120.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
+                if (trailingAsPill) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (trailingAccent) chrome.accent.copy(alpha = 0.14f) else chrome.menuBg.copy(alpha = 0.72f),
+                        border = BorderStroke(
+                            0.6.dp,
+                            if (trailingAccent) chrome.accent.copy(alpha = 0.42f) else chrome.divider
+                        )
+                    ) {
+                        Text(
+                            text = trailingText,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (trailingAccent) chrome.accent else chrome.mutedText,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                        )
+                    }
+                } else {
+                    Text(
+                        text = trailingText,
+                        fontSize = 12.sp,
+                        fontWeight = if (trailingAccent) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (trailingAccent) chrome.accent else chrome.mutedText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 120.dp)
+                    )
+                }
+                if (showChevron) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
             }
-            Icon(
-                imageVector = AppIcons.Action.Forward,
-                contentDescription = null,
-                tint = chrome.mutedText.copy(alpha = 0.45f),
-                modifier = Modifier.size(12.dp)
-            )
+            if (showChevron) {
+                Icon(
+                    imageVector = AppIcons.Action.Forward,
+                    contentDescription = null,
+                    tint = chrome.mutedText.copy(alpha = 0.45f),
+                    modifier = Modifier.size(12.dp)
+                )
+            }
         }
     }
 }

@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -408,7 +407,7 @@ private fun DockItem(
         label = "dock_tint"
     )
 
-    val iconScale by animateFloatAsState(
+    val iconScaleState = animateFloatAsState(
         targetValue = if (selected) 1.10f else 1.0f,
         animationSpec = HyperOsSpringSpecs.DockIconBounce,
         label = "dock_icon_scale"
@@ -433,8 +432,9 @@ private fun DockItem(
             modifier = Modifier
                 .size(22.dp)
                 .graphicsLayer {
-                    scaleX = iconScale
-                    scaleY = iconScale
+                    val s = iconScaleState.value
+                    scaleX = s
+                    scaleY = s
                 }
         )
 
@@ -443,7 +443,10 @@ private fun DockItem(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .offset(x = (-6).dp, y = 6.dp)
+                    .graphicsLayer {
+                        translationX = (-6).dp.toPx()
+                        translationY = 6.dp.toPx()
+                    }
                     .size(7.dp)
                     .clip(CircleShape)
                     .background(BrandCyan)

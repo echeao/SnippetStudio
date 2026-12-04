@@ -66,7 +66,11 @@ import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.BrandEmerald
 import com.example.ui.theme.BrandRose
 import com.example.ui.theme.CodeTypography
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import com.example.ui.util.AppleSpringSpecs
+import com.example.ui.util.LocalTransitionAnchorRecorder
 import com.example.ui.util.bouncyPress
 import com.example.ui.util.rememberAppHaptics
 import kotlinx.coroutines.delay
@@ -122,6 +126,8 @@ fun CompactSnippetCard(
     val coroutineScope = rememberCoroutineScope()
     val density = LocalDensity.current
     val haptics = rememberAppHaptics()
+    val anchorRecorder = LocalTransitionAnchorRecorder.current
+    var cardCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val interactionSource = remember { MutableInteractionSource() }
 
     var hasCopied by remember { mutableStateOf(false) }
@@ -306,6 +312,7 @@ fun CompactSnippetCard(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
+                .onGloballyPositioned { coords -> cardCoordinates = coords }
                 .graphicsLayer {
                     translationX = offsetX.value
                 }
@@ -402,7 +409,10 @@ fun CompactSnippetCard(
                                 onExpandedChanged(false)
                             }
                         } else {
-                            // 卡片处于完全闭合状态，正常触发点击进入代码详情或编辑页
+                            // 卡片处于完全闭合状态，上报锚点并触发点击进入代码详情或编辑页
+                            cardCoordinates?.takeIf { it.isAttached }?.let { coords ->
+                                anchorRecorder?.invoke(coords.boundsInWindow().center)
+                            }
                             haptics.tick()
                             onClick()
                         }
