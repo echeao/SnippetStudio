@@ -1,4 +1,5 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.util.Properties
@@ -219,4 +220,83 @@ dependencies {
   debugImplementation(libs.androidx.compose.ui.tooling)
   "ksp"(libs.androidx.room.compiler)
   "ksp"(libs.moshi.kotlin.codegen)
+}
+
+/**
+ * 构建产物 APK 自动双轨归档任务（兼容 Gradle Configuration Cache）：
+ * 1. 自动拷贝带精确时间戳的 APK 至本地仓库 `docs/` 目录；
+ * 2. 若本机已挂载云盘同步目录（默认 `J:\我的云端硬盘\shareCode\SnippetStudio\apks`，支持通过
+ *    `-PapkSyncDir=...` 或环境变量 `SNIPPETSTUDIO_APK_SYNC_DIR` 覆盖），则同步拷贝一份至云盘；
+ *    在 CI 或未挂载云盘的环境中优雅跳过，不阻断构建。
+ */
+abstract class ArchiveAndSyncApkTask : DefaultTask() {
+  @get:Internal
+  abstract val apkOutputDir: DirectoryProperty
+
+  @get:Internal
+  abstract val localDocsDir: DirectoryProperty
+
+  @get:Input
+  abstract val cloudSyncDirPath: Property<String>
+
+  @TaskAction
+  fun archive() {
+    val outDir = apkOutputDir.asFile.get()
+    if (!outDir.exists()) {
+      logger.warn("[APK归档] 未找到构建产物目录：${outDir.absolutePath}")
+      return
+    }
+    val apkFiles = outDir.listFiles { f -> f.isFile && f.extension.equals("apk", ignoreCase = true) }
+      ?.sortedByDescending { it.lastModified() }
+      .orEmpty()
+    if (apkFiles.isEmpty()) {
+      logger.warn("[APK归档] 目录中未找到 APK 文件：${outDir.absolutePath}")
+      return
+    }
+
+    val ts = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.getDefault()).format(Date())
+    val docsDir = localDocsDir.asFile.get().apply { mkdirs() }
+    val cloudPathRaw = cloudSyncDirPath.get().trim()
+    val cloudDir = if (cloudPathRaw.isNotEmpty()) File(cloudPathRaw) else null
+    // 仅当云盘目标目录或其父目录已存在（云盘已挂载）时执行同步，避免离线或 CI 环境报错
+    val syncTargetDir = cloudDir?.takeIf { it.exists() || it.parentFile?.exists() == true }
+    if (syncTargetDir != null) {
+      syncTargetDir.mkdirs()
+    } else if (cloudDir != null) {
+      logger.lifecycle("[APK归档] 云盘目录未挂载，已跳过云盘同步：${cloudDir.absolutePath}")
+    }
+
+    apkFiles.forEach { apk ->
+      val archivedName = "${apk.nameWithoutExtension}-$ts.apk"
+      val localTarget = File(docsDir, archivedName)
+      apk.copyTo(localTarget, overwrite = true)
+      logger.lifecycle("[APK归档] 已归档至本地 docs：${localTarget.absolutePath}")
+
+      if (syncTargetDir != null) {
+        val cloudTarget = File(syncTargetDir, archivedName)
+        apk.copyTo(cloudTarget, overwrite = true)
+        logger.lifecycle("[APK归档] 已同步至云盘 apks：${cloudTarget.absolutePath}")
+      }
+    }
+  }
+}
+
+// 为各构建变体的 assemble 任务自动挂载双轨归档终结任务
+val resolvedApkSyncDir = providers.gradleProperty("apkSyncDir")
+  .orElse(providers.environmentVariable("SNIPPETSTUDIO_APK_SYNC_DIR"))
+  .orElse("""J:\我的云端硬盘\shareCode\SnippetStudio\apks""")
+
+listOf("debug", "liteDebug", "release").forEach { variant ->
+  val capVariant = variant.replaceFirstChar { it.uppercaseChar() }
+  val archiveTask = tasks.register<ArchiveAndSyncApkTask>("archiveAndSync${capVariant}Apk") {
+    group = "distribution"
+    description = "将 $variant 变体构建生成的 APK 自动归档至 docs/ 并同步至云盘 apks/ 目录"
+    apkOutputDir.set(layout.buildDirectory.dir("outputs/apk/$variant"))
+    localDocsDir.set(rootProject.layout.projectDirectory.dir("docs"))
+    cloudSyncDirPath.set(resolvedApkSyncDir)
+    outputs.upToDateWhen { false }
+  }
+  tasks.matching { it.name == "assemble$capVariant" }.configureEach {
+    finalizedBy(archiveTask)
+  }
 }

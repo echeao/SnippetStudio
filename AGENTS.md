@@ -16,7 +16,7 @@
 3. **触感原语**：严禁底层粗糙震动，统一使用 `AppHapticFeedback` 语义化原语（`tick`, `confirm`, `quickRise`, `spin`, `subtle`, `heavy`）。
 4. **零 GC 垃圾**：严禁在每帧重绘循环与 DrawScope 中高频分配 `Brush` 与临时对象。
 5. **宽高比与防误触**：基准 360~392dp 紧凑单手宽，左右边距强制保持 16~18dp 防窄边框误触；严禁写死文本高度。
-6. **APK 归档规范**：移动端代码修改并构筑完毕后，生成的 APK 必须自动拷贝归档至 `docs/` 文件夹下并附加精确时间戳（如 `app-debug-YYYYMMDD-HHmmss.apk`）。
+6. **APK 归档与云盘同步规范**：移动端代码修改并构筑完毕后，Gradle 会通过 `archiveAndSync<Variant>Apk` 任务自动将生成的 APK 附加精确时间戳（如 `app-debug-YYYYMMDD-HHmmss.apk`）双轨归档至本地 `docs/` 目录与云盘 `J:\我的云端硬盘\shareCode\SnippetStudio\apks` 目录（云盘未挂载或 CI 环境下自动跳过）。
 
 ### 🚫 废弃目录红线（Web 端冻结）
 1. **`web/` 目录整体废弃**：Web 端已被独立项目 `SnippetStudio-WinUI` 取代，后续不再做任何功能迭代、Bug 修复或联动适配。

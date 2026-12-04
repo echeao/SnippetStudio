@@ -25,7 +25,7 @@
 | :--- | :--- |
 | `.git\` | 防止 Google Drive 文件级异步同步破坏 Git 索引；版本控制仅在本地主仓库进行。 |
 | `web\`、`node_modules\` | 旧 Web 端已由独立的 `SnippetStudio-WinUI` 桌面项目取代并整体冻结，不再维护。 |
-| `docs\`、`release\`、`realease\`、`*.apk`、`*.aab` | 本地归档 APK（单个 ~29 MB）与设计演示稿目录（`docs/` 已被 `.gitignore` 整体忽略）。 |
+| `docs\`、`apks\`、`release\`、`realease\`、`*.apk`、`*.aab` | 本地归档 APK（单个 ~29 MB）、云盘 `apks\` 手机安装同步专用目录与设计演示稿目录（`apks\` 由源码镜像同步刻意排除，避免 `Push /MIR` 清空手机安装包）。 |
 | `build\`、`app\build\`、`.gradle\`、`.kotlin\`、`.cxx\` | Android / Gradle 构建产物与中间缓存，体积大且可在本地随时重建。 |
 | `local.properties`、`debug.keystore`、`*.keystore`、`*.jks`、`*.key`、`.env*` | 本地签名密钥与本机 SDK/环境配置（`.env.example`、`metadata.json`、`version.properties` 已保留）。 |
 | `*.sqlite`、`*.bin`、`dump_*.py`、`preload.js` | 本地调试转储数据与临时脚本。 |

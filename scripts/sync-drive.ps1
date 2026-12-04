@@ -70,6 +70,8 @@ $ExcludeDirs = @(
     (Join-Path $Destination "web"),
     (Join-Path $RepoRoot "docs"),
     (Join-Path $Destination "docs"),
+    (Join-Path $RepoRoot "apks"),
+    (Join-Path $Destination "apks"),
     (Join-Path $RepoRoot "release"),
     (Join-Path $Destination "release"),
     (Join-Path $RepoRoot "realease"),
