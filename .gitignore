@@ -27,3 +27,5 @@ node_modules/
 web/dist/
 __pycache__/
 *.pyc
+.tmp.driveupload/
+.tmp.drivedownload/
