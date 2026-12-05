@@ -372,6 +372,8 @@ fun SnippetCard(
                                 fontSize = if (isMasonryStyle) 11.5.sp else 12.sp,
                                 lineHeight = if (isMasonryStyle) 17.sp else 18.sp
                             ),
+                            // 双列窄卡片按原代码行横向截断，避免长标识符/分号被硬折成孤立单字
+                            softWrap = !isMasonryStyle,
                             maxLines = maxPreviewLines,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -416,12 +418,15 @@ fun SnippetCard(
                         )
                     }
 
-                    Spacer(modifier = Modifier.width(6.dp))
+                    // 双列瀑布流卡片宽度紧凑，隐藏右下角冗余存储图标以完整展示底部语言名，避免截断成 Markdo...
+                    if (!isMasonryStyle) {
+                        Spacer(modifier = Modifier.width(6.dp))
 
-                    StorageStatusMicroIcons(
-                        storageSource = snippet.storageSource,
-                        gitSyncStatus = snippet.gitSyncStatus
-                    )
+                        StorageStatusMicroIcons(
+                            storageSource = snippet.storageSource,
+                            gitSyncStatus = snippet.gitSyncStatus
+                        )
+                    }
                 }
             }
         }

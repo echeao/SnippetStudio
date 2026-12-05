@@ -72,6 +72,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -90,10 +91,12 @@ import androidx.compose.runtime.derivedStateOf
 import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -521,21 +524,32 @@ fun FilesTab(
     }
 
     val filesBackdropState = rememberHyperOsBackdropState()
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("screen_files")
-    ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .hyperOsBackdropSource(filesBackdropState)
-            .padding(top = statusBarTop)
-            .nestedScroll(chromeNestedScroll)
-    ) {
-        // 🌟 1. HyperOS 4 笔记极简 2 行顶栏
-        // 第 1 行：可点击大标题下拉切换文件夹/星标/目录树 + 右上角 3 枚纯净操作图标（云同步/视图排序/设置）
-        // 第 2 行：常驻 42dp 极简圆角搜索条（右侧内嵌筛选漏斗，点击才平滑展开筛选胶囊）
+    // 动态记录展开态顶栏实际像素高度，仅在未收起时更新，避免上滑收起搜索栏瞬间导致列表跳动
+    var expandedHeaderHeightPx by remember { mutableIntStateOf(0) }
+    val fallbackHeaderHeight = statusBarTop + if (uiState.folderLayoutMode == FolderLayoutMode.CLASSIC_TREE) 166.dp else 128.dp
+    val measuredHeaderHeightDp = if (expandedHeaderHeightPx > 0) {
+        with(density) { expandedHeaderHeightPx.toDp() }
+    } else {
+        fallbackHeaderHeight
+    }
+    val effectiveListTopPadding by animateDpAsState(
+        targetValue = measuredHeaderHeightDp + 4.dp,
+        animationSpec = spring(dampingRatio = 1.0f, stiffness = 480f),
+        label = "files_list_top_padding"
+    )
+    // 预缓存与页面同色温的顶部羽化渐变遮罩，内容上滑穿透顶栏背后时柔和淡出，消除硬切线
+    val headerBgColor = MaterialTheme.colorScheme.background
+    val headerFadeBrush = remember(headerBgColor) {
+        Brush.verticalGradient(
+            0.00f to headerBgColor.copy(alpha = 0.98f),
+            0.76f to headerBgColor.copy(alpha = 0.92f),
+            0.90f to headerBgColor.copy(alpha = 0.50f),
+            1.00f to Color.Transparent
+        )
+    }
+
+    // 顶层悬浮羽化顶栏（复刻小米笔记全屏穿透 + 柔雾渐隐 + 右上角悬浮玻璃圆球质感）
+    val topOverlayChrome: @Composable () -> Unit = {
         val headerTitle = when {
             uiState.folderLayoutMode == FolderLayoutMode.CLASSIC_TREE -> "目录树"
             uiState.selectedFolder == "" -> "未归档"
@@ -550,31 +564,60 @@ fun FilesTab(
         }
 
         val headerTopPad by animateDpAsState(
-            targetValue = if (effectiveChromeCollapsed) 6.dp else 16.dp,
+            targetValue = if (effectiveChromeCollapsed) 6.dp else 14.dp,
             animationSpec = spring(dampingRatio = 1.0f, stiffness = 480f),
             label = "header_top_pad"
         )
         val headerBottomPad by animateDpAsState(
-            targetValue = if (effectiveChromeCollapsed) 4.dp else 10.dp,
+            targetValue = if (effectiveChromeCollapsed) 4.dp else 8.dp,
             animationSpec = spring(dampingRatio = 1.0f, stiffness = 480f),
             label = "header_bottom_pad"
         )
         val headerTitleSizeSp by animateFloatAsState(
-            targetValue = if (effectiveChromeCollapsed) 20f else 27f,
+            targetValue = if (effectiveChromeCollapsed) 18.5f else 27f,
             animationSpec = spring(dampingRatio = 1.0f, stiffness = 480f),
             label = "header_title_size"
         )
+        // 右上角「⋮」按钮：滚动离顶后平滑浮起为与二级页同款的 40dp 悬浮微晶玻璃圆球
+        val showFloatingOrb = !isAtListTop || effectiveChromeCollapsed
+        val orbFillColor = if (isDarkTheme) {
+            Color(0xFF1C1C1E).copy(alpha = if (showFloatingOrb) 0.88f else 0f)
+        } else {
+            Color.White.copy(alpha = if (showFloatingOrb) 0.92f else 0f)
+        }
+        val orbBorderColor = if (isDarkTheme) {
+            Color.White.copy(alpha = if (showFloatingOrb) 0.14f else 0f)
+        } else {
+            Color.Black.copy(alpha = if (showFloatingOrb) 0.06f else 0f)
+        }
 
+        Box(modifier = Modifier.fillMaxWidth()) {
+            // 底部多延 18dp 羽化渐变尾巴（不拦截下方卡片点击），让上滑卡片在柔雾中自然淡出
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(headerFadeBrush)
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 18.dp)
+                    .onSizeChanged { size ->
+                        if (!effectiveChromeCollapsed && size.height > 0) {
+                            expandedHeaderHeightPx = size.height
+                        }
+                    }
+                    .padding(top = statusBarTop)
+            ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = headerTopPad, bottom = headerBottomPad)
         ) {
-            // 右侧 3 枚 38dp 按钮内部各含 8.5dp 留白，顶部行右边距收敛为 9.5dp 以保证最右图标视觉右缘与下方 18dp 搜索条齐平
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 18.dp, end = 9.5.dp),
+                    .padding(start = 18.dp, end = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // 左侧：HyperOS 4 笔记风格大标题目录侧边栏入口（全部笔记 / 星标 / 文件夹 / 目录树）
@@ -646,25 +689,49 @@ fun FilesTab(
                         )
                 )
 
-                // 右侧：极致精简为单枚「⋮」澎湃级联菜单入口（远端有新提交时亮起主题色微点）
-                Box {
-                    IconButton(
-                        onClick = {
-                            haptics.tick()
-                            isTopRightMenuOpen = true
-                        },
-                        modifier = Modifier
-                            .size(40.dp)
-                            .bouncyPress(scaleDown = 0.88f)
-                            .testTag("btn_display_options")
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.Action.More.outlined,
-                            contentDescription = "更多选项（视图、排序、云同步与设置）",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(22.dp)
+                // 右侧：单枚「⋮」澎湃级联菜单入口（上滑滚离顶部时平滑浮起为悬浮微晶玻璃圆球）
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .bouncyPress(scaleDown = 0.88f)
+                        .then(
+                            if (showFloatingOrb) {
+                                Modifier.shadow(
+                                    elevation = if (isDarkTheme) 6.dp else 8.dp,
+                                    shape = CircleShape,
+                                    ambientColor = Color.Black.copy(alpha = if (isDarkTheme) 0.45f else 0.14f),
+                                    spotColor = Color.Black.copy(alpha = if (isDarkTheme) 0.45f else 0.12f)
+                                )
+                            } else {
+                                Modifier
+                            }
                         )
-                    }
+                        .clip(CircleShape)
+                        .background(orbFillColor)
+                        .then(
+                            if (showFloatingOrb) {
+                                Modifier.border(0.6.dp, orbBorderColor, CircleShape)
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {
+                                haptics.tick()
+                                isTopRightMenuOpen = true
+                            }
+                        )
+                        .testTag("btn_display_options")
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Action.More.outlined,
+                        contentDescription = "更多选项（视图、排序、云同步与设置）",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(21.dp)
+                    )
                     if (uiState.hasRemoteUpdate) {
                         Box(
                             modifier = Modifier
@@ -1039,11 +1106,25 @@ fun FilesTab(
             isSyncing = uiState.isLoading,
             modifier = Modifier.fillMaxWidth()
         )
+            }
+        }
+    }
 
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("screen_files")
+    ) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .hyperOsBackdropSource(filesBackdropState)
+            .nestedScroll(chromeNestedScroll)
+    ) {
         // =======================================================================
-        // 步骤 3：核心内容呈现路由 (View Branching Pipeline)
+        // 步骤 3：核心内容呈现路由 (View Branching Pipeline) — 全屏穿透渲染至状态栏下方
         // 分支 A：CLASSIC_TREE -> 挂载专业级目录树组件 [ExplorerTreeView]
-        // 分支 B：MODERN -> 挂载流式懒加载卡片列表 [LazyColumn]（画廊下钻或手风琴折叠）
+        // 分支 B：MODERN -> 挂载流式懒加载卡片列表 [LazyVerticalStaggeredGrid / LazyColumn]
         // =======================================================================
         if (uiState.folderLayoutMode == FolderLayoutMode.CLASSIC_TREE) {
             ExplorerTreeView(
@@ -1053,7 +1134,7 @@ fun FilesTab(
                 contentPadding = PaddingValues(
                     start = 18.dp,
                     end = 18.dp,
-                    top = 6.dp,
+                    top = effectiveListTopPadding,
                     bottom = effectiveTreeBottomPadding
                 ),
                 listState = listState,
@@ -1092,7 +1173,7 @@ fun FilesTab(
                 contentPadding = PaddingValues(
                     start = 18.dp,
                     end = 18.dp,
-                    top = 6.dp,
+                    top = effectiveListTopPadding,
                     bottom = effectiveListBottomPadding
                 ),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1148,7 +1229,7 @@ fun FilesTab(
                 contentPadding = PaddingValues(
                     start = 18.dp,
                     end = 18.dp,
-                    top = 6.dp,
+                    top = effectiveListTopPadding,
                     bottom = effectiveListBottomPadding
                 ),
                 verticalArrangement = Arrangement.spacedBy(if (uiState.isCompactView) 8.dp else 12.dp)
@@ -1380,6 +1461,15 @@ fun FilesTab(
                     }
                 }
             }
+        }
+
+        // 顶层挂载悬浮羽化顶栏（位于内容流之上，不阻断底层卡片穿透至状态栏）
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+        ) {
+            topOverlayChrome()
         }
     }
 

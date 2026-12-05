@@ -317,7 +317,7 @@ fun SettingsTab(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     letterSpacing = (-0.6).sp,
-                    modifier = Modifier.padding(start = 2.dp, bottom = 12.dp)
+                    modifier = Modifier.padding(bottom = 12.dp)
                 )
 
                 SettingsQuickStatusBento(
@@ -613,10 +613,11 @@ fun SettingsTab(
                     icon = AppIcons.Editor.Whitespace.outlined,
                     iconTint = primary,
                     trailingContent = {
+                        // 右侧胶囊与左侧副标题保持全中文一致，消除中英混杂割裂感
                         SettingChipBadge(
-                            text = uiState.whitespaceMode.vsCodeKey,
+                            text = uiState.whitespaceMode.displayName.substringBefore(" "),
                             tint = primary,
-                            isMonospace = true
+                            isMonospace = false
                         )
                     },
                     showChevron = true,
@@ -630,7 +631,8 @@ fun SettingsTab(
                 SettingSwitchRow(
                     title = "毛玻璃通透特效",
                     subtitle = if (isGlassBlurEnabled) "浮层与顶栏启用实时局部模糊" else "已切换为纯净微晶底板",
-                    icon = AppIcons.Settings.Palette.outlined,
+                    // 使用星芒特效图标替代重复的调色盘图标，区分于「代码语法配色」
+                    icon = AppIcons.Editor.Format.outlined,
                     iconTint = primary,
                     checked = isGlassBlurEnabled,
                     enabled = true,

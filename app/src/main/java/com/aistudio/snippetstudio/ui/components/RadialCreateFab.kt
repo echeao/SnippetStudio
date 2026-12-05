@@ -597,30 +597,15 @@ fun RadialCreateFab(
                         scaleX = s
                         scaleY = s
                     }
-                    .shadow(
-                        elevation = if (isDark) 5.dp else 9.dp,
+                    // 复刻小米底栏 Liquid Glass 微晶白瓷/暗晶悬浮球质感：透底毛玻璃 + 液态受光高光边 + 柔和弥散投影
+                    .hyperOsBackdropGlass(
                         shape = CircleShape,
-                        spotColor = primaryColor.copy(alpha = 0.34f),
-                        ambientColor = Color.Black.copy(alpha = 0.16f)
-                    )
-                    .clip(CircleShape)
-                    .background(
-                        if (isOpen) {
-                            if (isDark) HyperNoteSurfaceDark else HyperNoteSurfaceLight
-                        } else {
-                            primaryColor
-                        }
-                    )
-                    .then(
-                        if (isOpen) {
-                            Modifier.border(
-                                width = 1.dp,
-                                color = if (isDark) HyperNoteBorderDark else HyperNoteBorderLight,
-                                shape = CircleShape
-                            )
-                        } else {
-                            Modifier
-                        }
+                        isDark = isDark,
+                        blurRadius = 22.dp,
+                        tintAlphaLight = if (isOpen) 0.92f else 0.88f,
+                        tintAlphaDark = if (isOpen) 0.86f else 0.78f,
+                        shadowElevation = if (isDark) 8.dp else 14.dp,
+                        enableLiquidSheen = true
                     )
                     .semantics {
                         role = Role.Button
@@ -748,9 +733,10 @@ fun RadialCreateFab(
                 Icon(
                     imageVector = AppIcons.Nav.Create,
                     contentDescription = if (isOpen) "收起创作菜单" else "展开快速创作菜单",
-                    tint = if (isOpen) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimary,
+                    // 采用克制的深炭黑 / 亮白细线图标，与液态白瓷/暗晶球体融为一体
+                    tint = if (isDark) Color(0xFFF4F4F5) else Color(0xFF18181B),
                     modifier = Modifier
-                        .size(24.dp)
+                        .size(23.dp)
                         .graphicsLayer {
                             rotationZ = fabIconRotationState.value
                         }
@@ -826,17 +812,17 @@ private fun RadialBubbleItem(
                 .background(bubbleBg)
                 .border(1.1.dp, borderColor, CircleShape)
         } else {
+            // 与主按钮同源的纯净液态白瓷/暗晶玻璃球体，去除杂乱彩色外圈，仅保留内部图标色彩辨识度
             Modifier
                 .size(bubbleSize)
                 .hyperOsBackdropGlass(
                     shape = CircleShape,
                     isDark = isDark,
-                    blurRadius = 16.dp,
-                    tintAlphaLight = 0.56f,
-                    tintAlphaDark = 0.54f,
-                    shadowElevation = if (isDark) 5.dp else 8.dp,
-                    enableLiquidSheen = true,
-                    accentRimColor = action.accentColor
+                    blurRadius = 20.dp,
+                    tintAlphaLight = 0.86f,
+                    tintAlphaDark = 0.78f,
+                    shadowElevation = if (isDark) 7.dp else 12.dp,
+                    enableLiquidSheen = true
                 )
         }
         Box(

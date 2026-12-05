@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -97,11 +99,12 @@ import com.aistudio.snippetstudio.ui.util.rememberAppHaptics
 import com.aistudio.snippetstudio.ui.viewmodel.SnippetUiState
 
 /**
- * HyperOS 4 吸顶返回顶栏 (SettingsStickyTopBar)
+ * HyperOS 4 去栏化悬浮圆球 + 顶部羽化渐隐顶栏 (SettingsStickyTopBar)
  *
- * - 固定停靠在设置页顶部，滚动长列表时返回按钮始终触手可及；
- * - 滚动离开首行大标题后，通过 GPU alpha 平滑浮现紧凑标题「设置」与极淡底分割线；
- * - 轻触顶栏空白区触发一键平滑回顶。
+ * 复刻澎湃 OS 4 / Liquid Glass 旗舰二级页导航美学：
+ * 1. 彻底消除传统实心横条与底部硬分割线，改用同色温垂直羽化渐变遮罩，内容上滑时自然淡出；
+ * 2. 返回按钮独立为 40dp 悬浮微晶玻璃圆球，严格左对齐 18dp 内容基准线，滚动后浮起柔和投影；
+ * 3. 滚离大标题后，正中央平滑上浮淡入「设置」居中标题，轻触顶栏一键平滑回顶。
  */
 @Composable
 fun SettingsStickyTopBar(
@@ -116,93 +119,111 @@ fun SettingsStickyTopBar(
     val haptics = rememberAppHaptics()
     val revealAlphaState = animateFloatAsState(
         targetValue = if (showCompactTitle) 1f else 0f,
-        animationSpec = spring(dampingRatio = 1.0f, stiffness = 520f),
+        animationSpec = spring(dampingRatio = 1.0f, stiffness = 480f),
         label = "settings_sticky_title_alpha"
     )
     val barBgColor = MaterialTheme.colorScheme.background
+    // 预缓存垂直羽化渐变画刷（零每帧分配），底部 18dp 柔和过渡至全透明
+    val fadeScrimBrush = remember(barBgColor) {
+        Brush.verticalGradient(
+            0.00f to barBgColor.copy(alpha = 0.98f),
+            0.68f to barBgColor.copy(alpha = 0.90f),
+            0.86f to barBgColor.copy(alpha = 0.45f),
+            1.00f to Color.Transparent
+        )
+    }
+    val orbFillColor = if (isDarkTheme) {
+        Color(0xFF1C1C1E).copy(alpha = if (showCompactTitle) 0.88f else 0.62f)
+    } else {
+        Color.White.copy(alpha = if (showCompactTitle) 0.94f else 0.72f)
+    }
+    val orbBorderColor = if (isDarkTheme) {
+        Color.White.copy(alpha = if (showCompactTitle) 0.14f else 0.08f)
+    } else {
+        Color.Black.copy(alpha = if (showCompactTitle) 0.06f else 0.04f)
+    }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(
-                if (showCompactTitle && backdropState != null) {
-                    Modifier.hyperOsBackdropGlass(
-                        shape = RectangleShape,
-                        isDark = isDarkTheme,
-                        blurRadius = 18.dp,
-                        tintAlphaLight = 0.72f,
-                        tintAlphaDark = 0.70f,
-                        shadowElevation = 0.dp,
-                        overrideBackdropState = backdropState
-                    )
-                } else {
-                    Modifier.background(barBgColor.copy(alpha = if (showCompactTitle) 0.95f else 0f))
-                }
-            )
-            .padding(top = statusBarTop)
-    ) {
-        Row(
+    Box(modifier = modifier.fillMaxWidth()) {
+        // 1. 顶部羽化渐隐遮罩层（高度延伸至导航栏下方 18dp 形成柔雾羽化，零硬分割线）
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp)
-                .padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .height(statusBarTop + 72.dp)
+                .graphicsLayer {
+                    alpha = revealAlphaState.value
+                }
+                .background(fadeScrimBrush)
+        )
+
+        // 2. 悬浮交互内容层（左侧独立玻璃圆球 + 居中渐显标题）
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = statusBarTop)
+                .height(54.dp)
+                .padding(horizontal = 18.dp)
         ) {
+            // 中间空白区轻触平滑回顶 + 居中渐显「设置」标题
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onScrollToTop
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "设置",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    letterSpacing = (-0.2).sp,
+                    modifier = Modifier.graphicsLayer {
+                        val p = revealAlphaState.value
+                        alpha = p
+                        translationY = (1f - p) * 6.dp.toPx()
+                    }
+                )
+            }
+
+            // 左上角独立悬浮微晶玻璃圆球返回按钮（左缘严密对齐 18dp 内容轴线）
             if (onNavigateBack != null) {
-                IconButton(
-                    onClick = {
-                        haptics.tick()
-                        onNavigateBack()
-                    },
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(44.dp)
+                        .align(Alignment.CenterStart)
+                        .size(40.dp)
                         .bouncyPress(scaleDown = 0.88f)
+                        .shadow(
+                            elevation = if (showCompactTitle) (if (isDarkTheme) 6.dp else 8.dp) else (if (isDarkTheme) 2.dp else 3.dp),
+                            shape = CircleShape,
+                            ambientColor = Color.Black.copy(alpha = if (isDarkTheme) 0.45f else 0.14f),
+                            spotColor = Color.Black.copy(alpha = if (isDarkTheme) 0.45f else 0.12f)
+                        )
+                        .clip(CircleShape)
+                        .background(orbFillColor)
+                        .border(0.6.dp, orbBorderColor, CircleShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {
+                                haptics.tick()
+                                onNavigateBack()
+                            }
+                        )
                         .testTag("btn_settings_back")
                 ) {
                     Icon(
                         imageVector = AppIcons.Action.Back,
                         contentDescription = "返回",
                         tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
-            } else {
-                Spacer(modifier = Modifier.width(8.dp))
-            }
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(44.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onScrollToTop
-                    ),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Text(
-                    text = "设置",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    letterSpacing = (-0.3).sp,
-                    modifier = Modifier
-                        .padding(start = 4.dp)
-                        .graphicsLayer {
-                            alpha = revealAlphaState.value
-                        }
-                )
             }
         }
-
-        HorizontalDivider(
-            thickness = 0.5.dp,
-            color = (if (isDarkTheme) HyperNoteBorderDark else HyperNoteBorderLight),
-            modifier = Modifier.graphicsLayer {
-                alpha = revealAlphaState.value
-            }
-        )
     }
 }
 

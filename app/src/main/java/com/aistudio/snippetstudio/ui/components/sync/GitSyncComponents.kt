@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -18,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -53,11 +56,11 @@ import com.aistudio.snippetstudio.ui.util.bouncyPress
 import com.aistudio.snippetstudio.ui.util.rememberAppHaptics
 
 /**
- * HyperOS 4 云同步与存储吸顶返回顶栏 (GitSyncStickyTopBar)
+ * HyperOS 4 云同步与存储去栏化悬浮圆球 + 羽化渐隐顶栏 (GitSyncStickyTopBar)
  *
- * - 与 SettingsStickyTopBar 保持完全一致的二级页导航节奏；
- * - 右侧常驻自适应状态微晶胶囊（云端上次同步时间 / 离线 / 本地三色就绪态）；
- * - 正在同步时在底沿贴合 2dp 零重组 GPU [SyncGlowTrack] 流光进度条，同步结束自动释放保 LTPO 1Hz 节能。
+ * - 与 [SettingsStickyTopBar] 保持 100% 一致的澎湃悬浮液态玻璃导航语言；
+ * - 去除传统硬分割线，改用同色温垂直羽化渐变遮罩，左侧独立 40dp 悬浮圆球，正中央渐显标题；
+ * - 右侧常驻自适应状态微晶胶囊，同步期间顶部保留 2dp 零重组 GPU [SyncGlowTrack] 流光进度条。
  */
 @Composable
 fun GitSyncStickyTopBar(
@@ -78,116 +81,132 @@ fun GitSyncStickyTopBar(
     val haptics = rememberAppHaptics()
     val revealAlphaState = animateFloatAsState(
         targetValue = if (showCompactTitle) 1f else 0f,
-        animationSpec = spring(dampingRatio = 1.0f, stiffness = 520f),
+        animationSpec = spring(dampingRatio = 1.0f, stiffness = 480f),
         label = "git_sync_sticky_title_alpha"
     )
     val barBgColor = MaterialTheme.colorScheme.background
+    val fadeScrimBrush = remember(barBgColor) {
+        Brush.verticalGradient(
+            0.00f to barBgColor.copy(alpha = 0.98f),
+            0.68f to barBgColor.copy(alpha = 0.90f),
+            0.86f to barBgColor.copy(alpha = 0.45f),
+            1.00f to Color.Transparent
+        )
+    }
+    val orbFillColor = if (isDark) {
+        Color(0xFF1C1C1E).copy(alpha = if (showCompactTitle) 0.88f else 0.62f)
+    } else {
+        Color.White.copy(alpha = if (showCompactTitle) 0.94f else 0.72f)
+    }
+    val orbBorderColor = if (isDark) {
+        Color.White.copy(alpha = if (showCompactTitle) 0.14f else 0.08f)
+    } else {
+        Color.Black.copy(alpha = if (showCompactTitle) 0.06f else 0.04f)
+    }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(
-                if (showCompactTitle && backdropState != null) {
-                    Modifier.hyperOsBackdropGlass(
-                        shape = RectangleShape,
-                        isDark = isDark,
-                        blurRadius = 18.dp,
-                        tintAlphaLight = 0.72f,
-                        tintAlphaDark = 0.70f,
-                        shadowElevation = 0.dp,
-                        overrideBackdropState = backdropState
-                    )
-                } else {
-                    Modifier.background(barBgColor.copy(alpha = if (showCompactTitle) 0.95f else 0f))
-                }
-            )
-            .padding(top = statusBarTop)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp)
-                .padding(start = 10.dp, end = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (onNavigateBack != null) {
-                IconButton(
-                    onClick = {
-                        haptics.tick()
-                        onNavigateBack()
-                    },
-                    modifier = Modifier
-                        .size(44.dp)
-                        .bouncyPress(scaleDown = 0.88f)
-                        .testTag("btn_git_sync_back")
-                ) {
-                    Icon(
-                        imageVector = AppIcons.Action.Back,
-                        contentDescription = "返回",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            } else {
-                Spacer(modifier = Modifier.width(8.dp))
-            }
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(44.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onScrollToTop
-                    ),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Text(
-                    text = "云同步与存储",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    letterSpacing = (-0.3).sp,
-                    modifier = Modifier
-                        .padding(start = 4.dp)
-                        .graphicsLayer {
-                            alpha = revealAlphaState.value
-                        }
-                )
-            }
-
-            // 右上角常驻自适应状态微晶胶囊
-            SyncStatusCapsule(
-                isDark = isDark,
-                isCloudMode = isCloudMode,
-                isConnected = isConnected,
-                isSyncing = isSyncing,
-                formattedLastSync = formattedLastSync,
-                hasLocalFolder = hasLocalFolder,
-                isLocalFolderEnabled = isLocalFolderEnabled
-            )
-        }
-
-        // 固定 2.dp 底部指示槽高度，避免同步状态切换时顶栏产生 1.5.dp 垂直抖动
+    Box(modifier = modifier.fillMaxWidth()) {
+        // 1. 同色温顶部羽化渐隐遮罩（零硬分割线）
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(2.dp),
-            contentAlignment = Alignment.BottomCenter
+                .height(statusBarTop + 72.dp)
+                .graphicsLayer {
+                    alpha = revealAlphaState.value
+                }
+                .background(fadeScrimBrush)
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = statusBarTop)
         ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .padding(horizontal = 18.dp)
+            ) {
+                // 正中央渐显紧凑标题 + 轻触回顶
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onScrollToTop
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "云同步",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        letterSpacing = (-0.2).sp,
+                        modifier = Modifier.graphicsLayer {
+                            val p = revealAlphaState.value
+                            alpha = p
+                            translationY = (1f - p) * 6.dp.toPx()
+                        }
+                    )
+                }
+
+                // 左侧独立悬浮微晶玻璃圆球返回按钮
+                if (onNavigateBack != null) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .size(40.dp)
+                            .bouncyPress(scaleDown = 0.88f)
+                            .shadow(
+                                elevation = if (showCompactTitle) (if (isDark) 6.dp else 8.dp) else (if (isDark) 2.dp else 3.dp),
+                                shape = CircleShape,
+                                ambientColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.14f),
+                                spotColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.12f)
+                            )
+                            .clip(CircleShape)
+                            .background(orbFillColor)
+                            .border(0.6.dp, orbBorderColor, CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = {
+                                    haptics.tick()
+                                    onNavigateBack()
+                                }
+                            )
+                            .testTag("btn_git_sync_back")
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Action.Back,
+                            contentDescription = "返回",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+
+                // 右上角常驻自适应状态微晶胶囊
+                Box(modifier = Modifier.align(Alignment.CenterEnd)) {
+                    SyncStatusCapsule(
+                        isDark = isDark,
+                        isCloudMode = isCloudMode,
+                        isConnected = isConnected,
+                        isSyncing = isSyncing,
+                        formattedLastSync = formattedLastSync,
+                        hasLocalFolder = hasLocalFolder,
+                        isLocalFolderEnabled = isLocalFolderEnabled
+                    )
+                }
+            }
+
+            // 同步进行中才显现的 2dp 顶部微光进度条（非同步时彻底透明无硬线）
             if (isSyncing) {
                 SyncGlowTrack(
                     isSyncing = true,
                     height = 2.dp
-                )
-            } else {
-                HorizontalDivider(
-                    thickness = 0.5.dp,
-                    color = if (isDark) HyperNoteBorderDark else HyperNoteBorderLight,
-                    modifier = Modifier.graphicsLayer {
-                        alpha = revealAlphaState.value
-                    }
                 )
             }
         }
