@@ -292,19 +292,24 @@ fun CompactSnippetCard(
                 }
         }
 
-        // 挂载统一的高奢微晶动作浮岛 (彻底替代旧 DropdownMenu)
-        if (isMenuOpen) {
-            SnippetActionSheet(
+        // 挂载统一 HyperOS 4 锚点浮出轻菜单（右缘锚定在卡片右侧手指附近，不压暗全屏）
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 6.dp)
+        ) {
+            SnippetAnchorMenu(
+                expanded = isMenuOpen,
                 snippet = snippet,
+                isDark = isDark,
                 onDismissRequest = { isMenuOpen = false },
                 onCopySnippet = onCopy,
                 onToggleStar = onToggleStar,
-                onRename = { onRename?.invoke() },
-                onMoveToFolder = { onMoveToFolder?.invoke() },
-                onDelete = onDelete,
+                onRename = onRename,
+                onMoveToFolder = onMoveToFolder,
                 onExportLocalFolder = onExportLocalFolder,
                 onSyncGit = onSyncGit,
-                isDarkTheme = isDark
+                onDelete = onDelete
             )
         }
 

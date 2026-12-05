@@ -251,8 +251,9 @@ fun RadialCreateFab(
                 shortLabel = if (isOuterRingExpanded) "收起" else "更多",
                 fullLabel = if (isOuterRingExpanded) "收起更多类型" else "展开更多语言与文件夹",
                 badgeText = null,
-                icon = if (isOuterRingExpanded) AppIcons.Action.Close else AppIcons.Nav.Dashboard.outlined,
-                accentColor = BrandPurple,
+                // 展开外环时切换为实心四宫格激活态 + 主题主色高亮，彻底消除与右下角主「×」按钮撞脸的视觉冲突
+                icon = if (isOuterRingExpanded) AppIcons.Nav.Dashboard.filled else AppIcons.Nav.Dashboard.outlined,
+                accentColor = primaryColor,
                 angleDeg = 176.0,
                 isActiveToggle = isOuterRingExpanded,
                 onExecute = {
@@ -450,7 +451,8 @@ fun RadialCreateFab(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        alpha = scrimAlphaState.value * if (isDark) 0.56f else 0.36f
+                        // 适度减轻浅色暗幕压迫感，保持 HyperOS 暖米白界面通透度
+                        alpha = scrimAlphaState.value * if (isDark) 0.48f else 0.24f
                     }
                     .background(Color.Black)
                     .then(

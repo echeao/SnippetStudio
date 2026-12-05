@@ -336,20 +336,19 @@ fun SnippetCard(
                                 }
                             }
 
-                            if (isMenuOpen) {
-                                SnippetActionSheet(
-                                    snippet = snippet,
-                                    onDismissRequest = { isMenuOpen = false },
-                                    onCopySnippet = onCopy,
-                                    onToggleStar = onToggleStar,
-                                    onRename = { onRename?.invoke() },
-                                    onMoveToFolder = { onMoveToFolder?.invoke() },
-                                    onDelete = onDelete,
-                                    onExportLocalFolder = onExportLocalFolder,
-                                    onSyncGit = onSyncGit,
-                                    isDarkTheme = isDark
-                                )
-                            }
+                            SnippetAnchorMenu(
+                                expanded = isMenuOpen,
+                                snippet = snippet,
+                                isDark = isDark,
+                                onDismissRequest = { isMenuOpen = false },
+                                onCopySnippet = onCopy,
+                                onToggleStar = onToggleStar,
+                                onRename = onRename,
+                                onMoveToFolder = onMoveToFolder,
+                                onExportLocalFolder = onExportLocalFolder,
+                                onSyncGit = onSyncGit,
+                                onDelete = onDelete
+                            )
                         }
                     }
                 }

@@ -1,8 +1,12 @@
 package com.aistudio.snippetstudio.ui.components
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -58,13 +62,25 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import com.aistudio.snippetstudio.data.model.SnippetEntity
 import com.aistudio.snippetstudio.ui.components.icon.AppIcons
+import com.aistudio.snippetstudio.ui.theme.BrandAmber
+import com.aistudio.snippetstudio.ui.theme.BrandRose
 import com.aistudio.snippetstudio.ui.theme.hyperOsBackdropGlass
 import com.aistudio.snippetstudio.ui.util.HapticStyle
 import com.aistudio.snippetstudio.ui.util.HyperOsSpringSpecs
@@ -643,4 +659,306 @@ fun CascadingSubSwitchRow(
             }
         )
     }
+}
+
+/**
+ * 澎湃 OS 4 锚点浮出轻菜单项数据模型 (HyperOsAnchorMenuItem)
+ *
+ * @param id 菜单项唯一标识（用于 testTag）
+ * @param title 菜单项展示标题
+ * @param icon 左侧 18dp 矢量图标
+ * @param tint 自定义图标/高亮色；为 [Color.Unspecified] 时跟随主题默认色
+ * @param isDestructive 是否为破坏性操作（如删除），置为 true 时自动采用 [BrandRose] 警示红
+ * @param dividerBefore 是否在该项上方绘制极细缩进分隔线
+ * @param onClick 点击触发业务回调
+ */
+data class HyperOsAnchorMenuItem(
+    val id: String,
+    val title: String,
+    val icon: ImageVector,
+    val tint: Color = Color.Unspecified,
+    val isDestructive: Boolean = false,
+    val dividerBefore: Boolean = false,
+    val onClick: () -> Unit
+)
+
+/**
+ * 澎湃 OS 4 风格锚点浮出轻菜单 (HyperOsAnchorMenu)
+ *
+ * 设计特征（与顶部 [HyperOsCascadingMenu] 保持 100% 视觉同源）：
+ * 1. 复用 [HyperOsGlassCard] 22dp 连续圆角、微透暖白/暗晶玻璃底板与柔和投影，无全屏黑幕压暗；
+ * 2. 自定义 [PopupPositionProvider] 智能对齐触发按钮右缘，下方空间不足时自动向上翻转展开防裁切；
+ * 3. 外层预留投影安全缓冲区避免 Android Popup 窗口边缘截断阴影，并伴随临界阻尼弹性微缩进场。
+ */
+@Composable
+fun HyperOsAnchorMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    isDark: Boolean,
+    items: List<HyperOsAnchorMenuItem>,
+    menuWidth: Dp = 192.dp
+) {
+    if (!expanded || items.isEmpty()) return
+
+    val density = LocalDensity.current
+    val shadowBufferH = 12.dp
+    val shadowBufferV = 10.dp
+    val edgeMarginPx = with(density) { 12.dp.roundToPx() }
+    val verticalGapPx = with(density) { 4.dp.roundToPx() }
+    val shadowBufferHPx = with(density) { shadowBufferH.roundToPx() }
+    val shadowBufferVPx = with(density) { shadowBufferV.roundToPx() }
+    val bottomSafePx = with(density) { 24.dp.roundToPx() }
+
+    // 记录实际展开方向（向下 vs 向上翻转），用于精准对齐缩放锚点 TransformOrigin
+    var expandUpward by remember { mutableStateOf(false) }
+
+    val positionProvider = remember(edgeMarginPx, verticalGapPx, shadowBufferHPx, shadowBufferVPx, bottomSafePx) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize
+            ): IntOffset {
+                // 水平位置：让卡片视觉右缘与按钮右缘对齐（补偿外层阴影缓冲区）
+                val desiredX = anchorBounds.right - (popupContentSize.width - shadowBufferHPx)
+                val maxX = (windowSize.width - popupContentSize.width - edgeMarginPx + shadowBufferHPx)
+                    .coerceAtLeast(edgeMarginPx - shadowBufferHPx)
+                val x = desiredX.coerceIn(edgeMarginPx - shadowBufferHPx, maxX)
+
+                // 垂直位置：优先下方展开；若贴近屏幕底部则自动翻转至按钮上方
+                val belowY = anchorBounds.bottom + verticalGapPx - shadowBufferVPx
+                val fitsBelow = (belowY + popupContentSize.height - shadowBufferVPx) <= (windowSize.height - bottomSafePx)
+                val y = if (fitsBelow) {
+                    expandUpward = false
+                    belowY
+                } else {
+                    expandUpward = true
+                    val aboveY = anchorBounds.top - popupContentSize.height + shadowBufferVPx - verticalGapPx
+                    aboveY.coerceAtLeast(edgeMarginPx - shadowBufferVPx)
+                }
+                return IntOffset(x, y)
+            }
+        }
+    }
+
+    val textPrimary = if (isDark) Color(0xFFF4F4F5) else Color(0xFF18181B)
+    val iconMuted = if (isDark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)
+    val dividerColor = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
+
+    // 每次展开驱动单次临界阻尼弹性微缩进场
+    val visibleState = remember { MutableTransitionState(false) }.apply {
+        targetState = true
+    }
+
+    Popup(
+        popupPositionProvider = positionProvider,
+        onDismissRequest = onDismissRequest,
+        properties = PopupProperties(
+            focusable = true,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true
+        )
+    ) {
+        AnimatedVisibility(
+            visibleState = visibleState,
+            enter = scaleIn(
+                animationSpec = HyperOsSpringSpecs.WindowEnter,
+                initialScale = 0.88f,
+                transformOrigin = if (expandUpward) TransformOrigin(0.92f, 1f) else TransformOrigin(0.92f, 0f)
+            ) + fadeIn(animationSpec = tween(durationMillis = 120))
+        ) {
+            // 预留阴影渲染缓冲区，避免 Popup 窗口边界硬裁切柔和投影
+            Box(
+                modifier = Modifier.padding(horizontal = shadowBufferH, vertical = shadowBufferV)
+            ) {
+                HyperOsGlassCard(
+                    isDark = isDark,
+                    shape = RoundedCornerShape(22.dp),
+                    modifier = Modifier.width(menuWidth)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp)
+                    ) {
+                        items.forEach { item ->
+                            if (item.dividerBefore) {
+                                HorizontalDivider(
+                                    thickness = 0.6.dp,
+                                    color = dividerColor,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                                )
+                            }
+
+                            val itemTextColor = when {
+                                item.isDestructive -> BrandRose
+                                item.tint != Color.Unspecified -> textPrimary
+                                else -> textPrimary
+                            }
+                            val itemIconColor = when {
+                                item.isDestructive -> BrandRose
+                                item.tint != Color.Unspecified -> item.tint
+                                else -> iconMuted
+                            }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .bouncyClickable(
+                                        scaleDown = 0.96f,
+                                        hapticStyle = if (item.isDestructive) HapticStyle.SUBTLE else HapticStyle.TICK,
+                                        onClick = {
+                                            onDismissRequest()
+                                            item.onClick()
+                                        }
+                                    )
+                                    .padding(horizontal = 16.dp, vertical = 11.dp)
+                                    .testTag("anchor_menu_${item.id}")
+                            ) {
+                                Icon(
+                                    imageVector = item.icon,
+                                    contentDescription = item.title,
+                                    tint = itemIconColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = item.title,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = itemTextColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 代码片段统一 HyperOS 4 锚点浮出轻菜单 (SnippetAnchorMenu)
+ *
+ * 供单列卡片 [SnippetCard]、双列瀑布流、紧凑卡片 [CompactSnippetCard] 与目录树 [ExplorerTreeView] 共享：
+ * - 统一 192dp 轻巧锚点浮出体验，自动按需挂载「同步至云端」「导出到本地」等可选操作项；
+ * - 内置剪贴板写入与触感反馈，彻底消除各视图重复样板代码。
+ */
+@Composable
+fun SnippetAnchorMenu(
+    expanded: Boolean,
+    snippet: SnippetEntity,
+    isDark: Boolean,
+    onDismissRequest: () -> Unit,
+    onCopySnippet: () -> Unit,
+    onToggleStar: () -> Unit,
+    onRename: (() -> Unit)? = null,
+    onMoveToFolder: (() -> Unit)? = null,
+    onExportLocalFolder: (() -> Unit)? = null,
+    onSyncGit: (() -> Unit)? = null,
+    onDelete: () -> Unit,
+    menuWidth: Dp = 192.dp
+) {
+    if (!expanded) return
+
+    val context = LocalContext.current
+    val haptics = rememberAppHaptics()
+
+    val items = remember(
+        snippet.id,
+        snippet.isStarred,
+        snippet.content,
+        onRename != null,
+        onMoveToFolder != null,
+        onExportLocalFolder != null,
+        onSyncGit != null
+    ) {
+        buildList {
+            add(
+                HyperOsAnchorMenuItem(
+                    id = "snippet_copy",
+                    title = "复制代码",
+                    icon = AppIcons.Action.Copy.outlined,
+                    onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        val clip = ClipData.newPlainText("code", snippet.content)
+                        clipboard.setPrimaryClip(clip)
+                        haptics.success()
+                        onCopySnippet()
+                    }
+                )
+            )
+            add(
+                HyperOsAnchorMenuItem(
+                    id = "snippet_star",
+                    title = if (snippet.isStarred) "取消收藏" else "星标收藏",
+                    icon = if (snippet.isStarred) AppIcons.Action.Star.filled else AppIcons.Action.Star.outlined,
+                    tint = if (snippet.isStarred) BrandAmber else Color.Unspecified,
+                    onClick = onToggleStar
+                )
+            )
+            onSyncGit?.let { syncAction ->
+                add(
+                    HyperOsAnchorMenuItem(
+                        id = "snippet_sync",
+                        title = "推送同步",
+                        icon = AppIcons.Cloud.CloudSync.outlined,
+                        onClick = syncAction
+                    )
+                )
+            }
+            onRename?.let { renameAction ->
+                add(
+                    HyperOsAnchorMenuItem(
+                        id = "snippet_rename",
+                        title = "重命名",
+                        icon = AppIcons.Action.Rename.outlined,
+                        onClick = renameAction
+                    )
+                )
+            }
+            onMoveToFolder?.let { moveAction ->
+                add(
+                    HyperOsAnchorMenuItem(
+                        id = "snippet_move",
+                        title = "移动至文件夹",
+                        icon = AppIcons.Settings.Folder.outlined,
+                        onClick = moveAction
+                    )
+                )
+            }
+            onExportLocalFolder?.let { exportAction ->
+                add(
+                    HyperOsAnchorMenuItem(
+                        id = "snippet_export",
+                        title = "导出到本地",
+                        icon = AppIcons.Action.Export.outlined,
+                        onClick = exportAction
+                    )
+                )
+            }
+            add(
+                HyperOsAnchorMenuItem(
+                    id = "snippet_delete",
+                    title = "删除",
+                    icon = AppIcons.Action.Delete.outlined,
+                    isDestructive = true,
+                    dividerBefore = true,
+                    onClick = onDelete
+                )
+            )
+        }
+    }
+
+    HyperOsAnchorMenu(
+        expanded = true,
+        onDismissRequest = onDismissRequest,
+        isDark = isDark,
+        items = items,
+        menuWidth = menuWidth
+    )
 }

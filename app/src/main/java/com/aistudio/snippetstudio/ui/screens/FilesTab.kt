@@ -74,6 +74,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,6 +84,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.derivedStateOf
 import kotlinx.coroutines.launch
@@ -126,7 +128,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.runtime.derivedStateOf
 import com.aistudio.snippetstudio.ui.theme.BrandBlue
 import com.aistudio.snippetstudio.ui.theme.BrandAmber
 import com.aistudio.snippetstudio.ui.theme.BrandCyan
@@ -311,18 +312,27 @@ fun FilesTab(
     val effectiveTreeBottomPadding = maxOf(navBarBottom + 104.dp, imeBottom + 16.dp)
     val effectiveListBottomPadding = maxOf(navBarBottom + 100.dp, imeBottom + 20.dp)
 
-    val isScrolling = listState.isScrollInProgress
     val coroutineScope = rememberCoroutineScope()
     val density = LocalDensity.current
+    val focusManager = LocalFocusManager.current
+
+    // 统一派生当前实际渲染的列表类型，与下方视图分支保持严格一致，避免切换视图后状态错位
+    val isMasonryMode by rememberUpdatedState(
+        uiState.isMasonryView && !uiState.isCompactView && uiState.filteredSnippets.isNotEmpty() && !uiState.isLoading
+    )
+    val isScrolling = if (isMasonryMode) masonryState.isScrollInProgress else listState.isScrollInProgress
 
     // 🌟 滚动联动顶栏/搜索框/FAB 智能收起状态：
     // 上滑超过 28dp 时平滑收起搜索条并收敛顶栏，轻向下拉 16dp 或回顶时瞬间恢复；
-    // 搜索框有内容或聚焦时锁定展开不误收。
+    // 搜索框有内容或聚焦时锁定展开不误收；手指滑动列表时自动清除搜索框残留焦点。
     var isSearchFocused by remember { mutableStateOf(false) }
     var isChromeCollapsed by remember { mutableStateOf(false) }
-    val isAtListTop by remember(uiState.isMasonryView, uiState.isCompactView) {
+    val latestIsSearchFocused by rememberUpdatedState(isSearchFocused)
+    // isAtListTop 仅依赖 listState / masonryState 保持稳定引用，内部通过 rememberUpdatedState
+    // 实时读取 isMasonryMode，彻底杜绝切换视图后 NestedScrollConnection 闭包持有陈旧引用的问题
+    val isAtListTop by remember(listState, masonryState) {
         derivedStateOf {
-            if (uiState.isMasonryView && !uiState.isCompactView) {
+            if (isMasonryMode) {
                 masonryState.firstVisibleItemIndex == 0 && masonryState.firstVisibleItemScrollOffset <= 12
             } else {
                 listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset <= 12
@@ -345,21 +355,73 @@ fun FilesTab(
 
     val collapseThresholdPx = with(density) { 28.dp.toPx() }
     val expandThresholdPx = with(density) { 16.dp.toPx() }
-    val chromeNestedScroll = remember(collapseThresholdPx, expandThresholdPx) {
+    // 顶栏收缩腾出约 70dp 高度，要求列表总可滚动余量超过 84dp 才允许收起，防止极短列表收起后瞬间回顶弹回
+    val minScrollableOverflowPx = with(density) { 84.dp.toPx() }
+    val chromeNestedScroll = remember(listState, masonryState, collapseThresholdPx, expandThresholdPx, minScrollableOverflowPx) {
         object : NestedScrollConnection {
             private var scrollAccumPx = 0f
 
+            // 判断当前活跃列表是否具备足够的可滚动余量，避免极短列表收起顶栏后因视口变高瞬间回顶弹回
+            private fun hasEnoughScrollableOverflow(): Boolean {
+                return if (isMasonryMode) {
+                    if (masonryState.firstVisibleItemIndex > 0) return true
+                    val layoutInfo = masonryState.layoutInfo
+                    val visibleItems = layoutInfo.visibleItemsInfo
+                    if (visibleItems.isEmpty()) return false
+                    var maxIndex = 0
+                    var maxBottom = 0
+                    for (i in visibleItems.indices) {
+                        val item = visibleItems[i]
+                        if (item.index > maxIndex) maxIndex = item.index
+                        val bottom = item.offset.y + item.size.height
+                        if (bottom > maxBottom) maxBottom = bottom
+                    }
+                    if (maxIndex < layoutInfo.totalItemsCount - 1) return true
+                    val remainingBottom = (maxBottom - layoutInfo.viewportEndOffset).coerceAtLeast(0)
+                    (masonryState.firstVisibleItemScrollOffset + remainingBottom) > minScrollableOverflowPx
+                } else {
+                    if (listState.firstVisibleItemIndex > 0) return true
+                    val layoutInfo = listState.layoutInfo
+                    val visibleItems = layoutInfo.visibleItemsInfo
+                    if (visibleItems.isEmpty()) return false
+                    val lastVisible = visibleItems.last()
+                    if (lastVisible.index < layoutInfo.totalItemsCount - 1) return true
+                    val remainingBottom = (lastVisible.offset + lastVisible.size - layoutInfo.viewportEndOffset).coerceAtLeast(0)
+                    (listState.firstVisibleItemScrollOffset + remainingBottom) > minScrollableOverflowPx
+                }
+            }
+
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                val dy = available.y
+                // 用户手指垂直滑动列表时自动清除搜索框残留焦点，避免焦点锁死顶栏隐藏逻辑
+                if (source == NestedScrollSource.UserInput &&
+                    latestIsSearchFocused &&
+                    kotlin.math.abs(available.y) > 2f
+                ) {
+                    focusManager.clearFocus()
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                // 基于列表实际消费的垂直滚动量判定收起，确保位置已更新且过滤掉不可滚列表的空滑
+                val dy = consumed.y
                 if (dy < -0.5f) {
                     scrollAccumPx = if (scrollAccumPx < 0f) scrollAccumPx + dy else dy
-                    if (scrollAccumPx < -collapseThresholdPx && !isAtListTop) {
+                    if (scrollAccumPx < -collapseThresholdPx && !isAtListTop && hasEnoughScrollableOverflow()) {
                         isChromeCollapsed = true
+                        scrollAccumPx = 0f
                     }
-                } else if (dy > 0.5f) {
-                    scrollAccumPx = if (scrollAccumPx > 0f) scrollAccumPx + dy else dy
+                } else if (dy > 0.5f || (isAtListTop && available.y > 0.5f)) {
+                    // 向下拉动（含已在顶部继续下拉的越界拖拽）时平滑恢复搜索栏
+                    val expandDy = if (dy > 0.5f) dy else available.y
+                    scrollAccumPx = if (scrollAccumPx > 0f) scrollAccumPx + expandDy else expandDy
                     if (scrollAccumPx > expandThresholdPx) {
                         isChromeCollapsed = false
+                        scrollAccumPx = 0f
                     }
                 }
                 return Offset.Zero
@@ -861,7 +923,7 @@ fun FilesTab(
             }
         }
 
-        // 目录树模式专属极简状态条（支持一键展开/收起全部或返回笔记流）
+        // 目录树模式专属轻胶囊工具条（返回卡片流 + 新建目录 + 一键展开/收起全部）
         val allFoldersList = remember(uiState.allFolders) { uiState.allFolders + "" }
         val isAllExpanded = remember(uiState.expandedFolders, allFoldersList) {
             allFoldersList.isNotEmpty() && allFoldersList.all { uiState.expandedFolders.contains(it) }
@@ -874,39 +936,101 @@ fun FilesTab(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "← 返回卡片流",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
+                // 左侧：返回卡片流轻胶囊（唯一轻底色主视觉锚点）
+                Surface(
+                    shape = CardShapePill,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = if (isDarkTheme) 0.18f else 0.10f),
+                    shadowElevation = 0.dp,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(CardShapePill)
                         .bouncyClickable(
                             scaleDown = 0.94f,
                             hapticStyle = HapticStyle.TICK,
                             onClick = { onSetFolderLayoutMode(FolderLayoutMode.MODERN) }
                         )
-                        .padding(horizontal = 6.dp, vertical = 4.dp)
-                )
-
-                Text(
-                    text = if (isAllExpanded) "收起全部目录" else "展开全部目录",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .bouncyClickable(
-                            scaleDown = 0.94f,
-                            hapticStyle = HapticStyle.TICK,
-                            onClick = {
-                                if (isAllExpanded) onCollapseAllFolders()
-                                else onExpandAllFolders(allFoldersList)
-                            }
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.5.dp)
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Action.Back,
+                            contentDescription = "返回卡片流",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp)
                         )
-                        .padding(horizontal = 6.dp, vertical = 4.dp)
-                        .testTag("btn_tree_quick_expand_all")
-                )
+                        Text(
+                            text = "卡片流",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+
+                // 右侧：无底色轻图文操作组（去除纯白填充胶囊，减轻上半屏色块堆叠感）
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .bouncyClickable(
+                                scaleDown = 0.94f,
+                                hapticStyle = HapticStyle.TICK,
+                                onClick = onCreateFolder
+                            )
+                            .padding(horizontal = 8.dp, vertical = 5.5.dp)
+                            .testTag("btn_tree_quick_create_folder")
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Action.CreateFolder.outlined,
+                            contentDescription = "新建目录",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                            modifier = Modifier.size(14.5.dp)
+                        )
+                        Text(
+                            text = "新建目录",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.88f)
+                        )
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .bouncyClickable(
+                                scaleDown = 0.94f,
+                                hapticStyle = HapticStyle.TICK,
+                                onClick = {
+                                    if (isAllExpanded) onCollapseAllFolders()
+                                    else onExpandAllFolders(allFoldersList)
+                                }
+                            )
+                            .padding(horizontal = 8.dp, vertical = 5.5.dp)
+                            .testTag("btn_tree_quick_expand_all")
+                    ) {
+                        Icon(
+                            imageVector = if (isAllExpanded) AppIcons.Action.ArrowUp else AppIcons.Action.ArrowDown,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                            modifier = Modifier.size(14.5.dp)
+                        )
+                        Text(
+                            text = if (isAllExpanded) "收起全部" else "展开全部",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.88f)
+                        )
+                    }
+                }
             }
         }
 
@@ -927,9 +1051,9 @@ fun FilesTab(
                 isDarkTheme = isDarkTheme,
                 showHeader = false,
                 contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 10.dp,
+                    start = 18.dp,
+                    end = 18.dp,
+                    top = 6.dp,
                     bottom = effectiveTreeBottomPadding
                 ),
                 listState = listState,
