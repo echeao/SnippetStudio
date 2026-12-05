@@ -356,11 +356,10 @@ fun FullscreenCodeEditorDialog(
     // 🌟 AI 智能伴写最小化微晶呼吸胶囊状态 (以 snippet?.id 作用域隔离)
     var isAiMinimized by rememberSaveable(snippet?.id) { mutableStateOf(false) }
 
-    // 🌟 状态生命周期提升 (State Hoisting)：将 aiViewModel 提升至全屏编辑器根级作用域 (以 snippet?.id 为键缓存)
-    // 彻底根除「关闭 AI 弹窗查看代码效果后，重新打开对话历史全部丢失」的根本缺陷
+    // 🌟 状态生命周期提升 (State Hoisting)：将 aiViewModel 提升至全屏编辑器根级作用域 (以 snippet?.id 为键缓存)，
+    // 彻底根除对话历史丢失，同时复用 AppContainer 共享的 AiAssistantRepository 与底层连接池
     val aiViewModel = remember(snippet?.id) {
-        val aiPrefs = com.example.data.local.AiPreferences(context)
-        val aiRepo = com.example.data.repository.AiAssistantRepository(aiPrefs)
+        val aiRepo = com.example.di.AppContainer.getInstance(context).aiAssistantRepository
         com.example.ui.viewmodel.AiAssistantViewModel(aiRepo)
     }
     // 底层 Sora CodeEditor 控件句柄上方已在自动保存逻辑前声明（editorRef）

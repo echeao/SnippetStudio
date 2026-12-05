@@ -30,6 +30,7 @@ import com.example.data.remote.RemoteCommitCheckResult
 import com.example.data.local.AiPreferences
 import com.example.data.model.AiConfig
 import com.example.data.model.AiProvider
+import com.example.di.AppContainer
 import com.example.data.repository.AiAssistantRepository
 import com.example.data.repository.SnippetRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -229,8 +230,10 @@ private data class FilteredData(
  */
 class SnippetViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val database = AppDatabase.getDatabase(application, viewModelScope)
-    private val preferences = GitPreferences(application)
+    // 统一从进程级轻量依赖容器获取单例，复用数据库连接、偏好状态流与网络线程池
+    private val container = AppContainer.getInstance(application)
+    private val preferences = container.gitPreferences
+    private val localDiskService = container.localDiskStorageService
 
     /** 全局实时毛玻璃特效开关状态流 */
     val isGlassBlurEnabledStateFlow: StateFlow<Boolean> = preferences.isGlassBlurEnabledFlow
@@ -238,15 +241,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
     fun setGlassBlurEnabled(enabled: Boolean) {
         preferences.saveIsGlassBlurEnabled(enabled)
     }
-    private val localDiskService = LocalDiskStorageService(application)
-    private val repository = SnippetRepository(
-        snippetDao = database.snippetDao(),
-        syncHistoryDao = database.syncHistoryDao(),
-        templateDao = database.snippetTemplateDao(),
-        gitPreferences = preferences,
-        localDiskStorageService = localDiskService,
-        snippetSnapshotDao = database.snippetSnapshotDao()
-    )
+
+    private val repository = container.snippetRepository
 
     private val _activeTab = MutableStateFlow(1)
     private val _searchQuery = MutableStateFlow("")
@@ -364,8 +360,8 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
     // 彻底根除 31 个单体 Flow 混合扁平 Combine 造成的频繁 GC 与跨域震荡
     // =========================================================================
 
-    val aiPreferences = AiPreferences(application)
-    val aiRepository = AiAssistantRepository(aiPreferences)
+    val aiPreferences: AiPreferences = container.aiPreferences
+    val aiRepository: AiAssistantRepository = container.aiAssistantRepository
 
     private data class PreferencesState(
         val gitConfig: GitConfig = GitConfig(),

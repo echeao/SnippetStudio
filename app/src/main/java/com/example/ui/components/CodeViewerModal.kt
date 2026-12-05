@@ -298,10 +298,10 @@ fun CodeViewerModal(
         mutableStateOf(false)
     }
 
-    // 🌟 状态提升 (State Hoisting)：以 snippet.id 为键将 aiViewModel 提升至查看器顶层
+    // 🌟 状态提升 (State Hoisting)：以 snippet.id 为键将 aiViewModel 提升至查看器顶层，
+    //    并复用 AppContainer 中的共享 AiAssistantRepository，确保与设置页 API Key 状态实时同源且共享连接池
     val aiViewModel = remember(snippet.id) {
-        val aiPrefs = com.example.data.local.AiPreferences(context)
-        val aiRepo = com.example.data.repository.AiAssistantRepository(aiPrefs)
+        val aiRepo = com.example.di.AppContainer.getInstance(context).aiAssistantRepository
         com.example.ui.viewmodel.AiAssistantViewModel(aiRepo)
     }
 

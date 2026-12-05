@@ -99,14 +99,18 @@ data class RepoPullOutcome(
 
 /**
  * GitHub 双向同步服务核心驱动类
+ *
+ * @param baseOkHttpClient 可选外部传入的共享 OkHttpClient（通过 `AppContainer` 复用连接池与线程池）
+ * @param moshi 可选外部传入的共享 Moshi JSON 序列化引擎
  */
-class GitSyncService {
-
-    private val moshi = Moshi.Builder()
+class GitSyncService(
+    baseOkHttpClient: OkHttpClient? = null,
+    private val moshi: Moshi = Moshi.Builder()
         .add(KotlinJsonAdapterFactory())
         .build()
+) {
 
-    private val okHttpClient = OkHttpClient.Builder()
+    private val okHttpClient: OkHttpClient = baseOkHttpClient ?: OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .apply {
