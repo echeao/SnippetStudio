@@ -1,4 +1,3 @@
-import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -13,7 +12,6 @@ plugins {
   alias(libs.plugins.google.devtools.ksp)
   alias(libs.plugins.roborazzi)
   alias(libs.plugins.secrets)
-  alias(libs.plugins.google.services)
   alias(libs.plugins.androidx.baselineprofile)
 }
 
@@ -49,9 +47,15 @@ if (isPackagingTask) {
   }
 }
 
-val computedVersionCode = major * 10000 + minor * 1000 + patch * 100 + buildNumber
-val timeStamp = SimpleDateFormat("MMdd-HHmm", Locale.getDefault()).format(Date())
-val computedVersionName = "$major.$minor.$patch (build $buildNumber · $timeStamp)"
+// 扩宽位宽：支持单版本高达 9,999 次构建而不向 patch 位进位，且严格大于旧版 10639 以支持覆盖安装
+val computedVersionCode = major * 1_000_000 + minor * 100_000 + patch * 10_000 + buildNumber
+// 仅在显式打包任务注入分钟级时间戳；日常测试/编译保持稳定版本号，最大化 BuildConfig 增量缓存复用
+val computedVersionName = if (isPackagingTask) {
+  val timeStamp = SimpleDateFormat("MMdd-HHmm", Locale.getDefault()).format(Date())
+  "$major.$minor.$patch (build $buildNumber · $timeStamp)"
+} else {
+  "$major.$minor.$patch (build $buildNumber)"
+}
 
 android {
   namespace = "com.example"
@@ -154,14 +158,11 @@ tasks.matching { it.name == "kspReleaseKotlin" || it.name == "kspLiteDebugKotlin
   mustRunAfter("kspDebugKotlin")
 }
 
-googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
-
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
 dependencies {
   coreLibraryDesugaring(libs.desugar.jdk.libs)
   implementation(platform(libs.androidx.compose.bom))
-  implementation(platform(libs.firebase.bom))
   // 🌟 Baseline Profile 运行时安装器：保证云端/手动 profile 能在本机安装生效
   implementation(libs.androidx.profileinstaller)
   // 🌟 系统 SplashScreen API：由系统接管冷启动第一帧，消除 Compose 应用启动白屏断崖感
@@ -191,18 +192,7 @@ dependencies {
   implementation(libs.androidx.room.runtime)
   // implementation(libs.coil.compose)
   implementation(libs.converter.moshi)
-  implementation(libs.firebase.ai)
-  // Uncomment to use Firestore:
-  // implementation(libs.firebase.firestore)
-
-  // Uncomment ALL FOUR of the following dependencies together to use Firebase Auth and Google
-  // Sign-In via Credential Manager:
-  // implementation(libs.firebase.auth)
-  // implementation(libs.androidx.credentials)
-  // implementation(libs.androidx.credentials.play.services)
-  // implementation(libs.googleid)
-  implementation(libs.firebase.appcheck.recaptcha)
-  implementation(libs.firebase.appcheck.debug)
+  // Firebase 依赖当前全仓零引用，已按《依赖克制原则》移除；如需重新接入请在 libs.versions.toml 恢复
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.logging.interceptor)
@@ -292,9 +282,21 @@ abstract class ArchiveAndSyncApkTask : DefaultTask() {
 }
 
 // 为各构建变体的 assemble 任务自动挂载双轨归档终结任务
+// 云盘同步路径优先级：-PapkSyncDir > 环境变量 SNIPPETSTUDIO_APK_SYNC_DIR > 本地未入库 local.properties(apk.sync.dir) > 空（跳过）
+val localApkSyncDirFromFile: String = run {
+  val localPropsFile = rootProject.file("local.properties")
+  if (localPropsFile.exists()) {
+    val props = Properties()
+    // 使用 UTF-8 Reader 读取，避免 Windows 中文云盘路径被 ISO-8859-1 字节流解析乱码
+    localPropsFile.bufferedReader(Charsets.UTF_8).use { props.load(it) }
+    props.getProperty("apk.sync.dir", "").trim()
+  } else {
+    ""
+  }
+}
 val resolvedApkSyncDir = providers.gradleProperty("apkSyncDir")
   .orElse(providers.environmentVariable("SNIPPETSTUDIO_APK_SYNC_DIR"))
-  .orElse("""J:\我的云端硬盘\shareCode\SnippetStudio\apks""")
+  .orElse(localApkSyncDirFromFile)
 
 listOf("debug", "liteDebug", "release").forEach { variant ->
   val capVariant = variant.replaceFirstChar { it.uppercaseChar() }

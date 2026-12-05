@@ -1,15 +1,14 @@
 package com.example
 
 import com.example.data.model.AppThemeMode
+import com.example.data.model.SnippetEntity
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Test
 
-class ExampleUnitTest {
-  @Test
-  fun addition_isCorrect() {
-    assertEquals(4, 2 + 2)
-  }
+/**
+ * 代码片段模型与主题枚举基础单元测试
+ */
+class SnippetModelUnitTest {
 
   @Test
   fun appThemeMode_hasExpectedValues() {
@@ -22,7 +21,7 @@ class ExampleUnitTest {
   @Test
   fun snippetEntity_safeGitFileName_supportsChineseAndFallbacks() {
     // 纯中文标题：应保持中文并拼接 .md，不再退化为 snippet_47.md
-    val chineseMarkdown = com.example.data.model.SnippetEntity(
+    val chineseMarkdown = SnippetEntity(
       id = 47,
       title = "这是一个测试文件",
       category = "Markdown",
@@ -31,7 +30,7 @@ class ExampleUnitTest {
     assertEquals("这是一个测试文件.md", chineseMarkdown.safeGitFileName)
 
     // 中英文混合与 Kotlin 语言
-    val mixedKotlin = com.example.data.model.SnippetEntity(
+    val mixedKotlin = SnippetEntity(
       id = 88,
       title = "Kotlin测试片段",
       category = "Kotlin",
@@ -40,7 +39,7 @@ class ExampleUnitTest {
     assertEquals("Kotlin测试片段.kt", mixedKotlin.safeGitFileName)
 
     // 纯特殊符号过滤后为空时，优雅退化为 snippet_ID
-    val symbolsOnly = com.example.data.model.SnippetEntity(
+    val symbolsOnly = SnippetEntity(
       id = 99,
       title = "!@#$%^&*",
       category = "Python",
@@ -49,4 +48,3 @@ class ExampleUnitTest {
     assertEquals("snippet_99.py", symbolsOnly.safeGitFileName)
   }
 }
-

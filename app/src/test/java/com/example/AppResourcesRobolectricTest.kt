@@ -8,12 +8,15 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+/**
+ * 应用基础资源加载 Robolectric 回归测试
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
-class ExampleRobolectricTest {
+class AppResourcesRobolectricTest {
 
   @Test
-  fun `read string from context`() {
+  fun `read app name from context`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val appName = context.getString(R.string.app_name)
     assertEquals("Snippet Studio", appName)
