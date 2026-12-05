@@ -1,6 +1,6 @@
 package com.aistudio.snippetstudio
 
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.aistudio.snippetstudio.ui.screens.MainAppScreen
 import com.aistudio.snippetstudio.ui.theme.MyApplicationTheme

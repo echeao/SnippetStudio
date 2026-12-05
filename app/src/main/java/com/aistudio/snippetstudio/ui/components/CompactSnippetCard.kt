@@ -51,7 +51,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.invisibleToUser
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -211,7 +211,7 @@ fun CompactSnippetCard(
                 .semantics {
                     // 🌟 无障碍安全隔离：未侧滑拉出时从无障碍语义树中剔除，杜绝 TalkBack 朗读底层幽灵按钮
                     if (progress() <= 0.05f) {
-                        invisibleToUser()
+                        hideFromAccessibility()
                     }
                 },
             contentAlignment = Alignment.CenterEnd

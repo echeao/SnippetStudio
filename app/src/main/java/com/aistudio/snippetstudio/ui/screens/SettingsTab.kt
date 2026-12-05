@@ -34,7 +34,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.aistudio.snippetstudio.data.model.AiConfig
 import com.aistudio.snippetstudio.data.model.AiProvider
 import com.aistudio.snippetstudio.data.model.AppColorTheme
-import com.aistudio.snippetstudio.data.model.ThemeBundle
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -211,7 +210,6 @@ fun SettingsTab(
     onSetFolderLayoutMode: (FolderLayoutMode) -> Unit = {},
     onSetDynamicColor: (Boolean) -> Unit = {},
     onSetAppColorTheme: (AppColorTheme) -> Unit = {},
-    onApplyThemeBundle: (ThemeBundle) -> Unit = {},
     onToggleHapticFeedback: () -> Unit = {},
     onNavigateToSync: () -> Unit = {},
     onLoadSampleSnippets: () -> Unit = {},

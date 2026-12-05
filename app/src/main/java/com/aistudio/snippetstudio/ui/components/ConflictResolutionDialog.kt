@@ -27,11 +27,10 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -167,15 +166,15 @@ fun ConflictResolutionDialog(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // 步骤四：TabRow 模式切换栏（支持在逐行 Diff、纯本地代码、纯云端代码之间任意切换）
-                TabRow(
+                // 步骤四：SecondaryTabRow 模式切换栏（支持在逐行 Diff、纯本地代码、纯云端代码之间任意切换）
+                SecondaryTabRow(
                     selectedTabIndex = selectedTab,
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
                     contentColor = BrandBlue,
                     // 自定义指示器：平滑跟随当前激活的 tab 索引滑动
-                    indicator = { tabPositions ->
+                    indicator = {
                         TabRowDefaults.SecondaryIndicator(
-                            Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
+                            modifier = Modifier.tabIndicatorOffset(selectedTab, matchContentSize = false),
                             color = BrandBlue,
                             height = 3.dp
                         )

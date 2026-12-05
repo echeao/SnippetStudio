@@ -19,7 +19,6 @@ import com.aistudio.snippetstudio.data.model.ModernFolderStyle
 import com.aistudio.snippetstudio.data.model.GitConfig
 import com.aistudio.snippetstudio.data.model.SnippetEntity
 import com.aistudio.snippetstudio.data.model.SnippetTemplateEntity
-import com.aistudio.snippetstudio.data.model.ThemeBundle
 import com.aistudio.snippetstudio.data.model.SnippetSnapshotEntity
 import com.aistudio.snippetstudio.data.model.SyncHistoryEntity
 import com.aistudio.snippetstudio.data.remote.GitConflictException
@@ -1771,26 +1770,6 @@ class SnippetViewModel(application: Application) : AndroidViewModel(application)
                 repository.updateAppColorTheme(theme)
                 showToast("已切换为「${theme.displayName}」配色方案")
             }
-        }
-    }
-
-    /**
-     * 一键应用主题套装联动包
-     * 同时更新品牌配色、环境氛围与代码高亮三个维度，提供整体一致的视觉体验
-     * 若当前处于壁纸取色状态，自动联动退出以确保套装色彩 100% 完整生效
-     *
-     * @param bundle 目标主题套装 [ThemeBundle]
-     */
-    fun applyThemeBundle(bundle: ThemeBundle) {
-        viewModelScope.launch {
-            if (uiState.value.isDynamicColor) {
-                repository.setDynamicColor(false)
-            }
-            // 并行触发三个维度的持久化，响应式管道会自动下发至 UI
-            repository.updateAppColorTheme(bundle.colorTheme)
-            repository.updateAtmosphereTheme(bundle.atmosphereTheme)
-            repository.updateTheme(bundle.codeTheme)
-            showToast("已应用「${bundle.displayName}」主题套装")
         }
     }
 
