@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -44,6 +45,67 @@ class HyperOsBackdropState(
 ) {
     var sourceRootOffset by mutableStateOf(Offset.Zero)
     var hasRecorded by mutableStateOf(false)
+
+    /**
+     * 底层背景源绘制版本号（刻意不走 SnapshotState，避免在 drawWithContent 绘制阶段触发写状态循环）
+     * 每次 [hyperOsBackdropSource] 重新录制 sourceLayer 时单调递增
+     */
+    var sourceVersion: Long = 0L
+        internal set
+}
+
+/**
+ * 零 GC 毛玻璃重录节流闸门 (GlassBlurRecordGate)
+ *
+ * 通过 `remember` 缓存单一可变实例，在绘制阶段比对决定模糊结果的 7 项签名参数：
+ * 底层版本号、相对偏移 `(dx, dy)`、采样尺寸 `(width, height)`、模糊半径与不透明基底色。
+ * 当底层静止且浮岛几何未变（例如弹窗内点击按钮变色、打字、水波纹重绘）时，
+ * 直接复用 GPU 已缓存的 `blurLayer` RenderNode，避免每帧重复录制与高斯模糊计算。
+ */
+internal class GlassBlurRecordGate {
+    private var initialized: Boolean = false
+    private var lastSourceVersion: Long = -1L
+    private var lastDx: Float = Float.NaN
+    private var lastDy: Float = Float.NaN
+    private var lastWidth: Float = Float.NaN
+    private var lastHeight: Float = Float.NaN
+    private var lastBlurPx: Float = Float.NaN
+    private var lastBaseColorArgb: Int = 0
+
+    /**
+     * 判断本次绘制是否需要重新执行 `blurLayer.record`，并在需要重录时原地更新快照签名（0 临时对象分配）
+     *
+     * @return true 表示采样参数已变化，需要重新录制；false 表示完全命中缓存，可直接复用 `blurLayer`
+     */
+    fun shouldRecordAndMark(
+        sourceVersion: Long,
+        dx: Float,
+        dy: Float,
+        width: Float,
+        height: Float,
+        blurPx: Float,
+        baseColorArgb: Int
+    ): Boolean {
+        val hit = initialized &&
+            lastSourceVersion == sourceVersion &&
+            lastDx == dx &&
+            lastDy == dy &&
+            lastWidth == width &&
+            lastHeight == height &&
+            lastBlurPx == blurPx &&
+            lastBaseColorArgb == baseColorArgb
+        if (hit) return false
+
+        initialized = true
+        lastSourceVersion = sourceVersion
+        lastDx = dx
+        lastDy = dy
+        lastWidth = width
+        lastHeight = height
+        lastBlurPx = blurPx
+        lastBaseColorArgb = baseColorArgb
+        return true
+    }
 }
 
 @Composable
@@ -82,7 +144,10 @@ fun Modifier.hyperOsBackdropSource(state: HyperOsBackdropState): Modifier {
                 state.sourceLayer.record {
                     this@drawWithContent.drawContent()
                 }
-                state.hasRecorded = true
+                state.sourceVersion += 1L
+                if (!state.hasRecorded) {
+                    state.hasRecorded = true
+                }
                 drawLayer(state.sourceLayer)
             } else {
                 drawContent()
@@ -116,6 +181,8 @@ fun Modifier.hyperOsBackdropGlass(
     val blurPx = with(density) { blurRadius.toPx() }
 
     val blurLayer = if (useRealBlur) rememberGraphicsLayer() else null
+    // 与 blurLayer 实例绑定生命周期：仅当采样参数或底层版本变更时才重录，避免静态浮岛内部重绘反复触发 GPU 模糊
+    val blurRecordGate = remember(blurLayer) { GlassBlurRecordGate() }
     // 缓存硬件模糊效果实例，避免在 drawWithContent 每帧重绘循环中重复分配 BlurEffect 对象（符合 Xiaomi 17 零 GC 规范）
     val blurEffect = remember(useRealBlur, blurPx) {
         if (useRealBlur) BlurEffect(blurPx, blurPx, TileMode.Clamp) else null
@@ -216,12 +283,23 @@ fun Modifier.hyperOsBackdropGlass(
                     if (blurLayer.renderEffect != blurEffect) {
                         blurLayer.renderEffect = blurEffect
                     }
-                    blurLayer.record {
-                        // 先用不透明基底填满采样画布，杜绝 sourceLayer 透明区域在模糊后残留透明通道，
-                        // 避免底层未模糊的锐利文字（如编辑页标题、主屏搜索框）穿透 1-tintAlpha 漏出
-                        drawRect(color = opaqueBackdropBase)
-                        translate(left = -dx, top = -dy) {
-                            drawLayer(backdropState.sourceLayer)
+                    val needsRecord = blurRecordGate.shouldRecordAndMark(
+                        sourceVersion = backdropState.sourceVersion,
+                        dx = dx,
+                        dy = dy,
+                        width = size.width,
+                        height = size.height,
+                        blurPx = blurPx,
+                        baseColorArgb = opaqueBackdropBase.toArgb()
+                    )
+                    if (needsRecord) {
+                        blurLayer.record {
+                            // 先用不透明基底填满采样画布，杜绝 sourceLayer 透明区域在模糊后残留透明通道，
+                            // 避免底层未模糊的锐利文字（如编辑页标题、主屏搜索框）穿透 1-tintAlpha 漏出
+                            drawRect(color = opaqueBackdropBase)
+                            translate(left = -dx, top = -dy) {
+                                drawLayer(backdropState.sourceLayer)
+                            }
                         }
                     }
                     // 确保毛玻璃层最终输出 alpha = 1.0，彻底消除边缘/首帧锐利穿透
