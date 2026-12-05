@@ -1,142 +1,40 @@
 package com.aistudio.snippetstudio.ui.components.icon
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.AltRoute
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
-import androidx.compose.material.icons.automirrored.filled.HelpOutline
-import androidx.compose.material.icons.automirrored.filled.Redo
-import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.automirrored.filled.WrapText
-import androidx.compose.material.icons.automirrored.outlined.AltRoute
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.ArrowForwardIos
-import androidx.compose.material.icons.automirrored.outlined.HelpOutline
-import androidx.compose.material.icons.automirrored.outlined.Redo
-import androidx.compose.material.icons.automirrored.outlined.Sort
-import androidx.compose.material.icons.automirrored.outlined.Undo
-import androidx.compose.material.icons.automirrored.outlined.WrapText
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.CloudQueue
-import androidx.compose.material.icons.filled.CloudSync
-import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.CreateNewFolder
-import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.Done
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Error
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.FontDownload
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.FullscreenExit
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.KeyboardHide
-import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.NorthEast
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Warning
-import androidx.compose.material.icons.filled.PhoneAndroid
-import androidx.compose.material.icons.filled.Preview
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.SpaceBar
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.SwitchLeft
-import androidx.compose.material.icons.filled.SwitchRight
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.TableRows
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Vibration
-import androidx.compose.material.icons.filled.ViewAgenda
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.AutoFixHigh
-import androidx.compose.material.icons.outlined.Bolt
-import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.CloudDone
-import androidx.compose.material.icons.outlined.CloudDownload
-import androidx.compose.material.icons.outlined.CloudQueue
-import androidx.compose.material.icons.outlined.CloudSync
-import androidx.compose.material.icons.outlined.CloudUpload
-import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.ContentPaste
-import androidx.compose.material.icons.outlined.CreateNewFolder
-import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.DeleteSweep
-import androidx.compose.material.icons.outlined.DesktopWindows
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.FontDownload
-import androidx.compose.material.icons.outlined.Fullscreen
-import androidx.compose.material.icons.outlined.FullscreenExit
-import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.outlined.KeyboardHide
-import androidx.compose.material.icons.outlined.LightMode
-import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.PhoneAndroid
-import androidx.compose.material.icons.outlined.Preview
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.SpaceBar
 import androidx.compose.material.icons.outlined.Star
-import androidx.compose.material.icons.outlined.StarBorder
-import androidx.compose.material.icons.outlined.Storage
-import androidx.compose.material.icons.outlined.Sync
-import androidx.compose.material.icons.outlined.TableRows
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.Vibration
-import androidx.compose.material.icons.outlined.ViewAgenda
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
@@ -579,9 +477,9 @@ object AppIcons {
      * 底部导航栏与主级场景 (Navigation)
      */
     object Nav {
-        val Dashboard = IconPair(Icons.Filled.GridView, HyperNoteVectors.GridView)
-        val Files = IconPair(Icons.Filled.FolderOpen, HyperNoteVectors.Folder)
-        val GitSync = IconPair(Icons.Filled.CloudSync, HyperNoteVectors.CloudSync)
+        val Dashboard = IconPair(MaterialExtendedVectors.Filled_GridView, HyperNoteVectors.GridView)
+        val Files = IconPair(MaterialExtendedVectors.Filled_FolderOpen, HyperNoteVectors.Folder)
+        val GitSync = IconPair(MaterialExtendedVectors.Filled_CloudSync, HyperNoteVectors.CloudSync)
         val Settings = IconPair(Icons.Filled.Settings, HyperNoteVectors.Settings)
         val Create = HyperNoteVectors.Add
     }
@@ -591,8 +489,8 @@ object AppIcons {
      */
     object Action {
         // 剪贴板与复用
-        val Copy = IconPair(Icons.Filled.ContentCopy, HyperNoteVectors.Copy)
-        val Paste = IconPair(Icons.Filled.ContentPaste, Icons.Outlined.ContentPaste)
+        val Copy = IconPair(MaterialExtendedVectors.Filled_ContentCopy, HyperNoteVectors.Copy)
+        val Paste = IconPair(MaterialExtendedVectors.Filled_ContentPaste, MaterialExtendedVectors.Outlined_ContentPaste)
         val Check = HyperNoteVectors.Check
         val Done = HyperNoteVectors.Check
 
@@ -601,95 +499,95 @@ object AppIcons {
 
         // 基础 CRUD 操作
         val Delete = IconPair(Icons.Filled.Delete, HyperNoteVectors.Delete)
-        val DeleteSweep = IconPair(Icons.Filled.DeleteSweep, Icons.Outlined.DeleteSweep)
+        val DeleteSweep = IconPair(MaterialExtendedVectors.Filled_DeleteSweep, MaterialExtendedVectors.Outlined_DeleteSweep)
         val Edit = IconPair(Icons.Filled.Edit, HyperNoteVectors.Edit)
-        val Rename = IconPair(Icons.Filled.DriveFileRenameOutline, HyperNoteVectors.Edit)
+        val Rename = IconPair(MaterialExtendedVectors.Filled_DriveFileRenameOutline, HyperNoteVectors.Edit)
         val Add = HyperNoteVectors.Add
         val Close = Icons.Filled.Close
         val Clear = Icons.Filled.Close
 
         // 导出与分享
         val Share = IconPair(Icons.Filled.Share, Icons.Outlined.Share)
-        val Export = IconPair(Icons.Filled.SaveAlt, Icons.Outlined.SaveAlt)
-        val Download = IconPair(Icons.Filled.Download, Icons.Outlined.Download)
+        val Export = IconPair(MaterialExtendedVectors.Filled_SaveAlt, MaterialExtendedVectors.Outlined_SaveAlt)
+        val Download = IconPair(MaterialExtendedVectors.Filled_Download, MaterialExtendedVectors.Outlined_Download)
 
         // 检索与筛选
         val Search = HyperNoteVectors.Search
-        val Filter = IconPair(Icons.Filled.Tune, HyperNoteVectors.Filter)
-        val Sort = Icons.AutoMirrored.Outlined.Sort
+        val Filter = IconPair(MaterialExtendedVectors.Filled_Tune, HyperNoteVectors.Filter)
+        val Sort = MaterialExtendedVectors.AutoMirroredOutlined_Sort
         val More = IconPair(Icons.Filled.MoreVert, HyperNoteVectors.More)
         val Refresh = IconPair(Icons.Filled.Refresh, Icons.Outlined.Refresh)
 
         // 导航与前进后退
         val Back = HyperNoteVectors.Back
-        val Forward = Icons.AutoMirrored.Outlined.ArrowForwardIos
+        val Forward = MaterialExtendedVectors.AutoMirroredOutlined_ArrowForwardIos
         val ArrowDown = HyperNoteVectors.ArrowDown
         val ArrowUp = Icons.Filled.KeyboardArrowUp
-        val JumpExternal = Icons.Filled.NorthEast
+        val JumpExternal = MaterialExtendedVectors.Filled_NorthEast
 
         // 视图切换模式
-        val ViewAgenda = IconPair(Icons.Filled.ViewAgenda, HyperNoteVectors.ViewAgenda)
-        val TableRows = IconPair(Icons.Filled.TableRows, Icons.Outlined.TableRows)
-        val CreateFolder = IconPair(Icons.Filled.CreateNewFolder, Icons.Outlined.CreateNewFolder)
-        val SwitchLeft = Icons.Filled.SwitchLeft
-        val SwitchRight = Icons.Filled.SwitchRight
+        val ViewAgenda = IconPair(MaterialExtendedVectors.Filled_ViewAgenda, HyperNoteVectors.ViewAgenda)
+        val TableRows = IconPair(MaterialExtendedVectors.Filled_TableRows, MaterialExtendedVectors.Outlined_TableRows)
+        val CreateFolder = IconPair(MaterialExtendedVectors.Filled_CreateNewFolder, MaterialExtendedVectors.Outlined_CreateNewFolder)
+        val SwitchLeft = MaterialExtendedVectors.Filled_SwitchLeft
+        val SwitchRight = MaterialExtendedVectors.Filled_SwitchRight
     }
 
     /**
      * Git 版本控制与多端云同步 (Cloud & Git Sync)
      */
     object Cloud {
-        val Sync = IconPair(Icons.Filled.Sync, Icons.Outlined.Sync)
-        val CloudSync = IconPair(Icons.Filled.CloudSync, HyperNoteVectors.CloudSync)
-        val Done = IconPair(Icons.Filled.CloudDone, Icons.Outlined.CloudDone)
+        val Sync = IconPair(MaterialExtendedVectors.Filled_Sync, MaterialExtendedVectors.Outlined_Sync)
+        val CloudSync = IconPair(MaterialExtendedVectors.Filled_CloudSync, HyperNoteVectors.CloudSync)
+        val Done = IconPair(MaterialExtendedVectors.Filled_CloudDone, MaterialExtendedVectors.Outlined_CloudDone)
         val CheckCircle = IconPair(Icons.Filled.CheckCircle, Icons.Outlined.CheckCircle)
-        val Upload = IconPair(Icons.Filled.CloudUpload, Icons.Outlined.CloudUpload)
-        val Download = IconPair(Icons.Filled.CloudDownload, Icons.Outlined.CloudDownload)
-        val Queue = IconPair(Icons.Filled.CloudQueue, Icons.Outlined.CloudQueue)
-        val Error = IconPair(Icons.Filled.Error, Icons.Outlined.ErrorOutline)
-        val Branch = Icons.AutoMirrored.Outlined.AltRoute
-        val BranchFilled = Icons.AutoMirrored.Filled.AltRoute
-        val Key = IconPair(Icons.Filled.Key, Icons.Outlined.Key)
+        val Upload = IconPair(MaterialExtendedVectors.Filled_CloudUpload, MaterialExtendedVectors.Outlined_CloudUpload)
+        val Download = IconPair(MaterialExtendedVectors.Filled_CloudDownload, MaterialExtendedVectors.Outlined_CloudDownload)
+        val Queue = IconPair(MaterialExtendedVectors.Filled_CloudQueue, MaterialExtendedVectors.Outlined_CloudQueue)
+        val Error = IconPair(MaterialExtendedVectors.Filled_Error, MaterialExtendedVectors.Outlined_ErrorOutline)
+        val Branch = MaterialExtendedVectors.AutoMirroredOutlined_AltRoute
+        val BranchFilled = MaterialExtendedVectors.AutoMirroredFilled_AltRoute
+        val Key = IconPair(MaterialExtendedVectors.Filled_Key, MaterialExtendedVectors.Outlined_Key)
         val Lock = IconPair(Icons.Filled.Lock, Icons.Outlined.Lock)
-        val Visibility = Icons.Outlined.Visibility
-        val VisibilityOff = Icons.Outlined.VisibilityOff
-        val Help = Icons.AutoMirrored.Outlined.HelpOutline
+        val Visibility = MaterialExtendedVectors.Outlined_Visibility
+        val VisibilityOff = MaterialExtendedVectors.Outlined_VisibilityOff
+        val Help = MaterialExtendedVectors.AutoMirroredOutlined_HelpOutline
     }
 
     /**
      * 全屏代码编辑器与查看器 (Editor & Viewer)
      */
     object Editor {
-        val Undo = Icons.AutoMirrored.Outlined.Undo
-        val Redo = Icons.AutoMirrored.Outlined.Redo
-        val Format = IconPair(Icons.Filled.AutoFixHigh, Icons.Outlined.AutoFixHigh)
-        val Preview = IconPair(Icons.Filled.Preview, HyperNoteVectors.Preview)
+        val Undo = MaterialExtendedVectors.AutoMirroredOutlined_Undo
+        val Redo = MaterialExtendedVectors.AutoMirroredOutlined_Redo
+        val Format = IconPair(MaterialExtendedVectors.Filled_AutoFixHigh, MaterialExtendedVectors.Outlined_AutoFixHigh)
+        val Preview = IconPair(MaterialExtendedVectors.Filled_Preview, HyperNoteVectors.Preview)
         val AiSparkle = HyperNoteVectors.AiSparkle
-        val Code = IconPair(Icons.Filled.Code, Icons.Outlined.Code)
-        val WrapText = Icons.AutoMirrored.Outlined.WrapText
-        val Fullscreen = IconPair(Icons.Filled.Fullscreen, Icons.Outlined.Fullscreen)
-        val FullscreenExit = IconPair(Icons.Filled.FullscreenExit, Icons.Outlined.FullscreenExit)
-        val HideKeyboard = IconPair(Icons.Filled.KeyboardHide, Icons.Outlined.KeyboardHide)
-        val FastBolt = IconPair(Icons.Filled.Bolt, Icons.Outlined.Bolt)
-        val Desktop = IconPair(Icons.Filled.DesktopWindows, Icons.Outlined.DesktopWindows)
-        val Mobile = IconPair(Icons.Filled.PhoneAndroid, Icons.Outlined.PhoneAndroid)
-        val Whitespace = IconPair(Icons.Filled.SpaceBar, Icons.Outlined.SpaceBar)
+        val Code = IconPair(MaterialExtendedVectors.Filled_Code, MaterialExtendedVectors.Outlined_Code)
+        val WrapText = MaterialExtendedVectors.AutoMirroredOutlined_WrapText
+        val Fullscreen = IconPair(MaterialExtendedVectors.Filled_Fullscreen, MaterialExtendedVectors.Outlined_Fullscreen)
+        val FullscreenExit = IconPair(MaterialExtendedVectors.Filled_FullscreenExit, MaterialExtendedVectors.Outlined_FullscreenExit)
+        val HideKeyboard = IconPair(MaterialExtendedVectors.Filled_KeyboardHide, MaterialExtendedVectors.Outlined_KeyboardHide)
+        val FastBolt = IconPair(MaterialExtendedVectors.Filled_Bolt, MaterialExtendedVectors.Outlined_Bolt)
+        val Desktop = IconPair(MaterialExtendedVectors.Filled_DesktopWindows, MaterialExtendedVectors.Outlined_DesktopWindows)
+        val Mobile = IconPair(MaterialExtendedVectors.Filled_PhoneAndroid, MaterialExtendedVectors.Outlined_PhoneAndroid)
+        val Whitespace = IconPair(MaterialExtendedVectors.Filled_SpaceBar, MaterialExtendedVectors.Outlined_SpaceBar)
     }
 
     /**
      * 系统设置与主题外观 (Settings & Themes)
      */
     object Settings {
-        val Palette = IconPair(Icons.Filled.Palette, Icons.Outlined.Palette)
-        val Font = IconPair(Icons.Filled.FontDownload, Icons.Outlined.FontDownload)
-        val Folder = IconPair(Icons.Filled.Folder, HyperNoteVectors.Folder)
-        val FolderOpen = IconPair(Icons.Filled.FolderOpen, HyperNoteVectors.Folder)
-        val Storage = IconPair(Icons.Filled.Storage, Icons.Outlined.Storage)
-        val LightMode = IconPair(Icons.Filled.LightMode, Icons.Outlined.LightMode)
-        val DarkMode = IconPair(Icons.Filled.DarkMode, Icons.Outlined.DarkMode)
-        val AutoMode = IconPair(Icons.Filled.BrightnessAuto, Icons.Outlined.BrightnessAuto)
-        val Unlink = IconPair(Icons.Filled.LinkOff, Icons.Outlined.LinkOff)
-        val Vibration = IconPair(Icons.Filled.Vibration, Icons.Outlined.Vibration)
+        val Palette = IconPair(MaterialExtendedVectors.Filled_Palette, MaterialExtendedVectors.Outlined_Palette)
+        val Font = IconPair(MaterialExtendedVectors.Filled_FontDownload, MaterialExtendedVectors.Outlined_FontDownload)
+        val Folder = IconPair(MaterialExtendedVectors.Filled_Folder, HyperNoteVectors.Folder)
+        val FolderOpen = IconPair(MaterialExtendedVectors.Filled_FolderOpen, HyperNoteVectors.Folder)
+        val Storage = IconPair(MaterialExtendedVectors.Filled_Storage, MaterialExtendedVectors.Outlined_Storage)
+        val LightMode = IconPair(MaterialExtendedVectors.Filled_LightMode, MaterialExtendedVectors.Outlined_LightMode)
+        val DarkMode = IconPair(MaterialExtendedVectors.Filled_DarkMode, MaterialExtendedVectors.Outlined_DarkMode)
+        val AutoMode = IconPair(MaterialExtendedVectors.Filled_BrightnessAuto, MaterialExtendedVectors.Outlined_BrightnessAuto)
+        val Unlink = IconPair(MaterialExtendedVectors.Filled_LinkOff, MaterialExtendedVectors.Outlined_LinkOff)
+        val Vibration = IconPair(MaterialExtendedVectors.Filled_Vibration, MaterialExtendedVectors.Outlined_Vibration)
     }
 
     /**
@@ -698,10 +596,10 @@ object AppIcons {
     object State {
         val Warning = Icons.Outlined.Warning
         val WarningFilled = Icons.Filled.Warning
-        val Error = IconPair(Icons.Filled.Error, Icons.Outlined.ErrorOutline)
+        val Error = IconPair(MaterialExtendedVectors.Filled_Error, MaterialExtendedVectors.Outlined_ErrorOutline)
         val Info = Icons.Outlined.Info
-        val History = Icons.Outlined.History
-        val Conflict = Icons.AutoMirrored.Outlined.AltRoute
+        val History = MaterialExtendedVectors.Outlined_History
+        val Conflict = MaterialExtendedVectors.AutoMirroredOutlined_AltRoute
     }
 
     /**
