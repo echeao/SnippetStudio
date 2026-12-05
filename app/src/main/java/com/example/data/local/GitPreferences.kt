@@ -224,7 +224,7 @@ class GitPreferences(context: Context) {
         }
 
         return GitConfig(
-            token = prefs.getString("git_token", "") ?: "",
+            token = SecretPreferenceCipher.readAndMigrate(prefs, "git_token"),
             username = prefs.getString("git_username", "") ?: "",
             targetType = targetType,
             repoOwner = prefs.getString("git_repo_owner", "") ?: "",
@@ -274,7 +274,7 @@ class GitPreferences(context: Context) {
      */
     fun saveConfig(config: GitConfig) {
         prefs.edit()
-            .putString("git_token", config.token)
+            .putString("git_token", SecretPreferenceCipher.encrypt(config.token))
             .putString("git_username", config.username)
             .putString("git_target_type", config.targetType.name)
             .putString("git_repo_owner", config.repoOwner)

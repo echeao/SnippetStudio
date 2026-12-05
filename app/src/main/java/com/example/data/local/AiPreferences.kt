@@ -44,7 +44,7 @@ class AiPreferences(context: Context) {
             AiProvider.DEEPSEEK
         }
         val customBaseUrl = prefs.getString(KEY_CUSTOM_BASE_URL, "") ?: ""
-        val apiKey = prefs.getString(KEY_API_KEY, "") ?: ""
+        val apiKey = SecretPreferenceCipher.readAndMigrate(prefs, KEY_API_KEY)
         val defaultModel = provider.defaultModel
         val modelName = prefs.getString(KEY_MODEL_NAME, defaultModel) ?: defaultModel
         val temperature = prefs.getFloat(KEY_TEMPERATURE, 0.3f)
@@ -67,7 +67,7 @@ class AiPreferences(context: Context) {
             .putBoolean(KEY_IS_ENABLED, config.isEnabled)
             .putString(KEY_PROVIDER, config.provider.name)
             .putString(KEY_CUSTOM_BASE_URL, config.customBaseUrl.trim())
-            .putString(KEY_API_KEY, config.apiKey.trim())
+            .putString(KEY_API_KEY, SecretPreferenceCipher.encrypt(config.apiKey.trim()))
             .putString(KEY_MODEL_NAME, config.modelName.trim())
             .putFloat(KEY_TEMPERATURE, config.temperature)
             .apply()

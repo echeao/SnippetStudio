@@ -97,7 +97,7 @@ object MarkdownTemplate {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    ${if (hasMermaid) """<script src="file:///android_asset/js/mermaid.min.js"></script>""" else ""}
+    ${if (hasMermaid) """<script src="https://appassets.androidplatform.net/assets/js/mermaid.min.js"></script>""" else ""}
     <style>
         *, *::before, *::after {
             box-sizing: border-box;

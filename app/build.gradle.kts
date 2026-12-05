@@ -144,6 +144,16 @@ secrets {
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
 }
 
+// 导出 Room 数据库历史 Schema 至 app/schemas 目录，便于版本对比与自动化迁移回归测试
+ksp {
+  arg("room.schemaLocation", "$projectDir/schemas")
+}
+
+// 避免 Debug/Release/liteDebug 多变体并行执行 KSP 时同时读写同一 Room Schema JSON 引发竞争
+tasks.matching { it.name == "kspReleaseKotlin" || it.name == "kspLiteDebugKotlin" }.configureEach {
+  mustRunAfter("kspDebugKotlin")
+}
+
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
 // Some unused dependencies are commented out below instead of being removed.

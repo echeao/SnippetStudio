@@ -1,6 +1,7 @@
 package com.example.data.remote
 
 import android.util.Base64
+import com.example.BuildConfig
 import com.example.data.model.CodeLanguage
 import com.example.data.model.GitConfig
 import com.example.data.model.GitTargetType
@@ -108,9 +109,15 @@ class GitSyncService {
     private val okHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
-        .addInterceptor(HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.BASIC
-        })
+        .apply {
+            // 仅在 Debug 调试构建挂载网络日志拦截器，并强制脱敏 Authorization 鉴权头
+            if (BuildConfig.DEBUG) {
+                addInterceptor(HttpLoggingInterceptor().apply {
+                    redactHeader("Authorization")
+                    level = HttpLoggingInterceptor.Level.BASIC
+                })
+            }
+        }
         .build()
 
     private val api: GitHubApiService = Retrofit.Builder()

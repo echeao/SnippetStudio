@@ -19,10 +19,12 @@ import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import java.util.Locale
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -429,7 +431,7 @@ fun HtmlPreviewView(
             webView.settings.useWideViewPort = true
             webView.settings.loadWithOverviewMode = true
             webView.loadDataWithBaseURL(
-                "file:///android_asset/",
+                PREVIEW_VIRTUAL_ASSETS_BASE_URL,
                 processedHtml,
                 "text/html",
                 "UTF-8",
@@ -488,9 +490,10 @@ fun HtmlPreviewView(
                         displayZoomControls = false
                         setSupportZoom(true)
                         userAgentString = if (effectiveDesktopMode) DESKTOP_USER_AGENT else null
-                        mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                        allowContentAccess = true
-                        allowFileAccess = true
+                        // 安全收紧：禁用混合内容、本地文件与 ContentProvider 访问，杜绝不可信 HTML 越权读取沙盒文件
+                        mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                        allowContentAccess = false
+                        allowFileAccess = false
                     }
 
                     webChromeClient = object : WebChromeClient() {
@@ -510,6 +513,38 @@ fun HtmlPreviewView(
                     }
 
                     webViewClient = object : WebViewClient() {
+                        override fun shouldInterceptRequest(
+                            view: WebView?,
+                            request: WebResourceRequest?
+                        ): WebResourceResponse? {
+                            // 仅将虚拟安全域下的本地只读 assets 映射至 APK assets，防止开放 file:// 协议
+                            val safeAssetPath = resolveSafePreviewAssetPath(request?.url)
+                            if (safeAssetPath != null) {
+                                return try {
+                                    val stream = context.assets.open(safeAssetPath)
+                                    WebResourceResponse(
+                                        guessPreviewAssetMimeType(safeAssetPath),
+                                        "UTF-8",
+                                        stream
+                                    )
+                                } catch (_: Exception) {
+                                    null
+                                }
+                            }
+                            return super.shouldInterceptRequest(view, request)
+                        }
+
+                        override fun shouldOverrideUrlLoading(
+                            view: WebView?,
+                            request: WebResourceRequest?
+                        ): Boolean {
+                            // 阻断 file://、content://、intent:// 等本地或跨应用危险协议跳转
+                            if (isBlockedPreviewNavigationScheme(request?.url?.scheme)) {
+                                return true
+                            }
+                            return super.shouldOverrideUrlLoading(view, request)
+                        }
+
                         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                             super.onPageStarted(view, url, favicon)
                             isLoading = true
@@ -573,7 +608,7 @@ fun HtmlPreviewView(
                     addJavascriptInterface(jsBridge, "AndroidBridge")
                     onWebViewReady?.invoke(this)
                     loadDataWithBaseURL(
-                        "file:///android_asset/",
+                        PREVIEW_VIRTUAL_ASSETS_BASE_URL,
                         processedHtml,
                         "text/html",
                         "UTF-8",
@@ -855,4 +890,82 @@ private fun prepareHtml(
         </body>
         </html>
     """.trimIndent()
+}
+
+/**
+ * WebView 离线静态资产虚拟安全域（遵循 Android 官方 WebViewAssetLoader 同源约定，零额外依赖）
+ */
+internal const val PREVIEW_VIRTUAL_ASSETS_HOST = "appassets.androidplatform.net"
+internal const val PREVIEW_VIRTUAL_ASSETS_PREFIX = "/assets/"
+internal const val PREVIEW_VIRTUAL_ASSETS_BASE_URL = "https://$PREVIEW_VIRTUAL_ASSETS_HOST$PREVIEW_VIRTUAL_ASSETS_PREFIX"
+
+/**
+ * 解析并校验虚拟安全域下的本地 APK assets 相对路径，阻断任意路径穿越（如 `..`、`\` 或空字节）
+ *
+ * @param uri WebView 拦截到的请求 Uri
+ * @return 合法的 assets 相对路径（例如 `js/mermaid.min.js`）；非安全域或非法路径返回 null
+ */
+internal fun resolveSafePreviewAssetPath(uri: Uri?): String? {
+    if (uri == null) return null
+    return resolveSafePreviewAssetPath(
+        scheme = uri.scheme,
+        host = uri.host,
+        path = uri.path
+    )
+}
+
+/**
+ * 纯函数版本的安全资产路径校验（便于 JVM 单元测试直接验证边界场景）
+ */
+internal fun resolveSafePreviewAssetPath(
+    scheme: String?,
+    host: String?,
+    path: String?
+): String? {
+    if (!scheme.equals("https", ignoreCase = true)) return null
+    if (!host.equals(PREVIEW_VIRTUAL_ASSETS_HOST, ignoreCase = true)) return null
+    if (path.isNullOrEmpty() || !path.startsWith(PREVIEW_VIRTUAL_ASSETS_PREFIX)) return null
+
+    val relativePath = path.removePrefix(PREVIEW_VIRTUAL_ASSETS_PREFIX)
+    if (relativePath.isBlank()) return null
+    if (relativePath.startsWith("/") || relativePath.contains("\\") || relativePath.contains('\u0000')) {
+        return null
+    }
+    // 逐段校验路径，彻底杜绝 `..` 或 `.` 目录穿越
+    val segments = relativePath.split("/")
+    if (segments.any { it.isEmpty() || it == "." || it == ".." }) {
+        return null
+    }
+    return relativePath
+}
+
+/**
+ * 判断导航协议是否属于应被 WebView 阻断的本地或跨应用危险协议
+ */
+internal fun isBlockedPreviewNavigationScheme(scheme: String?): Boolean {
+    if (scheme.isNullOrBlank()) return false
+    return when (scheme.lowercase(Locale.ROOT)) {
+        "file", "content", "intent", "android-app", "javascript" -> true
+        else -> false
+    }
+}
+
+/**
+ * 根据本地静态资产扩展名推断响应 MIME 类型
+ */
+internal fun guessPreviewAssetMimeType(assetPath: String): String {
+    return when (assetPath.substringAfterLast('.', "").lowercase(Locale.ROOT)) {
+        "js", "mjs" -> "application/javascript"
+        "css" -> "text/css"
+        "html", "htm" -> "text/html"
+        "json" -> "application/json"
+        "svg" -> "image/svg+xml"
+        "png" -> "image/png"
+        "jpg", "jpeg" -> "image/jpeg"
+        "webp" -> "image/webp"
+        "woff2" -> "font/woff2"
+        "woff" -> "font/woff"
+        "ttf" -> "font/ttf"
+        else -> "application/octet-stream"
+    }
 }

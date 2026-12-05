@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.example.BuildConfig
 import com.example.data.model.CodeLanguage
 import com.example.data.model.SnippetEntity
 import com.example.data.model.SnippetTemplateEntity
@@ -38,7 +39,7 @@ import kotlinx.coroutines.launch
 @Database(
     entities = [SnippetEntity::class, SyncHistoryEntity::class, SnippetTemplateEntity::class, SnippetSnapshotEntity::class],
     version = 8,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
     /**
@@ -159,15 +160,21 @@ abstract class AppDatabase : RoomDatabase() {
          */
         fun getDatabase(context: Context, scope: CoroutineScope): AppDatabase {
             return INSTANCE ?: synchronized(this) {
-                val instance = Room.databaseBuilder(
+                val builder = Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
                     "snippet_studio_database"
                 )
                 .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 .addCallback(AppDatabaseCallback(scope))
-                .fallbackToDestructiveMigration(dropAllTables = true)
-                .build()
+
+                // 安全防丢数据准则：仅在 Debug 开发构建允许破坏性删库兜底，
+                // Release 生产构建严格要求完整 Migration 链路，杜绝升级误清用户本地离线代码库
+                if (BuildConfig.DEBUG) {
+                    builder.fallbackToDestructiveMigration(dropAllTables = true)
+                }
+
+                val instance = builder.build()
                 INSTANCE = instance
                 instance
             }

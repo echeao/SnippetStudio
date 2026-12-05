@@ -30,8 +30,12 @@ class MarkdownMermaidTemplateTest {
 
         val html = MarkdownTemplate.renderHtml(markdown, PreviewBackground.LIGHT)
 
-        // 1. 验证按需引入了本地 assets 离线脚本
-        assertTrue("必须引入离线 mermaid.min.js 脚本", html.contains("file:///android_asset/js/mermaid.min.js"))
+        // 1. 验证按需引入了虚拟安全域下的本地 assets 离线脚本（禁止回退至 file://）
+        assertTrue(
+            "必须通过虚拟安全域引入离线 mermaid.min.js 脚本",
+            html.contains("https://appassets.androidplatform.net/assets/js/mermaid.min.js")
+        )
+        assertFalse("不应再使用不安全的 file:///android_asset 协议", html.contains("file:///android_asset"))
 
         // 2. 验证输出了 Mermaid 图表容器与样式类
         assertTrue("必须包含 mermaid-block-wrapper 容器", html.contains("mermaid-block-wrapper"))
