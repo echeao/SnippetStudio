@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-  namespace = "com.example.baselineprofile"
+  namespace = "com.aistudio.snippetstudio.baselineprofile"
 
   compileSdk { version = release(37) { minorApiLevel = 0 } }
 

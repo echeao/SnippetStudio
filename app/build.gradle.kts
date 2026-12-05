@@ -58,7 +58,7 @@ val computedVersionName = if (isPackagingTask) {
 }
 
 android {
-  namespace = "com.example"
+  namespace = "com.aistudio.snippetstudio"
   compileSdk { version = release(37) { minorApiLevel = 0 } }
 
   defaultConfig {

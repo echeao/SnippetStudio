@@ -1,0 +1,416 @@
+package com.aistudio.snippetstudio.ui.components.sync
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.aistudio.snippetstudio.ui.components.SyncGlowTrack
+import com.aistudio.snippetstudio.ui.components.icon.AppIcons
+import com.aistudio.snippetstudio.ui.theme.BrandAmber
+import com.aistudio.snippetstudio.ui.theme.BrandEmerald
+import com.aistudio.snippetstudio.ui.theme.HyperNoteBorderDark
+import androidx.compose.ui.graphics.RectangleShape
+import com.aistudio.snippetstudio.ui.theme.HyperNoteBorderLight
+import com.aistudio.snippetstudio.ui.theme.HyperOsBackdropState
+import com.aistudio.snippetstudio.ui.theme.hyperOsBackdropGlass
+import com.aistudio.snippetstudio.ui.util.bouncyPress
+import com.aistudio.snippetstudio.ui.util.rememberAppHaptics
+
+/**
+ * HyperOS 4 云同步与存储吸顶返回顶栏 (GitSyncStickyTopBar)
+ *
+ * - 与 SettingsStickyTopBar 保持完全一致的二级页导航节奏；
+ * - 右侧常驻自适应状态微晶胶囊（云端上次同步时间 / 离线 / 本地三色就绪态）；
+ * - 正在同步时在底沿贴合 2dp 零重组 GPU [SyncGlowTrack] 流光进度条，同步结束自动释放保 LTPO 1Hz 节能。
+ */
+@Composable
+fun GitSyncStickyTopBar(
+    showCompactTitle: Boolean,
+    statusBarTop: Dp,
+    isDark: Boolean,
+    isCloudMode: Boolean,
+    isConnected: Boolean,
+    isSyncing: Boolean,
+    formattedLastSync: String,
+    hasLocalFolder: Boolean,
+    isLocalFolderEnabled: Boolean,
+    onNavigateBack: (() -> Unit)?,
+    onScrollToTop: () -> Unit,
+    backdropState: HyperOsBackdropState? = null,
+    modifier: Modifier = Modifier
+) {
+    val haptics = rememberAppHaptics()
+    val revealAlphaState = animateFloatAsState(
+        targetValue = if (showCompactTitle) 1f else 0f,
+        animationSpec = spring(dampingRatio = 1.0f, stiffness = 520f),
+        label = "git_sync_sticky_title_alpha"
+    )
+    val barBgColor = MaterialTheme.colorScheme.background
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (showCompactTitle && backdropState != null) {
+                    Modifier.hyperOsBackdropGlass(
+                        shape = RectangleShape,
+                        isDark = isDark,
+                        blurRadius = 18.dp,
+                        tintAlphaLight = 0.72f,
+                        tintAlphaDark = 0.70f,
+                        shadowElevation = 0.dp,
+                        overrideBackdropState = backdropState
+                    )
+                } else {
+                    Modifier.background(barBgColor.copy(alpha = if (showCompactTitle) 0.95f else 0f))
+                }
+            )
+            .padding(top = statusBarTop)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp)
+                .padding(start = 10.dp, end = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (onNavigateBack != null) {
+                IconButton(
+                    onClick = {
+                        haptics.tick()
+                        onNavigateBack()
+                    },
+                    modifier = Modifier
+                        .size(44.dp)
+                        .bouncyPress(scaleDown = 0.88f)
+                        .testTag("btn_git_sync_back")
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Action.Back,
+                        contentDescription = "返回",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            } else {
+                Spacer(modifier = Modifier.width(8.dp))
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(44.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onScrollToTop
+                    ),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Text(
+                    text = "云同步与存储",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    letterSpacing = (-0.3).sp,
+                    modifier = Modifier
+                        .padding(start = 4.dp)
+                        .graphicsLayer {
+                            alpha = revealAlphaState.value
+                        }
+                )
+            }
+
+            // 右上角常驻自适应状态微晶胶囊
+            SyncStatusCapsule(
+                isDark = isDark,
+                isCloudMode = isCloudMode,
+                isConnected = isConnected,
+                isSyncing = isSyncing,
+                formattedLastSync = formattedLastSync,
+                hasLocalFolder = hasLocalFolder,
+                isLocalFolderEnabled = isLocalFolderEnabled
+            )
+        }
+
+        // 固定 2.dp 底部指示槽高度，避免同步状态切换时顶栏产生 1.5.dp 垂直抖动
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(2.dp),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            if (isSyncing) {
+                SyncGlowTrack(
+                    isSyncing = true,
+                    height = 2.dp
+                )
+            } else {
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = if (isDark) HyperNoteBorderDark else HyperNoteBorderLight,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = revealAlphaState.value
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SyncStatusCapsule(
+    isDark: Boolean,
+    isCloudMode: Boolean,
+    isConnected: Boolean,
+    isSyncing: Boolean,
+    formattedLastSync: String,
+    hasLocalFolder: Boolean,
+    isLocalFolderEnabled: Boolean
+) {
+    if (isCloudMode) {
+        if (isSyncing) {
+            val primary = MaterialTheme.colorScheme.primary
+            Surface(
+                shape = RoundedCornerShape(100.dp),
+                color = primary.copy(alpha = if (isDark) 0.16f else 0.10f),
+                modifier = Modifier.border(
+                    width = 0.8.dp,
+                    color = primary.copy(alpha = if (isDark) 0.36f else 0.25f),
+                    shape = RoundedCornerShape(100.dp)
+                )
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.5.dp)
+                            .clip(CircleShape)
+                            .background(primary)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = "同步中...",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = primary
+                    )
+                }
+            }
+        } else if (isConnected && formattedLastSync.isNotBlank()) {
+            Surface(
+                shape = RoundedCornerShape(100.dp),
+                color = BrandEmerald.copy(alpha = if (isDark) 0.14f else 0.09f),
+                modifier = Modifier.border(
+                    width = 0.8.dp,
+                    color = BrandEmerald.copy(alpha = if (isDark) 0.32f else 0.22f),
+                    shape = RoundedCornerShape(100.dp)
+                )
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.5.dp)
+                            .clip(CircleShape)
+                            .background(BrandEmerald)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = if (formattedLastSync == "尚未同步") "尚未同步" else "上次 $formattedLastSync",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (isDark) Color(0xFFE2E8F0) else Color(0xFF334155),
+                        letterSpacing = (-0.2).sp
+                    )
+                }
+            }
+        } else if (!isConnected) {
+            Surface(
+                shape = RoundedCornerShape(100.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.25f else 0.45f),
+                modifier = Modifier.border(
+                    width = 0.8.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f),
+                    shape = RoundedCornerShape(100.dp)
+                )
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                    )
+                    Spacer(modifier = Modifier.width(4.5.dp))
+                    Text(
+                        text = "未连接",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                    )
+                }
+            }
+        }
+    } else {
+        Surface(
+            shape = RoundedCornerShape(100.dp),
+            color = (if (hasLocalFolder && isLocalFolderEnabled) BrandEmerald else MaterialTheme.colorScheme.surfaceVariant).copy(
+                alpha = if (isDark) 0.16f else 0.22f
+            ),
+            modifier = Modifier.border(
+                width = 0.8.dp,
+                color = (if (hasLocalFolder && isLocalFolderEnabled) BrandEmerald else MaterialTheme.colorScheme.outlineVariant).copy(
+                    alpha = 0.35f
+                ),
+                shape = RoundedCornerShape(100.dp)
+            )
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(5.5.dp)
+                        .clip(CircleShape)
+                        .background(
+                            when {
+                                hasLocalFolder && isLocalFolderEnabled -> BrandEmerald
+                                hasLocalFolder -> BrandAmber
+                                else -> MaterialTheme.colorScheme.outline
+                            }
+                        )
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = when {
+                        hasLocalFolder && isLocalFolderEnabled -> "已就绪"
+                        hasLocalFolder -> "未激活"
+                        else -> "未绑定"
+                    },
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (hasLocalFolder && isLocalFolderEnabled) BrandEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                    letterSpacing = (-0.2).sp
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 动态语义双向同步主按钮 (GitSyncPrimaryActionButton)
+ * 根据实时待推送与异常数量动态生成清晰文案，配齐 bouncyPress 物理按压与 CyberEngine confirm 触感。
+ */
+@Composable
+fun GitSyncPrimaryActionButton(
+    isSyncing: Boolean,
+    pendingCount: Int,
+    errorCount: Int,
+    onSyncAll: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptics = rememberAppHaptics()
+    val buttonLabel = when {
+        errorCount > 0 -> "重试同步 · $errorCount 处异常待处理"
+        pendingCount > 0 -> "立即双向同步 · $pendingCount 项待推送"
+        else -> "检查并双向同步"
+    }
+
+    Button(
+        onClick = {
+            haptics.confirm()
+            onSyncAll()
+        },
+        enabled = !isSyncing,
+        shape = RoundedCornerShape(14.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            // 同步禁用态显式保持主色调半透明底色，防止浅色模式下退化为浅灰底配纯白字导致不可见
+            disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.68f),
+            disabledContentColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.92f)
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .then(if (!isSyncing) Modifier.bouncyPress(scaleDown = 0.97f) else Modifier)
+            .shadow(
+                elevation = if (!isSyncing) 4.dp else 0.dp,
+                shape = RoundedCornerShape(14.dp)
+            )
+            .testTag("btn_sync_all_now")
+    ) {
+        if (isSyncing) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                color = MaterialTheme.colorScheme.onPrimary,
+                strokeWidth = 2.2.dp
+            )
+            Spacer(modifier = Modifier.width(9.dp))
+            Text(
+                text = "正在同步代码库...",
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimary
+            )
+        } else {
+            Icon(
+                imageVector = AppIcons.Cloud.CloudSync.outlined,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = buttonLabel,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimary
+            )
+        }
+    }
+}

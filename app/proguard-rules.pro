@@ -30,7 +30,7 @@
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }
--keepclassmembers class com.example.ui.components.PreviewJsBridge { public *; }
+-keepclassmembers class com.aistudio.snippetstudio.ui.components.PreviewJsBridge { public *; }
 
 # ---------------------------------------------------------------------------
 # 4. Sora Editor 代码编辑器引擎
