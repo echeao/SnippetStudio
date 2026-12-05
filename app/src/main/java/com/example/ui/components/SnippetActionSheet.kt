@@ -5,7 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -48,6 +48,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -83,8 +84,26 @@ import com.example.ui.util.HyperOsSpringSpecs
 import com.example.ui.util.bouncyClickable
 import com.example.ui.util.rememberAppHaptics
 import java.util.Locale
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/**
+ * 卡片快捷操作浮岛的稳定回调引用容器。
+ * 通过 `remember` 保持同一实例并在 `SideEffect` 中原地刷新最新回调，
+ * 避免父组件重组时重新创建 Lambda 导致顶层毛玻璃宿主触发无意义重组。
+ */
+@Stable
+class SnippetActionCallbacks(
+    var onDismissRequest: () -> Unit,
+    var onCopySnippet: () -> Unit,
+    var onToggleStar: () -> Unit,
+    var onRename: () -> Unit,
+    var onMoveToFolder: () -> Unit,
+    var onDelete: () -> Unit,
+    var onExportLocalFolder: (() -> Unit)? = null,
+    var onSyncGit: (() -> Unit)? = null
+)
 
 /**
  * 卡片快捷操作浮岛的请求载体，用于通过 [LocalSnippetActionSheetHost] 提升至同级真毛玻璃浮层渲染，
@@ -94,15 +113,10 @@ import kotlinx.coroutines.launch
 data class SnippetActionSheetRequest(
     val token: Any,
     val snippet: SnippetEntity,
-    val onDismissRequest: () -> Unit,
-    val onCopySnippet: () -> Unit,
-    val onToggleStar: () -> Unit,
-    val onRename: () -> Unit,
-    val onMoveToFolder: () -> Unit,
-    val onDelete: () -> Unit,
-    val onExportLocalFolder: (() -> Unit)? = null,
-    val onSyncGit: (() -> Unit)? = null,
-    val isDarkTheme: Boolean
+    val isDarkTheme: Boolean,
+    val hasExportLocalFolder: Boolean,
+    val hasSyncGit: Boolean,
+    val callbacks: SnippetActionCallbacks
 )
 
 @Stable
@@ -110,8 +124,20 @@ class SnippetActionSheetHost {
     var activeRequest by mutableStateOf<SnippetActionSheetRequest?>(null)
         internal set
 
+    /**
+     * 仅在展示数据或请求身份真正变更时更新宿主状态，杜绝无效重组传导至顶层浮岛
+     */
     internal fun show(request: SnippetActionSheetRequest) {
-        activeRequest = request
+        if (activeRequest != request) {
+            activeRequest = request
+        }
+    }
+
+    /**
+     * 校验给定 token 是否仍为当前处于激活态的浮岛请求（用于延迟自动关闭等异步场景防竞态）
+     */
+    internal fun isActiveToken(token: Any): Boolean {
+        return activeRequest?.token === token
     }
 
     internal fun clearIfMatches(token: Any) {
@@ -150,11 +176,8 @@ fun SnippetActionSheet(
 ) {
     val host = LocalSnippetActionSheetHost.current
     val token = remember { Any() }
-
-    if (host != null) {
-        val request = SnippetActionSheetRequest(
-            token = token,
-            snippet = snippet,
+    val callbacks = remember {
+        SnippetActionCallbacks(
             onDismissRequest = onDismissRequest,
             onCopySnippet = onCopySnippet,
             onToggleStar = onToggleStar,
@@ -162,10 +185,41 @@ fun SnippetActionSheet(
             onMoveToFolder = onMoveToFolder,
             onDelete = onDelete,
             onExportLocalFolder = onExportLocalFolder,
-            onSyncGit = onSyncGit,
-            isDarkTheme = isDarkTheme
+            onSyncGit = onSyncGit
         )
-        SideEffect {
+    }
+    // 仅原地刷新回调引用，不触动 SnapshotState，防止父列表重组连带触发宿主重绘
+    SideEffect {
+        callbacks.onDismissRequest = onDismissRequest
+        callbacks.onCopySnippet = onCopySnippet
+        callbacks.onToggleStar = onToggleStar
+        callbacks.onRename = onRename
+        callbacks.onMoveToFolder = onMoveToFolder
+        callbacks.onDelete = onDelete
+        callbacks.onExportLocalFolder = onExportLocalFolder
+        callbacks.onSyncGit = onSyncGit
+    }
+
+    val request = remember(
+        token,
+        snippet,
+        isDarkTheme,
+        onExportLocalFolder != null,
+        onSyncGit != null,
+        callbacks
+    ) {
+        SnippetActionSheetRequest(
+            token = token,
+            snippet = snippet,
+            isDarkTheme = isDarkTheme,
+            hasExportLocalFolder = onExportLocalFolder != null,
+            hasSyncGit = onSyncGit != null,
+            callbacks = callbacks
+        )
+    }
+
+    if (host != null) {
+        LaunchedEffect(host, request) {
             host.show(request)
         }
         DisposableEffect(host, token) {
@@ -182,19 +236,6 @@ fun SnippetActionSheet(
                 decorFitsSystemWindows = false
             )
         ) {
-            val fallbackRequest = SnippetActionSheetRequest(
-                token = token,
-                snippet = snippet,
-                onDismissRequest = onDismissRequest,
-                onCopySnippet = onCopySnippet,
-                onToggleStar = onToggleStar,
-                onRename = onRename,
-                onMoveToFolder = onMoveToFolder,
-                onDelete = onDelete,
-                onExportLocalFolder = onExportLocalFolder,
-                onSyncGit = onSyncGit,
-                isDarkTheme = isDarkTheme
-            )
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -207,8 +248,9 @@ fun SnippetActionSheet(
                 contentAlignment = Alignment.BottomCenter
             ) {
                 SnippetActionGlassIsland(
-                    request = fallbackRequest,
+                    request = request,
                     dragOffsetYPxProvider = { 0f },
+                    isTokenStillActive = { true },
                     onDragDelta = {},
                     onDragEnd = {},
                     onDragCancel = {},
@@ -239,20 +281,21 @@ fun SnippetActionSheetHostOverlay(
     val coroutineScope = rememberCoroutineScope()
     val density = LocalDensity.current
     val dismissThresholdPx = with(density) { 72.dp.toPx() }
-    val dragOffsetY = remember { Animatable(0f) }
-    // 同步记录当前下拉位移，避免 120Hz 手势与异步 snapTo 协程竞态
-    var trackedDragOffsetY by remember { mutableStateOf(0f) }
+    // 拖拽期直接同步写入 FloatState（0 协程分配、0 GC 垃圾），仅在松手回弹时启用单次弹簧动画
+    var dragOffsetPx by remember { mutableFloatStateOf(0f) }
+    var settleJob by remember { mutableStateOf<Job?>(null) }
 
     LaunchedEffect(isVisible, activeRequest?.token) {
         if (isVisible) {
-            trackedDragOffsetY = 0f
-            dragOffsetY.snapTo(0f)
+            settleJob?.cancel()
+            settleJob = null
+            dragOffsetPx = 0f
         }
     }
 
     BackHandler(enabled = isVisible) {
         haptics.subtle()
-        renderRequest.onDismissRequest()
+        renderRequest.callbacks.onDismissRequest()
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -275,7 +318,7 @@ fun SnippetActionSheetHostOverlay(
                         indication = null,
                         onClick = {
                             haptics.subtle()
-                            renderRequest.onDismissRequest()
+                            renderRequest.callbacks.onDismissRequest()
                         }
                     )
             )
@@ -304,36 +347,48 @@ fun SnippetActionSheetHostOverlay(
         ) {
             SnippetActionGlassIsland(
                 request = renderRequest,
-                dragOffsetYPxProvider = { dragOffsetY.value },
+                dragOffsetYPxProvider = { dragOffsetPx },
+                isTokenStillActive = { host.isActiveToken(renderRequest.token) },
                 onDragDelta = { delta ->
-                    val next = (trackedDragOffsetY + delta).coerceAtLeast(0f)
-                    trackedDragOffsetY = next
-                    coroutineScope.launch {
-                        dragOffsetY.snapTo(next)
+                    // 可打断物理回弹：若回弹过程中再次拖起则立即终止回弹动画接管手势
+                    if (settleJob?.isActive == true) {
+                        settleJob?.cancel()
+                        settleJob = null
                     }
+                    dragOffsetPx = (dragOffsetPx + delta).coerceAtLeast(0f)
                 },
                 onDragEnd = {
-                    if (trackedDragOffsetY >= dismissThresholdPx) {
+                    if (dragOffsetPx >= dismissThresholdPx) {
                         haptics.subtle()
-                        renderRequest.onDismissRequest()
-                    } else {
-                        trackedDragOffsetY = 0f
-                        coroutineScope.launch {
-                            dragOffsetY.animateTo(
+                        renderRequest.callbacks.onDismissRequest()
+                    } else if (dragOffsetPx > 0f) {
+                        settleJob?.cancel()
+                        val startOffset = dragOffsetPx
+                        settleJob = coroutineScope.launch {
+                            animate(
+                                initialValue = startOffset,
                                 targetValue = 0f,
                                 animationSpec = spring(dampingRatio = 1.0f, stiffness = 520f)
-                            )
+                            ) { value, _ ->
+                                dragOffsetPx = value
+                            }
                         }
                     }
                 },
                 onDragCancel = {
                     // 触摸被系统取消时仅回弹复位，不误触发关闭
-                    trackedDragOffsetY = 0f
-                    coroutineScope.launch {
-                        dragOffsetY.animateTo(
-                            targetValue = 0f,
-                            animationSpec = spring(dampingRatio = 1.0f, stiffness = 520f)
-                        )
+                    if (dragOffsetPx > 0f) {
+                        settleJob?.cancel()
+                        val startOffset = dragOffsetPx
+                        settleJob = coroutineScope.launch {
+                            animate(
+                                initialValue = startOffset,
+                                targetValue = 0f,
+                                animationSpec = spring(dampingRatio = 1.0f, stiffness = 520f)
+                            ) { value, _ ->
+                                dragOffsetPx = value
+                            }
+                        }
                     }
                 }
             )
@@ -345,6 +400,7 @@ fun SnippetActionSheetHostOverlay(
 private fun SnippetActionGlassIsland(
     request: SnippetActionSheetRequest,
     dragOffsetYPxProvider: () -> Float,
+    isTokenStillActive: () -> Boolean,
     onDragDelta: (Float) -> Unit,
     onDragEnd: () -> Unit,
     onDragCancel: () -> Unit,
@@ -353,12 +409,21 @@ private fun SnippetActionGlassIsland(
     val snippet = request.snippet
     val isDark = request.isDarkTheme
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
     val configuration = LocalConfiguration.current
     val screenHeight = configuration.screenHeightDp.dp
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     var hasCopied by remember(request.token, snippet.id) { mutableStateOf(false) }
+
+    // 托管复制成功后的延迟自动关闭：若用户已提前下拉关闭或切换卡片，协程自动取消且二次校验 token 防误关
+    LaunchedEffect(hasCopied, request.token) {
+        if (hasCopied) {
+            delay(650)
+            if (isTokenStillActive()) {
+                request.callbacks.onDismissRequest()
+            }
+        }
+    }
 
     val lineCount = remember(snippet.content) {
         if (snippet.content.isEmpty()) 1 else snippet.content.count { it == '\n' } + 1
@@ -513,11 +578,7 @@ private fun SnippetActionGlassIsland(
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         val clip = ClipData.newPlainText("code", snippet.content)
                         clipboard.setPrimaryClip(clip)
-                        request.onCopySnippet()
-                        coroutineScope.launch {
-                            delay(650)
-                            request.onDismissRequest()
-                        }
+                        request.callbacks.onCopySnippet()
                     }
                 )
 
@@ -531,12 +592,12 @@ private fun SnippetActionGlassIsland(
                     testTag = "action_sheet_toggle_star",
                     modifier = Modifier.weight(1f),
                     onClick = {
-                        request.onToggleStar()
-                        request.onDismissRequest()
+                        request.callbacks.onToggleStar()
+                        request.callbacks.onDismissRequest()
                     }
                 )
 
-                if (request.onSyncGit != null) {
+                if (request.hasSyncGit) {
                     QuickActionGlassTile(
                         icon = AppIcons.Cloud.CloudSync.outlined,
                         label = "同步云端",
@@ -547,8 +608,8 @@ private fun SnippetActionGlassIsland(
                         testTag = "action_sheet_sync_git",
                         modifier = Modifier.weight(1f),
                         onClick = {
-                                request.onDismissRequest()
-                            request.onSyncGit.invoke()
+                            request.callbacks.onDismissRequest()
+                            request.callbacks.onSyncGit?.invoke()
                         }
                     )
                 }
@@ -574,8 +635,8 @@ private fun SnippetActionGlassIsland(
                     showChevron = true,
                     testTag = "action_sheet_rename",
                     onClick = {
-                        request.onDismissRequest()
-                        request.onRename()
+                        request.callbacks.onDismissRequest()
+                        request.callbacks.onRename()
                     }
                 )
 
@@ -589,12 +650,12 @@ private fun SnippetActionGlassIsland(
                     showChevron = true,
                     testTag = "action_sheet_move_folder",
                     onClick = {
-                        request.onDismissRequest()
-                        request.onMoveToFolder()
+                        request.callbacks.onDismissRequest()
+                        request.callbacks.onMoveToFolder()
                     }
                 )
 
-                if (request.onExportLocalFolder != null && snippet.storageSource != "LOCAL_DISK") {
+                if (request.hasExportLocalFolder && snippet.storageSource != "LOCAL_DISK") {
                     CompactRowDivider(isDark = isDark)
                     CompactActionRow(
                         icon = AppIcons.Action.Export.outlined,
@@ -603,8 +664,8 @@ private fun SnippetActionGlassIsland(
                         showChevron = false,
                         testTag = "action_sheet_export_disk",
                         onClick = {
-                                request.onDismissRequest()
-                            request.onExportLocalFolder.invoke()
+                            request.callbacks.onDismissRequest()
+                            request.callbacks.onExportLocalFolder?.invoke()
                         }
                     )
                 }
@@ -627,8 +688,8 @@ private fun SnippetActionGlassIsland(
                         scaleDown = 0.97f,
                         hapticStyle = HapticStyle.HEAVY,
                         onClick = {
-                            request.onDismissRequest()
-                            request.onDelete()
+                            request.callbacks.onDismissRequest()
+                            request.callbacks.onDelete()
                         }
                     )
                     .padding(horizontal = 16.dp, vertical = 12.dp)
