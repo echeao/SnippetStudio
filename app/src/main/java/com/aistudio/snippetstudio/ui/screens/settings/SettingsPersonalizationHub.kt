@@ -1,74 +1,31 @@
 package com.aistudio.snippetstudio.ui.screens.settings
 
 import android.os.Build
-import android.content.Intent
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextOverflow
-import com.aistudio.snippetstudio.data.model.AiConfig
-import com.aistudio.snippetstudio.data.model.AiProvider
-import com.aistudio.snippetstudio.data.model.AppColorTheme
-import com.aistudio.snippetstudio.data.model.ThemeBundle
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import com.aistudio.snippetstudio.ui.components.icon.AppIcons
-import com.aistudio.snippetstudio.ui.components.icon.AppIconBadge
-import com.aistudio.snippetstudio.ui.components.icon.IconBadgeSize
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import com.aistudio.snippetstudio.ui.theme.BrandAmber
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,71 +33,29 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aistudio.snippetstudio.data.model.AppThemeMode
+import com.aistudio.snippetstudio.data.model.AppColorTheme
 import com.aistudio.snippetstudio.data.model.AtmosphereTheme
 import com.aistudio.snippetstudio.data.model.CodeThemeType
 import com.aistudio.snippetstudio.data.model.CodeThemes
-import com.aistudio.snippetstudio.data.model.FolderLayoutMode
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.graphics.Brush
+import com.aistudio.snippetstudio.data.model.ThemeBundle
 import com.aistudio.snippetstudio.ui.components.AppSegmentedControl
 import com.aistudio.snippetstudio.ui.components.SettingChipBadge
-import com.aistudio.snippetstudio.ui.components.SettingDivider
-import com.aistudio.snippetstudio.ui.components.SettingGroupCard
-import com.aistudio.snippetstudio.ui.components.SettingRowItem
-import androidx.compose.runtime.derivedStateOf
-import com.aistudio.snippetstudio.ui.components.SettingSectionHeader
-import com.aistudio.snippetstudio.ui.components.settings.SettingsFloatingIslandSheet
-import com.aistudio.snippetstudio.ui.components.settings.SettingsMiniCodePreviewCard
-import com.aistudio.snippetstudio.ui.components.settings.SettingsQuickStatusBento
-import com.aistudio.snippetstudio.ui.components.settings.SettingsStickyTopBar
-import com.aistudio.snippetstudio.ui.theme.LocalAppBackdropState
-import com.aistudio.snippetstudio.ui.theme.hyperOsBackdropSource
-import com.aistudio.snippetstudio.ui.theme.rememberHyperOsBackdropState
 import com.aistudio.snippetstudio.ui.components.SettingSwitchRow
-import com.aistudio.snippetstudio.ui.theme.BrandBlue
-import com.aistudio.snippetstudio.ui.theme.BrandCyan
+import com.aistudio.snippetstudio.ui.components.icon.AppIcons
+import com.aistudio.snippetstudio.ui.theme.BrandAmber
 import com.aistudio.snippetstudio.ui.theme.BrandEmerald
 import com.aistudio.snippetstudio.ui.theme.BrandPurple
-import com.aistudio.snippetstudio.ui.theme.BrandRose
-import com.aistudio.snippetstudio.ui.theme.CardShapeIsland
-import com.aistudio.snippetstudio.ui.theme.HyperNoteBorderDark
-import com.aistudio.snippetstudio.ui.theme.HyperNoteBorderLight
-import com.aistudio.snippetstudio.ui.theme.HyperNoteSearchBgDark
-import com.aistudio.snippetstudio.ui.theme.HyperNoteSearchBgLight
-import com.aistudio.snippetstudio.ui.theme.HyperNoteSubtleBgDark
-import com.aistudio.snippetstudio.ui.theme.HyperNoteSubtleBgLight
-import com.aistudio.snippetstudio.ui.theme.HyperNoteSurfaceDark
-import com.aistudio.snippetstudio.ui.theme.HyperNoteSurfaceLight
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.core.content.FileProvider
-import com.aistudio.snippetstudio.data.model.CodeFontType
-import com.aistudio.snippetstudio.data.model.CodeWhitespaceMode
-import com.aistudio.snippetstudio.data.model.SnippetEntity
 import com.aistudio.snippetstudio.ui.util.HapticStyle
 import com.aistudio.snippetstudio.ui.util.bouncyClickable
-import com.aistudio.snippetstudio.ui.util.bouncyPress
 import com.aistudio.snippetstudio.ui.util.rememberAppHaptics
 import com.aistudio.snippetstudio.ui.viewmodel.SnippetUiState
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 
 /**
  * 色彩圆点指示器（配备自适应超细轮廓，保障白昼与暗夜双模式清晰边界）
@@ -148,7 +63,7 @@ import android.content.Context
 @Composable
 internal fun SwatchCircle(
     color: Color,
-    size: androidx.compose.ui.unit.Dp = 13.dp
+    size: Dp = 13.dp
 ) {
     Box(
         modifier = Modifier
@@ -159,23 +74,6 @@ internal fun SwatchCircle(
     )
 }
 
-/**
- * 🌟 个性化与主题中枢全景浮岛面板内容 (PersonalizationHubContent)
- *
- * 【三层收敛与渐进式展开架构】：
- * 1. **顶部精选主题套装 (Theme Presets)**：联动品牌色、全景流光与代码语法高亮，一键极速换装；
- * 2. **高级细节自定义 (Advanced Customization)**：支持 Material You 动态壁纸、品牌强调色、全景流光光晕、语法着色独立微调；
- * 3. **极佳手势工效学与触觉反馈**：配备 CyberEngine tick / confirm 语义化触感，深浅模式与 OLED 纯黑自适应。
- *
- * @param uiState 全局 UI 状态实体
- * @param isDarkTheme 是否处于深色主题
- * @param onSetDynamicColor 切换动态壁纸取色
- * @param onSetAppColorTheme 切换品牌色彩主题
- * @param onSetAtmosphereTheme 切换全景背景流光
- * @param onUpdateTheme 切换代码高亮着色方案
- * @param onApplyThemeBundle 一键应用主题套装联动
- * @param onClose 关闭浮岛抽屉回调
- */
 /**
  * 主题与个性化中枢分段导航模式枚举
  */
@@ -429,7 +327,7 @@ internal fun PersonalizationHubContent(
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = customTileFill,
-                            border = androidx.compose.foundation.BorderStroke(0.6.dp, customTileBorder),
+                            border = BorderStroke(0.6.dp, customTileBorder),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             SettingSwitchRow(
@@ -483,7 +381,7 @@ internal fun PersonalizationHubContent(
                                         color = if (isSelected) theme.previewPrimary.copy(alpha = if (isDarkTheme) 0.16f else 0.10f)
                                         else if (isDarkTheme) Color.White.copy(alpha = 0.055f)
                                         else Color.White.copy(alpha = 0.58f),
-                                        border = androidx.compose.foundation.BorderStroke(
+                                        border = BorderStroke(
                                             width = if (isSelected) 1.0.dp else 0.6.dp,
                                             color = if (isSelected) theme.previewPrimary.copy(alpha = 0.72f)
                                             else if (isDarkTheme) Color.White.copy(alpha = 0.09f)
@@ -567,7 +465,7 @@ internal fun PersonalizationHubContent(
                                     color = if (isSelected) theme.previewPrimary.copy(alpha = if (isDarkTheme) 0.16f else 0.10f)
                                     else if (isDarkTheme) Color.White.copy(alpha = 0.055f)
                                     else Color.White.copy(alpha = 0.58f),
-                                    border = androidx.compose.foundation.BorderStroke(
+                                    border = BorderStroke(
                                         width = if (isSelected) 1.0.dp else 0.6.dp,
                                         color = if (isSelected) theme.previewPrimary.copy(alpha = 0.72f)
                                         else if (isDarkTheme) Color.White.copy(alpha = 0.09f)
@@ -670,7 +568,7 @@ internal fun PersonalizationHubContent(
                                     color = if (isSelected) BrandPurple.copy(alpha = if (isDarkTheme) 0.16f else 0.10f)
                                     else if (isDarkTheme) Color.White.copy(alpha = 0.055f)
                                     else Color.White.copy(alpha = 0.58f),
-                                    border = androidx.compose.foundation.BorderStroke(
+                                    border = BorderStroke(
                                         width = if (isSelected) 1.0.dp else 0.6.dp,
                                         color = if (isSelected) BrandPurple.copy(alpha = 0.72f)
                                         else if (isDarkTheme) Color.White.copy(alpha = 0.09f)
@@ -748,4 +646,3 @@ internal fun PersonalizationHubContent(
         }
     }
 }
-

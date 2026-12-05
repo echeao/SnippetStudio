@@ -7,7 +7,6 @@ import android.util.Log
 import java.nio.charset.StandardCharsets
 import java.security.GeneralSecurityException
 import java.security.KeyStore
-import java.security.SecureRandom
 import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -37,7 +36,7 @@ object SecretPreferenceCipher {
     private const val GCM_IV_LENGTH_BYTES = 12
     internal const val CIPHER_PREFIX = "enc_v1:"
 
-    private val secureRandom = SecureRandom()
+    private val keyLock = Any()
 
     /**
      * 密钥提供器抽象，默认使用系统 AndroidKeyStore；单元测试可替换为内存密钥以便纯 JVM 验证。
@@ -48,24 +47,30 @@ object SecretPreferenceCipher {
 
     private val defaultKeyProvider = SecretKeyProvider {
         val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
-        val existingKey = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
-        if (existingKey != null) {
-            existingKey
-        } else {
-            val keyGenerator = KeyGenerator.getInstance(
-                KeyProperties.KEY_ALGORITHM_AES,
-                KEYSTORE_PROVIDER
-            )
-            val spec = KeyGenParameterSpec.Builder(
-                KEY_ALIAS,
-                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-            )
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .build()
-            keyGenerator.init(spec)
-            keyGenerator.generateKey()
+        (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return@SecretKeyProvider it }
+
+        // 双重检查锁：防止冷启动多线程并发初始化时重复生成并覆盖同一 KEY_ALIAS
+        synchronized(keyLock) {
+            val freshKeyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
+            val existingKey = freshKeyStore.getKey(KEY_ALIAS, null) as? SecretKey
+            if (existingKey != null) {
+                existingKey
+            } else {
+                val keyGenerator = KeyGenerator.getInstance(
+                    KeyProperties.KEY_ALGORITHM_AES,
+                    KEYSTORE_PROVIDER
+                )
+                val spec = KeyGenParameterSpec.Builder(
+                    KEY_ALIAS,
+                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+                )
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .build()
+                keyGenerator.init(spec)
+                keyGenerator.generateKey()
+            }
         }
     }
 
@@ -127,10 +132,9 @@ object SecretPreferenceCipher {
         return try {
             val secretKey = keyProvider.getOrCreateKey()
             val cipher = Cipher.getInstance(TRANSFORMATION)
-            // 使用 Keystore 自动生成或显式安全的随机 IV：AndroidKeyStore 要求加密时由系统生成 IV
+            // AndroidKeyStore 要求加密时由系统自动生成随机 IV，若为空则不可伪造无关 IV
             cipher.init(Cipher.ENCRYPT_MODE, secretKey)
-            val iv = cipher.iv
-                ?: ByteArray(GCM_IV_LENGTH_BYTES).also { secureRandom.nextBytes(it) }
+            val iv = requireNotNull(cipher.iv) { "AES-GCM Cipher 未返回有效随机 IV" }
             val cipherBytes = cipher.doFinal(plainText.toByteArray(StandardCharsets.UTF_8))
 
             // 组装载荷：[12 字节 IV][GCM 密文 + 16 字节认证 Tag]
